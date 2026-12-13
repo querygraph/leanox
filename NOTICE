@@ -57,7 +57,9 @@ as references.
 The module visibility, import and automatic parameter handling code uses
 slean-olean/src/module.rs, slean-elab/src/auto_bound.rs and Lean 4.36.0's
 Module, Elab.Import, Environment, OriginalConstKind, Util.CollectAxioms
-and Elab.AutoBound modules as references.
+and Elab.AutoBound modules as references. Nested proof extraction references
+slean-elab/src/pre_definition/basic.rs and Lean 4.36.0's
+Meta.AbstractNestedProofs and Elab.PreDefinition.Basic modules.
 
 Result universe inference, data instance visibility and binary name lookup
 follow Lean 4.36.0's Elab.MutualInductive, Elab.MutualDef, ResolveName

@@ -154,16 +154,31 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
   | Hole ->
       let ty = expected_type () in
       (match pending with
-       | Some ({contents=script::rest} as goals) ->
-           goals := rest;
+       | Some ({contents=(Parser.Each _ | Parser.Scripts (_::_))} as goals) ->
+           let script = match !goals with
+             | Each script -> script
+             | Scripts (script::rest) -> goals := Scripts rest; script
+             | Scripts [] -> assert false in
            let proof = elaborate ?call scope c ctx (Some ty) script in
            expect c proof ty; proof
        | _ -> fail "unsolved goal %s" (show ty))
+  | ProofBlock (id,script) ->
+      (* Lean.Meta.AbstractNestedProofs. A public data definition can
+         contain a proof built from private imports. Abstract its free
+         locals, keeping the checked proof in the private module part. *)
+      let p = elab ~binders ?monad ?root ?call ~hints ?residual c ctx expected script in
+      (match lift,expected with
+       | Some state,Some ty when state.Local_rec.abstract_proofs && state.root=c.decl.name && is_prop c ty ->
+           expect c p ty;
+           let name = state.root ^ "." ^ id in
+           let header = {c.decl with name;ty;labels=[];binders=[]} in
+           Local_rec.register state scope c ctx header p
+       | _ -> p)
   | Refine (skeleton,scripts) ->
       let goals = ref scripts in
       let ty = expected_type () in
       let proof = elaborate ~pending:goals ?call scope c ctx (Some ty) skeleton in
-      if !goals <> [] then fail "extra tactic after all goals were solved";
+      (match !goals with Scripts (_::_) -> fail "extra tactic after all goals were solved" | _ -> ());
       expect c proof ty; proof
   | Complete x ->
       let head,args = unapply [] x in
@@ -336,6 +351,19 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
             Matcher.result_type ~scope c ~synth ctx values alts
       in
       Matcher.compile ~scope c ~leaf ~ctx ~root ~call ~expected values alts
+  | CaseGoals (induction,x,goals) ->
+      let major = synth x in
+      let _,parent,_,ctors,_ = Matcher.family c major in
+      let branches = match goals with
+        | Each script -> (fun _ -> script)
+        | Scripts scripts ->
+            if List.length ctors <> List.length scripts then
+              fail "expected %d case proofs for %s" (List.length ctors) parent;
+            let proofs = List.combine ctors scripts in
+            fun ctor -> List.assoc ctor proofs in
+      let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
+      Matcher.compile ~scope ~induction ~branches c ~leaf ~ctx ~root:None ~call
+        ~expected:(expected_type ()) [major] []
   | Cases (induction,x,alts) ->
       let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
       let major = synth x in
@@ -372,6 +400,23 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
   | Ref _ | Explicit _ | Dot _ | Apply _ | Field _ ->
       let head,args = unapply [] syntax in
       let apply fn = Application.apply c ctx check fn args in
+      let projected n part =
+        (* Postpone the receiver's implicit arguments until
+           the argument of the implication is available. *)
+        let d = lookup c n in
+        let xs,ty = Recursor.binders c ~reduce:false d.ty in
+        (match spine ty with
+         | {node=Const ("Iff",_);_},[a;b] when xs<>[] ->
+             let us = List.map (fun p -> Level.Param p) d.params in
+             let value = Recursor.app c n us xs in
+             let field = match part with "1" -> "mp" | "2" -> "mpr" | _ -> part in
+             let fn = Recursor.app c ("Iff." ^ field) [] [a;b;value] in
+             let head = close c.a ~lambda:true xs fn in
+             let ty = close c.a ~lambda:false xs (infer c true fn) in
+             let synth hints = elab ?call ~hints c ctx None in
+             Application.elaborate c ctx ~synth ~check ~expected ~head
+               ~explicit:false {d with ty} [] args
+         | _ -> fields (global None n [] []) [part] args) in
       let v = match head,call with
        | Ref (s,[]),Some info when Scope.self scope c.decl.name s && Option.is_none (local ctx s) ->
            recursive_call c info check args
@@ -399,21 +444,7 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
                 let rec receiver prefix parts = match resolve prefix,parts with
                   | Some n,[] -> global expected n [] args
                   | Some n,[("mp" | "mpr") as part] ->
-                      (* Postpone the receiver's implicit arguments until
-                         the argument of the implication is available. *)
-                      let d = lookup c n in
-                      let xs,ty = Recursor.binders c ~reduce:false d.ty in
-                      (match spine ty with
-                       | {node=Const ("Iff",_);_},[a;b] when xs<>[] ->
-                           let us = List.map (fun p -> Level.Param p) d.params in
-                           let value = Recursor.app c n us xs in
-                           let fn = Recursor.app c ("Iff." ^ part) [] [a;b;value] in
-                           let head = close c.a ~lambda:true xs fn in
-                           let ty = close c.a ~lambda:false xs (infer c true fn) in
-                           let synth hints = elab ?call ~hints c ctx None in
-                           Application.elaborate c ctx ~synth ~check ~expected ~head
-                             ~explicit:false {d with ty} [] args
-                       | _ -> fields (global None n [] []) parts args)
+                      projected n part
                   | Some n,_ -> fields (global None n [] []) parts args
                   | None,_ ->
                       match String.rindex_opt prefix '.' with
@@ -427,6 +458,10 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
                  | [id] -> global expected id [] args
                  | names -> overloaded s names args))
        | Explicit (s,us),_ -> global ~explicit:true expected (required s) us args
+       | Field ((Ref (s,[]) as r),(("1"|"2") as part)),_ when local ctx s=None ->
+           (match resolve s with
+            | Some n -> projected n part
+            | None -> fields (synth r) [part] args)
        | Field (r,part),_ -> fields (synth r) [part] args
        | Dot name,_ ->
            (* In a function position, e.g. .ok : α → Except ε α, the
@@ -569,6 +604,41 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
         let ctx = match binding with Some pair -> pair::ctx | None -> ctx in
         elab ?call c ctx (Some goal) body in
       Tactic.rcases c ~leaf (synth p) alts (expected_type ())
+  | Simpa (only,ids,proof) ->
+      let simplify = Tactic.simplify c ctx ~only ~resolve:required ~synth ids in
+      simplify None (expected_type ()) (fun _ goal ->
+        let use p =
+          let ty = infer c true p in
+          if defeq c ty goal then p else
+          simplify (Some p) ty (fun value ty ->
+            if not (defeq c ty goal) then
+              fail "simpa obtained %s, expected %s" (show ty) (show goal);
+            Option.get value) in
+        match proof with
+        | Some t ->
+            (* Anonymous constructors and implicit theorem arguments
+               can require the simplified target as an expected type. *)
+            (match synth t with
+             | p -> use p
+             | exception Failure _ when c.fuel>0 ->
+                 let p = try check goal t with Failure msg ->
+                   fail "simpa using at %s: %s" (show ~depth:8 goal) msg in
+                 use p)
+        | None ->
+            match List.assoc_opt "this" ctx with
+            | Some p -> (try use p with Failure _ when c.fuel>0 -> Tactic.finish_simp c ctx goal)
+            | None -> Tactic.finish_simp c ctx goal)
+  | SimpAll (only,ids,next) ->
+      let ids = Parser.AllHyps::ids in
+      Tactic.simplify_context c ~only ~resolve:required ~synth ids ctx (expected_type ()) (fun ctx ->
+        elab ?call c ctx expected (Parser.Simp (only,ids,None,next)))
+  | Simp (_,_,None,Refl) when (match (expected_type ()).node with Pi _ -> true | _ -> false) ->
+      (* Open an outer forall before simplifying. Proof-producing
+         rewrites must never use a loose bound variable as a target. *)
+      let dom,b = pi c (expected_type ()) in
+      let x = fresh c.a dom in
+      let proof = elab ?call c (("$simp",x)::ctx) (Some (inst c.a b x)) syntax in
+      close c.a ~lambda:true [x] proof
   | Simp (only,ids,loc,next) ->
       let hyp,goal = match loc with
         | None -> None,expected_type ()
@@ -576,7 +646,7 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
             match List.assoc_opt id ctx with
             | Some h -> Some h,infer c true h
             | None -> fail "unknown hypothesis %s" id in
-      Tactic.simplify c ctx ~only ~resolve:required ids hyp goal (fun value goal ->
+      Tactic.simplify c ctx ~only ~resolve:required ~synth ids hyp goal (fun value goal ->
         match loc,value with
         | Some id,Some h ->
             let x = fresh c.a goal in
@@ -646,7 +716,11 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
     else vs,ctx in
   let root = Option.map (fun t -> [],t) ty in
   let residual = if ty=None then Some (ref ([],[])) else None in
-  let lift = if cmd.auxiliaries=[] then None else Some (Local_rec.create {cmd with name=header.name} vs) in
+  let lift = if cmd.auxiliaries=[] then None else
+    let abstract_proofs = cmd.scope.owner<>None && cmd.scope.public &&
+      (cmd.kind="instance" || cmd.scope.expose) && not theorem &&
+      not (Option.fold ~none:false ~some:(is_prop c) ty) in
+    Some (Local_rec.create ~abstract_proofs {cmd with name=header.name} vs) in
   let value = Option.map (elab ?lift ~binders:cmd.binders ~macro:(cmd.inline_attr=Some MacroInline) ?residual ?root cmd.scope c ctx ty) cmd.value in
   (* optParam belongs on the declaration type. Infer the result under
      ordinary lambda binders, so returning an optional argument doesn't
@@ -1102,7 +1176,7 @@ let label_declarations (cmd:Parser.command) ds =
 let run_command ~origin ~fuel ~base ~count env (cmd:Parser.command) vs index line old_type =
   let a = { (arena ~shared:true) with next=base+index;step=count } in
   (match vs with (_,_,x)::_ -> a.locals <- x.top | [] -> ());
-  let cmd = Auto_bound.fields env line {cmd with scope=Auto_bound.levels cmd} in
+  let cmd = Auto_bound.fields env line {cmd with scope=Auto_bound.levels vs cmd} in
   let declarations,context = match cmd.inductives with
     | [] when Parser.derived cmd.kind ->
         let owner = match cmd.ty with

@@ -76,6 +76,18 @@ let simple ?metadata (env:Env.t) =
         Names.empty ["andM";"orM"] in
   {initial=Some initial;inline_attrs;starts;by_path=Names.empty;module_names=Names.empty;decls=env.decls;last_id=env.last_id}
 
+(* Lean stores generated simp equations such as Nat.not_le._simp_1
+   under internal names. The attribute is their only incoming edge.
+   Select the referenced proof as a checked import, leaving restricted
+   prelude roots and each module's public interface in control of scope. *)
+let simp_proofs entries =
+  let proofs = Hashtbl.create 256 in
+  Iarray.iter (List.iter (function
+    | Olean_extensions.Simp (id,SimpTheorem _) when not (String.starts_with ~prefix:"_private." id) ->
+        Hashtbl.replace proofs id ()
+    | _ -> ())) entries;
+  Hashtbl.mem proofs
+
 let decode ~jobs ~modular ~all_paths (graph:Olean.graph) entries initial roots paths =
   let count = Iarray.length graph.sources in
   let id = Hashtbl.find graph.ids in
@@ -101,7 +113,7 @@ let decode ~jobs ~modular ~all_paths (graph:Olean.graph) entries initial roots p
         src.header (Iarray.get graph.edges i)
     end in
   List.iter (fun p -> visit_all (id p)) all_paths;
-  let find,defaults,decoders = Olean.index ~jobs ~include_defaults:true ~eager ~include_private:(Array.get full)
+  let find,defaults,decoders = Olean.index ~jobs ~include_extra:(simp_proofs entries) ~include_defaults:true ~eager ~include_private:(Array.get full)
       ~full:true graph.sources in
   (* A restricted prelude must not filter ordinary imports or gain
      declarations from another root. *)
@@ -251,6 +263,6 @@ let prepare ~jobs ?on_binary ?previous ?(includes=[]) ?(roots=[]) prelude (proje
           let materialize () =
             let entries = Olean_extensions.collect ~jobs graph in
             if paths = [] && not modular then simple ~metadata:(List.concat (Iarray.to_list entries))
-              (Olean.environment ~jobs ~include_defaults:true ~roots graph)
+              (Olean.environment ~jobs ~include_extra:(simp_proofs entries) ~include_defaults:true ~roots graph)
             else decode ~jobs ~modular ~all_paths graph entries initial roots paths in
           key (Olean.snapshot graph) bindings,materialize

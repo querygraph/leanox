@@ -19,18 +19,27 @@ private def normalizeUniverses (e : Expr) : Expr :=
     | .sort u => some (.sort u.normalize)
     | _ => none
 
-private def compareSignature (out original name : String) (levels := false) : IO Unit := do
+private def compareSignature (out original name : String) (levels := false)
+    (conversion : Option Environment := none) : IO Unit := do
   let (a, x) ← signature out name.toName
   let (b, y) ← signature original name.toName
   unless a == b && ConstantKind.ofConstantInfo x == ConstantKind.ofConstantInfo y && x.levelParams.length == y.levelParams.length do
     throw (IO.userError s!"module header or declaration kind differs for {name}")
   let ty := y.type.instantiateLevelParams y.levelParams (x.levelParams.map mkLevelParam)
-  unless x.type == ty || (levels && normalizeUniverses x.type == normalizeUniverses ty) do throw (IO.userError s!"{x.type} differs from {ty}")
+  let note ← if x.type == ty then pure ""
+    else if levels && normalizeUniverses x.type == normalizeUniverses ty then
+      pure " after universe normalization"
+    else if let some env := conversion then do
+      for t in [x.type, ty] do
+        let .ok _ := Kernel.check env {} t | throw (IO.userError s!"invalid type for {name}")
+      unless Kernel.isDefEqGuarded env {} x.type ty do
+        throw (IO.userError s!"{x.type} differs from {ty}")
+      pure " by kernel conversion"
+    else throw (IO.userError s!"{x.type} differs from {ty}")
   let rec binders : Expr → List BinderInfo
     | .forallE _ _ t bi => bi :: binders t
     | _ => []
   unless binders x.type == binders ty do throw (IO.userError s!"binder kind differs for {name}")
-  let note := if x.type == ty then "" else " after universe normalization"
   IO.println s!"{name} matches the official module signature{note}"
 
 private def full (file : System.FilePath) : IO ModuleData := do
@@ -106,9 +115,13 @@ private partial def expandLocal (m : ModuleData) (e : Expr) (seen : List Name :=
   for id in e.getUsedConstants do
     if !m.constNames.contains id then continue
     if seen.contains id then throw (IO.userError s!"cyclic dependency on {id}")
-    let some (.defnInfo d) := m.constants.find? (·.name == id)
-      | throw (IO.userError s!"unsupported local dependency on {id}")
-    let body ← expandLocal m d.value (id :: seen)
+    let some d := m.constants.find? (·.name == id)
+      | throw (IO.userError s!"missing local dependency on {id}")
+    let rhs ← match d with
+      | .defnInfo info => pure info.value
+      | .thmInfo info => pure info.value
+      | _ => throw (IO.userError s!"unsupported local dependency on {id}")
+    let body ← expandLocal m rhs (id :: seen)
     result := result.replace fun
       | .const k us => if k == id then some (body.instantiateLevelParams d.levelParams us) else none
       | _ => none
@@ -166,6 +179,20 @@ def main (args : List String) : IO Unit := do
   let out :: original :: args := args | throw (IO.userError "expected output and reference")
   if args.isEmpty then throw (IO.userError "expected declaration names")
   let args ← match args with
+    | "--convert" :: mod :: rest => do
+      let names := rest.takeWhile (fun s => !s.startsWith "--")
+      if names.isEmpty then throw (IO.userError "expected signatures for conversion")
+      initSearchPath (← findSysroot)
+      unless (← findOLean mod.toName) == (original : System.FilePath) do
+        throw (IO.userError s!"unexpected reference module for {mod}")
+      -- Only use shared dependencies. Neither side may resolve a local
+      -- declaration to its counterpart in the other module.
+      let (m, _) ← readModuleData out
+      let env ← importModules m.imports {}
+      for name in names do compareSignature out original name false (some env)
+      let "--signatures" :: tail := rest.drop names.length
+        | throw (IO.userError "expected --signatures after --convert")
+      pure tail
     | ["--helper", mod, "--bodies", name] => do
       compareHelper out original mod name
       pure ["--bodies", name]

@@ -246,6 +246,46 @@ private theorem inserted : nested (some 2) = some (some 2) := rfl
 """)
     run("lean", client)
     run(checker, "native", "--oracle", "-I", lib, client)
+    # import all can use a private safe definition alongside partial
+    # runtime code. An explicit request for the partial worker fails.
+    example = src / "Restricted.lean"
+    example.write_text("""module
+prelude
+public import Init.Core
+private partial def spin (x : Nat) : Nat := spin x
+private def checked (x : Nat) := x
+""")
+    run("lean", "-R", src, "-o", std / "Restricted.olean", example)
+    client.write_text("""module
+prelude
+import all Restricted
+private theorem good (x : Nat) : checked x = x := rfl
+""")
+    run("lean", client, path=std)
+    run(checker, "native", "--oracle", "-I", std, "-I", lib, client)
+    run(checker, "check", "-I", lib, std / "Restricted.olean",
+        "_private.Restricted.0.spin._unsafe_rec", reject=True)
+    # An exposed data definition uses a private theorem to construct
+    # a proof field. A public client can compute with the data alone.
+    example = src / "Certified.lean"
+    example.write_text("""module
+public structure Certified where
+  x : Nat
+  ok : x = x
+private theorem hiddenWitness (n : Nat) : n = n := rfl
+@[expose] public def certify (n : Nat) : Certified :=
+  ⟨n, by exact hiddenWitness n⟩
+""")
+    run("lean", "-R", src, example)
+    run(*build, example)
+    client.write_text("""module
+public import Certified
+example (n : Nat) : (certify n).x = n := rfl
+#print axioms certify
+""")
+    assert "does not depend on any axioms" in run("lean", client, path=out)
+    client.write_text("module\npublic import Certified\n#check hiddenWitness\n")
+    assert "hiddenWitness" in run("lean", client, path=out, reject=True)
     # Hidden axiom dependencies must still be reported.
     name.write_text("""module
 namespace Trusted

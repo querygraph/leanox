@@ -4,25 +4,41 @@
 open Term
 open Env
 
-let levels (cmd:Parser.command) =
+let levels vs (cmd:Parser.command) =
   let scope = cmd.scope in
-  if not scope.auto then scope else
+  if not scope.auto && vs=[] then scope else
   let used = ref [] in
-  let rec level = function
+  let rec level inherited = function
+    | Level.Param p when inherited && List.mem p cmd.params -> failwith ("duplicate universe " ^ p)
     | Level.Param p ->
         if not (List.mem p cmd.params || List.mem p scope.universes || List.mem p !used)
         then used := p::!used
-    | Succ u -> level u
-    | Max (u,v) | Imax (u,v) -> level u; level v
+    | Succ u -> level inherited u
+    | Max (u,v) | Imax (u,v) -> level inherited u; level inherited v
     | Zero -> () in
-  let scan t = ignore (Parser.reference_rank ~level (fun _ -> 0) t) in
-  Option.iter scan cmd.ty;
-  let rec domains = function
-    | Parser.Lambda (_,_,Some t,b) -> scan t; domains b
-    | _ -> () in
-  if cmd.ty=None then Option.iter domains cmd.value;
-  List.iter (fun (t:Parser.inductive) ->
-    scan t.signature; List.iter (fun (_,v) -> scan v) t.constructors) cmd.inductives;
+  (* A variable command may infer a universe used again only through
+     its locals. Include these before new signature levels, in binder
+     order. Section.parameters will prune unused levels after closing. *)
+  if vs<>[] then begin
+    let visit = Section.iter_levels (level true) in
+    List.iter (fun (_,_,x) -> visit (local_type x)) (List.rev vs)
+  end;
+  if not scope.auto then begin
+    (* The inferred levels can occur in existing locals, but cannot
+       be named explicitly while autoImplicit is off. *)
+    let level = Level.validate (cmd.params @ scope.universes) in
+    let check t = ignore (Parser.reference_rank ~level (fun _ -> 0) t) in
+    Option.iter check cmd.ty; Option.iter check cmd.value
+  end else begin
+    let scan t = ignore (Parser.reference_rank ~level:(level false) (fun _ -> 0) t) in
+    Option.iter scan cmd.ty;
+    let rec domains = function
+      | Parser.Lambda (_,_,Some t,b) -> scan t; domains b
+      | _ -> () in
+    if cmd.ty=None then Option.iter domains cmd.value;
+    List.iter (fun (t:Parser.inductive) ->
+      scan t.signature; List.iter (fun (_,v) -> scan v) t.constructors) cmd.inductives
+  end;
   if !used=[] then scope else {scope with universes=scope.universes @ List.rev !used}
 
 (* Applications can share universe constraints through several arguments.

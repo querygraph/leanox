@@ -262,7 +262,11 @@ let rec has_default args ty = match args,ty.node with
 
 let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
   let symbolic = function Parser.Ref ("_",[]) -> true | _ -> false in
-  let fn us = match head with Some x -> x | None -> mk c (Const (d.name,us)) in
+  (* A projected polymorphic theorem has a synthesized lambda head.
+     Instantiate its universe parameters along with its telescope. *)
+  let fn us = match head with
+    | Some x -> apply_levels c d us x
+    | None -> mk c (Const (d.name,us)) in
   let kinds = if explicit then [] else d.binders in
   let special = function Parser.Named _ -> true | arg -> symbolic arg in
   if not complete && (us <> [] || d.params = []) && (explicit ||
@@ -367,7 +371,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
              let rec loop ty xs = match ty.node,xs with
                | Pi (arg,rest),field::more ->
                    (match field with
-                    | Parser.Hole | Refine _ | Lambda _ | Anonymous _ | Refl | Assumption -> ()
+                    | Parser.Hole | ProofBlock _ | Refine _ | Lambda _ | Anonymous _ | Refl | Assumption -> ()
                     | _ ->
                         (match synth [] field with
                          | v -> collect s arg (infer c true v)
@@ -388,7 +392,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
     | _ -> None in
   List.iter (function
     | _,dom,Syntax (Parser.Anonymous fields) when need () -> learn_fields dom fields
-    | _,_,Syntax (Parser.Lambda _ | Record _ | Dot _ | ListLit [] | Bounds | Refl | Assumption | Anonymous _ | Hole | Refine _ | Decide) -> ()
+    | _,_,Syntax (Parser.Lambda _ | Record _ | Dot _ | ListLit [] | Bounds | Refl | Assumption | Anonymous _ | Hole | ProofBlock _ | Refine _ | Decide) -> ()
     | _,dom,Syntax _ when (match spine dom with
         | {node=Local (_,ty);_},_::_ -> Class_info.mode ty = `Output
         | _ -> false) ->
@@ -480,7 +484,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
           | Abstract -> fresh c.a dom
           | Given v -> v
           | Goal ->
-              (match Unify.find s.values x with Some v -> v | None -> check dom Parser.Hole)
+              (match Unify.find s.values x with Some v -> v | None -> check (Recursor.domain dom) Parser.Hole)
           | Hidden -> value s x
           | Dictionary ->
               (match Unify.find s.values x with

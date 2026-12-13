@@ -2,17 +2,19 @@
  (name test)
  (modules test)
  (libraries leanox)
- (deps (glob_files data/*.ndjson) ../examples/Operators.lean ../proofs/Operators.lean ../examples/Loops.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../proofs/NameParts.lean ../examples/Arrays.lean ../proofs/BooleanEquality.lean ../proofs/Representation.lean ../examples/Display.lean ../proofs/Simplification.lean ../proofs/Actions.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Logic.lean ../examples/Conditions.lean ../proofs/Arithmetic.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+ (deps (glob_files data/*.ndjson) ../examples/Operators.lean ../proofs/Operators.lean ../proofs/Branches.lean ../examples/Loops.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../proofs/NameParts.lean ../examples/Arrays.lean ../proofs/BooleanEquality.lean ../proofs/Representation.lean ../examples/Display.lean ../proofs/Simplification.lean ../proofs/Actions.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Logic.lean ../examples/Conditions.lean ../proofs/Arithmetic.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
        ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean))
 
 (rule
  (alias oracle)
- (deps (source_tree ../examples/Modules) ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+ (deps (source_tree ../examples/Modules) ../proofs/Branches.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
        ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean
        data/demo.ndjson data/ctor-type-names-own-ctor.ndjson)
  (action
   (progn
    (run lean ../proofs/Kernel.lean)
+   (run lean ../proofs/Branches.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Branches.lean)
    (run %{bin:leanox} native --no-axioms --oracle ../examples/Patterns.lean)
    (run lean ../proofs/Bulk.lean)
    (run %{bin:leanox} native --no-axioms --oracle ../proofs/Bulk.lean)

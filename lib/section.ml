@@ -80,20 +80,24 @@ let universes scope explicit collect =
   collect level;
   explicit @ List.filter (Hashtbl.mem used) scope.universes
 
+let iter_levels level =
+  let seen = Ids.create 32 in
+  let rec visit x =
+    if x.poly && not (Ids.mem seen x.id) then begin
+      Ids.add seen x.id ();
+      match x.node with
+      | Sort u -> level u
+      | Const (_,us) -> List.iter level us
+      | Proj (_,_,t) -> visit t
+      | Pi (u,v) | Lam (u,v) | App (u,v) -> visit u; visit v
+      | Let (t,u,v) -> visit t; visit u; visit v
+      | _ -> ()
+    end in
+  visit
+
 let parameters scope explicit ty value =
   universes scope explicit (fun level ->
-    let seen = Ids.create 32 in
-    let rec visit x =
-      if x.poly && not (Ids.mem seen x.id) then begin
-        Ids.add seen x.id ();
-        match x.node with
-        | Sort u -> level u
-        | Const (_,us) -> List.iter level us
-        | Proj (_,_,t) -> visit t
-        | Pi (u,v) | Lam (u,v) | App (u,v) -> visit u; visit v
-        | Let (t,u,v) -> visit t; visit u; visit v
-        | _ -> ()
-      end in
+    let visit = iter_levels level in
     visit ty; Option.iter visit value)
 
 let inductive_params (cmd:Parser.command) =

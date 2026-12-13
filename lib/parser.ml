@@ -6,8 +6,6 @@ type pattern =
   | Alias of string * pattern
   | Rest
 
-type simp_arg = Use | Reverse | Erase | AllHyps
-
 type term =
   | Ref of string * Level.t list
   | Explicit of string * Level.t list
@@ -46,19 +44,27 @@ type term =
   | Cases of bool * term * (pattern list * term) list
   | Contradiction
   | Injection of string * string list * term option
-  | Simp of bool * (simp_arg * string) list * string option * term
+  | Simp of bool * simp_arg list * string option * term
+  | Simpa of bool * simp_arg list * term option
+  | SimpAll of bool * simp_arg list * term
   | Rcases of term * (string * term) list
   | Change of term * term
   | Rewrite of (bool * term) list * term
   | Anonymous of term list
   | Conditional of string option * term * term * term
-  | Refine of term * term list
+  | ProofBlock of string * term
+  | Refine of term * goals
+  | CaseGoals of bool * term * goals
   | SplitIf of (string * term) option * term * term
   | Unfold of string * term
   | Rename of string * term
   | Complete of term
   | Select of int
   | Bounds | Hole | Decide | Refl | Assumption
+
+and simp_arg = Use of bool * term | Erase of string | AllHyps
+
+and goals = Scripts of term list | Each of term
 
 and helper = {
   short : string;
@@ -122,7 +128,7 @@ type command = {
   binders : Env.binder list; ty : term option; value : term option; inductives : inductive list;
 }
 
-type stream = { tokens : token iarray; mutable pos : int; stop : int; dots : int ref option }
+type stream = { tokens : token iarray; mutable pos : int; stop : int; dots : int ref option; proofs : int ref }
 let current st = Iarray.get st.tokens st.pos
 let peek st = if st.pos >= st.stop then "" else (current st).text
 let error st msg =
@@ -508,7 +514,11 @@ let rec term st =
             let v = match ty with None -> v | Some ty -> Typed (v,ty) in
             Match ([v],[[p],body])
       end
-  | "by" -> ignore (pop st); tactic st
+  | "by" ->
+      ignore (pop st);
+      incr st.proofs;
+      let id = "_proof_" ^ string_of_int !(st.proofs) in
+      ProofBlock (id,tactic st)
   | "match" ->
       ignore (pop st);
       let xs = comma_sep st term in
@@ -631,7 +641,7 @@ and before_next st start =
 and alternatives st arity = parse_alts st arity term
 
 and tactic_start = function
-  | "injection" | "contradiction" | "simp" | "rcases" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "assumption"
+  | "injection" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "assumption"
   | "rfl" | "refine" | "apply" | "constructor" | "left" | "right"
   | "by_cases" | "split" | "unfold" | "rename_i"
   | "have" | "let" | "decide" | "exfalso" -> true
@@ -640,7 +650,23 @@ and tactic_start = function
 (* A bullet owns its indented block. Nested tactic calls can only
    consume goals in that block, even when the next bullet is empty. *)
 and subgoals st start =
-  ignore (eat st ";");
+  if eat st "<;>" || eat st "all_goals" then begin
+    (* A semicolon after the right tactic belongs to the outer script.
+       Only an explicit group can put a sequence in every branch. *)
+    let sub = block st start in
+    let rec ending i depth =
+      if i>=sub.stop then sub.stop else
+      match (Iarray.get sub.tokens i).text with
+      | ";" | ")" when depth=0 -> i
+      | "(" | "[" | "#[" | "{" | "⟨" -> ending (i+1) (depth+1)
+      | ")" | "]" | "}" | "⟩" -> ending (i+1) (depth-1)
+      | _ -> ending (i+1) depth in
+    let sub = {sub with stop=ending sub.pos 0} in
+    let script = tactic sub in
+    st.pos <- sub.pos;
+    Each script
+  end else
+  let () = ignore (eat st ";") in
   let rec blocks acc =
     if peek st = "·" then begin
       let bullet = current st in
@@ -653,10 +679,14 @@ and subgoals st start =
     end else if tactic_start (peek st) && (current st).column >= start.column then
       let script = tactic st in blocks (script::acc)
     else List.rev acc
-  in blocks []
+  in Scripts (blocks [])
 
 and tactic st =
   match peek st with
+  | "(" ->
+      ignore (pop st);
+      let body = tactic st in
+      need st ")"; body
   | "contradiction" -> ignore (pop st); Contradiction
   | "injection" ->
       ignore (pop st);
@@ -675,22 +705,28 @@ and tactic st =
         let id = name st in
         id :: (if eat st "|" then names () else []) in
       let ids = names () in
-      let proofs = subgoals st start in
+      let proofs = match subgoals st start with
+        | Each script -> List.map (fun _ -> script) ids
+        | Scripts proofs -> proofs in
       if List.length ids <> List.length proofs then error st "wrong number of rcases proofs";
       Rcases (p,List.combine ids proofs)
-  | "simp" ->
-      ignore (pop st);
+  | "simp" | "simpa" | "simp_all" ->
+      let kind = pop st in
       let only = eat st "only" in
       let ids = if eat st "[" then begin
         let ids = comma_sep st (fun st ->
-          if eat st "*" then AllHyps,"" else
-          let arg = if eat st "-" then Erase
-            else if eat st "←" || eat st "<-" then Reverse else Use in
-          arg,name st) in need st "]"; ids
+          if eat st "*" then AllHyps else
+          if eat st "-" then Erase (name st) else
+          let backward = eat st "←" || eat st "<-" in
+          Use (backward,term st)) in need st "]"; ids
       end else [] in
-      let loc = if eat st "at" then Some (name st) else None in
+      if kind="simpa" then
+        Simpa (only,ids,if eat st "using" || eat st "using!" then Some (term st) else None)
+      else
+      let loc = if kind="simp" && eat st "at" then Some (name st) else None in
       ignore (eat st ";");
-      Simp (only,ids,loc,if tactic_start (peek st) then tactic st else Refl)
+      let next = if tactic_start (peek st) then tactic st else Refl in
+      if kind="simp_all" then SimpAll (only,ids,next) else Simp (only,ids,loc,next)
   | "decide" -> ignore (pop st); Decide
   | "unfold" | "rename_i" ->
       let kind = pop st in
@@ -704,7 +740,8 @@ and tactic st =
         let sub = block st start in
         let p = term sub in st.pos <- sub.pos; Some (id,p) in
       (match subgoals st start with
-       | [yes;no] -> SplitIf (cond,yes,no)
+       | Each next -> SplitIf (cond,next,next)
+       | Scripts [yes;no] -> SplitIf (cond,yes,no)
        | _ -> error st "expected two case proofs")
   | "have" | "let" ->
       let start = current st in
@@ -736,9 +773,12 @@ and tactic st =
       let goal = before_next st start in
       Change (goal,tactic st)
   | "cases" | "induction" ->
+      let start = current st in
       let induction = pop st = "induction" in
-      let major = term st in
-      need st "with";
+      let sub = block st start in
+      let major = term sub in
+      st.pos <- sub.pos;
+      if not (eat st "with") then CaseGoals (induction,major,subgoals st start) else
       let column = (current st).column in
       let rec loop acc =
         if peek st <> "|" || (current st).column < column then List.rev acc
@@ -769,10 +809,10 @@ and tactic st =
   | "intro" ->
       ignore (pop st);
       let rec vars acc = match peek st with
-        | s when s=";" || tactic_start s -> List.rev acc
+        | s when s=";" || s="<;>" || tactic_start s -> List.rev acc
         | _ -> vars ((name st,None)::acc)
       in
-      let args = vars [] in ignore (eat st ";"); lambdas args (tactic st)
+      let args = vars [] in ignore (eat st ";" || eat st "<;>"); lambdas args (tactic st)
   | _ -> error st "unsupported tactic"
 
 and binary st min_prec =
@@ -879,7 +919,7 @@ and interpolate st ty fn =
   let convert = function
     | Lit s -> Apply (global fn,Text s)
     | Embedded tokens ->
-        let sub = {tokens;pos=0;stop=Iarray.length tokens-1;dots=st.dots} in
+        let sub = {tokens;pos=0;stop=Iarray.length tokens-1;dots=st.dots;proofs=st.proofs} in
         let arg = term sub in
         if peek sub<>"" then error sub "unexpected token in interpolation";
         Apply (global fn,arg) in
@@ -1263,13 +1303,22 @@ let reference_rank ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ign
     | NameLit _ | DeclName | Character _ | Bounds | Contradiction | Text _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
     | Conditional (name,x,y,z) -> let k = rank x in let j = under name y in max k (max j (under name z))
     | SplitIf (p,x,y) ->
-        max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (max (rank x) (rank y))
+        max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (if x==y then rank x else max (rank x) (rank y))
     | Unfold (id,x) -> max (reference id) (rank x)
-    | Rename (_,x) | Complete x -> rank x
-    | Refine (x,xs) -> List.fold_left (fun n y -> max n (rank y)) (rank x) xs
-    | Simp (only,ids,_,next) ->
+    | ProofBlock (_,x) | Rename (_,x) | Complete x -> rank x
+    | Refine (x,goals) | CaseGoals (_,x,goals) ->
+        let xs = match goals with Each y -> [y] | Scripts xs -> xs in
+        List.fold_left (fun n y -> max n (rank y)) (rank x) xs
+    | (Simp (only,ids,_,_) | Simpa (only,ids,_) | SimpAll (only,ids,_)) as script ->
         if not only then simp ();
-        List.fold_left (fun k (_,id) -> if id="" then k else max k (reference id)) (rank next) ids
+        let k = match script with
+          | Simp (_,_,_,next) | SimpAll (_,_,next) -> rank next
+          | Simpa (_,_,proof) -> optional proof
+          | _ -> assert false in
+        List.fold_left (fun k -> function
+          | AllHyps -> k
+          | Erase id -> max k (reference id)
+          | Use (_,proof) -> max k (rank proof)) k ids
     | Injection (id,ids,next) ->
         let h = lookup id in
         let saved = !bound in
@@ -1388,6 +1437,11 @@ let command ~documented ~protected_ ~visibility ~expose ~inline_attr ~simp_attr 
           Some (wrap bs (where_decls st body))
         end in
         let auxiliaries = helper_names value in
+        (* Reserve one slot per proof block before parallel elaboration.
+           The actual number depends on visibility and the inferred type. *)
+        let auxiliaries = if kind="def" || kind="instance" then
+            List.init !(st.proofs) (fun i -> "_proof_" ^ string_of_int (i+1)) @ auxiliaries
+          else auxiliaries in
         {scope;visibility;protected_;documented;expose;simp_attr;auxiliaries;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
   in
   if peek st <> "" then error st "unexpected token";
@@ -1458,7 +1512,7 @@ let read buf =
       let acc = push_token acc t in
       go acc (next ~history:acc buf) in
   let tokens = go prefix first in
-  modular,initial,imports,{tokens;pos=0;stop=Iarray.length tokens - 1;dots=None}
+  modular,initial,imports,{tokens;pos=0;stop=Iarray.length tokens - 1;dots=None;proofs=ref 0}
 
 (* Generated declarations travel through the same scheduling, visibility
    and module writer paths as explicit instances. *)
@@ -1513,7 +1567,7 @@ let body ?pool ~jobs source =
   let starts = boundaries tokens source.pos in
   if Iarray.get starts 0 <> source.pos then error source "expected a native command";
   let spans = Iarray.init (Iarray.length starts-1) (fun i ->
-    {tokens;pos=Iarray.get starts i;stop=Iarray.get starts (i+1);dots=None}) in
+    {tokens;pos=Iarray.get starts i;stop=Iarray.get starts (i+1);dots=None;proofs=ref 0}) in
   Parallel.init ?pool ~jobs ~grain:1 (Iarray.length spans) (fun i ->
     let st = Iarray.get spans i in
     let documented = (current st).documented in

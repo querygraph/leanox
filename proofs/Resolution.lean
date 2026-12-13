@@ -85,6 +85,13 @@ inductive Box {α : Type} [Inhabited α] where
 def boxed (n : Nat) : Box (α := Nat) := Box.wrap n
 theorem wrapValue : boxed 9 = Box.wrap 9 := rfl
 
+section
+variable {α : Type u} {β : Type v}
+set_option autoImplicit false
+def first (a : α) (_b : β) := a
+theorem first_eq (a : α) (b : β) : first a b = a := rfl
+end
+
 def autoAgain (x : α) := x
 theorem test : total [1,2,3] = 4 := rfl
 

@@ -203,13 +203,20 @@ let () =
       let env = native jobs file in
       let results = Kernel.run ~jobs ~fuel:500000 env in
       require (Iarray.for_all Option.is_none results) file)
-      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
+      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
        "../proofs/Tactics.lean";"../examples/Implicit.lean";"../examples/Demo.lean";"../examples/Inductive.lean";"../examples/Equations.lean";"../proofs/Equations.lean"];
     let env = native jobs "../examples/Native.lean" in
     require (Kernel.evaluate ~fuel:500000 env "sumSquares" ["7";"24"] = "625") "native eval")
     [1;2;4];
   rejects "def f (n : Nat) := n\ndef bad := f (m := 1)";
   rejects "def f (n : Nat) := n\ndef bad := f (n := 1) (n := 2)";
+  rejects "theorem bad (p q : Prop) (h : p ∨ q) : p := by cases h <;> assumption";
+  rejects "theorem bad (p : Prop) (h : p ∨ p) : p := by cases h <;> rename_i hp; exact hp";
+  rejects "theorem bad (n : Nat) : n = 0 := by cases n <;> rfl";
+  rejects "theorem bad (p q : Prop) (h : p) : p ∧ q := by constructor <;> assumption";
+  rejects "theorem bad (x : Bool) : x = x := by cases x\n  · rfl";
+  rejects "theorem bad (p q : Prop) (h : p) : q := by simpa using h";
+  rejects "theorem bad (x y : Nat) (h : x = y) : y = 0 := by simp_all";
   rejects "def bad (n : Nat) := n 3";
   rejects "def bad (n : Nat) := n >> n";
   rejects "def bad := some 2 <|> some true";
@@ -248,6 +255,8 @@ let () =
   rejects "namespace N\ndef x := 4\nexport N (x)\nend N";
   rejects "def A.x := 4\ndef B.x := 5\nexport A (x)\nexport B (x)\ndef bad := x";
   rejects "def A.x := 4\ndef a := 7\ndef b := a\ndef c := b + x\nexport A (x)";
+  rejects "variable {α : Type u}\ndef bad.{u} (β : Type u) := β";
+  rejects "variable {α : Type u}\nset_option autoImplicit false\ndef bad (a : α) (β : Type u) := a";
   rejects "set_option autoImplicit false in\ndef bad (x : α) := x";
   rejects "set_option autoImplicit false\nset_option autoImplicit true in\ndef ok (x : α) := x\ndef bad (y : β) := y";
   rejects "variable (p : Prop) (h : p)\ninclude h in\ntheorem ok : p := h\ntheorem bad : p := h";

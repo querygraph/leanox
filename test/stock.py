@@ -18,6 +18,21 @@ def construction_names(owner):
 
 files = [
     ("Init/Data/Fin/Log2", "Fin.log2"),
+    ("Init/Data/Fin/MinMax", "--defeq", "Fin.instMin", "Fin.instMax", "--signatures",
+     "Fin.val_min", "Fin.val_max"),
+    ("Init/Data/Nat/Order", "Nat.instIsLinearOrder", "Nat.instLawfulOrderLT",
+     "Nat.instLawfulOrderMin", "Nat.instLawfulOrderMax"),
+    ("Init/Data/Nat/Package", "Nat.instLawfulOrderBEq"),
+    ("Init/Data/String/Lemmas/Hashable", "String.hash_eq", "String.Slice.hash_eq",
+     "String.Slice.instLawfulHashable"),
+    ("Init/Data/String/Lemmas/TakeDrop", "--convert",
+     "String.Slice.toList_copy_dropEnd", "String.Slice.toList_copy_takeEnd",
+     "String.toList_copy_dropEnd", "String.toList_copy_takeEnd", "--signatures",
+     "String.Slice.drop_eq_sliceFrom", "String.Slice.toList_copy_drop",
+     "String.Slice.dropEnd_eq_sliceTo", "String.Slice.take_eq_sliceTo",
+     "String.Slice.toList_copy_take", "String.Slice.takeEnd_eq_sliceFrom",
+     "String.drop_toSlice", "String.toList_copy_drop", "String.dropEnd_toSlice",
+     "String.take_toSlice", "String.toList_copy_take", "String.takeEnd_toSlice"),
     ("Init/Data/OfScientific/Basic", "OfScientific"),
     ("Init/Grind/ToInt", "Lean.Grind.ToInt"),
     ("Init/Data/Option/Coe", "optionCoe"),
@@ -450,7 +465,7 @@ if "--coverage" in options:
     report(options[options.index("--coverage") + 1])
     sys.exit(0)
 
-for path, *names in files if "--full" in options else files[:14]:
+for path, *names in files if "--full" in options else files[:19]:
     with tempfile.TemporaryDirectory() as directory:
         # Keep the installed module name, including the project prefix
         # used for generated names. Isolate the source so dependencies
@@ -466,7 +481,7 @@ for path, *names in files if "--full" in options else files[:14]:
             run([extensions, names.pop(0), out, lib / (path + ".olean")], check=True)
             if not names:
                 continue
-        if names[0] in ("--defeq", "--helper", "--cases"):
+        if names[0] in ("--defeq", "--helper", "--cases", "--convert"):
             names.insert(1, path.replace("/", "."))
         run(["lean", "--run", Path(__file__).with_name("Stock.lean"),
              out, lib / (path + ".olean"), *names], check=True)

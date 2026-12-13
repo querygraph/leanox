@@ -125,7 +125,7 @@ let subsumes lookup a b =
   | Axiom,Axiom -> proposition lookup x.ty
   | _ -> false
 
-let index ~jobs ?(include_defaults=false) ?(eager=fun _ -> true) ?(include_private=fun _ -> false) ~full sources =
+let index ~jobs ?(include_extra=fun _ -> false) ?(include_defaults=false) ?(eager=fun _ -> true) ?(include_private=fun _ -> false) ~full sources =
   let count = Iarray.length sources in
   let decoders = Iarray.mapi (fun i src -> create src i count) sources in
   (* A worker owns its module's pointer caches. Rooted reads defer term
@@ -154,9 +154,15 @@ let index ~jobs ?(include_defaults=false) ?(eager=fun _ -> true) ?(include_priva
         Hashtbl.add slots n slot;
         if full && slot.header.safety <> Unsafe &&
            (not slot.internal ||
+            (slot.header.safety = Safe && include_extra n) ||
             (include_defaults && String.ends_with ~suffix:"._default" n &&
              not (String.starts_with ~prefix:"_private." n)) ||
-            (include_private slot.owner && String.starts_with ~prefix:"_private." n))
+            (* import all exposes the private logical declarations.
+               Compiler-only partial workers are not extra roots. If a
+               user selects one, or a checked term depends on it, decode
+               still rejects that edge just as it rejects unsafe code. *)
+            (include_private slot.owner && slot.header.safety=Safe &&
+             String.starts_with ~prefix:"_private." n))
         then roots := n::!roots
     | Some old ->
         let a = get slot and b = get old in
@@ -244,8 +250,8 @@ let snapshot graph =
         [src.path,main.data;src.path ^ ".server",server.data;src.path ^ ".private",private_.data]
     | _ -> assert false)
 
-let environment ?(include_defaults=false) ~jobs ~roots graph =
-  let find,defaults,decoders = index ~jobs ~include_defaults ~full:(roots=[]) graph.sources in
+let environment ?include_extra ?(include_defaults=false) ~jobs ~roots graph =
+  let find,defaults,decoders = index ~jobs ?include_extra ~include_defaults ~full:(roots=[]) graph.sources in
   let ds = order find (if roots=[] then defaults else roots) in
   let last_id = Iarray.fold_left (fun n d -> max n d.arena.next) 0 decoders in
   Env.of_list ~last_id ds

@@ -40,19 +40,44 @@ let discharge c ctx (s:Constraints.constraints) =
                 if defeq c (infer c false v) goal then Some v else None) ctx
           | _ -> None in
         Option.iter (fun p -> s.values <- (x,p)::s.values) proof in
-  List.iter (fun x -> if Unify.find s.values x=None then solve x) s.vars
+  (* An order lemma may require class parameters absent from its lhs.
+     Solve them in telescope order so later classes see the same
+     dictionaries that were matched in the candidate. *)
+  let search = lazy (Synth_instance.create ~candidates:Application.candidates c ctx) in
+  let rec fill kinds = function
+    | [] -> ()
+    | x::xs ->
+        let kind,rest = Env.next_binder kinds in
+        if Unify.find s.values x=None then begin
+          if kind=Env.Instance then
+            match resolve (local_type x) with
+            | Some goal ->
+                let dict = Synth_instance.require (Lazy.force search) goal in
+                s.values <- (x,dict)::s.values
+            | None -> ()
+          else solve x
+        end;
+        fill rest xs in
+  fill s.d.binders s.vars
 
 (* A bare polymorphic theorem such as List.all_append may determine
    every implicit argument only after a rewrite occurrence is chosen. *)
 let specialize_rule ?(root_only=false) ?conditions ?accept c ~backward proof goal =
   let ty = match proof with Proof p -> infer c true p | Lemma (d,_) -> d.ty in
   let vars,body = Recursor.binders c ~reduce:true ty in
-  let _,_,x,y = equality c body in
+  let iff,x,y = match spine body with
+    | {node=Const ("Iff",_);_},[x;y] -> true,x,y
+    | _ -> let _,_,x,y = equality c body in false,x,y in
   let pattern = if backward then y else x in
   (* Avoid normalizing unrelated applications while looking for a
      simp match. Arithmetic methods can have extra dictionary arguments.
      Conversion below still has to justify every accepted match. *)
   let matches_head = match conditions,spine pattern with
+    (* An induction hypothesis may still mention a recursive definition
+       after simp [f] has exposed the recursor in the goal. A closed
+       local equation needs no pattern inference. Check conversion. *)
+    | Some _,_ when vars=[] && (match proof with Proof _ -> true | _ -> false) ->
+        (fun _ -> true)
     | Some _,({node=Const (head,_);_},pats) ->
         let arity = List.length pats in
         (* Treat Nat literals as discrimination keys. In particular a
@@ -124,6 +149,12 @@ let specialize_rule ?(root_only=false) ?conditions ?accept c ~backward proof goa
               let args = List.map (Unify.get s.values) vars in
               let us = Application.levels s in
               apps c.a (mk c (Const (d.name,us))) args in
+        (* Only a checked propext can turn an equivalence into an
+           equality for transport. The axiom-free prelude omits it. *)
+        let p = if not iff then p else
+          match spine (whnf c (infer c true p)) with
+          | {node=Const ("Iff",_);_},[a;b] -> Recursor.app c "propext" [] [a;b;p]
+          | _ -> raise Unify.Mismatch in
         let u,a,x,y = equality c (infer c true p) in
         if not (defeq c a (infer c true candidate)) then raise Unify.Mismatch;
         if not (defeq c (if backward then y else x) candidate) then raise Unify.Mismatch;
@@ -467,7 +498,7 @@ let indexed c ctx erased goal =
 
 (* For a hypothesis the proof flows forward, whereas a simplified
    target consumes the proof of the new goal on the way back. *)
-let simplify c ctx ~only ~resolve ids hyp goal finish =
+let simplify c ctx ~only ~resolve ~synth ids hyp goal finish =
   let defs = ref [] and lemmas = ref [] and erased = ref [] in
   let add ?(perm=false) backward rule = lemmas := (backward,perm,rule)::!lemmas in
   let global backward d = match d.Env.kind with
@@ -475,6 +506,7 @@ let simplify c ctx ~only ~resolve ids hyp goal finish =
         if backward then fail "cannot reverse definition %s" d.name;
         defs := d::!defs
     | _ ->
+        if backward then erased := d.name :: !erased;
         let perm = match Simp_index.equation d.ty with
           | Some (a,b) -> Simp_index.perm a b
           | None -> false in
@@ -483,16 +515,19 @@ let simplify c ctx ~only ~resolve ids hyp goal finish =
     if Option.fold ~none:false ~some:((==) h) hyp then fail "cannot simplify a hypothesis with itself";
     add backward (Proof h) in
   List.iter (function
-    | Parser.Erase,id -> erased := resolve id :: !erased
-    | AllHyps,_ ->
+    | Parser.Erase id -> erased := resolve id :: !erased
+    | AllHyps ->
         List.iter (fun (_,h) ->
-          if not (Option.fold ~none:false ~some:((==) h) hyp) && Option.is_some (Simp_index.equation (infer c false h))
+          if not (Option.fold ~none:false ~some:((==) h) hyp) && Option.is_some (Simp_index.equation (whnf c (infer c false h)))
           then local false h) ctx
-    | arg,id ->
-        let backward = arg=Parser.Reverse in
-        match List.assoc_opt id ctx with
-        | Some h -> local backward h
-        | None -> global backward (lookup c (resolve id))) ids;
+    | Use (backward,Ref (id,[])) ->
+        (match List.assoc_opt id ctx with
+         | Some h -> local backward h
+         | None -> global backward (lookup c (resolve id)))
+    | Use (backward,t) ->
+        let h = synth t in
+        ignore (infer c true h);
+        local backward h) ids;
   if not only then List.iter (fun id ->
     if not (List.mem id !erased) then Option.iter (global false) (Env.find c.env id))
     ["Nat.zero_max";"Nat.max_self";"Nat.add_zero";"Nat.zero_add";"ite_self"];
@@ -520,12 +555,50 @@ let simplify c ctx ~only ~resolve ids hyp goal finish =
             simplify (depth+1) (Some value) (replace c target y goal)
   in simplify 0 hyp goal
 
+(* Iterate over nondependent proofs. Each changed hypothesis gets a
+   fresh local whose let value is the forward transport of the old one.
+   Leave dependent proofs intact so that no type loses its referent. *)
+let simplify_context c ~only ~resolve ~synth ids ctx goal finish =
+  let rec pass fuel ctx =
+    if fuel=0 then fail "simp_all exceeded pass limit";
+    let rec visit changed before = function
+      | [] ->
+          if changed then pass (fuel-1) (List.rev before) else finish (List.rev before)
+      | ((name,h) as item)::after ->
+          let skip () = visit changed (item::before) after in
+          let ty = infer c false h in
+          let depends (_,v) = Matcher.occurs h (infer c false v) in
+          if not (is_prop c ty) || Matcher.occurs h goal ||
+             List.exists depends before || List.exists depends after then skip ()
+          else
+            let ctx = List.rev_append before (item::after) in
+            simplify c ctx ~only ~resolve ~synth ids (Some h) ty (fun value result ->
+              if same ty result then skip () else
+              let local = fresh c.a result in
+              let body = visit true ((name,local)::before) after in
+              mk c (Let (result,Option.get value,abstract c.a local body)))
+    in visit false [] ctx
+  in pass 64 ctx
+
 let finish_simp c ctx goal =
-  let close_goal ctx goal =
+  let rec close_goal ctx goal =
+    tick c;
     match List.find_opt (fun (_,v) -> defeq c (infer c false v) goal) ctx with
     | Some (_,v) -> v
     | None when defeq c goal (const c "True") -> const c "True.intro"
     | None ->
+        match spine goal with
+        | {node=Const ("Or",_);_},[p;q] ->
+            (match close_goal ctx p with
+             | h -> Recursor.app c "Or.inl" [] [p;q;h]
+             | exception Failure _ when c.fuel>0 ->
+                 Recursor.app c "Or.inr" [] [p;q;close_goal ctx q])
+        | {node=Const ("And",_);_},[p;q] ->
+            Recursor.app c "And.intro" [] [p;q;close_goal ctx p;close_goal ctx q]
+        | {node=Const ("Iff",_);_},[p;q] when defeq c p q ->
+            let id t = mk c (Lam (t,mk c (Bound 0))) in
+            Recursor.app c "Iff.intro" [] [p;q;id p;id q]
+        | _ ->
         let u,ty,x,y = equality c goal in
         if defeq c x y then Recursor.app c "Eq.refl" [u] [ty;x]
         else

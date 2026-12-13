@@ -9,6 +9,7 @@ open Type_checker
 
 type t = {
   root : string;
+  abstract_proofs : bool;
   parent : string;
   replacements : Term.t Ids.t;
   calls : decl Ids.t;
@@ -16,10 +17,10 @@ type t = {
   mutable declarations : decl list;
 }
 
-let create (cmd:Parser.command) vs =
+let create ~abstract_proofs (cmd:Parser.command) vs =
   let kinds = Ids.create 8 in
   List.iter (fun (_,k,x) -> Ids.add kinds x.id k) vs;
-  {root=cmd.name;parent=Parser.helper_parent cmd;kinds;replacements=Ids.create 4;calls=Ids.create 4;declarations=[]}
+  {root=cmd.name;abstract_proofs;parent=Parser.helper_parent cmd;kinds;replacements=Ids.create 4;calls=Ids.create 4;declarations=[]}
 
 let parent state name = if state.root=name then state.parent else name
 

@@ -215,7 +215,7 @@ let result_type ~scope c ~synth ctx values alternatives =
         | exception Failure _ when c.fuel > 0 -> try_branch rest
   in try_branch alternatives
 
-let compile ~scope ?(induction=false) c ~leaf ~ctx ~root ~call ~expected values alternatives =
+let compile ~scope ?(induction=false) ?branches c ~leaf ~ctx ~root ~call ~expected values alternatives =
   let rows = List.map (fun (patterns,rhs) ->
     {patterns;rhs;bindings=[];used=ref false}) alternatives in
   let rec solve induction ctx root call expected values rows =
@@ -223,7 +223,7 @@ let compile ~scope ?(induction=false) c ~leaf ~ctx ~root ~call ~expected values 
     match rows,values with
     | [],[major] ->
         let ty,parent,us,names,args = family c major in
-        if names<>[] then fail "non-exhaustive pattern match";
+        if names<>[] && Option.is_none branches then fail "non-exhaustive pattern match";
         split induction ctx root call expected major ty [] parent us args []
     | [],_ -> fail "non-exhaustive pattern match"
     | row::_,[] ->
@@ -293,7 +293,7 @@ let compile ~scope ?(induction=false) c ~leaf ~ctx ~root ~call ~expected values 
       | _ -> None
     in
     let changing = match recursive with
-      | None when induction ->
+      | None when induction || Option.is_some branches ->
           (* Revert dependent hypotheses into the motive in telescope order.
              This makes them available at each recursive index as well. *)
           List.fold_left (fun acc (_,x) ->
@@ -387,7 +387,7 @@ let compile ~scope ?(induction=false) c ~leaf ~ctx ~root ~call ~expected values 
         | Compare _ -> assert false
       in
       let rows = List.filter_map specialize actions in
-      if rows = [] then fail "missing alternative for %s" rule.ctor;
+      if rows = [] && Option.is_none branches then fail "missing alternative for %s" rule.ctor;
       let call = match recursive with
         | None ->
             (match call,history with
@@ -408,8 +408,15 @@ let compile ~scope ?(induction=false) c ~leaf ~ctx ~root ~call ~expected values 
               field,ih) ihs in
             Some {formals;signature;major;indices;changing;hypotheses;dependent;history}
       in
-      let body = solve false (subst_ctx ctx) None call expected
-        (columns @ List.map (replace c subst) tail) rows in
+      let body = match branches with
+        | None -> solve false (subst_ctx ctx) None call expected
+            (columns @ List.map (replace c subst) tail) rows
+        | Some script ->
+            (* The same tactic syntax is elaborated separately under
+               each specialized motive. Include inaccessible fields and
+               induction hypotheses for assumption, simp [*], rename_i. *)
+            let ctx = List.fold_left (fun ctx x -> ("$case",x)::ctx) (subst_ctx ctx) columns in
+            leaf ctx call expected (script rule.ctor) in
       let branch = close c.a ~lambda:true (fields @ ihs @ changed) body in
       expect c branch domain;
       mk c (App (f,branch))

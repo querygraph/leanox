@@ -7,7 +7,8 @@ open Env
 let rec equation ty = match ty.node with
   | Pi (_,body) -> equation body
   | _ -> match spine ty with
-    | {node=Const ("Eq",_);_},[_;lhs;rhs] -> Some (lhs,rhs)
+    | {node=Const ("Eq",_);_},[_;lhs;rhs]
+    | {node=Const ("Iff",_);_},[lhs;rhs] -> Some (lhs,rhs)
     | _ -> None
 
 let pattern d =
@@ -37,6 +38,12 @@ let perm lhs rhs =
 
 let source ~theorem priority d =
   if theorem then
+    (* Source export currently writes the theorem itself, whereas Lean
+       stores a separate equality lemma for a simp equivalence. *)
+    let rec equality ty = match ty.node with
+      | Pi (_,body) -> equality body
+      | _ -> match (fst (spine ty)).node with Const ("Eq",_) -> true | _ -> false in
+    if not (equality d.ty) then failwith ("expected a simp equality: " ^ d.name) else
     match equation d.ty,pattern d with
     | Some (x,y),Some _ ->
         SimpTheorem {origin=d.name;priority;post=true;inv=false;perm=perm x y}
