@@ -2,9 +2,17 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
-## 2026-12-13 · 36d6868 · Capitola
+## 2026-12-13 · d998deb · Capitola
 
 **Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon. Keep routine quota reports quiet until about 5% remaining per user request.
+
+e0ccba6 supports a pending proof premise across successive rw steps. Standard Lean trace in _build/resume/rw-HtLmb2Tx/Trace.lean. Index proofs can be inferred when the rewritten equality closes. The implementation handles one remaining side proof with a continuation. Multiple unresolved premises and arbitrary main-goal scripts still need work. Regression tests passed including rejection of a missing premise. Full distributed stock verification at e0ccba6 includes BVDecide Operations/Eq, checked by kernel conversion for mkEq. Verified 144 distinct passes, 1429 signatures, 713 structural bodies and 21 by conversion in _build/resume/rewrite-cGWHkqtX. Capitola 73 in 213 s and Morrobay 71 in 183 s plus 17 s build.
+
+Latest revision adds quantified local simp facts, including a direct proof path for the axiom-free prelude. Fixed an induction regression by exposing reducible equality heads. Release dune runtest passed (test2.log). Verified Operations/Reverse separately on the final revision, three declarations replayed, two signatures and blastReverse by conversion (_build/resume/reverse-stock.log). Suite now contains 145 modules. No single 145-module run yet. No live jobs.
+
+Next, try Operations/Append, Extract, GetLsbD and Replicate. Their structure declarations use implicit fields such as {lw : Nat}. Preserve field metadata, reconstruct hidden arguments for anonymous constructors and handle dependent transport in Append. Keep running the 1% guard.
+
+## 2026-12-13 · 36d6868 · Capitola
 
 f09e301 preserves nested callback binder kinds through source elaboration and module IO. Both explicit and unconstrained negative controls rejected. Standard Lean and Leanox imported the generated SectionUniverses callback module and checked its consumer. Full suite on this revision passed 143 distinct modules with 1427 signatures, 713 structural and 20 converted bodies, 688 constructor combinations and one Option proof. Verified plans and logs in _build/resume/callbacks-xfXOD4cj. Capitola 73 in 171 s, Morrobay 70 in 187 s plus 20 s build. Parser still 483/2419.
 
