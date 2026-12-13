@@ -494,6 +494,8 @@ def atOne [b : Bridge Id.{1}] := b.run
   rejects "def f := go [2] where go : List Nat → Nat | [] => 0 | [_] => 1 | x::xs => go (x::xs)";
   rejects "@[unknown_attr] def bad := 0";
   rejects "inductive NoBase where | next (x : NoBase) deriving Inhabited";
+  rejects "structure Hidden where\n  {n : Nat}\n  b : Bool\ndef bad : Hidden := { b := true }";
+  rejects "structure Hidden where\n  {n : Nat}\n  i : Fin n\n  j : Fin n\ndef bad (i : Fin 2) (j : Fin 3) : Hidden := { i := i, j := j }";
   rejects "structure Need where n : Nat; b : Bool := true\ndef bad : Need := {}";
   rejects "structure Cycle where a : Nat := b; b : Nat := a\ndef bad : Cycle := {}";
   rejects "structure Self where x : Nat := x";

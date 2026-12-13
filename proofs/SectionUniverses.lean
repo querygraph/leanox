@@ -117,6 +117,21 @@ structure PackedFin where
 
 def packIndex {n : Nat} (i : Fin n) : PackedFin := ⟨i⟩
 
+def packRecord {n : Nat} (i : Fin n) : PackedFin := { index := i }
+
+theorem packRecord_width {n : Nat} (i : Fin n) : (packRecord i).width = n := rfl
+
+structure TwoWidths where
+  {leftWidth : Nat}
+  {rightWidth : Nat}
+  left : Fin leftWidth
+  right : Fin rightWidth
+
+def packTwo {n m : Nat} (i : Fin n) (j : Fin m) : TwoWidths :=
+  { right := j, left := i }
+
+theorem packTwo_eq {n m : Nat} (i : Fin n) (j : Fin m) : packTwo i j = ⟨i, j⟩ := rfl
+
 def unpackIndex (p : PackedFin) : Nat :=
   let ⟨i⟩ := p
   i.val
@@ -132,6 +147,8 @@ structure Tagged where
   data : α
 
 def tag {n : Nat} (i : Fin n) (x : α) : Tagged (α := α) := ⟨i, x⟩
+def tagRecord {n : Nat} (i : Fin n) (x : α) : Tagged (α := α) := { data := x, key := i }
+theorem tagRecord_eq {n : Nat} (i : Fin n) (x : α) : tagRecord i x = tag i x := rfl
 end
 
 def castIndex {n m : Nat} (h : n = m) (i : Fin n) : Fin m := h ▸ i
