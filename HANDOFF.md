@@ -2,6 +2,10 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
+## 2026-12-13 · 3fa68e7 · Capitola
+
+Append passed on six domains. Lean replayed 17 declarations and checked nine signatures and the blastAppend body. The discrepancy in AppendTarget.rec was specialized Nat.add. Stock.lean now checks the precise closed dictionary application by kernel conversion before rewriting the reference and comparing the full block. A temporary negative test replacing a rule RHS with Nat.zero failed at AppendTarget.rec as expected. ToString.Basic passed again. Current selection totals 147 modules, 1,446 signatures, 714 structural bodies and 23 by conversion. These are cumulative targeted results since the last 144-module run. Rerun the distributed suite next. No jobs active.
+
 ## 2026-12-13 · 1712500 · Capitola
 
 **Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon. Keep routine quota reports quiet until about 5% remaining per user request.
