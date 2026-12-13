@@ -118,6 +118,12 @@ let reduce_beta c h args = match h.node,args with
       beta c.a body rest
   | _ -> beta c.a h args
 
+(* Delay opening when the next layer enters another scope. Small
+   bodies still benefit from the ordinary closed-expression cache. *)
+let nested_scope e = match e.node with
+  | Lam _ | Pi _ | Let _ | App (_, {node=(Lam _|Pi _|Let _);_}) -> true
+  | _ -> false
+
 let rec whnf c e =
   match e.node with
   | Pi _ | Lam _ | Sort _ | Nat _ | Str _ | Bound _ -> e
@@ -309,16 +315,16 @@ and infer c check e =
         inst c.a b x
     | Pi (d,b) ->
         let u = sort c (visit d) in
-        let v = sort c (visit (inst c.a b (fresh c.a d))) in
+        let v = sort c (infer_body c check (fresh c.a d) b) in
         mk c (Sort (Level.imax u v))
     | Lam (d,b) ->
         if check then ignore (sort c (visit d));
         let x = fresh c.a d in
-        let result = visit (inst c.a b x) in
+        let result = infer_body c check x b in
         mk c (Pi (d,abstract c.a x result))
     | Let (d,v,b) ->
         if check then (ignore (sort c (visit d)); expect c v d);
-        visit (inst c.a b v)
+        infer_body c check v b
     | Proj (s,i,x) ->
         let ty = whnf c (visit x) in
         let h,args = spine ty in
@@ -344,6 +350,66 @@ and infer c check e =
                let _,b = pi c ty in inst c.a b arg) (apply_levels c d us d.ty) (List.take params args) in
              field 0 ty
          | _ -> fail "invalid projection %s.%d" s i))
+
+(* Infer under a stack of closed substitutions. An application whose
+   codomain ignores its operand only needs the operand's type. Avoid
+   constructing that operand with all enclosing substitutions applied.
+   Each cache belongs to exactly one scope, even for sibling binders at
+   the same depth. Neither open syntax nor its ids enter c.checked. *)
+and infer_body c check x body =
+  if body.loose=0 || not (nested_scope body) then infer c check (inst c.a body x)
+  else
+  let stack = ref (Array.make 8 x) in
+  let rec scope depth value body =
+    if depth = Array.length !stack then stack := Array.append !stack !stack;
+    (!stack).(depth) <- value;
+    let n = depth+1 in
+    let cache = Ids.create 8 in
+    let close e = instantiate_prefix c.a !stack 0 n e in
+    let rec visit e =
+      if e.loose=0 then infer c check e else
+      memo_id cache e.id (fun () ->
+        tick c;
+        match e.node with
+        | Bound i when i<n -> infer c check (!stack).(n-1-i)
+        | App (f,arg) ->
+            let dom,b = pi c (visit f) in
+            if b.loose<>0 then begin
+              (* A dependent result needs the closed operand anyway.
+                 Check it through the ordinary shared cache as well. *)
+              let arg = close arg in
+              if check then expect c arg dom;
+              inst c.a b arg
+            end else begin
+              if check then begin
+                let actual = visit arg in
+                if not (defeq c actual dom) then
+                  fail "type mismatch for %s\n  inferred %s\n  expected %s"
+                    (show (close arg)) (show actual) (show dom)
+              end;
+              b
+            end
+        | Lam (d,b) ->
+            let d = close d in
+            if check then ignore (sort c (infer c true d));
+            let local = fresh c.a d in
+            let result = scope n local b in
+            mk c (Pi (d,abstract c.a local result))
+        | Pi (d,b) ->
+            let d = close d in
+            let u = sort c (infer c check d) in
+            let v = sort c (scope n (fresh c.a d) b) in
+            mk c (Sort (Level.imax u v))
+        | Let (d,v,b) ->
+            let v = close v in
+            if check then begin
+              let d = close d in
+              ignore (sort c (infer c true d)); expect c v d
+            end;
+            scope n v b
+        | _ -> infer c check (close e))
+    in visit body
+  in scope 0 x body
 
 and expect c e target =
   let actual = infer c true e in

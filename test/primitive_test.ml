@@ -119,6 +119,25 @@ let () =
   check_result (mk (App (nested,zero))) nat zero;
   let dep = redex typ (redex typ (mk (Lam (var 0,var 0))) (var 0)) nat in
   check_result dep (mk (Pi (nat,nat))) (mk (Lam (nat,var 0)));
+  (* The same Bound 0 node denotes a Nat under the left let and a
+     type under the right one. A cache keyed by depth would accept it. *)
+  let shared = var 0 in
+  let add a b = apps c.a (mk (Const ("Nat.add",[]))) [a;b] in
+  let left = mk (Let (nat,shared,shared)) in
+  let nat_from_outer = mk (App (mk (Lam (nat,nat)),shared)) in
+  let right = mk (Let (typ,nat_from_outer,shared)) in
+  let under_nat b = mk (Lam (nat,b)) in
+  let bad = under_nat (add left right) in
+  failure (fun () -> infer bad);
+  let good = under_nat (add left (mk (Let (typ,nat,var 1)))) in
+  require (same (infer good) (mk (Pi (nat,nat)))) "sibling let scopes";
+  (* Check a dependent application where the result type uses the
+     operand. Under two binders, the argument refers to the outer one. *)
+  let identity = mk (Lam (typ,mk (Lam (shared,shared)))) in
+  let dependent = mk (Lam (typ,under_nat (mk (App (identity,var 1))))) in
+  let expected = mk (Pi (typ,mk (Pi (nat,mk (Pi (var 1,var 2)))))) in
+  require (same (infer dependent) expected) "delayed dependent codomain";
+  failure (fun () -> infer (under_nat (under_nat (var 2))));
   print_endline "Primitive signatures, helpers and literal checks passed"
 
 let () =
