@@ -193,6 +193,23 @@ All 135 modules passed and replayed exactly once in each configuration. The 70 r
 
 For comparison, at `1336cf3` three four-domain builds on Intel took 249.06 seconds for 65 modules of a 133-module suite. Seven of nine batches (49 modules) were unchanged in the six-worker run. For these batches the median ratio of load plus kernel time per batch was 1.98 (six workers divided by three). Twice as many simultaneous builds gave each build half as many domains. Neither timing shows a clear gain in overall throughput from the extra workers. The compiler revision, two batches and host load differed between measurements.
 
+### Batch size and repeated checking
+
+At `ec054ee` we ran the same 138 sources with two batch limits. Each host reused its release binary for both plans. The driver copied the source snapshot over SSH in 1.60 seconds. Both copies had the same source digest. The Intel host took 20.95 seconds to compile at background priority. The worker budget stayed at three four-domain builds on Intel and two three-domain builds on arm64. The Intel host also ran higher-priority work.
+
+| Batch limit | Host | Builds | Modules | Declarations checked across builds | Suite time (s) |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 8 | 10-core arm64 | 10 | 73 | 655,859 | 241.29 |
+| 8 | 18-core Intel | 9 | 65 | 627,877 | 233.26 |
+| 16 | 10-core arm64 | 8 | 73 | 575,997 | 154.34 |
+| 16 | 18-core Intel | 7 | 65 | 499,433 | 196.54 |
+
+The larger groups reduced the declaration count across builds from 1,283,736 to 1,075,430, a reduction of 16.2%. Comparing the longer suite time in each pair gives 241.29 seconds and 196.54 seconds. The first pair had staggered starts because the Intel build overlapped the start of the arm64 checks. Elapsed time from first suite start to last finish was about 253 seconds with groups of eight and 197 seconds with groups of 16. The second pair started together with both compilers ready. Other local tests overlapped most of the first run and only the beginning of the second. These single measurements include differences in load, caching and work distribution.
+
+The declaration totals include imported declarations each time a build checks them. Grouping up to 16 sources moved 30 modules in each direction. Both schedules replayed every source once in Lean. The comparison covered 1,403 signatures, 708 structural bodies, 20 bodies by conversion, 688 constructor combinations and one proof by option cases. All 2,325 per-module comparison and replay lines agreed as multisets after excluding the generated empty batch roots.
+
+Use `make check-stock JOBS=6 STOCK_WORKERS=2 STOCK_BATCH=16 STOCK_SHARD=1/2` on arm64 and `make check-stock JOBS=12 STOCK_WORKERS=3 STOCK_BATCH=16 STOCK_SHARD=2/2` on Intel. Change `STOCK_BATCH` to 8 on both hosts for the first plan. The plan digests for batch limits 8 and 16 were `6ff544e3c0d2a69c1d56c919906f7521e2975bc837ef090a469a11c9c0da3572` and `ed4a05e801104b167b4eb40df6cbcbd8ffcf09df6005895e51739b9152b8fe5d`, respectively.
+
 ## Boolean equality and proofs
 
 On the 10-core arm64 Mac, `make bench-beq JOBS=8` generated [256 independent recursive tree families](tools/bench_beq.py) in separate namespaces in a single source file. Each derives `BEq`, `ReflBEq` and `LawfulBEq`. The exports on one and eight domains had identical SHA-256 digests. Leanox and standard Lean accepted the 3,508 declarations with zero axioms.
