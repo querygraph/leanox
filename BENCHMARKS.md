@@ -120,7 +120,7 @@ The driver copies the source tree once per snapshot. Compilation, replay and com
 
 ### Sharing imported declarations
 
-For the 123-source stock suite, we counted the transitive imports of each build using `tools/check_headers.exe --imports`. An import contributes once per build regardless of the number of paths to it. We verified that every source occurs in exactly one group and that no group contains both a source and one of its transitive dependencies.
+For the 123-source stock suite at commit `05470ea`, we counted the transitive imports of each build using `tools/check_headers.exe --imports`. An import contributes once per build regardless of the number of paths to it. We verified that every source occurs in exactly one group and that no group contains both a source and one of its transitive dependencies.
 
 | Maximum sources per build | Builds | Total imported modules across builds |
 | ---: | ---: | ---: |

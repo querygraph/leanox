@@ -106,7 +106,8 @@ Generated instance names and projection binders reference
 slean-elab/src/decl_name_gen.rs, slean-data/src/vocab/expr2.rs,
 slean-meta/src/structure.rs and Lean's Elab.DeclNameGen, Expr.inferImplicit
 and Meta.Structure. Package resolution during module replay references
-Lean's Util.Path and Environment modules.
+Lean's Util.Path and Environment modules. Optional declaration markers
+and infix notation follow Lean's Parser.Command, Init.Notation and Init.Core.
 
 Indexed simplification and binary rule registrations reference
 slean-olean/src/ext.rs, slean-tactic/src/elab/tactic/simp.rs,

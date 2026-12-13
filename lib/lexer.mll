@@ -42,8 +42,12 @@ let push_token acc t =
         (* The byte lexer may have swallowed the projection dot in
            ·.field as part of a qualified identifier. *)
         scan (part i j::acc) j j
+    | 0x00d7 | 0x2295 ->
+        (* Init.Notation and Init.Core also reserve ×' and ⊕'. *)
+        let j = if j<String.length s && s.[j]='\'' then j+1 else j in
+        scan (part i j::save acc) j j
     | 0x2205 | 0x2208 | 0x2209 | 0x2223
-    | 0x00b7 | 0x00ac | 0x00d7 | 0x2218 | 0x2200 | 0x2203 | 0x2227 | 0x2228
+    | 0x00b7 | 0x00ac | 0x2218 | 0x2200 | 0x2203 | 0x2227 | 0x2228
     | 0x2192 | 0x2190 | 0x2194 | 0x2260 | 0x2264 | 0x2265 | 0x27e8 | 0x27e9 ->
         scan (part i j::save acc) j j
     | _ -> scan acc start j

@@ -848,7 +848,8 @@ and binary st min_prec =
       | "∨" -> "Or",30,true | "∧" -> "And",35,true
       | "||" -> "Bool.or",30,false | "&&" -> "Bool.and",35,false
       | "<||>" -> "orM",30,true | "<&&>" -> "andM",35,true
-      | "×" -> "Prod",35,true
+      | "×" -> "Prod",35,true | "×'" -> "PProd",35,true
+      | "⊕" -> "Sum",30,true | "⊕'" -> "PSum",30,true
       | "=" -> "=",50,false | "≠" -> "Ne",50,false
       | "==" -> "BEq.beq",50,false | "!=" -> "bne",50,false
       | "<" -> "LT.lt",50,false | ">" -> "GT.gt",50,false
@@ -926,7 +927,7 @@ and binary st min_prec =
         app (Apply (f,Named (id,value)))
     | "do" | "fun" | "λ" -> Apply (f,term st)
     | "·" when st.dots<>None -> app (Apply (f,argument ()))
-    | "∈" | "∉" | "∣" | "∘" | "←" | "<-" | "×" | "→" | "->" | "with" | "in" | "where" | "inductive" | "end"
+    | "∈" | "∉" | "∣" | "∘" | "←" | "<-" | "×" | "×'" | "⊕" | "⊕'" | "→" | "->" | "with" | "in" | "where" | "inductive" | "end"
     | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "·" | "then" | "else" -> f
     | s when s = "(" || s = "{" || s = "[" || s = "#[" || s = "." || s = "@" || s = "?_" || literal s || ident s || number s -> app (Apply (f,argument ()))
     | _ -> f
@@ -1048,7 +1049,7 @@ and atom st = match pop st with
   | "Type" ->
       let s = peek st in
       let u = match s with
-        | "×" | "→" | "where" | "inductive" | "end" -> Level.Zero
+        | "×" | "×'" | "⊕" | "⊕'" | "→" | "where" | "inductive" | "end" -> Level.Zero
         | _ when s="(" || number s || ident s -> level st
         | _ -> Level.Zero
       in
@@ -1239,7 +1240,9 @@ let inductive st kind =
   let own_type =
     let us = List.map (fun u -> Level.Param u) universes in
     List.fold_left (fun t (p,_) -> Apply (t,Ref (p,[]))) (Explicit (type_name,us)) bs in
-  if not (eat st "where") then need st ":=";
+  (* Lean.Parser.Command.inductive makes the marker optional even
+     before a constructor list. A structure needs it to start fields. *)
+  let marked = eat st "where" || eat st ":=" in
   let rec constructors acc =
     if not (eat st "|") then List.split (List.rev acc) else
     let ctor = type_name ^ "." ^ name st in
@@ -1253,7 +1256,7 @@ let inductive st kind =
     let constructors,ctor_binders = constructors [] in
     {type_name;universes;arity;parameters;infer_result;signature;constructors;ctor_binders;projections=[];field_binders=[];defaults=[]}
   else
-    let fields = field_block st (fun st ->
+    let fields = if not marked then [] else field_block st (fun st ->
       let kinds = ref [] in
       let args = binders ~kinds st false in
       let kinds = List.fold_left (fun ks k -> Env.cons k ks) [] !kinds in

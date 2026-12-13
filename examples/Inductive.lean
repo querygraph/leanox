@@ -1,4 +1,4 @@
-inductive Peano where
+inductive Peano
   | zero
   | next (n : Peano)
 
@@ -15,7 +15,7 @@ noncomputable def unbox (b : Boxed.{0} Nat) : Nat :=
 
 theorem boxed : unbox (@Boxed.box.{0} Nat 42) = 42 := by rfl
 
-inductive Counted : Nat → Type where
+inductive Counted : Nat → Type
   | empty : Counted Nat.zero
   | more (n : Nat) (x : Counted n) : Counted (Nat.succ n)
 
@@ -27,7 +27,7 @@ mutual
   inductive EvenSteps where
     | zero
     | more (odd : OddSteps)
-  inductive OddSteps where
+  inductive OddSteps
     | more (even : EvenSteps)
 end
 

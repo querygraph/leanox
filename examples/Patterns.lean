@@ -1,5 +1,13 @@
 namespace Patterns
 
+inductive NoCases
+structure Token
+
+def impossible (v : NoCases) : Token := nomatch v
+def token : Token := Token.mk
+
+theorem token_eq : token = Token.mk := rfl
+
 inductive Shape where
   | point
   | segment (x y : Nat)

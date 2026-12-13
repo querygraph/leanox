@@ -19,6 +19,18 @@ def construction_names(owner):
                  ("ctorIdx", "noConfusionType", "noConfusion", "mk.noConfusion"))
 
 
+def members(owner, fields):
+    return tuple(owner + "." + name for name in fields.split())
+
+
+def eliminators(owner, ctors, with_fields):
+    yield from members(owner, "recOn casesOn ctorIdx ctorElimType ctorElim noConfusionType noConfusion")
+    for ctor in members(owner, ctors):
+        yield ctor + ".elim"
+    for ctor in members(owner, with_fields):
+        yield ctor + ".noConfusion"
+
+
 def map_iterators(owner, iterator):
     for namespace in ("Raw.", ""):
         for method in ("toList", "toListRev", "toArray"):
@@ -91,6 +103,31 @@ files = [
     ("Lean/Meta/Tactic/Grind/ReflCmp", "Lean.Meta.Grind.getReflCmpThm?", "Lean.Meta.Grind.propagateReflCmp"),
     ("Lean/Meta/Tactic/Grind/LawfulEqCmp", "Lean.Meta.Grind.getLawfulEqCmpThm?",
      "Lean.Meta.Grind.propagateLawfulEqCmp"),
+    ("Std/Http/Data/Body/Length", "Std.Http.Body.Length",
+     *members("Std.Http.Body.Length", "chunked fixed rec isChunked isFixed"),
+     "Std.Http.Body.instReprLength.repr", "Std.Http.Body.instBEqLength.beq", "--bodies",
+     *eliminators("Std.Http.Body.Length", "chunked fixed", "fixed"),
+     "Std.Http.Body.instReprLength", "Std.Http.Body.instBEqLength"),
+    ("Std/Http/Data/Version", "Std.Http.Version",
+     *members("Std.Http.Version", "v10 v11 v20 v30 rec ofNumber? ofString? ofString! toNumber instToString"),
+     *members("Std.Http", "instReprVersion.repr instBEqVersion.beq instDecidableEqVersion"), "--bodies",
+     *eliminators("Std.Http.Version", "v10 v11 v20 v30", ""),
+     *members("Std.Http", "instReprVersion instInhabitedVersion.default instInhabitedVersion instBEqVersion")),
+    ("Std/Tactic/BVDecide/LRAT/Actions", "Std.Tactic.BVDecide.LRAT.Action",
+     *members("Std.Tactic.BVDecide.LRAT.Action", "addEmpty addRup addRat del rec toString "
+              "ctorElimType ctorElim addRat.elim noConfusionType noConfusion"),
+     *members("Std.Tactic.BVDecide.LRAT", "instBEqAction.beq instReprAction.repr"), "--levels",
+     *members("Std.Tactic.BVDecide.LRAT", "Action.addRat.noConfusion instInhabitedAction "
+              "instBEqAction instReprAction instToStringAction"), "--bodies",
+     *members("Std.Tactic.BVDecide.LRAT.Action", "recOn casesOn ctorIdx addEmpty.elim addRup.elim del.elim "
+              "addEmpty.noConfusion addRup.noConfusion del.noConfusion"),
+     *members("Std.Tactic.BVDecide.LRAT", "instInhabitedAction.default IntAction")),
+    ("Std/Http/Protocol/H1/Event", "Std.Http.Protocol.H1.Event",
+     *members("Std.Http.Protocol.H1.Event", "endHeaders needMoreData failed close closeBody needAnswer next continue rec"),
+     "Std.Http.Protocol.H1.instReprEvent.repr", "--bodies",
+     *eliminators("Std.Http.Protocol.H1.Event", "endHeaders needMoreData failed close closeBody needAnswer next continue",
+                  "endHeaders needMoreData failed"),
+     *members("Std.Http.Protocol.H1", "instInhabitedEvent.default instInhabitedEvent instReprEvent")),
     ("Init/Data/Int/Repr", "--names", "Int.repr", "--bodies", "Int.instRepr"),
     ("Lean/Meta/Tactic/Grind/SynthInstance", "--names"),
     ("Lean/Meta/CheckTactic", "Lean.Meta.CheckTactic.matchCheckGoalType", "--bodies",

@@ -459,6 +459,8 @@ theorem selected (x : Nat) : tagged (marker 1) x = x + 1 := by simp
   rejects "inductive Bad where | mk (f : Bad → Nat)";
   rejects "def clash (x : Nat) := x\nnamespace Foreign\ndef clash (x : Nat) := x + 1\nend Foreign\nopen Foreign\ndef bad := clash 3";
   rejects "inductive Wrong where | bad : Nat";
+  rejects "inductive Wrong | bad : Nat";
+  rejects "structure Broken\n  x : Nat";
   rejects "inductive Bad : Type where | mk (a : Type)";
   rejects "inductive Bad (A : Type) where | mk : Bad Nat → Bad A";
   rejects "inductive Bad where | mk | mk";

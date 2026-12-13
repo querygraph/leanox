@@ -53,6 +53,16 @@ def test(root):
 
     lib = Path(run("lean", "--print-prefix")) / "lib/lean"
     env = dict(os.environ, LEAN_PATH=str(out))
+    sums = source / "Sums.lean"
+    sums.write_text("""prelude
+import Init.Core
+def nested : Nat⊕Bool×Nat⊕Nat := .inr (.inl (true, 3))
+def sorts : True ×' Nat ⊕' False := .inl ⟨True.intro, 5⟩
+def universeSum : Type ⊕ Type := .inl Nat
+theorem precedence : nested = Sum.inr (Sum.inl (true, 3)) := rfl
+theorem sortPair : sorts = PSum.inl (PProd.mk True.intro 5) := rfl
+""")
+    run(checker, "build", "--oracle", "-I", lib, "-o", out, sums)
     for f in files + [examples / "Inductive.lean", examples / "Equations.lean"]:
         run(checker, "build", "--no-axioms", "--oracle", "-j", "4", "-o", out, f)
     client = root / "Client.lean"
