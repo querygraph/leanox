@@ -2,9 +2,15 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
-## 2026-12-13 · 927d62b · Capitola
+## 2026-12-13 · 0a45424 · Capitola
 
 **Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon.
+
+Callback domains now constrain auto-bound universes through nested applications. Terminal simp at a hypothesis can eliminate incompatible constructors. Explicit rfl following simp at remains a separate tactic. Release dune runtest passed. Standard Lean replayed SectionUniverses (27 declarations) and Simplification (19) with identical one and four domain outputs and no axioms. Lean emits unused-variable warnings in the two new simp fixtures. No new full stock run or live jobs.
+
+Next, rerun the stock command below. Option.map_injective now reaches the final hf hab. The equality proof is supplied where the first implicit endpoint is expected. Function.Injective unfolds to two strict implicit binders. Inspect local_apply and fields in lib/native.ml, lib/application.ml and binder metadata in lib/olean_decode.ml. Preserve binder information through unfolding. A diagnostic @hf _ _ hab also failed with unknown constant hf. No claim of a new stock pass.
+
+## 2026-12-13 · 927d62b · Capitola
 
 Chained case splits now share bullets in constructor order. Release dune runtest passed. Standard Lean replayed all 44 Destructuring declarations and one and four domains produced identical output with zero axioms. Parser coverage is 482/2419 with 255 containing declarations and no losses against intro.tsv. See _build/resume/chain.tsv. No live jobs.
 
