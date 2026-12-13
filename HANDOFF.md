@@ -2,6 +2,14 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
+## 2026-12-13 · 927d62b · Capitola
+
+**Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon.
+
+Chained case splits now share bullets in constructor order. Release dune runtest passed. Standard Lean replayed all 44 Destructuring declarations and one and four domains produced identical output with zero axioms. Parser coverage is 482/2419 with 255 containing declarations and no losses against intro.tsv. See _build/resume/chain.tsv. No live jobs.
+
+Next, Init/Data/Option/Function parses but native elaboration fails on line 16 with “cannot infer universe u_1 of Option.map”. Reproduce with `_build/default/bin/main.exe native --oracle --no-axioms -I "$(lean --print-prefix)/lib/lean" "$(lean --print-prefix)/src/lean/Init/Data/Option/Function.lean"`. Investigate higher-order universe inference before testing simp at hab. Earlier items 2 and 3 remain open.
+
 ## 2026-12-13 · ab3c5a2 · Capitola
 
 Private querygraph/leanox branch `checkpoint/simp-index` pushed and verified. No Leanox jobs left running from this session. The older local resume file starts with a stale commit. Preserve `_ref`, `_build/preview` and `_build/resume` across restarts. Avoid `dune clean`.
