@@ -69,16 +69,22 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
           List.map (fun p -> Level.Param p) d.params
       | _ -> us in
     let synth hints = elab ?call ~hints c ctx None in
-    let apply d = Application.elaborate c ctx ~synth ~check ~expected ?monad ?residual
+    let apply ?(synth=synth) d = Application.elaborate c ctx ~synth ~check ~expected ?monad ?residual
         ?receiver ~complete ~explicit d us args in
-    if name<>"HAppend.hAppend" || explicit || us<>[] || receiver<>None || List.length args<>2
-    then apply d else
-    (* Try heterogeneous dispatch first. The default Append bridge
-       constrains both inputs to the result type. Retry with that
-       information for [] and coercions such as String to Format. *)
-    let goals = restore pending and labels = restore residual in
-    try apply d with Failure _ when c.fuel>0 ->
-      goals (); labels (); apply (lookup c "Append.append") in
+    match name,args with
+    | ("HAppend.hAppend" | "HDiv.hDiv"),[x;y] when not explicit && us=[] && receiver=None ->
+        (* Prefer a heterogeneous instance. If there is none, retry
+           with both operands checked at the same type. This allows
+           coercions and gives numerals a type before defaulting. *)
+        let goals = restore pending and labels = restore residual in
+        (try apply d with Failure _ when c.fuel>0 ->
+          goals (); labels ();
+          if name="HAppend.hAppend" then apply (lookup c "Append.append") else
+          let ty = match expected with
+            | Some t -> t
+            | None -> infer c true (synth [] (match x with Numeral _ -> y | _ -> x)) in
+          apply ~synth:(fun _ arg -> check ty arg) d)
+    | _ -> apply d in
   let overloaded id names args =
     (* Trial applications share the step budget, but each must see the
        same unconsumed goals and partial-application metadata. *)
@@ -99,7 +105,15 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
     if Application.head_name (infer c false t) = Some "Bool" then
       apps c.a (mk c (Const ("Eq",[Level.Succ Zero]))) [const c "Bool";t;const c "Bool.true"]
     else t in
+  (* Local functions have no declaration to supply a telescope. Use
+     their type to solve explicit underscores from subsequent arguments. *)
+  let local_apply ~complete v args =
+    let d = {c.decl with name="$apply";params=[];binders=[];labels=[];synth_order=[];ty=infer c true v} in
+    let synth hints = elab ?call ~hints c ctx None in
+    Application.elaborate c ctx ~synth ~check ~expected ~head:v ~complete ~explicit:true d [] args in
   let rec fields v parts args = match parts with
+    | [] when List.exists (function Parser.Ref ("_",[]) -> true | _ -> false) args ->
+        local_apply ~complete:false v args
     | [] -> Application.apply c ctx check v args
     | part::rest ->
         let ty = infer c true v in
@@ -203,15 +217,11 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       expect c proof ty; proof
   | Complete x ->
       let head,args = unapply [] x in
-      let finish v =
-        let d = {c.decl with name="$apply";params=[];binders=[];labels=[];synth_order=[];ty=infer c true v} in
-        let synth hints = elab ?call ~hints c ctx None in
-        Application.elaborate c ctx ~synth ~check ~expected ~head:v ~complete:true ~explicit:true d [] args in
       (match head with
        | Ref (name,us) when Option.is_none (local ctx name) ->
            global ~complete:true expected (required name) us args
        | Explicit (name,us) -> global ~complete:true ~explicit:true expected (required name) us args
-       | _ -> finish (synth head))
+       | _ -> local_apply ~complete:true (synth head) args)
   | Anonymous _ | Select _ ->
       let goal = expected_type () in
       let d,us,params = Inductive.ind_head c goal in
@@ -383,9 +393,10 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
               fail "expected %d case proofs for %s" (List.length ctors) parent;
             let proofs = List.combine ctors scripts in
             fun ctor -> List.assoc ctor proofs in
-      let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
-      Matcher.compile ~scope ~induction ~branches c ~leaf ~ctx ~root:None ~call
-        ~expected:(expected_type ()) [major] []
+      Matcher.cases ~scope ~induction c ~ctx ~call ~expected:(expected_type ()) major
+        (fun ctx call goal ctor columns ->
+          let ctx = List.fold_left (fun ctx x -> ("$case",x)::ctx) ctx columns in
+          elab ?call c ctx (Some goal) (branches ctor))
   | Cases (induction,x,alts) ->
       let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
       let major = synth x in
@@ -396,21 +407,29 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       Matcher.compile ~scope ~induction c ~leaf ~ctx ~root:None ~call
         ~expected:(expected_type ()) [major] alts
   | ListLit _ | Cons _ ->
+      let from_list ty =
+        let d,us,args = Inductive.ind_head c ty in
+        match d.name,us,args with
+        | "List",[u],[a] -> a,u
+        | _ -> fail "expected a list type" in
       let element,level = match expected with
-        | Some ty ->
-            let d,us,args = Inductive.ind_head c ty in
-            (match d.name,us,args with
-             | "List",[u],[a] -> a,u
-             | _ -> fail "expected a list type")
+        | Some ty -> from_list ty
         | None ->
             let first = match syntax with
               | ListLit (x::_) | Cons (x,_) -> x
               | _ -> fail "cannot infer the type of an empty list"
             in
-            let a = infer c true (synth first) in
-            (match Level.normalize (sort c (infer c true a)) with
-             | Succ u -> a,u
-             | _ -> fail "list elements must have a type in Type")
+            (match synth first with
+             | v ->
+                 let a = infer c true v in
+                 (match Level.normalize (sort c (infer c true a)) with
+                  | Succ u -> a,u
+                  | _ -> fail "list elements must have a type in Type")
+             | exception (Failure _ as ex) when c.fuel>0 ->
+                 (* An anonymous head needs the element type of the tail. *)
+                 match syntax with
+                 | Cons (_,tail) -> from_list (infer c true (synth tail))
+                 | _ -> raise ex)
       in
       let list = mk c (App (mk c (Const ("List",[level])),element)) in
       let ctor name = mk c (App (mk c (Const ("List." ^ name,[level])),element)) in
@@ -624,28 +643,11 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let value = Tactic.injection c ~intro p (expected_type ()) in
       if not !used && (names<>[] || next<>None) then fail "injection closed the goal";
       value
-  | Rcases (p,alts) ->
-      let leaf ctx body goal = elab ?call c ctx (Some goal) body in
-      let tuple value pat body goal =
-        (* Unlike match patterns, rcases names always bind, even if
-           they coincide with a constructor. Run rfl substitutions
-           once the dependent fields are available in the branch. *)
-        let eqs = ref [] in
-        let rec lower = function
-          | Parser.Pattern ("$rcases",ps) -> Parser.Pattern ("$rcases",List.map lower ps)
-          | Parser.Pattern (id,[]) ->
-              let id = if id<>"rfl" then id else
-                let id = "$rcases" ^ string_of_int (List.length !eqs) in
-                eqs := id::!eqs; id in
-              Parser.Alias (id,Parser.Pattern ("_",[]))
-          | _ -> fail "invalid rcases pattern" in
-        let pat = lower pat in
-        let body = List.fold_left (fun body id ->
-          Parser.Rcases (Ref (id,[]),[Pattern ("rfl",[]),body])) body !eqs in
-        let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
-        Matcher.compile ~scope ~fixed c ~leaf ~ctx ~root:None ~call ~expected:goal
-          [value] [[pat],body] in
-      Tactic.rcases c ctx ~leaf ~tuple (synth p) alts (expected_type ())
+  | Rcases (p,patterns,goals) ->
+      let leaf ctx call goal body = elab ?call c ctx (Some goal) body in
+      let annotation ctx ty = as_type (elab ?call c ctx None ty) in
+      Tactic.rcases ~scope ~fixed c ~ctx ~call ~annotation ~leaf (Option.map synth p)
+        patterns goals (expected_type ())
   | Simpa (only,ids,proof) ->
       let simplify = Tactic.simplify c ctx ~only ~resolve:required ~synth ids in
       simplify None (expected_type ()) (fun _ goal ->
@@ -674,12 +676,22 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let ids = Parser.AllHyps::ids in
       Tactic.simplify_context c ~only ~resolve:required ~synth ids ctx (expected_type ()) (fun ctx ->
         elab ?call c ctx expected (Parser.Simp (only,ids,None,next)))
-  | Simp (_,_,None,Refl) when (match (expected_type ()).node with Pi _ -> true | _ -> false) ->
+  | Simp (only,ids,None,Refl) when (match (expected_type ()).node with Pi _ -> true | _ -> false) ->
       (* Open an outer forall before simplifying. Proof-producing
          rewrites must never use a loose bound variable as a target. *)
       let dom,b = pi c (expected_type ()) in
       let x = fresh c.a dom in
-      let proof = elab ?call c (("$simp",x)::ctx) (Some (inst c.a b x)) syntax in
+      let target = inst c.a b x in
+      let proof =
+        try elab ?call c (("$simp",x)::ctx) (Some target) syntax with
+        | Failure _ as original when c.fuel>0 && b.loose=0 && is_prop c dom ->
+            (* A false antecedent closes an implication even when the
+               conclusion itself has no simplification rules. *)
+            Tactic.simplify c ctx ~only ~resolve:required ~synth ids (Some x) dom
+              (fun h ty ->
+                if not (defeq c ty (const c "False")) then raise original;
+                Recursor.app c "False.elim" [sort c (infer c true target)]
+                  [target;Option.get h]) in
       close c.a ~lambda:true [x] proof
   | Simp (only,ids,loc,next) ->
       let hyp,goal = match loc with
@@ -711,7 +723,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
                   | exception (Failure _ as ex) when c.fuel>0 ->
                       match unapply [] p with
                       | Ref (s,[]),args when local ctx s=None && resolve s<>None ->
-                          Tactic.partial_rule (lookup c (required s)) synth args
+                          Tactic.partial_rule ~check (lookup c (required s)) synth args
                       | _ -> raise ex in
             match rule with
             | Lemma (({kind=Definition _;_} as d),[]) when not backward ->

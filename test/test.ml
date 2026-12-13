@@ -380,6 +380,12 @@ let () =
   rejects "structure R where x : Nat\ndef bad : R := {x := Bool.true}";
   rejects "class C where val : Nat\ndef bad := C.val\ninstance late : C := .mk 1";
   rejects "class C where val : Nat\ninstance cycle [c : C] : C := c\ndef bad := C.val";
+  rejects "theorem bad : Nat → True := by rintro (x : Bool); exact True.intro";
+  rejects "theorem bad : True → True := by rintro -; assumption";
+  rejects "theorem bad (p q : Prop) : p ∨ q → p := by rintro (h | h) <;> exact h";
+  rejects "theorem bad (p q : Prop) : p ∨ q → p := by rintro (h | h); exact h";
+  rejects "theorem bad (p q : Prop) (h : p ∧ q) : p ∧ q := by obtain ⟨_, _⟩ := h; exact h";
+  rejects "theorem bad (p q : Prop) (h : p ∧ q) : p := by obtain ⟨hp, _⟩ : q ∧ p := h; exact hp";
   rejects "theorem bad (p : Nat × Nat) : False := by rcases p with ⟨x, y⟩; rfl";
   rejects "theorem bad (p : Nat × Nat) : True := by rcases p with ⟨x, x⟩; exact True.intro";
   rejects "theorem bad (p : Nat × Nat) : True := by rcases p with ⟨x, rfl⟩; exact True.intro";

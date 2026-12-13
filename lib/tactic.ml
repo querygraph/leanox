@@ -9,12 +9,19 @@ let equality c ty =
   | Const ("Eq",[u]),[a;x;y] -> u,a,x,y
   | _ -> fail "rw expects an equality proof, found %s" (show ty)
 
-type rule = Proof of Term.t | Lemma of Env.decl * (int * Term.t) list
+type argument = Given of Term.t | Delayed of (Term.t -> Term.t)
+type rule = Proof of Term.t | Lemma of Env.decl * (int * argument) list
 
 (* A partial application such as eq_comm (a := 0) leaves the other
    implicit arguments for the rewrite site. Preserve binder positions,
    even when the given arguments skip over implicit parameters. *)
-let partial_rule d synth args =
+let partial_rule ?check d synth args =
+  (* For [rw [f (g h)]] a parameter of g may be fixed only by the
+     occurrence matched by f. Check it against f's specialized binder. *)
+  let supply_arg t = match synth t with
+    | x -> Given x
+    | exception (Failure _ as ex) ->
+        match check with None -> raise ex | Some check -> Delayed (fun ty -> check ty t) in
   let named,args = Parser.arguments args in
   let rec supply i kinds labels named args ty =
     if named=[] && args=[] then [] else
@@ -24,8 +31,8 @@ let partial_rule d synth args =
         let given,labels,named = Parser.next_argument labels named in
         let rest args = supply (i+1) kinds labels named args body in
         (match given,kind,args with
-         | Some t,_,_ -> (i,synth t)::rest args
-         | None,Explicit,t::ts -> (i,synth t)::rest ts
+         | Some t,_,_ -> (i,supply_arg t)::rest args
+         | None,Explicit,t::ts -> (i,supply_arg t)::rest ts
          | _ -> rest args)
     | _ -> fail "invalid rewrite arguments of %s" d.Env.name in
   Lemma (d,supply 0 d.binders d.labels named args d.ty)
@@ -34,7 +41,23 @@ let partial_rule d synth args =
    such as f a = some b. Infer b when one side reduces to a constructor,
    then require an actual proof of every remaining premise. The final
    application is type-checked, even when all side conditions reduce. *)
-let discharge ~premises c ctx (s:Constraints.constraints) =
+let rec discharge ?(facts=[]) ~premises c ctx (s:Constraints.constraints) =
+  (* A named implication can prove a condition of another simp rule.
+     Match its conclusion, then solve its premises from local evidence.
+     Use it only after checking the complete application. *)
+  let fact goal (d:Env.decl) =
+    try
+      let vars,result = Recursor.binders c ~reduce:false d.ty in
+      if Constraints.head_name result<>Constraints.head_name goal then None else
+      let trial = Constraints.start c d [] in
+      trial.vars <- vars;
+      Constraints.collect trial result goal;
+      discharge ~premises:true c ctx trial;
+      let proof = Recursor.app c d.name (Constraints.levels trial)
+          (List.map (Unify.get trial.values) vars) in
+      expect c proof goal;
+      Some proof
+    with Unify.Mismatch | Failure _ when c.fuel>0 -> None in
   let resolve t = try Some (Synth_instance.resolve s t) with Not_found -> None in
   let infer_value p v =
     let p = Matcher.replace c s.values (apply_levels c s.d (Application.levels s) p) in
@@ -55,8 +78,10 @@ let discharge ~premises c ctx (s:Constraints.constraints) =
           | {node=Const ("Eq",[u]);_},[a;l;r] when defeq c l r ->
               Some (Recursor.app c "Eq.refl" [u] [a;l])
           | _ when is_prop c goal ->
-              List.find_map (fun (_,v) ->
-                if defeq c (infer c false v) goal then Some v else None) ctx
+              (match List.find_map (fun (_,v) ->
+                 if defeq c (infer c false v) goal then Some v else None) ctx with
+               | None -> List.find_map (fact goal) facts
+               | proof -> proof)
           | _ -> None in
         Option.iter (fun p -> s.values <- (x,p)::s.values) proof in
   (* An order lemma may require class parameters absent from its lhs.
@@ -140,7 +165,7 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
           | {node=Nat n;_},[] -> Some n
           | {node=Const ("Nat.zero",_);_},[] -> Some Z.zero
           | {node=Const ("OfNat.ofNat",_);_},
-            [{node=Const ("Nat",_);_};{node=Nat n;_};_] -> Some n
+            [_;{node=Nat n;_};_] -> Some n
           | _ -> None in
         let keys = List.filter_map Fun.id (List.mapi (fun i p ->
           Option.map (fun n -> arity-1-i,n) (literal p)) pats) in
@@ -152,6 +177,7 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
               (match head,name with
                | ("HAdd.hAdd" | "Add.add" | "Nat.add"),("HAdd.hAdd" | "Add.add" | "Nat.add")
                | ("HMul.hMul" | "Mul.mul" | "Nat.mul"),("HMul.hMul" | "Mul.mul" | "Nat.mul")
+               | ("HDiv.hDiv" | "Div.div" | "Nat.div"),("HDiv.hDiv" | "Div.div" | "Nat.div")
                | ("HPow.hPow" | "Pow.pow" | "Nat.pow"),("HPow.hPow" | "Pow.pow" | "Nat.pow")
                | ("Max.max" | "Nat.max"),("Max.max" | "Nat.max") -> len>=2
                | _ -> false) in
@@ -161,7 +187,7 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
           | _ -> false)
     | _ -> (fun _ -> true) in
   let complete s = match conditions,instances with
-    | Some ctx,_ -> discharge ~premises:true c ctx s
+    | Some (ctx,facts),_ -> discharge ~facts ~premises:true c ctx s
     | None,Some ctx -> discharge ~premises:false c ctx s
     | _ -> () in
   let seen = Hashtbl.create 32 in
@@ -199,6 +225,12 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
                 collect_predicates c s pattern candidate;
               List.iter (fun (i,v) ->
                 let x = match List.nth_opt vars i with Some x -> x | None -> raise Unify.Mismatch in
+                let v = match v with
+                  | Given v -> v
+                  | Delayed check ->
+                      match Synth_instance.resolve s (local_type x) with
+                      | ty -> check ty
+                      | exception Not_found -> raise Unify.Mismatch in
                 Application.collect s (local_type x) (infer c true v);
                 s.values <- (x,v)::s.values) supplied;
               complete s;
@@ -490,11 +522,11 @@ type simplification =
   | Unfold of Term.t * Term.t
   | Rewrite of (Term.t * Term.t * Level.t * Term.t * Term.t * Term.t)
 
-let try_rule c ctx ~context ~root_only ~backward ~perm rule goal =
+let try_rule ?(facts=[]) c ctx ~context ~root_only ~backward ~perm rule goal =
   try
     let accept target lhs rhs =
       not (same target rhs) && (not perm || decreasing c lhs rhs) in
-    let target,p,u,a,x,y = specialize_rule ~root_only ~conditions:ctx ~accept c ~backward rule goal in
+    let target,p,u,a,x,y = specialize_rule ~root_only ~conditions:(ctx,facts) ~accept c ~backward rule goal in
     let x,y = if backward then y,x else x,y in
     let p = if backward then Recursor.app c "Eq.symm" [u] [a;y;x;p] else p in
     (* Replacing an index can invalidate a later dependent argument.
@@ -592,7 +624,7 @@ let conditional_step c ctx search goal t f args =
 (* Search only the buckets of heads actually present. Try post-rules
    after the children and before unfolding the definition. Do not open
    a binder and then use its local in a proof outside its scope. *)
-let indexed c ctx ~only ~search erased goal =
+let indexed c ctx ~facts ~only ~search erased goal =
   (* An outer reduction can discard a large motive or continuation.
      Open binders only once the closed terms have stopped changing. *)
   let binders = ref [] in
@@ -614,7 +646,7 @@ let indexed c ctx ~only ~search erased goal =
                 | App (fn,_) when count>0 -> prefix fn (count-1)
                 | _ -> x in
               let target = prefix t extra in
-              try_rule c ctx ~context:goal ~root_only:true ~backward:false ~perm:k.perm (Lemma (d,[])) target
+              try_rule ~facts c ctx ~context:goal ~root_only:true ~backward:false ~perm:k.perm (Lemma (d,[])) target
           | SimpUnfold when post && not (List.mem id erased) ->
               (match Equation.head c (lookup c id) t with
                | Some v when not (same v t) -> Some (Unfold (t,v))
@@ -708,11 +740,14 @@ let simplify c ctx ~only ~resolve ~synth ids hyp goal finish =
     if not (List.mem id !erased) then Option.iter (global false) (Env.find c.env id))
     ["Nat.zero_max";"Nat.max_self";"Nat.add_zero";"Nat.zero_add";"ite_self"];
   let rules = List.rev !lemmas in
+  let facts = List.filter_map (function
+    | false,_,Lemma (d,[]) when Simp_index.equation d.ty=None -> Some d
+    | _ -> None) rules in
   let rec search goal =
     let attempt (backward,perm,rule) =
-      try_rule c ctx ~context:goal ~root_only:false ~backward ~perm rule goal in
+      try_rule ~facts c ctx ~context:goal ~root_only:false ~backward ~perm rule goal in
     match List.find_map attempt rules with
-    | None when not only || rules<>[] -> indexed c ctx ~only ~search !erased goal
+    | None when not only || rules<>[] -> indexed c ctx ~facts ~only ~search !erased goal
     | other -> other in
   let rec simplify depth hyp goal =
     if depth>256 then fail "simp exceeded rewrite limit";
@@ -825,21 +860,91 @@ let substitute c ctx proof ty goal continue =
   let recursor = Recursor.app c "Eq.rec" [level;u] [a;rhs;motive;base;v;eq] in
   apps c.a recursor deps
 
-let rcases c ctx ~leaf ~tuple p alts goal =
-  let rec branch p alts =
-    let ty = infer c true p in
-    match alts with
-    | [] -> fail "rcases missing alternatives"
-    | [Parser.Pattern ("rfl",[]),body] ->
-        substitute c ctx p ty goal (fun ctx goal -> leaf ctx body goal)
-    | [Parser.Pattern ("_",[]),body] -> leaf ctx body goal
-    | [Parser.Pattern (id,[]),body] when id<>"$rcases" -> leaf ((id,p)::ctx) body goal
-    | [pat,body] -> tuple p pat body goal
-    | alt::rest ->
-        match spine (whnf c ty) with
-        | {node=Const ("Or",_);_},[a;b] ->
-            let side t xs =
-              let h = fresh c.a t in close c.a ~lambda:true [h] (branch h xs) in
-            Recursor.app c "Or.elim" [] [a;b;goal;p;side a [alt];side b rest]
-        | _ -> fail "rcases alternatives require a disjunction"
-  in branch p alts
+(* Lean.Elab.Tactic.RCases.processConstructor and slean's process_constructor.
+   The final explicit field absorbs surplus tuple patterns. A final
+   constructor likewise absorbs alternatives, as in p ∨ q ∨ r. *)
+let field_patterns c ctors pat ctor fields =
+  let open Parser in
+  let pats = match pat with RAlts ps -> ps | _ -> [pat] in
+  let rec choose names ps = match names,ps with
+    | [],_ -> fail "unknown alternative %s" ctor
+    | _,[] -> RName "_"
+    | [_],_::_::_ -> RAlts ps
+    | n::ns,p::ps -> if n=ctor then p else choose ns ps in
+  let explicit,ps = match choose ctors pats with
+    | RTuple (e,ps) -> e,ps
+    | p -> false,[p] in
+  let d = lookup c ctor in
+  let params = match d.kind with Constructor k -> k.params | _ -> assert false in
+  let rec fill kinds xs ps = match xs with
+    | [] -> []
+    | _::rest ->
+        let k,kinds = Env.next_binder kinds in
+        if not explicit && k<>Explicit then RName "_"::fill kinds rest ps else
+        match ps with
+        | [] -> RName "_"::fill kinds rest []
+        | _::_::_ when rest=[] -> [RTuple (explicit,ps)]
+        | p::ps -> p::fill kinds rest ps in
+  fill (List.drop params d.binders) fields ps
+
+let rcases ~scope ~fixed c ~ctx ~call ~annotation:annotate ~leaf value patterns goals goal =
+  let open Parser in
+  let pending = ref goals in
+  let finish ctx call goal =
+    let body = match !pending with
+      | Each body -> body
+      | Scripts (body::rest) -> pending := Scripts rest; body
+      | Scripts [] -> fail "missing proof after destructuring" in
+    leaf ctx call goal body in
+  (* Keep unvisited fields in the local context. Splitting an earlier
+     field or substituting an equality can change their types. *)
+  let rec destruct ctx call goal bound x pat next =
+    tick c;
+    match pat with
+    | RTyped (p,ty) ->
+        expect c x (annotate ctx ty);
+        destruct ctx call goal bound x p next
+    | RName "rfl" ->
+        substitute c ctx x (infer c true x) goal (fun ctx goal -> next ctx call goal bound)
+    | RClear ->
+        let locals = List.rev_map snd ctx in
+        let removed = x::Matcher.generalize ~fixed:[] ~targets:[x] locals in
+        if List.exists (fun y -> Matcher.occurs y goal) removed then
+          fail "cannot clear a variable used in the goal";
+        next (List.filter (fun (_,t) -> not (Matcher.member t removed)) ctx) call goal bound
+    | RName "_" -> next (("$case",x)::ctx) call goal bound
+    | RName name ->
+        if List.mem name bound then fail "duplicate pattern variable %s" name;
+        let ctx = if Application.class_type c.env (infer c true x)
+          then ("$instance",x)::ctx else ctx in
+        next ((name,x)::ctx) call goal (name::bound)
+    | RTuple _ | RAlts _ ->
+        let _,_,_,ctors,_ = Matcher.family c x in
+        let ctx = List.filter (fun (_,v) -> v!=x) ctx in
+        Matcher.cases ~scope ~fixed c ~ctx ~call ~expected:goal x
+          (fun ctx call goal ctor fields ->
+            let ps = field_patterns c ctors pat ctor fields in
+            let ids = List.map (fun t -> "$field" ^ string_of_int t.id) fields in
+            let ctx = List.fold_left2 (fun ctx id v -> (id,v)::ctx) ctx ids fields in
+            let rec visit ids ps ctx call goal bound = match ids,ps with
+              | [],[] -> next ctx call goal bound
+              | id::ids,p::ps ->
+                  let rest = visit ids ps in
+                  (match List.assoc_opt id ctx with
+                   | Some v -> destruct (List.remove_assoc id ctx) call goal bound v p rest
+                   | None -> rest ctx call goal bound)
+              | _ -> assert false in
+            visit ids ps ctx call goal bound) in
+  let rec intro ps ctx call goal bound = match ps with
+    | [] -> finish ctx call goal
+    | p::ps ->
+        let dom,body = pi c goal in
+        let x = fresh c.a (Recursor.domain dom) in
+        let proof = destruct ctx call (inst c.a body x) bound x p (intro ps) in
+        mk c (Lam (dom,abstract c.a x proof)) in
+  let proof = match value,patterns with
+    | None,_ -> intro patterns ctx call goal []
+    | Some v,[p] -> destruct ctx call goal [] v p (intro [])
+    | _ -> fail "expected one destructuring pattern" in
+  (match !pending with Scripts (_::_) -> fail "extra proof after destructuring" | _ -> ());
+  proof

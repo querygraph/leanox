@@ -132,14 +132,11 @@ let rec inspect ~scope ?(induction=false) c ty parent names = function
             | Explicit,[] -> fail "too few fields for %s" name
             | Explicit,(Parser.Rest::_) | (Implicit|Strict|Instance),_ ->
                 Parser.Pattern ("_",[]) :: fill (n-1) kinds ps
-            | Explicit,(_::_::_ as rest) when s="$rcases" && n=1 && k.fields>1 ->
-                (* Surplus names destructure the final field recursively. *)
-                [Parser.Pattern ("$rcases",rest)]
             | Explicit,p::ps -> p :: fill (n-1) kinds ps in
         Split (name,fill k.fields (List.drop k.params d.binders) ps)
     | _ -> fail "expected a constructor, found %s" name
   in
-  if s="⟨⟩" || s="$rcases" then (match names with
+  if s="⟨⟩" then (match names with
     | [id] -> ctor id ps
     | _ -> fail "expected a single constructor for %s" parent)
   else if Parser.number s then begin
@@ -435,12 +432,7 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
       let body = match branches with
         | None -> solve false (subst_ctx ctx) None call expected
             (columns @ List.map (replace c subst) tail) rows
-        | Some script ->
-            (* The same tactic syntax is elaborated separately under
-               each specialized motive. Include inaccessible fields and
-               induction hypotheses for assumption, simp [*], rename_i. *)
-            let ctx = List.fold_left (fun ctx x -> ("$case",x)::ctx) (subst_ctx ctx) columns in
-            leaf ctx call expected (script rule.ctor) in
+        | Some branch -> branch (subst_ctx ctx) call expected rule.ctor columns in
       let branch = close c.a ~lambda:true (fields @ ihs @ changed) body in
       expect c branch domain;
       mk c (App (f,branch))
@@ -457,3 +449,9 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
   List.iteri (fun i row ->
     if not !(row.used) then fail "redundant alternative %d" (i+1)) rows;
   result
+
+(* Case tactics consume each minor premise under its specialized motive,
+   in constructor order. No pattern-matrix rows are used on this path. *)
+let cases ~scope ?fixed ?induction c ~ctx ~call ~expected major branches =
+  compile ~scope ?fixed ?induction ~branches c ~leaf:(fun _ _ _ _ -> assert false)
+    ~ctx ~root:None ~call ~expected [major] []

@@ -272,7 +272,7 @@ let specialize_method c name fn =
   else
   let op = match name with
     | "Add.add" -> "Nat.add" | "Mul.mul" -> "Nat.mul" | "Sub.sub" -> "Nat.sub"
-    | "Div.div" -> "Nat.div" | "Mod.mod" -> "Nat.mod" | "HPow.hPow" -> "Nat.pow"
+    | "Div.div" | "HDiv.hDiv" -> "Nat.div" | "Mod.mod" -> "Nat.mod" | "HPow.hPow" -> "Nat.pow"
     | _ -> "" in
   if op = "" || Option.is_none (Env.find c.env op) then fn else
   let candidate = const c op in

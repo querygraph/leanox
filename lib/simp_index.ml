@@ -60,7 +60,7 @@ let source_keys env head args =
     | {node=Nat n;_},[] -> LitNat n::acc
     | {node=Str s;_},[] -> LitStr s::acc
     | {node=Const ("Nat.zero",_);_},[] -> LitNat Z.zero::acc
-    | {node=Const ("OfNat.ofNat",_);_},[{node=Const ("Nat",_);_};{node=Nat n;_};_] ->
+    | {node=Const ("OfNat.ofNat",_);_},[_;{node=Nat n;_};_] ->
         LitNat n::acc
     | {node=Const (("Nat.succ"|"Nat.add"|"HAdd.hAdd"|"Add.add"),_);_},_ -> Star::acc
     | {node=Const (name,_);_},xs ->
@@ -178,7 +178,7 @@ let lookup_path (c:Type_checker.checker) f args =
     | Let (_,v,b),_ -> Type_checker.tick c; inspect (apps c.a (inst c.a b v) args)
     | Lam (_,{node=App (fn,{node=Bound 0;_});_}),[] when fn.loose=0 -> inspect fn
     | Const ("Nat.zero",_),[] -> LitNat Z.zero,[]
-    | Const ("OfNat.ofNat",_),[{node=Const ("Nat",_);_};{node=Nat n;_};_] -> LitNat n,[]
+    | Const ("OfNat.ofNat",_),[_;{node=Nat n;_};_] -> LitNat n,[]
     | Const (name,_),_ -> ConstKey (name,arity),args
     | Nat n,[] -> LitNat n,[]
     | Str v,[] -> LitStr v,[]

@@ -6,7 +6,15 @@ type pattern =
   | Alias of string * pattern
   | Rest
 
-type term =
+(* RCases names always bind, even when they coincide with constructors. *)
+type rpattern =
+  | RName of string
+  | RClear
+  | RTuple of bool * rpattern list
+  | RAlts of rpattern list
+  | RTyped of rpattern * term
+
+and term =
   | Ref of string * Level.t list
   | Explicit of string * Level.t list
   | Numeral of Z.t
@@ -48,7 +56,7 @@ type term =
   | Simp of bool * simp_arg list * string option * term
   | Simpa of bool * simp_arg list * term option
   | SimpAll of bool * simp_arg list * term
-  | Rcases of term * (pattern * term) list
+  | Rcases of term option * rpattern list * goals
   | Change of term * term
   | Rewrite of (bool * term) list * term
   | Anonymous of term list
@@ -709,7 +717,7 @@ and before_next st start =
 and alternatives st arity = parse_alts st arity term
 
 and tactic_start = function
-  | "injection" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "assumption"
+  | "injection" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rintro" | "obtain" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "assumption"
   | "rfl" | "refine" | "apply" | "constructor" | "left" | "right"
   | "by_cases" | "split" | "unfold" | "rename_i"
   | "have" | "let" | "decide" | "exfalso" -> true
@@ -765,26 +773,69 @@ and tactic st =
       let names = if eat st "with" then ids () else [] in
       ignore (eat st ";");
       Injection (h,names,if tactic_start (peek st) then Some (tactic st) else None)
-  | "rcases" ->
+  | "rcases" | "rintro" | "obtain" ->
       let start = current st in
-      ignore (pop st);
-      let p = term st in need st "with";
+      (* Lexer columns count the two bytes of a bullet. Its script
+         continues one byte to the left on the next indented line. *)
+      let start = if st.pos>0 && (Iarray.get st.tokens (st.pos-1)).text="·"
+        then {start with column=start.column-1} else start in
+      let kind = pop st in
       let rec destruct st =
+        let explicit = eat st "@" in
         if eat st "⟨" then begin
-          let fields = if peek st="⟩" then [] else comma_sep st destruct in
-          need st "⟩"; Pattern ("$rcases",fields)
-        end else if eat st "(" then begin
-          let p = destruct st in need st ")"; p
-        end else Pattern ((if eat st "-" then "_" else name st),[]) in
-      let rec names () =
-        let p = destruct st in
-        p :: (if eat st "|" then names () else []) in
-      let ids = names () in
-      let proofs = match subgoals st start with
-        | Each script -> List.map (fun _ -> script) ids
-        | Scripts proofs -> proofs in
-      if List.length ids <> List.length proofs then error st "wrong number of rcases proofs";
-      Rcases (p,List.combine ids proofs)
+          let fields = if peek st="⟩" then [] else comma_sep st alternatives in
+          need st "⟩"; RTuple (explicit,fields)
+        end else if explicit then error st "expected tuple after @"
+        else if eat st "(" then begin
+          let p = alternatives st in
+          let ty = annotation st in need st ")";
+          (match ty with None -> p | Some t -> RTyped (p,t))
+        end else if eat st "-" then RClear else RName (name st)
+      and alternatives st =
+        let rec loop acc =
+          let p = destruct st in
+          if eat st "|" then loop (p::acc) else
+          if acc=[] then p else RAlts (List.rev (p::acc)) in
+        loop [] in
+      let finish v ps = Rcases (v,ps,subgoals st start) in
+      (match kind with
+        | "rintro" ->
+            let sub = block st start in
+            let rec args acc = match peek sub with
+              | "" | ";" | "<;>" | "·" -> List.rev acc
+              | s when s<>"rfl" && tactic_start s -> List.rev acc
+              | "(" ->
+                  ignore (pop sub);
+                  let rec group ps =
+                    let p = alternatives sub in
+                    match peek sub with
+                    | ")" | ":" -> p::ps
+                    | _ -> group (p::ps) in
+                  let ps = group [] in
+                  let ty = annotation sub in need sub ")";
+                  let typed p = match ty with None -> p | Some t -> RTyped (p,t) in
+                  args (List.map typed ps @ acc)
+              | _ -> let p = destruct sub in args (p::acc) in
+            let ps = args [] in
+            if ps=[] then error st "expected introduction pattern";
+            st.pos <- sub.pos; finish None ps
+        | "obtain" ->
+            let pat = if peek st=":" then RName "this" else alternatives st in
+            let ty = annotation st in
+            if eat st ":=" then begin
+              let sub = block st start in
+              let v = term sub in st.pos <- sub.pos;
+              finish (Some (match ty with None -> v | Some t -> Typed (v,t))) [pat]
+            end else begin
+              let id = "$obtain" ^ string_of_int st.pos in
+              match ty,subgoals st start with
+              | Some t,Scripts (proof::rest) ->
+                  LetIn (id,Some t,proof,Rcases (Some (Ref (id,[])),[pat],Scripts rest))
+              | _ -> error st "obtain needs a value or a type and proof"
+            end
+        | _ ->
+            let p = term st in need st "with";
+            let pat = alternatives st in finish (Some p) [pat])
   | "simp" | "simpa" | "simp_all" ->
       let kind = pop st in
       let only = eat st "only" in
@@ -915,7 +966,7 @@ and binary ?first st min_prec =
       | "*>" -> "SeqRight.seqRight",60,false
       | "+" -> "Add.add",65,false | "-" -> "Sub.sub",65,false
       | "++" -> "HAppend.hAppend",65,false | "::" -> "::",67,true
-      | "*" -> "Mul.mul",70,false | "/" -> "Div.div",70,false | "%" -> "Mod.mod",70,false
+      | "*" -> "Mul.mul",70,false | "/" -> "HDiv.hDiv",70,false | "%" -> "Mod.mod",70,false
       | "<<<" -> "HShiftLeft.hShiftLeft",75,false | ">>>" -> "HShiftRight.hShiftRight",75,false
       | "^" -> "HPow.hPow",80,true | "∘" -> "Function.comp",90,true
       | "<$>" -> "Functor.map",100,true
@@ -1410,7 +1461,18 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
         let saved = !bound in
         if free then bound := ids @ !bound;
         let k = optional next in bound := saved; max h k
-    | Rcases (x,xs) -> List.fold_left (fun n (p,y) -> max n (branch [p] y)) (rank x) xs
+    | Rcases (v,ps,goals) ->
+        let k = optional v in
+        let rec visit k = function
+          | RName s -> if free then bound := s::!bound; k
+          | RClear -> k
+          | RTyped (p,ty) -> visit (max k (rank ty)) p
+          | RTuple (_,ps) | RAlts ps -> List.fold_left visit k ps in
+        let saved = !bound in
+        let k = List.fold_left visit k ps in
+        let xs = match goals with Each y -> [y] | Scripts xs -> xs in
+        let result = List.fold_left (fun n y -> max n (rank y)) k xs in
+        bound := saved; result
     | Rewrite (rules,next) ->
         List.fold_left (fun k (_,x) -> max k (rank x)) (rank next) rules
     | Anonymous xs | ListLit xs -> List.fold_left (fun k x -> max k (rank x)) 0 xs
