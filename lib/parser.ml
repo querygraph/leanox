@@ -63,6 +63,7 @@ and term =
   | Conditional of string option * term * term * term
   | ProofBlock of string * term
   | Refine of term * goals
+  | Intros of term
   | CaseGoals of bool * term * goals
   | SplitIf of (string * term) option * term * term
   | Unfold of string * term
@@ -717,7 +718,7 @@ and before_next st start =
 and alternatives st arity = parse_alts st arity term
 
 and tactic_start = function
-  | "injection" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rintro" | "obtain" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "assumption"
+  | "injection" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rintro" | "obtain" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "intros" | "assumption"
   | "rfl" | "refine" | "apply" | "constructor" | "left" | "right"
   | "by_cases" | "split" | "unfold" | "rename_i"
   | "have" | "let" | "decide" | "exfalso" -> true
@@ -932,13 +933,15 @@ and tactic st =
         | s when tactic_start s -> tactic st
         | _ -> Refl
       in Rewrite (rules,next)
-  | "intro" ->
-      ignore (pop st);
+  | "intro" | "intros" ->
+      let all = pop st = "intros" in
       let rec vars acc = match peek st with
         | s when s=";" || s="<;>" || tactic_start s -> List.rev acc
         | _ -> vars ((name st,None)::acc)
       in
-      let args = vars [] in ignore (eat st ";" || eat st "<;>"); lambdas args (tactic st)
+      let args = vars [] in
+      ignore (eat st ";" || eat st "<;>");
+      if all && args=[] then Intros (tactic st) else lambdas args (tactic st)
   | _ -> error st "unsupported tactic"
 
 and binary ?first st min_prec =
@@ -1442,7 +1445,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
     | SplitIf (p,x,y) ->
         max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (if x==y then rank x else max (rank x) (rank y))
     | Unfold (id,x) -> max (reference id) (rank x)
-    | ProofBlock (_,x) | Rename (_,x) | Complete x -> rank x
+    | Intros x | ProofBlock (_,x) | Rename (_,x) | Complete x -> rank x
     | Refine (x,goals) | CaseGoals (_,x,goals) ->
         let xs = match goals with Each y -> [y] | Scripts xs -> xs in
         List.fold_left (fun n y -> max n (rank y)) (rank x) xs

@@ -127,4 +127,12 @@ theorem nestedIntro {x : Nat} (P : Nat → Prop) :
 theorem omitted (p : Nat → Prop) (h : ∀ n : Nat, p n → p n) (hp : p 1) : p 1 :=
   h _ hp
 
+theorem autoIntro (P : Nat → Prop) : ∀ x : Nat, P x → P x := by
+  intros
+  assumption
+
+theorem namedIntro (p q : Prop) : p → q → p := by
+  intros hp hq
+  exact hp
+
 end Destructuring

@@ -383,6 +383,23 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
             Matcher.result_type ~scope c ~synth ctx values alts
       in
       Matcher.compile ~scope ~fixed ~generalizing c ~leaf ~ctx ~root ~call ~expected values alts
+  | Intros next ->
+      (* Lean's getIntrosSize traverses the telescope without unfolding. *)
+      let rec introduce ctx goal = match goal.node with
+        | Pi (dom,b) ->
+            tick c;
+            let x = fresh c.a (Recursor.domain dom) in
+            let ctx = add_instance c ctx false dom x in
+            let body = introduce (("$case",x)::ctx) (inst c.a b x) in
+            mk c (Lam (dom,abstract c.a x body))
+        | Let (dom,v,b) ->
+            tick c;
+            let x = fresh c.a dom in
+            let ctx = add_instance c ctx false dom x in
+            let body = introduce (("$case",x)::ctx) (inst c.a b x) in
+            mk c (Let (dom,v,abstract c.a x body))
+        | _ -> elab ~fixed ?call c ctx (Some goal) next
+      in introduce ctx (expected_type ())
   | CaseGoals (induction,x,goals) ->
       let major = synth x in
       let _,parent,_,ctors,_ = Matcher.family c major in
