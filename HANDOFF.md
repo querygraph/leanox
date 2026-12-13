@@ -2,7 +2,9 @@
 
 ## 2026-12-13 · Parallel checker alpha
 
-The tested alpha candidate is [416378e](https://github.com/querygraph/leanox/commit/416378eb7663a906c92644ca3324fee990d8b7a0). See the [release notes](release/0.1.0-alpha.1.md) for the archive hashes and [the announcement](blog/leanox.md) for the project goals and an executable rejection example.
+The [GitHub prerelease](https://github.com/querygraph/leanox/releases/tag/v0.1.0-alpha.1) is public. Both Macs downloaded all six assets anonymously and compared them byte for byte with the staged artifacts. Both architectures passed the isolated installation test on the downloaded packages. A clean public clone at the tag reproduced the named source archive exactly and passed the demo check. Preserve the published tag and assets for reproducibility.
+
+The tagged commit is [416378e](https://github.com/querygraph/leanox/commit/416378eb7663a906c92644ca3324fee990d8b7a0). See the [release notes](release/0.1.0-alpha.1.md) for the archive hashes and [the announcement](blog/leanox.md) for the project goals and an executable rejection example.
 
 Both macOS packages passed isolated installation checks. Run `release/check-install.sh _build/preview` on each architecture with the matching source, checksum and binary files present. The Apple Silicon source archive passed `make build test oracle` and the kernel, scheduler and array proof targets. Both kernels accepted the models. Correspondence with the executable remains open.
 

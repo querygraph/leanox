@@ -12,13 +12,17 @@ LeanOx is an experimental implementation of Lean 4.36.0 in OxCaml, derived from 
 - **Make parallelism useful from the start.** Share immutable terms, schedule independent declarations across cores and measure elapsed time and memory on reproducible workloads. Check that serial and parallel runs agree.
 - **Make correctness independently testable.** Compare declarations with standard Lean, replay proofs in both kernels and test rejection of invalid inputs. Prove invariants in Lean, check them in LeanOx and connect the models to the executable.
 
-## Current milestone
+## Download the parallel checker
 
-**0.1.0-alpha.1** is a parallel checker preview. Both macOS candidates checked all 175,539 declarations in the Lean 4.36.0 `Lean.olean` import closure with zero errors and four axioms. The Apple Silicon package passed 226 selected Kernel Arena exports, including 90 required rejections. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
+**[Download LeanOx 0.1.0-alpha.1 for Apple Silicon or Intel macOS](https://github.com/querygraph/leanox/releases/tag/v0.1.0-alpha.1)** · [Installation instructions](PREVIEW.md#install-on-macos)
+
+For checksum verification, download the named source asset `leanox-0.1.0-alpha.1.tar.gz`, the binary archive for your Mac and its matching `.sha256` file. GitHub’s automatic source archives have different checksums. The binaries require Homebrew GMP and lack Developer ID signing and notarization.
+
+Both macOS packages checked all 175,539 declarations in the Lean 4.36.0 `Lean.olean` import closure with zero errors and four axioms. The Apple Silicon package passed 226 selected Kernel Arena exports, including 90 required rejections. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
 
 ## Checker preview
 
-See [PREVIEW.md](PREVIEW.md) for the local `0.1.0-alpha.1` distribution, requirements, negative test and limitations. The experimental source frontend does not yet rebuild Lean, Lake or Mathlib. `make preview JOBS=8` creates a source archive and a macOS archive for the current CPU in `_build/preview`, tests a fresh extraction and writes SHA-256 checksums. Set `LEANOX_MAX_DOMAINS` to limit each Leanox process and generated program. Dune's build-job limit is separate.
+See [PREVIEW.md](PREVIEW.md) for the rejection test and limitations. The experimental source frontend does not yet rebuild Lean, Lake or Mathlib. `make preview JOBS=8` creates a source archive and a macOS archive for the current CPU in `_build/preview`, tests a fresh extraction and writes SHA-256 checksums. Set `LEANOX_MAX_DOMAINS` to limit each Leanox process and generated program. Dune's build-job limit is separate.
 
 ## Build
 

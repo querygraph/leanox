@@ -16,6 +16,8 @@ It has exactly the right type. Give it two natural numbers and you get a natural
 
 Why would a proof checker care? After all, you can define that function in Lean and prove perfectly good theorems about it. The trouble starts when you call it `Nat.add` and the checker has a shortcut for computing natural number sums. Unfold the definition and you get 2. Take the shortcut and you get 5. A checker that accepts both answers as equal has a serious problem.
 
+On a Mac you can [download the checker preview](https://github.com/querygraph/leanox/releases/tag/v0.1.0-alpha.1) and follow the [bundled examples](../PREVIEW.md#try-the-checker) without installing Lean.
+
 Here is how to run that experiment from a LeanOx source checkout with the [build dependencies](../README.md#build) installed.
 
 ```sh
