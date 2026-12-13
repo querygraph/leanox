@@ -139,7 +139,7 @@ let collect_predicates c (s:Constraints.constraints) pattern actual =
 
 (* A bare polymorphic theorem such as List.all_append may determine
    every implicit argument only after a rewrite occurrence is chosen. *)
-let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backward proof goal =
+let specialize_rule ?obligations ?(root_only=false) ?instances ?conditions ?accept c ~backward proof goal =
   let ty = match proof with Proof p -> infer c true p | Lemma (d,_) -> d.ty in
   let vars,body = Recursor.binders c ~reduce:true ty in
   let iff,x,y = match spine body with
@@ -197,6 +197,21 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
       tick c;
       try
         if candidate.loose <> 0 || not (matches_head candidate) then raise Unify.Mismatch;
+        (* Keep side conditions private to the candidate until its
+           specialized equation has passed the conversion checks. *)
+        let pending = ref [] in
+        let complete s =
+          complete s;
+          if Option.is_some obligations then
+            List.iter (fun x ->
+              if Unify.find s.values x=None then begin
+                let dom = try Synth_instance.resolve s (local_type x)
+                  with Not_found -> raise Unify.Mismatch in
+                if not (is_prop c dom) then raise Unify.Mismatch;
+                let h = fresh c.a dom in
+                pending := h :: !pending;
+                s.values <- (x,h)::s.values
+              end) vars in
         let p = match proof with
           | Proof proof ->
               let assignments = Unify.solve c vars [] pattern candidate in
@@ -207,7 +222,16 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
                  such as Nat.add against a specialized HAdd.hAdd. *)
               let s = Application.start c d [] in
               s.vars <- vars;
-              s.values <- Unify.solve c vars [] pattern candidate;
+              (match Unify.solve c vars [] pattern candidate with
+               | values -> s.values <- values
+               | exception Unify.Mismatch when Option.is_some obligations ->
+                   (* Indexing carries a dependent validity predicate.
+                      Collect under its lambdas, then check the entire
+                      specialization against the candidate below. *)
+                   if Constraints.head_name pattern<>Constraints.head_name candidate ||
+                      List.compare_lengths (snd (spine pattern)) (snd (spine candidate))<>0
+                   then raise Unify.Mismatch;
+                   Application.collect s pattern candidate);
               complete s;
               apps c.a (const c d.name) (List.map (Unify.get s.values) vars)
           | Lemma (d,supplied) ->
@@ -249,6 +273,7 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
         Option.iter (fun test ->
           let lhs,rhs = if backward then y,x else x,y in
           if not (test candidate lhs rhs) then raise Unify.Mismatch) accept;
+        Option.iter (fun dst -> dst := !pending @ !dst) obligations;
         Some (candidate,p,u,a,x,y)
       with Unify.Mismatch | Failure _ when c.fuel >= 0 ->
         if root_only then None else
@@ -294,8 +319,8 @@ let transport c ~backward (target,p,u,a,x,y) goal continue =
     let identity = mk c (Lam (goal,mk c (Bound 0))) in
     mk c (App (transport (mk c (Pi (left,goal))) identity,result))
 
-let rewrite ?instances c ~backward proof goal continue =
-  transport c ~backward (specialize_rule ?instances c ~backward proof goal) goal continue
+let rewrite ?obligations ?instances c ~backward proof goal continue =
+  transport c ~backward (specialize_rule ?obligations ?instances c ~backward proof goal) goal continue
 
 (* Unfold one layer. Recurse into the original arguments, never the
    inserted body. Beta substitution here requires a closed spine. *)

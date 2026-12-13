@@ -59,4 +59,11 @@ theorem continueAt (n m : Nat) (h : inc n = m) : n = n := by
   simp at h
   rfl
 
+theorem guarded (n : Nat) (h : n = 0) : n + 0 = 0 := by
+  rw [h]
+
+theorem dischargeGuard (n : Nat) (h : n = 0) : n + 0 = 0 := by
+  rw [guarded]
+  exact h
+
 end Simplification

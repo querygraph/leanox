@@ -220,6 +220,7 @@ let () =
   rejects "def bad (e : ∀ (α : Type), α → α) (i : ∀ {α : Type}, α → α) (n : Nat) := e n";
   rejects "def pick {n : Nat} (x : Nat) := x\ndef use (f : ∀ {n : Nat}, Nat → Nat) := f (n := 1) 0\ndef bad := use pick";
   rejects "def pick {n : Nat} (x : Fin n) := x\ndef use (f : ∀ (n : Nat), Fin n → Fin n) := 0\ndef bad := use pick";
+  rejects "theorem guarded (n : Nat) (h : n = 0) : n + 0 = 0 := by rw [h]\ntheorem bad (n : Nat) : n + 0 = 0 := by rw [guarded]";
   rejects "def bad (n : Nat) := n 3";
   rejects "def bad (n : Nat) := n >> n";
   rejects "def bad := some 2 <|> some true";

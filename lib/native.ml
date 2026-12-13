@@ -786,13 +786,43 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
         | None,None -> check goal next
         | _ -> assert false)
   | Rewrite (rules,next) ->
-      let rec rewrite rules goal = match rules with
-        | [] -> check goal next
+      let obligations = ref [] in
+      let solutions = ref [] in
+      let rec rewrite next rules goal = match rules with
+        | [] when !obligations=[] -> check goal next
+        | [] ->
+            (* Reflexivity may identify proof arguments embedded in the
+               rewritten side, e.g. the bound proof of an array access. *)
+            (match spine (whnf c goal) with
+             | {node=Const ("Eq",[u]);_},[ty;l;r] when defeq c l r ->
+                 let assign a b =
+                   try Unify.solve c !obligations [] a b
+                   with Unify.Mismatch -> [] in
+                 let inferred = assign l r @ assign r l in
+                 let unsolved = List.filter (fun h ->
+                   match Unify.find inferred h with
+                   | Some v when not (List.exists (fun x -> Unify.occurs x v) !obligations) ->
+                       expect c v (local_type h);
+                       solutions := (h,v)::!solutions; false
+                   | _ -> true) !obligations in
+                 (match unsolved with
+                  | [] -> ()
+                  | [h] ->
+                      let dom = local_type h in
+                      let v = check dom next in
+                      expect c v dom;
+                      solutions := (h,v)::!solutions
+                  | hs -> fail "rw left %d side goals" (List.length hs));
+                 Recursor.app c "Eq.refl" [u] [ty;l]
+             | _ ->
+                 match next with
+                 | Parser.Rewrite (more,tail) -> rewrite tail more goal
+                 | _ -> fail "rw left an open main goal and side goals")
+
         | (backward,p)::ps ->
             let rule = match p with
               | Parser.Ref (s,[]) when local ctx s = None && resolve s <> None ->
-                  let d = lookup c (required s) in
-                  if d.params <> [] || d.binders <> [] || (match d.kind with Definition _ -> true | _ -> false) then Tactic.Lemma (d,[]) else Proof (synth p)
+                  Tactic.Lemma (lookup c (required s),[])
               | _ ->
                   match synth p with
                   | v -> Tactic.Proof v
@@ -803,9 +833,11 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
                       | _ -> raise ex in
             match rule with
             | Lemma (({kind=Definition _;_} as d),[]) when not backward ->
-                rewrite ps (Tactic.equation c d ~all:false goal)
-            | _ -> Tactic.rewrite ~instances:ctx c ~backward rule goal (rewrite ps)
-      in rewrite rules (expected_type ())
+                rewrite next ps (Tactic.equation c d ~all:false goal)
+            | _ -> Tactic.rewrite ~obligations ~instances:ctx c ~backward rule goal (rewrite next ps)
+      in
+      let proof = rewrite next rules (expected_type ()) in
+      Matcher.replace c !solutions proof
   | Refl ->
       let h,args = spine (whnf c (expected_type ())) in
       (match h.node,args with
