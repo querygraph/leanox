@@ -170,6 +170,19 @@ theorem extra {p : Prop} (a b : Nat) (u v : p)
         names.extend(f"{family}.{ctor}.noConfusion" for ctor in data.split())
     assert len(names) == 107
     run("lean", "--run", "Stock.lean", out / "Families.olean", ref, "--bodies", *names)
+    # A successful first lookup must not mask a later mismatch in
+    # either the public interface or the private definition index.
+    mismatch = source / "Mismatch.lean"
+    header = "module\npublic section\ndef same : Nat := 0\n"
+    mismatch.write_text(header + "def changed : Nat := 1\ndef flag : Bool := true\n")
+    original = root / "Mismatch.olean"
+    run("lean", "-R", source, "-o", original, mismatch)
+    mismatch.write_text(header + "def changed : Nat := 2\ndef flag : Nat := 0\n")
+    run(checker, "build", "--oracle", "-R", source, "-o", out, mismatch)
+    compare = ["lean", "--run", "Stock.lean", out / "Mismatch.olean", original]
+    run(*compare, "same", "flag", error="differs from")
+    run(*compare, "--bodies", "same", "changed", error="body differs for changed")
+
     # Query the dependency closure of the actual generated declarations.
     # The pinned Lean elaborator can choose different proof terms.
     client.write_text("""import BooleanEquality

@@ -49,6 +49,21 @@ Each cell reports median wall time for five runs of 512 independent calls on a 1
 
 [Repeated addition](proofs/LocalRec.lean) takes 65,536 to 66,047 steps per input in the original loop. A single multiplication and addition give the same answer. At that point one domain was fastest. The [polynomial](examples/Helpers.lean) still performs 32,768 to 33,279 iterations per input. Checking the captured multiplier and modulus once per call allows the loop to use machine integers when they fit. Distributing those calls across eight domains cut the median from 131 ms to 23 ms.
 
+## Comparing a rebuilt module with Lean
+
+The stock comparison tool reads the generated and official public interfaces once and indexes their declarations by name. It also indexes each private part once for structural body comparison. Previously each signature comparison read both public interfaces again.
+
+For `Std.Time.Format.Modifier` the comparison produced byte-identical output for 348 signatures and 236 bodies. The table gives medians of three runs on the 10-core arm64 Mac with `lean -j 2 --run test/Stock.lean`. The order was old, indexed, indexed, old, old, indexed. Each run used the same two prebuilt modules and the arguments from `modifier_checks()` in [the stock runner](test/stock.py). We measured elapsed time around the subprocess and peak resident set size with `/usr/bin/time -l`.
+
+| Interface lookup | Seconds | Peak resident memory (decimal GB) |
+| --- | ---: | ---: |
+| Repeated reads | 2.041 | 1.784 |
+| Indexed | 1.574 | 1.369 |
+
+The comparison took 23% less time and used 23% less peak resident memory on this module. Other tests were running concurrently. These figures exclude building and replaying the module.
+
+A second trial also restricted the comparison program’s imports to `Lean.Environment` and shared its compiled `.olean` across fresh Lean processes. The original program took a median 2.153 seconds and 1.776 GB, the prepared program 0.300 seconds and 0.445 GB. The order and inputs matched the first trial. The 584 output lines were identical. Preparing the comparison program once took 0.57 seconds in one run. This saving applies to the comparison process. The full suite also spends time loading dependencies, checking the kernel and replaying modules.
+
 ## Reusing workers across batches
 
 These are median wall times from five process runs per configuration on a 10-core arm64 Mac. The drivers interleaved the two versions and alternated their order. Both used the same prelude and source code. The earlier scheduler created fresh domains for every parallel batch. The new scheduler reuses domains within one operation. The generated program also groups short requests into chunks to reduce contention on the atomic counter.
@@ -140,7 +155,7 @@ At `86273d9` the 128-module suite ran on both hosts with batches of up to eight 
 | 10-core arm64 Mac | 1/2 | 1 × 4 | 66 | 802 | 450 | 426.45 |
 | 18-core Intel Mac | 2/2 | 3 × 4 | 62 | 450 | 208 | 254.22 |
 
-Both shards reported plan `c13df0f2b2c49a30cee189e5cc0a86b12a0c5e67cd44748fb396513883256eda`. Together they also passed eight comparisons by conversion, 616 constructor combinations and one proof by function extensionality. The arm64 host overlapped other checks. The earlier single-host run used a different suite and revision, so these timings cannot isolate the effect of adding a host.
+Both shards reported plan `c13df0f2b2c49a30cee189e5cc0a86b12a0c5e67cd44748fb396513883256eda`. Together they also passed eight comparisons by conversion, 616 constructor combinations and one proof by function extensionality. The arm64 host overlapped other checks. A subsequent single-host run at `eda1e0d` on the Intel Mac passed 129 modules in 613.09 seconds with three builds of four domains at background priority. It included 1,277 signatures, 668 structural bodies and 688 constructor combinations. Compilation took another 16.47 seconds. The single-host runs used different suites and revisions, so the timings cannot isolate the effect of adding a host.
 
 An earlier ungrouped 118-module run took 30 minutes of wall time including a pause for another benchmark. The source sets, background load and interruptions differed, so those runs do not establish a batching speedup.
 

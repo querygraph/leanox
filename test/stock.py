@@ -631,12 +631,27 @@ def batches(entries, size, jobs):
     return result
 
 
-def check_batch(group, env):
+def prepare_comparison(folder, env):
+    # Compile once per suite. Each comparison still runs in a separate
+    # Lean process, with the generated source and imports isolated.
+    base = Path(folder).resolve()
+    source = base / "LeanoxStockComparison.lean"
+    source.write_bytes(Path(__file__).with_name("Stock.lean").read_bytes())
+    run(["lean", "-R", base, "-o", source.with_suffix(".olean"), source], env=env, check=True)
+    driver = base / "Run.lean"
+    driver.write_text("import LeanoxStockComparison\n", encoding="utf-8")
+    search = str(base)
+    if env.get("LEAN_PATH"):
+        search += os.pathsep + env["LEAN_PATH"]
+    return driver, dict(env, LEAN_PATH=search)
+
+
+def check_batch(group, env, comparison):
     # Keep diagnostics together across parallel builds. A failed build
     # invalidates the entire group. Report comparison errors individually.
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as log, tempfile.TemporaryDirectory() as temp:
-        def execute(args):
-            run(args, check=True, env=env, stdout=log, stderr=STDOUT)
+        def execute(args, *, environment=env):
+            run(args, check=True, env=environment, stdout=log, stderr=STDOUT)
 
         base, out = Path(temp) / "src", Path(temp) / "out"
         for path, *_ in group:
@@ -659,22 +674,22 @@ def check_batch(group, env):
         else:
             for path, *names in group:
                 try:
-                    compare(path, names, out / (path + ".olean"), execute)
+                    compare(path, names, out / (path + ".olean"), execute, comparison)
                 except CalledProcessError as exc:
                     errors[path] = str(exc)
         log.seek(0)
         return group, log.read(), errors
 
 
-def compare(path, names, out, execute):
+def compare(path, names, out, execute, comparison):
     if names[0] in ("--names", "--aliases"):
         execute([extensions, names.pop(0), out, lib / (path + ".olean")])
         if not names:
             return
     if names[0] in ("--defeq", "--helper", "--cases", "--convert", "--option-callback"):
         names.insert(1, path.replace("/", "."))
-    execute(["lean", "--run", Path(__file__).with_name("Stock.lean"),
-             out, lib / (path + ".olean"), *names])
+    driver, environment = comparison
+    execute(["lean", "--run", driver, out, lib / (path + ".olean"), *names], environment=environment)
 
 
 def option(name, default):
@@ -720,8 +735,9 @@ limit = str(jobs // workers)
 env = dict(os.environ, LEANOX_MAX_DOMAINS=limit, LEAN_NUM_THREADS=limit)
 failures = []
 index = 0
-with ThreadPoolExecutor(max_workers=workers) as pool:
-    results = [pool.submit(check_batch, group, env) for group in groups]
+with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=workers) as pool:
+    comparison = prepare_comparison(folder, env)
+    results = [pool.submit(check_batch, group, env, comparison) for group in groups]
     for result in as_completed(results):
         group, log, errors = result.result()
         print(log, end="")

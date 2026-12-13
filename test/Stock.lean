@@ -1,15 +1,27 @@
-import Lean
+import Lean.Environment
 
 open Lean
 
 -- Compare the signature against the official binary independently of
 -- the replay of our implementation. Universe and binder names can differ.
-private def signature (path : System.FilePath) (id : Name) : IO (Array Import × ConstantInfo) := do
+private structure Interface where
+  path : System.FilePath
+  imports : Array Import
+  constants : NameMap ConstantInfo
+
+private def indexConstants (m : ModuleData) : NameMap ConstantInfo :=
+  m.constants.foldl (fun acc c => acc.insert c.name c) {}
+
+-- Read each public compact region once, even for a module with
+-- hundreds of signatures.
+private def readInterface (path : System.FilePath) : IO Interface := do
   let (m, _) ← readModuleData path
   unless m.isModule do throw (IO.userError s!"expected a module in {path}")
-  let some c := m.constants.find? (·.name == id)
-    | throw (IO.userError s!"missing {id} in {path}")
-  return (m.imports, c)
+  return ⟨path, m.imports, indexConstants m⟩
+
+private def signature (m : Interface) (id : Name) : IO ConstantInfo := do
+  let some c := m.constants.find? id | throw (IO.userError s!"missing {id} in {m.path}")
+  return c
 
 -- Keep the default comparison strict. Opt in per signature when the
 -- elaborators produce different presentations of the same universe.
@@ -19,11 +31,11 @@ private def normalizeUniverses (e : Expr) : Expr :=
     | .sort u => some (.sort u.normalize)
     | _ => none
 
-private def compareSignature (out original name : String) (levels := false)
+private def compareSignature (out original : Interface) (name : String) (levels := false)
     (conversion : Option Environment := none) : IO Unit := do
-  let (a, x) ← signature out name.toName
-  let (b, y) ← signature original name.toName
-  unless a == b && ConstantKind.ofConstantInfo x == ConstantKind.ofConstantInfo y && x.levelParams.length == y.levelParams.length do
+  let x ← signature out name.toName
+  let y ← signature original name.toName
+  unless out.imports == original.imports && ConstantKind.ofConstantInfo x == ConstantKind.ofConstantInfo y && x.levelParams.length == y.levelParams.length do
     throw (IO.userError s!"module header or declaration kind differs for {name}")
   let ty := y.type.instantiateLevelParams y.levelParams (x.levelParams.map mkLevelParam)
   let note ← if x.type == ty then pure ""
@@ -216,12 +228,13 @@ private def compareDefEq (out original mod : String) (names : List String) (case
 -- The outer body must use the right private helper. Compare its
 -- telescope independently, since the two producers use different
 -- recursors to implement the helper itself.
-private def compareHelper (out original mod name : String) : IO Unit := do
+private def compareHelper (out original : Interface) (mod name : String) : IO Unit := do
   let id := mkPrivateNameCore mod.toName (name.toName ++ `go)
-  let inspect (path : System.FilePath) : IO ConstantInfo := do
-    let (visible, _) ← readModuleData path
-    if visible.constants.any (fun d => privateToUserName d.name == privateToUserName id) then
-      throw (IO.userError s!"public helper {id} in {path}")
+  let inspect (visible : Interface) : IO ConstantInfo := do
+    let path := visible.path
+    for (name, _) in visible.constants do
+      if privateToUserName name == privateToUserName id then
+        throw (IO.userError s!"public helper {id} in {path}")
     let some c := (← full path).constants.find? (·.name == id)
       | throw (IO.userError s!"missing {id} in {path}")
     return c
@@ -240,6 +253,8 @@ private def compareHelper (out original mod name : String) : IO Unit := do
 def main (args : List String) : IO Unit := do
   let out :: original :: args := args | throw (IO.userError "expected output and reference")
   if args.isEmpty then throw (IO.userError "expected declaration names")
+  let left ← readInterface out
+  let right ← readInterface original
   let args ← match args with
     | "--convert" :: mod :: rest => do
       let names := rest.takeWhile (fun s => !s.startsWith "--")
@@ -249,14 +264,13 @@ def main (args : List String) : IO Unit := do
         throw (IO.userError s!"unexpected reference module for {mod}")
       -- Only use shared dependencies. Neither side may resolve a local
       -- declaration to its counterpart in the other module.
-      let (m, _) ← readModuleData out
-      let env ← importModules m.imports {}
-      for name in names do compareSignature out original name false (some env)
+      let env ← importModules left.imports {}
+      for name in names do compareSignature left right name false (some env)
       let "--signatures" :: tail := rest.drop names.length
         | throw (IO.userError "expected --signatures after --convert")
       pure tail
     | ["--helper", mod, "--bodies", name] => do
-      compareHelper out original mod name
+      compareHelper left right mod name
       pure ["--bodies", name]
     | "--helper" :: _ => throw (IO.userError "expected a module and one public definition")
     | _ => pure args
@@ -269,7 +283,7 @@ def main (args : List String) : IO Unit := do
         else pure (none, rest)
         let names := rest.takeWhile (fun s => !s.startsWith "--")
         if names.isEmpty then throw (IO.userError "expected declaration names")
-        for name in names do compareSignature out original name
+        for name in names do compareSignature left right name
         compareDefEq out original mod names family (mode == "--option-callback")
         match rest.drop names.length with
         | "--signatures" :: tail => pure tail
@@ -284,18 +298,18 @@ def main (args : List String) : IO Unit := do
   let normalized := signatures.drop (strict.length + 1)
   if signatures.contains "--levels" && normalized.isEmpty then
     throw (IO.userError "expected signatures after --levels")
-  for name in strict ++ bodies do compareSignature out original name
-  for name in normalized do compareSignature out original name true
+  for name in strict ++ bodies do compareSignature left right name
+  for name in normalized do compareSignature left right name true
   unless bodies.isEmpty do
-    let x ← full out
-    let y ← full original
+    let x := indexConstants (← full out)
+    let y := indexConstants (← full original)
     for name in bodies do
       -- Use the same universe renaming as for the public signature.
-      let some c := x.constants.find? (·.name == name.toName)
-        | throw (IO.userError s!"missing {name}")
-      let some d := y.constants.find? (·.name == name.toName)
-        | throw (IO.userError s!"missing reference {name}")
-      let body := (← value y d.name).instantiateLevelParams d.levelParams (c.levelParams.map mkLevelParam)
-      unless (← value x c.name) == body do
+      let some c := x.find? name.toName | throw (IO.userError s!"missing {name}")
+      let some d := y.find? name.toName | throw (IO.userError s!"missing reference {name}")
+      let some lhs := c.value? | throw (IO.userError s!"missing body of {name}")
+      let some rhs := d.value? | throw (IO.userError s!"missing reference body of {name}")
+      let body := rhs.instantiateLevelParams d.levelParams (c.levelParams.map mkLevelParam)
+      unless lhs == body do
         throw (IO.userError s!"body differs for {name}")
       IO.println s!"{name} matches the official definition body"
