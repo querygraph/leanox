@@ -2,9 +2,17 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
-## 2026-12-13 · ffa21d2 · Capitola
+## 2026-12-13 · cbdefa7 · Capitola
 
-**Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon.
+**Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon. Keep routine quota reports quiet until about 5% remaining per user request.
+
+Auto-bound section parameters, independent universe specialization, structure instance fields and named dependent projections now cover Std/Http/Server/Handler. Release dune runtest passed. Lean replayed 60 SectionUniverses declarations without axioms and 1/4 domain output matched byte for byte. The former negative variable test needs autoImplicit false, verified against Lean both ways. Parser coverage 483/2419, 256 with declarations and no lost parses.
+
+Full stock check passed 142 distinct modules. Verified both logs against the shared plan in _build/resume/fields-tAvTMqe7. Totals 1425 signatures, 712 structural bodies, 20 bodies by conversion, 688 constructor combinations and one Option proof. Capitola 73 in 170.89 s and Morrobay 69 in 199.63 s after 20.88 s build. No live jobs.
+
+Next, preserve implicit binder metadata inside higher-order argument types across native parsing and olean import. Local repro files in _build/resume/fields-tAvTMqe7. Dependent.lean passes standard Lean only. consume takes f of type ∀ {n : Nat}, α → (Fin n → α) → α. Passing project should infer n through the dependent argument. Expected.lean (unused n) and Explicit.lean (explicit n) must remain rejected per standard Lean. Arrow.lean isolates the alternative syntax {n : Nat} → … currently parsed as a record. Std/Tactic/BVDecide/Bitblast/BVExpr/Circuit/Impl/Operations/Not now fails on blastNot in the operator instance at line 30. Eq still has a type mismatch at line 25. Neither counts as a stock pass.
+
+## 2026-12-13 · ffa21d2 · Capitola
 
 Omitted strict binder types already worked. Directly annotated local function parameters now retain binder kinds and names independently of the interned Pi type. Release dune runtest passed including an explicit-argument rejection test. SectionUniverses replayed 32 declarations with no axioms, identical on 1 and 4 domains. Logs in _build/resume/direct-ykGrXI9G. Option.map_injective passed its stock signature check again. Full stock suite last ran at 826177c. No active jobs.
 
