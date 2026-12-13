@@ -29,6 +29,16 @@ The [command you run](README.md#checker-preview) determines where that control e
 
 Internal representations can change freely as long as the observable behavior remains compatible. For example, two binder annotations can have identical kernel types while requiring different argument inference. Sharing the underlying term is safe only if the elaborator retains the annotations separately.
 
+## What can we optimize once the port is complete?
+
+A complete native port would give Leanox the same freedom to refactor across stages that motivates slean. We can already optimize the stages we own. Once the entire pipeline runs in OxCaml, we can follow a bottleneck from source text to checked proof and change every stage that contributes to it.
+
+Suppose profiling shows that elaboration and kernel checking repeatedly reduce the same large expression. We could preserve shared nodes across that boundary, store frequently used metadata in unboxed fields, and give each domain a local reduction cache. The kernel would still compute its own answers. Reusing an unchecked result from the elaborator would make the kernel depend on the correctness of that code.
+
+We could also use the declaration dependency graph to start work on the longest chain early and let other domains take independent proofs as they become ready. On a file dominated by one sequential chain, making each reduction cheaper may save more time than adding workers.
+
+We would test each change on the same files with one and many domains, measuring elapsed time, allocation and peak memory. A cache that saves CPU time can still slow a build if it keeps too many terms alive. We would also compare declarations, replay proofs in standard Lean and check that invalid inputs still fail.
+
 ## What parallelism has delivered
 
 Leanox schedules independent declarations, checks proofs in parallel and distributes batches of compiled calls across domains. Separate machines can also divide a verification suite. These are different kinds of parallelism. A faster suite does not imply a faster individual proof.
