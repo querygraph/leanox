@@ -2,6 +2,12 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
+## 2026-12-13 · 39d292a · Alpha distribution checks
+
+Keep 416378e as the packaged candidate. The two release/ files are external QA and release notes. Both Macs passed release/check-install.sh _build/preview using the assembled archives with isolated PATH and HOME. A one-byte change to an arm64 package copy failed before unpacking. The release notes command also passed under a clean environment. On arm64, fresh source extraction outside the checkout passed make build test oracle including 34 stock modules. Separate clean extraction passed make prove-kernel prove-scheduler prove-arrays JOBS=3 with Lean replay. Logs in _build/resume/alpha-kQZkkLJN/install. No live jobs.
+
+Keep the repository private. No tag or external release authorized. Developer ID signing, notarization and Gatekeeper behavior on browser downloads are unverified. Continue checker work against the larger Arena suites while awaiting a publication decision.
+
 ## 2026-12-13 · 416378e · Alpha priority
 
 The user updated the active goal to prioritize the parallel checker alpha. The private candidate is 416378eb7663a906c92644ca3324fee990d8b7a0. Keep the repo private and do not publish without authorization. Both Macs rebuilt from git archive with identical 263-file source packages. The local _build/preview directory holds the combined checksums, per-platform manifests and three archives. Previous packages saved under _build/resume/alpha-kQZkkLJN/previous. No live jobs.
