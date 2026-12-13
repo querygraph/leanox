@@ -31,14 +31,27 @@ private def normalizeUniverses (e : Expr) : Expr :=
     | .sort u => some (.sort u.normalize)
     | _ => none
 
+-- Leanox specializes natural addition during elaboration. Permit just
+-- this closed dictionary application, after the reference kernel has
+-- verified its conversion. Keep all other block metadata and rule
+-- structure subject to exact comparison.
+private def specializeNatAdd (env : Environment) : Expr → Expr := Id.run do
+  let nat := mkConst ``Nat
+  let dict := mkApp2 (mkConst ``instHAdd [.zero]) nat (mkConst ``instAddNat)
+  let add := mkApp4 (mkConst ``HAdd.hAdd [.zero, .zero, .zero]) nat nat nat dict
+  let direct := mkConst ``Nat.add
+  unless Kernel.isDefEqGuarded env {} add direct do return id
+  return fun (e : Expr) => e.replace fun t => if t == add then some direct else none
+
 private def compareSignature (out original : Interface) (name : String) (levels := false)
-    (conversion : Option Environment := none) : IO Unit := do
+    (conversion : Option Environment := none) (specialize : Expr → Expr := id) : IO Unit := do
   let x ← signature out name.toName
   let y ← signature original name.toName
   unless out.imports == original.imports && ConstantKind.ofConstantInfo x == ConstantKind.ofConstantInfo y && x.levelParams.length == y.levelParams.length do
     throw (IO.userError s!"module header or declaration kind differs for {name}")
   let ty := y.type.instantiateLevelParams y.levelParams (x.levelParams.map mkLevelParam)
   let note ← if x.type == ty then pure ""
+    else if x.type == specialize ty then pure " after kernel-checked specialization"
     else if levels && normalizeUniverses x.type == normalizeUniverses ty then
       pure " after universe normalization"
     else if let some env := conversion then do
@@ -123,6 +136,16 @@ private partial def compareCases (env : Environment) (family : Name)
       throw (IO.userError s!"results not definitionally equal for {path.reverse}")
     return 1
 
+private def specializeBlock (env : Environment) (c : ConstantInfo) : ConstantInfo := Id.run do
+  let rewrite := specializeNatAdd env
+  match c with
+  | .ctorInfo v => return .ctorInfo { v with type := rewrite v.type }
+  | .recInfo v =>
+    return .recInfo { v with
+      type := rewrite v.type
+      rules := v.rules.map fun r => { r with rhs := rewrite r.rhs } }
+  | _ => return c
+
 -- For case analysis on a newly defined datatype, identify only the
 -- same closed inductive block in both modules. Compare the entire
 -- recursor, including its computation rules, before using the reference
@@ -135,7 +158,8 @@ private def sharedFamily (env : Environment) (m : ModuleData) (family : Name) : 
   let names := (family ++ `rec) :: family :: ind.ctors
   for name in names do
     let some c := m.constants.find? (·.name == name) | throw (IO.userError s!"missing {name}")
-    unless env.find? name == some c do throw (IO.userError s!"inductive block differs at {name}")
+    let some ref := env.find? name | throw (IO.userError s!"missing reference {name}")
+    unless ref == c || specializeBlock env ref == c do throw (IO.userError s!"inductive block differs at {name}")
     let rules := match c with
       | .recInfo r => r.rules.map (·.rhs)
       | _ => []
@@ -194,7 +218,7 @@ private def compareOptionCallback (env : Environment) (ty left right : Expr) : I
     throw (IO.userError "application equality does not match the two bodies")
 
 private def compareDefEq (out original mod : String) (names : List String) (cases : Option Name := none)
-    (callback := false) (family : Option Name := none) : IO Unit := do
+    (callback := false) (family : Option Name := none) : IO Environment := do
   initSearchPath (← findSysroot)
   unless (← findOLean mod.toName) == (original : System.FilePath) do
     throw (IO.userError s!"unexpected reference module for {mod}")
@@ -227,6 +251,8 @@ private def compareDefEq (out original mod : String) (names : List String) (case
       unless Kernel.isDefEqGuarded env {} v w do
         throw (IO.userError s!"body of {name} is not definitionally equal")
       IO.println s!"{name} is definitionally equal to the official definition"
+
+  return env
 
 -- The outer body must use the right private helper. Compare its
 -- telescope independently, since the two producers use different
@@ -278,6 +304,7 @@ def main (args : List String) : IO Unit := do
     | "--helper" :: _ => throw (IO.userError "expected a module and one public definition")
     | _ => pure args
   let localFamily := args.head? == some "--defeq-family"
+  let mut specialize : Expr → Expr := id
   let args ← match args with
     | mode :: mod :: rest => do
       if !["--defeq", "--defeq-family", "--cases", "--option-callback"].contains mode then pure args else
@@ -288,8 +315,10 @@ def main (args : List String) : IO Unit := do
         let names := rest.takeWhile (fun s => !s.startsWith "--")
         if names.isEmpty then throw (IO.userError "expected declaration names")
         for name in names do compareSignature left right name localFamily
-        if localFamily then compareDefEq out original mod names (family := family)
-        else compareDefEq out original mod names family (mode == "--option-callback")
+        if localFamily then
+          let env ← compareDefEq out original mod names (family := family)
+          specialize := specializeNatAdd env
+        else discard <| compareDefEq out original mod names family (mode == "--option-callback")
         match rest.drop names.length with
         | "--signatures" :: tail => pure tail
         | tail => pure tail
@@ -303,7 +332,7 @@ def main (args : List String) : IO Unit := do
   let normalized := signatures.drop (strict.length + 1)
   if signatures.contains "--levels" && normalized.isEmpty then
     throw (IO.userError "expected signatures after --levels")
-  for name in strict ++ bodies do compareSignature left right name localFamily
+  for name in strict ++ bodies do compareSignature left right name localFamily (specialize := specialize)
   for name in normalized do compareSignature left right name true
   unless bodies.isEmpty do
     let x := indexConstants (← full out)
