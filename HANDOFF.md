@@ -2,9 +2,17 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
-## 2026-12-13 · cbdefa7 · Capitola
+## 2026-12-13 · 36d6868 · Capitola
 
 **Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon. Keep routine quota reports quiet until about 5% remaining per user request.
+
+f09e301 preserves nested callback binder kinds through source elaboration and module IO. Both explicit and unconstrained negative controls rejected. Standard Lean and Leanox imported the generated SectionUniverses callback module and checked its consumer. Full suite on this revision passed 143 distinct modules with 1427 signatures, 713 structural and 20 converted bodies, 688 constructor combinations and one Option proof. Verified plans and logs in _build/resume/callbacks-xfXOD4cj. Capitola 73 in 171 s, Morrobay 70 in 187 s plus 20 s build. Parser still 483/2419.
+
+The following revision adds let-local conversion, open beta under dependent binders and zeta during unfolding. Release dune runtest passed, SectionUniverses 82 declarations replayed with zero axioms and identical one/four-domain exports in _build/resume/zeta-jHGGChgI. Rechecked Std/Tactic/BVDecide/Bitblast/BVExpr/Circuit/Impl/Operations/Not, both signatures and blastNot body match. No live jobs.
+
+Next, Eq.lean in the same directory now elaborates mkEq and reaches rw in decl_eq. Inspect Tactic.specialize_rule, discharge and native Rewrite. Determine which of fold_decl_eq or zip_decl_eq fails and verify how Lean schedules side conditions for index bounds. Keep the continuation for the main goal distinct from unresolved proof arguments. This module is still outside the stock pass count.
+
+## 2026-12-13 · cbdefa7 · Capitola
 
 Auto-bound section parameters, independent universe specialization, structure instance fields and named dependent projections now cover Std/Http/Server/Handler. Release dune runtest passed. Lean replayed 60 SectionUniverses declarations without axioms and 1/4 domain output matched byte for byte. The former negative variable test needs autoImplicit false, verified against Lean both ways. Parser coverage 483/2419, 256 with declarations and no lost parses.
 
