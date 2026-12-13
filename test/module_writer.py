@@ -170,6 +170,23 @@ theorem extra {p : Prop} (a b : Nat) (u v : p)
         names.extend(f"{family}.{ctor}.noConfusion" for ctor in data.split())
     assert len(names) == 107
     run("lean", "--run", "Stock.lean", out / "Families.olean", ref, "--bodies", *names)
+    # Compare the inferred domains, binder kinds and dictionary terms.
+    # Addition and reversed order use different, convertible constants.
+    quantified = source / "Quantified.lean"
+    quantified.write_text("module\npublic import Init\n@[expose] public section\n" +
+                          Path("../proofs/Quantifiers.lean").read_text())
+    reference = root / "Quantified.olean"
+    run("lean", "-R", source, "-o", reference, quantified)
+    run(checker, "build", "--oracle", "--no-axioms", "-R", source, "-o", out, quantified)
+    signatures = "universal existential grouped dependent alternating pair anyMember eachMember " \
+                 "notMember unequal useIt provide unnamed globalPredicate left shadow"
+    run("lean", "--run", "Stock.lean", out / "Quantified.olean", reference,
+        "--convert", "Quantified", "Quantified.bounded", "Quantified.flipped", "--signatures",
+        *("Quantified." + name for name in signatures.split()),
+        "FamiliesQ.select_correct", "FamiliesQ.section_correct", "FamiliesQ.listTest",
+        "--bodies", "FamiliesQ.pick", "FamiliesQ.select", "FamiliesQ.fromSection",
+        "FamiliesQ.useFamily", "FamiliesQ.listChoice", env=dict(os.environ, LEAN_PATH=str(root)))
+
     # A successful first lookup must not mask a later mismatch in
     # either the public interface or the private definition index.
     mismatch = source / "Mismatch.lean"

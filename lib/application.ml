@@ -12,6 +12,11 @@ include Constraints
 let is_class env name = Env.is_class env name ||
   (name="DecidableEq" && Env.is_class env "Decidable" && Option.is_some (Env.find env name))
 
+(* A local dictionary can be a family, e.g. [∀ i, C (F i)]. *)
+let rec class_type env ty = match ty.node with
+  | Pi (_,body) -> class_type env body
+  | _ -> Option.fold ~none:false ~some:(is_class env) (head_name ty)
+
 (* Two distinct inductive heads cannot unify. Never drop candidates for
    a variable, abbreviation, projection or other reducible head. *)
 let rigid env ty =

@@ -104,6 +104,7 @@ files = [
     ("Std/Data/HashSet/IteratorLemmas", "Std.HashSet.Raw.toList_iter",
      "Std.HashSet.Raw.toListRev_iter", "Std.HashSet.Raw.toArray_iter",
      "Std.HashSet.toList_iter", "Std.HashSet.toListRev_iter", "Std.HashSet.toArray_iter"),
+    ("Std/Data/TreeSet/AdditionalOperations", "--bodies", *members("Std.TreeSet", "getGE getGT getLE getLT")),
     ("Std/Data/TreeSet/Iterator", "Std.TreeSet.toList_iter", "--bodies", "Std.TreeSet.iter"),
     ("Std/Data/TreeSet/Raw/Iterator", "Std.TreeSet.Raw.toList_iter", "--bodies", "Std.TreeSet.Raw.iter"),
     ("Init/Data/OfScientific/Basic", "OfScientific"),
@@ -696,7 +697,7 @@ def option(name, default):
     return int(options[options.index(name) + 1]) if name in options else default
 
 
-selected = files if "--full" in options else files[:25]
+selected = files if "--full" in options else files[:26]
 workers = option("--workers", 1)
 jobs = option("--jobs", os.cpu_count() or 1)
 if jobs < 1 or workers < 1:

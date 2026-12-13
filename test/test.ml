@@ -203,7 +203,7 @@ let () =
       let env = native jobs file in
       let results = Kernel.run ~jobs ~fuel:500000 env in
       require (Iarray.for_all Option.is_none results) file)
-      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
+      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../proofs/Quantifiers.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
        "../proofs/Tactics.lean";"../examples/Implicit.lean";"../examples/Demo.lean";"../examples/Inductive.lean";"../examples/Equations.lean";"../proofs/Equations.lean"];
     let env = native jobs "../examples/Native.lean" in
     require (Kernel.evaluate ~fuel:500000 env "sumSquares" ["7";"24"] = "625") "native eval")
@@ -350,6 +350,12 @@ let () =
   rejects "class C (α : Type) (β : outParam Type) where f : α → β\ninstance nat : C Nat Nat := ⟨id⟩\ndef wrong : Bool := C.f 1";
   rejects "set_option autoImplicit false\nclass C (m : Type → Type) where method (xs : m α) : m α";
   rejects "class C (m : Type → Type) where method (xs : m α) : Missing α";
+  rejects "def ambiguous : Prop := ∀ x, x = x";
+  rejects "def incompatible (p : Nat → Prop) (q : Bool → Prop) : Prop := ∃ x, p x ∧ q x";
+  rejects "def shadowed (x : Nat) : Prop := ∀ x, x = x";
+  rejects "def escape : Prop := ∀ x, ∀ (α : Type) (p : α → Prop), p x";
+  rejects "def invalid [∀ x : Nat, Nat] := 0";
+  rejects "class Mark (α : Type) where item : α\ndef wrong {F : Nat → Type} [∀ i, Mark (F i)] : Bool := Mark.item";
   rejects "instance notClass : Nat := 42";
   rejects "def badLocal [Nat] := 3";
   rejects "def badSum (xs : List Bool) := xs.sum";

@@ -19,9 +19,8 @@ let add c elab vs (cmd:Parser.command) =
         if List.exists (fun (n,_,_) -> n = name) vs then fail "duplicate variable %s" name;
         let dom = elab (context vs) ty in
         ignore (sort c (infer c true dom));
-        if k = Instance then (match Application.head_name dom with
-          | Some cls when Application.is_class c.env cls -> ()
-          | _ -> fail "expected a class for variable %s" name);
+        if k = Instance && not (Application.class_type c.env dom) then
+          fail "expected a class for variable %s" name;
         loop ((name,k,fresh c.a dom)::vs) ks next
     | _ -> fail "invalid variable declaration"
   in loop vs cmd.binders (Option.get cmd.ty)

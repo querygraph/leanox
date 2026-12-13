@@ -7,10 +7,9 @@ open Term
 (* Class-typed locals participate in synthesis even when their binder
    is explicit or implicit. Brackets also require the class check. *)
 let add_instance c ctx required dom x =
-  match Application.head_name dom with
-  | Some cls when Application.is_class c.env cls -> ("$instance",x)::ctx
-  | _ when required -> fail "expected a class, found %s" (show dom)
-  | _ -> ctx
+  if Application.class_type c.env dom then ("$instance",x)::ctx
+  else if required then fail "expected a class, found %s" (show dom)
+  else ctx
 
 let rec unapply args = function
   | Parser.Apply (f,x) -> unapply (x::args) f
@@ -41,6 +40,7 @@ let name_expr c id =
       (const c "Lean.Name.anonymous") parts
 
 let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root ?call ?(hints=[]) scope c ctx expected syntax =
+  let probe hints = elab ~hints scope c ctx in
   let elaborate ?(fixed=fixed) = elab ?lift ~macro ~fixed in
   let recursive_call ?receiver c info check args =
     if macro then fail "macro_inline does not support recursive definitions";
@@ -50,6 +50,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
     | Some d -> d.line <= c.decl.line
     | None -> false in
   let resolve name = Scope.resolve ~env:c.env scope exists name in
+  let infer_binder id body = Quantifier.domain c ctx ~resolve ~elab:probe id body in
   let required name = match resolve name with
     | Some n -> n | None -> fail "unknown constant %s" name in
   let synth = elab ?call c ctx None in
@@ -268,6 +269,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let ty = match ty with None -> infer c true v | Some t -> expect c v t; t in
       let u = sort c (infer c true ty) in
       Recursor.app c "optParam" [u] [ty;v]
+  | BinderType -> fail "missing quantified variable"
   | Inferred _ -> fail "field inference outside a structure constructor"
   | Typed (x,ty) ->
       let v,target = match synth ty with
@@ -501,7 +503,8 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
   | Lambda (is_instance,s,ty,body) ->
       let goal = Option.map (pi c) expected in
       let dom = match ty,goal with
-        | Some (Optional _),Some (d,_) -> Recursor.domain d
+        | Some (Optional _ | BinderType),Some (d,_) -> Recursor.domain d
+        | Some BinderType,None -> infer_binder s body
         | Some t,_ -> as_type (synth t)
         | None,Some (d,_) -> d
         | _ -> (match hints with t::_ -> t | [] -> fail "missing type for %s" s)
@@ -520,6 +523,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       mk c (Lam (dom,abstract c.a x body))
   | Forall (is_instance,s,ty,body) ->
       let dom = match ty with
+        | BinderType -> infer_binder s body
         | Inferred value ->
             Structure_fields.infer_field c ~synth:(fun ctx -> elab c ctx None) ctx value body
         | _ -> as_type (synth ty) in

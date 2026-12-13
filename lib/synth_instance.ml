@@ -19,13 +19,26 @@ let split t =
   | {node=Const (name,us);_},args -> name,us,args
   | _ -> raise Mismatch
 
-let known t =
-  let cls,us,args = split t in
-  {cls;us=List.map Option.some us;args=List.map Option.some args;exact=Some t}
+let rec result_type ty = match ty.node with
+  | Pi (_,body) -> result_type body
+  | _ -> ty
 
-let same_query a b =
-  a.cls=b.cls && List.equal (Option.equal Level.equal) a.us b.us &&
-  List.equal (Option.equal Term.same) a.args b.args
+let known t =
+  match t.node with
+  | Pi _ ->
+      (* Keep bound variables inside their telescope until search opens it. *)
+      let cls,_,_ = split (result_type t) in
+      {cls;us=[];args=[];exact=Some t}
+  | _ ->
+      let cls,us,args = split t in
+      {cls;us=List.map Option.some us;args=List.map Option.some args;exact=Some t}
+
+let same_query a b = match a.exact,b.exact with
+  | Some x,Some y -> Term.same x y
+  | Some _,None | None,Some _ -> false
+  | None,None ->
+      a.cls=b.cls && List.equal (Option.equal Level.equal) a.us b.us &&
+      List.equal (Option.equal Term.same) a.args b.args
 
 let agrees c q ty =
   match q.exact with
@@ -180,6 +193,21 @@ let candidate c solve q d accept =
     ordered in
   schedule s pending
 
+(* A local family has fixed universe levels. Only its freshly opened
+   arguments may be assigned. Check the specialized dictionary before
+   passing it to the caller, including for queries with unknown outputs. *)
+let local_family c q x ty =
+  if head_name (result_type ty)<>Some q.cls then raise Mismatch;
+  let vars,result = Recursor.binders c ~reduce:false ty in
+  let _,_,params = split result in
+  if List.length params<>List.length q.args then raise Mismatch;
+  let bindings = List.fold_left2 (fun acc pat -> function
+    | None -> acc
+    | Some arg -> Unify.solve c vars acc pat arg) [] params q.args in
+  let v = apps c.a x (List.map (get bindings) vars) in
+  if not (agrees c q (infer c true v)) then raise Mismatch;
+  v
+
 (* Share ground answers within one application and local context.
    An open query has no unique answer. A failure can be specific to the
    active search path, so never cache failures or unfinished candidates. *)
@@ -199,12 +227,24 @@ let create ~candidates c ctx =
   and lookup_instance seen q accept =
     let rec locals = function
       | [] ->
-          let choices = match q.exact with
-            | Some t -> candidates c.env q.cls t
-            | None -> Option.value ~default:[] (Env.candidates c.env q.cls) in
-          try_next choices
-      | ("$instance",x)::rest when agrees c q (infer c true x) ->
-          (try accept x with Mismatch -> locals rest)
+          (match q.exact with
+           | Some ({node=Pi _;_} as ty) ->
+               let xs,body = Recursor.binders c ~reduce:false ty in
+               search (q::seen) (known body) (fun v ->
+                 let fn = close c.a ~lambda:true xs v in
+                 expect c fn ty; accept fn)
+           | Some t -> try_next (candidates c.env q.cls t)
+           | None -> try_next (Option.value ~default:[] (Env.candidates c.env q.cls)))
+      | ("$instance",x)::rest ->
+          let ty = infer c true x in
+          if agrees c q ty then (try accept x with Mismatch -> locals rest)
+          else (match ty.node,q.exact with
+            | Pi _,Some {node=Pi _;_} -> locals rest
+            | Pi _,_ ->
+                (try accept (local_family c q x ty) with
+                 | Mismatch -> locals rest
+                 | Failure _ when c.fuel>0 -> locals rest)
+            | _ -> locals rest)
       | _::rest -> locals rest
     and try_next = function
       | [] -> accept (fallback seen q)

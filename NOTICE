@@ -150,3 +150,8 @@ Lean.Meta.GeneralizeVars and Lean.Elab.BuiltinDo.Match.
 Inductive helper availability follows Lean.Elab.MutualInductive's
 mkAuxConstructions and Lean.Meta.Constructions.{CtorIdx,CtorElim,NoConfusion}.
 Constructor discrimination follows Lean.Meta.AppBuilder's mkNoConfusion.
+
+Quantified binders, dependent arrows and local instance families reference
+slean-elab/src/{binders,binder_predicates}.rs, slean-meta/src/synth_instance.rs
+and Lean 4.36.0's Init.BinderPredicates, Lean.Elab.Binders and
+Lean.Meta.SynthInstance.

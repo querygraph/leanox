@@ -18,6 +18,7 @@ type term =
   | Record of term option * (string * term) list
   | Typed of term * term
   | Inferred of term
+  | BinderType
   | Universe of Level.t
   | Named of string * term
   | Optional of term option * term
@@ -515,18 +516,30 @@ let rec term st =
         else None in
       let condition = term st in need st "then";
       let yes = term st in need st "else"; Conditional (proof,condition,yes,term st)
-  | "∃" ->
-      ignore (pop st);
-      let bs = if peek st = "(" then binders st false else
-        let xs,ty = typed_vars st in List.map (fun x -> x,Some ty) xs in
+  | "∃" | "∀" | "forall" ->
+      let exists = pop st = "∃" in
+      (* Init.BinderPredicates expands a restricted existential with
+         conjunction and a restricted universal with implication. *)
+      let bs,predicate =
+        if peek st="(" then binders st false,None
+        else if st.pos+1 < st.stop && List.mem (Iarray.get st.tokens (st.pos+1)).text
+            ["<";"≤";"<=";">";"≥";">=";"≠";"∈";"∉"] then begin
+          let id = name st in
+          let id = if id="_" then "$quant" ^ string_of_int st.pos else id in
+          let pred = binary ~first:(Ref (id,[])) st 50 in
+          [id,Some BinderType],Some pred
+        end else
+          let xs,ty = typed_vars ~quantified:true st in
+          List.map (fun x -> x,Some ty) xs,None in
       need st ",";
-      List.fold_right (fun (x,ty) b ->
-        Apply (Ref ("_root_.Exists",[]),Lambda (false,x,ty,b))) bs (term st)
-  | "∀" | "forall" ->
-      ignore (pop st);
-      let bs = if peek st = "(" then binders st false else
-        let xs,ty = typed_vars st in List.map (fun x -> x,Some ty) xs in
-      need st ","; pis bs (term st)
+      let body = term st in
+      let body = match predicate with
+        | None -> body
+        | Some pred when exists -> Apply (Apply (Ref ("_root_.And",[]),pred),body)
+        | Some pred -> Forall (false,"_",pred,body) in
+      if exists then List.fold_right (fun (x,ty) b ->
+        Apply (Ref ("_root_.Exists",[]),Lambda (false,x,ty,b))) bs body
+      else pis bs body
   | "let" | "have" ->
       let start = current st in
       ignore (pop st);
@@ -555,7 +568,19 @@ let rec term st =
       Match (gen,xs,alternatives st (List.length xs))
   | _ ->
       let x = binary st 0 in
-      if eat st "→" || eat st "->" then Forall (false,"_",x,term st) else x
+      if eat st "→" || eat st "->" then begin
+        let body = term st in
+        (* Lean.Elab.Binders.elabDepArrow. In front of an arrow a
+           bracketed group of identifiers introduces a telescope. *)
+        let rec names acc = function
+          | Apply (f,Ref (id,[])) when not (String.contains id '.') -> names (id::acc) f
+          | Ref (id,[]) when not (String.contains id '.') -> id::acc
+          | _ -> [] in
+        match x with
+        | Typed (ids,ty) when names [] ids <> [] ->
+            List.fold_right (fun id b -> Forall (false,id,ty,b)) (names [] ids) body
+        | _ -> Forall (false,"_",x,body)
+      end else x
 
 (* A newline at the original indentation can end a let value or
    change goal. Deeper continuations are part of the same expression. *)
@@ -857,7 +882,7 @@ and tactic st =
       let args = vars [] in ignore (eat st ";" || eat st "<;>"); lambdas args (tactic st)
   | _ -> error st "unsupported tactic"
 
-and binary st min_prec =
+and binary ?first st min_prec =
   let rec more lhs =
     let op,prec,right = match peek st with
       (* Init.Notation and Init.Control.Basic use these binding powers.
@@ -950,7 +975,7 @@ and binary st min_prec =
     | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "·" | "then" | "else" -> f
     | s when s = "(" || s = "{" || s = "[" || s = "#[" || s = "." || s = "@" || s = "?_" || literal s || ident s || number s -> app (Apply (f,argument ()))
     | _ -> f
-  in more (app (argument ()))
+  in more (match first with Some lhs -> lhs | None -> app (argument ()))
 
 (* Init.Meta.Defs.expandInterpolatedStrChunks applies the conversion
    to literals and terms alike, then left-folds the nonempty pieces. *)
@@ -1092,9 +1117,10 @@ and atom st = match pop st with
 
 and annotation st = if eat st ":" then Some (term st) else None
 
-and typed_vars ?(defaults=false) ?(omitted=false) st =
+and typed_vars ?(defaults=false) ?(omitted=false) ?(quantified=false) st =
   let rec vars xs =
-    if peek st = ":" || (defaults && peek st = ":=") || (omitted && peek st="}") then List.rev xs
+    if peek st = ":" || (defaults && peek st = ":=") || (omitted && peek st="}") ||
+       (quantified && peek st=",") then List.rev xs
     else vars (name st::xs) in
   let xs = vars [name st] in
   let ty = annotation st in
@@ -1103,6 +1129,7 @@ and typed_vars ?(defaults=false) ?(omitted=false) st =
     xs,Optional (ty,term st)
   end else match ty with
     | Some t -> xs,t
+    | None when quantified -> xs,BinderType
     | None when omitted -> xs,Hole
     | None -> error st "expected binder type"
 
@@ -1349,7 +1376,7 @@ let reference_rank ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ign
        With genCtorIdx disabled this can be an ordinary definition in
        a later layer than the inductive. *)
     | Contradiction -> reference ".ctorIdx"
-    | NameLit _ | DeclName | Character _ | Bounds | Text _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
+    | BinderType | NameLit _ | DeclName | Character _ | Bounds | Text _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
     | Conditional (name,x,y,z) -> let k = rank x in let j = under name y in max k (max j (under name z))
     | SplitIf (p,x,y) ->
         max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (if x==y then rank x else max (rank x) (rank y))
