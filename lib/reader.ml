@@ -55,7 +55,7 @@ let load ~jobs next =
       if List.length (List.sort_uniq String.compare params) <> List.length params
       then fail "duplicate universe parameter in %s" name;
       let ty = expr (get d "type") in
-      decls := { name; params; labels=[];synth_order=[]; binders=binders ty; ty; kind; line } :: !decls
+      decls := { name; params; labels=[];body_binders=Env.body_binders binders kind;synth_order=[]; binders=binders ty; ty; kind; line } :: !decls
     in
     match keys with
     | ["in"] ->

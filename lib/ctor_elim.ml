@@ -31,7 +31,7 @@ let generate c add params (f:Recursor.family) cases =
   let labels = List.take n owner.labels @ ["motive"] in
   let major = List.drop n owner.labels @ ["t"] in
   let define name binders labels args result body =
-    add {name;params;labels;binders;line=owner.line;synth_order=[];ty=pi args result;
+    add {name;params;labels;binders;line=owner.line;body_binders=[];synth_order=[];ty=pi args result;
          kind=Definition (max_int,lam args body)} in
   (* The alternative types live in different sorts. PULift packages
      each one into a common sort even when motive returns Prop. *)

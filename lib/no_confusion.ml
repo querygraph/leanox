@@ -89,7 +89,7 @@ let generate support c add params (f:Recursor.family) (cases:Recursor.case list)
   let lam = close a ~lambda:true and pi = close a ~lambda:false in
   let define name params labels binders args result rank rhs =
     add {name;params;labels;binders;ty=pi args result;
-         line=owner.line;kind=Definition (rank,lam args rhs);synth_order=[]} in
+         line=owner.line;kind=Definition (rank,lam args rhs);body_binders=[];synth_order=[]} in
   let index = name ^ ".ctorIdx" and elim = name ^ ".casesOn" in
   let one = Level.Succ Level.Zero in
   if support.ctor_idx then begin

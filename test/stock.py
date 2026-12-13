@@ -174,6 +174,7 @@ files = [
      "Lean.Meta.ArgsPacker",
      "Lean.Meta.instInhabitedArgsPacker"),
     ("Init/Data/Option/BasicAux", "Option.get!"),
+    ("Init/Data/Option/Function", "Option.map_injective"),
     ("Std/Data/Iterators/Producers/Empty", "Std.Iter.empty"),
     ("Std/Data/Iterators/Producers/Slice", "Std.Slice.iter"),
     ("Init/Task", "--helper", "--bodies", "Task.mapList"),

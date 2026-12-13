@@ -107,12 +107,25 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
     else t in
   (* Local functions have no declaration to supply a telescope. Use
      their type to solve explicit underscores from subsequent arguments. *)
-  let local_apply ~complete v args =
-    let d = {c.decl with name="$apply";params=[];binders=[];labels=[];synth_order=[];ty=infer c true v} in
+  let local_apply ?(explicit=false) ~complete v args =
+    let ty = match v.node with Local (_,t) -> t | _ -> infer c true v in
+    let ty,binders = match spine ty with
+      | {node=Const (name,us);_},params ->
+          (match Env.find c.env name with
+           | Some ({kind=Definition (_,body);body_binders=_::_ as kinds;_} as d) ->
+               let t = beta c.a (apply_levels c d us body) params in
+               (match t.node with Pi _ -> t,kinds | _ -> ty,[])
+           | _ -> ty,[])
+      | _ -> ty,[] in
+    if binders=[] && not complete &&
+       not (List.exists (function Parser.Ref ("_",[]) -> true | _ -> false) args)
+    then Application.apply c ctx check v args else
+    let d = {c.decl with name="$apply";params=[];binders;labels=[];body_binders=[];synth_order=[];ty} in
     let synth hints = elab ?call ~hints c ctx None in
-    Application.elaborate c ctx ~synth ~check ~expected ~head:v ~complete ~explicit:true d [] args in
+    Application.elaborate c ctx ~synth ~check ~expected ~head:v ~complete ~explicit d [] args in
   let rec fields v parts args = match parts with
-    | [] when List.exists (function Parser.Ref ("_",[]) -> true | _ -> false) args ->
+    | [] when (args<>[] && (match v.node with Local _ -> true | _ -> false)) ||
+              List.exists (function Parser.Ref ("_",[]) -> true | _ -> false) args ->
         local_apply ~complete:false v args
     | [] -> Application.apply c ctx check v args
     | part::rest ->
@@ -521,6 +534,8 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
                  | [] -> receiver s []
                  | [id] -> global expected id [] args
                  | names -> overloaded s names args))
+       | Explicit (s,[]),_ when List.mem_assoc s ctx ->
+           local_apply ~explicit:true ~complete:false (List.assoc s ctx) args
        | Explicit (s,us),_ -> global ~explicit:true expected (required s) us args
        | Field ((Ref (s,[]) as r),(("1"|"2") as part)),_ when local ctx s=None ->
            (match resolve s with
@@ -773,7 +788,7 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
   if List.length params <> List.length (List.sort_uniq String.compare params)
   then fail "duplicate universe parameter";
   let labels = Option.fold ~none:[] ~some:Parser.labels cmd.ty in
-  let header = { name; params; labels; synth_order=[]; binders=cmd.binders; ty = make a (Sort Zero); kind = Axiom; line } in
+  let header = { name; params; labels; body_binders=[];synth_order=[]; binders=cmd.binders; ty = make a (Sort Zero); kind = Axiom; line } in
   let c = { (checker ~fuel env header) with a } in
   let vs = List.fold_left (fun vs (id,domains,eq) ->
     if List.exists (fun (n,_,_) -> n=id) vs then vs else
@@ -888,7 +903,7 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
   let num_params = first.arity in
   let make_decl name kind ty : Env.decl =
     let binders = match kind with Constructor _ -> Env.hidden num_params | _ -> [] in
-    {name;kind;params;binders;labels=[];synth_order=[];ty;line} in
+    {name;kind;params;binders;labels=[];body_binders=[];synth_order=[];ty;line} in
   let context env name kind =
     let header = make_decl name kind (make a (Sort Zero)) in
     { (checker ~fuel env header) with a }
@@ -1293,7 +1308,7 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
           | kind -> Derive_beq.generate ~fuel ~line ~name ~kind a env owner in
         ds,[]
     | [] when cmd.kind = "variable" ->
-        let header = {name="$variable";params=cmd.scope.universes;labels=[];synth_order=[];binders=[];
+        let header = {name="$variable";params=cmd.scope.universes;labels=[];body_binders=[];synth_order=[];binders=[];
                       ty=make a (Sort Zero);kind=Axiom;line} in
         let outer = a.locals in
         let rec bind header fuel =

@@ -21,9 +21,19 @@ let rec inferred_parameters n ks =
   let k,rest = next_binder ks in
   (if k=Instance then Instance else Implicit) :: inferred_parameters (n-1) rest
 
+(* The Pi prefix after a definition's lambdas determines the calling
+   convention of a local whose type unfolds to that definition. *)
+let body_binders binders = function
+  | Definition (_,body) ->
+      let rec peel t = match t.Term.node with
+        | Term.Lam (_,b) -> peel b
+        | _ -> binders t in
+      peel body
+  | _ -> []
+
 type decl = {
   name : string; params : string list; binders : binder list; labels : string list;
-  synth_order : int list; ty : Term.t; kind : kind; line : int;
+  body_binders : binder list; synth_order : int list; ty : Term.t; kind : kind; line : int;
 }
 module Names = Map.Make(String)
 (* Only worker-local snapshots in the incremental builder record reads.
