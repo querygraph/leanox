@@ -1,12 +1,20 @@
-# Leanox
+# LeanOx
 
-Leanox is an experimental OxCaml port of parts of [slean](https://github.com/vjeux/slean) and Lean 4.36.0. It has a standalone parallel checker for Lean binary modules and exports, a native frontend and binary module writer for a subset of Lean, an ahead-of-time compiler for pure functions, a backend for Lean’s interpreter and a bridge to Lean's full frontend. The executable contains no Rust code. See [parallel benchmarks](BENCHMARKS.md#reusing-workers-across-batches) for timings on dependent declarations and compiled calls.
-[Why implement Lean in OxCaml?](Why-LeanOx.md)
+[![LeanOx — a red ox leaps across the skyline](cover/leanox-headboard.png)](blog/leanox.md)
 
+LeanOx is an experimental implementation of Lean 4.36.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
+
+**[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Alpha test results](release/0.1.0-alpha.1.md) · [Benchmarks](BENCHMARKS.md)
+
+## Goals
+
+- **Implement the whole of Lean in OxCaml.** Extend native parsing, elaboration, tactics, kernel checking, compilation and runtime support until LeanOx can rebuild Lean and Mathlib from source.
+- **Make parallelism useful from the start.** Share immutable terms, schedule independent declarations across cores and measure elapsed time and memory on reproducible workloads. Check that serial and parallel runs agree.
+- **Make correctness independently testable.** Compare declarations with standard Lean, replay proofs in both kernels and test rejection of invalid inputs. Prove invariants in Lean, check them in LeanOx and connect the models to the executable.
 
 ## Current milestone
 
-The priority is **0.1.0-alpha.1**, a parallel checker preview for Lean 4.36.0. The release candidates must build from identical source archives on Apple Silicon and Intel macOS. Both unpacked binaries must pass the documented acceptance, rejection and parallel export checks. The native frontend is experimental. Complete Mathlib checking and full source compatibility remain later milestones.
+**0.1.0-alpha.1** is a parallel checker preview. Both macOS candidates checked all 175,539 declarations in the Lean 4.36.0 `Lean.olean` import closure with zero errors and four axioms. The Apple Silicon package passed 226 selected Kernel Arena exports, including 90 required rejections. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
 
 ## Checker preview
 
