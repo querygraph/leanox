@@ -66,4 +66,7 @@ theorem dischargeGuard (n : Nat) (h : n = 0) : n + 0 = 0 := by
   rw [guarded]
   exact h
 
+theorem useFact (p : Nat → Prop) (hp : ∀ i : Nat, p i) (n : Nat) : p n := by
+  simp only [hp]
+
 end Simplification

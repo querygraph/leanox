@@ -732,9 +732,25 @@ let simplify c ctx ~only ~resolve ~synth ids hyp goal finish =
           | Some (a,b) -> Simp_index.perm a b
           | None -> false in
         add ~perm backward (Lemma (d,[])) in
+  let direct = ref [] in
   let local backward h =
     if Option.fold ~none:false ~some:((==) h) hyp then fail "cannot simplify a hypothesis with itself";
-    add backward (Proof h) in
+    (* Like a registered simp theorem, a local universally quantified
+       fact rewrites its conclusion to True. Keep the telescope on the
+       proof so matching can recover indices and their bound proofs. *)
+    let ty = infer c true h in
+    if backward || Option.is_some (Simp_index.equation (whnf c ty)) then add backward (Proof h)
+    else
+      let xs,result = Recursor.binders c ~reduce:false ty in
+      if is_prop c result then
+        match Env.find c.env "eq_true" with
+        | Some _ ->
+            let eq = Recursor.app c "eq_true" [] [result;apps c.a h xs] in
+            add false (Proof (close c.a ~lambda:true xs eq))
+        | None ->
+            (* The axiom-free prelude lacks propositional extensionality.
+               A matching fact still proves the entire target directly. *)
+            direct := (h,xs,result)::!direct in
   List.iter (function
     | Parser.Erase id -> erased := resolve id :: !erased
     | AllHyps ->
@@ -779,7 +795,16 @@ let simplify c ctx ~only ~resolve ~synth ids hyp goal finish =
     (* Rewrites may expose fresh calls to a listed definition. *)
     let goal = List.fold_right (fun d t -> equation c d ~all:true t) !defs goal in
     match search goal with
-    | None -> finish hyp goal
+    | None ->
+        let prove (h,xs,result) =
+          try
+            let values = Unify.solve c xs [] result goal in
+            let proof = apps c.a h (List.map (Unify.get values) xs) in
+            expect c proof goal; Some proof
+          with Unify.Mismatch | Failure _ when c.fuel>0 -> None in
+        (match if hyp=None then List.find_map prove !direct else None with
+         | Some proof -> proof
+         | None -> finish hyp goal)
     | Some (Unfold (target,v)) ->
         simplify (depth+1) hyp (replace c target v goal)
     | Some (Rewrite ((target,p,u,a,x,y) as step)) ->
