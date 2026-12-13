@@ -32,6 +32,13 @@ let rec collect_level s pattern actual = match pattern,actual with
   | Level.Succ a,b -> Option.iter (collect_level s a) (Level.predecessor b)
   | _ -> ()
 
+(* Corresponding homogeneous methods and specialized operations,
+   e.g. HMod.hMod, Mod.mod and Nat.mod. *)
+let binary_methods = [
+  "HAppend.hAppend",".append"; "HAdd.hAdd",".add"; "HMul.hMul",".mul";
+  "HSub.hSub",".sub"; "HDiv.hDiv",".div"; "HMod.hMod",".mod"; "HPow.hPow",".pow"
+]
+
 (* Rigid disagreements are checked on the finished term. A constraint
    under a binder cannot assign an open expression to an outer hole. *)
 let rec collect s pattern actual =
@@ -58,11 +65,17 @@ let rec collect s pattern actual =
        | ({node=Const (rel,_);_},[a;i;l;r]),({node=Const (other,_);_},[b;j;u;v])
            when List.mem (rel,other) ["GT.gt","LT.lt";"LT.lt","GT.gt";"GE.ge","LE.le";"LE.le","GE.ge"] ->
            collect s a b; collect s i j; collect s l v; collect s r u
-       | ({node=Const (a,_);_},args),({node=Const (b,_);_},xs)
-           when (List.mem a ["HAppend.hAppend";"HAdd.hAdd";"HMul.hMul";"HSub.hSub";
-                              "HDiv.hDiv";"HMod.hMod";"HPow.hPow"])
-                && a<>b && List.length args=6 && List.length xs>=2 ->
-           List.iter2 (collect s) (List.drop 4 args) (List.drop (List.length xs-2) xs)
+       | ({node=Const (a,_);_},args),(({node=Const (b,_);_} as f),xs)
+           when a<>b && List.length args=6 && List.mem_assoc a binary_methods ->
+           (* The target may be a projection from a just-constructed
+              witness. Its final arguments are not the operands of the
+              arithmetic expression stored in that field. *)
+           (match if actual.loose=0 then Equation.projection s.c f xs else None with
+            | Some field -> tick s.c; collect s pattern field
+            | None ->
+                let suffix = List.assoc a binary_methods in
+                if List.length xs>=2 && String.ends_with ~suffix b then
+                  List.iter2 (collect s) (List.drop 4 args) (List.drop (List.length xs-2) xs))
        | ({node=Const ("Ne",_);_},[a;l;r]),({node=Const ("Not",_);_},[eq]) ->
            (match spine eq with
             | {node=Const ("Eq",_);_},[b;u;v] -> collect s a b; collect s l u; collect s r v

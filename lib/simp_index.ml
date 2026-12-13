@@ -137,7 +137,7 @@ let publish env d kind =
    Only inspect a subtree when a non-wildcard edge can distinguish it.
    Avoid delta-reducing ordinary definitions: two iterators may be
    convertible, yet require different simplification rules. *)
-let candidates (c:Type_checker.checker) f args =
+let lookup_path (c:Type_checker.checker) f args =
   let rec classify f args =
     let arity = List.length args in
     match f.node,args with
@@ -179,9 +179,43 @@ let candidates (c:Type_checker.checker) f args =
   match Option.bind (bucket (fst root)) (simp_rules c.env) with
   | None -> []
   | Some b ->
-      let matches = match Discr.find_opt (fst root) b.tree.children with
-        | None -> b.tree.rules
-        | Some node -> visit node (snd root) b.tree.rules in
+      (* Lean.Meta.DiscrTree.getMatchWithExtra. A theorem may match
+         only the function part of an application, e.g. map id = id.
+         Look up just the registered arities of this head. *)
+      let matches = match fst root with
+        | ConstKey (_,arity) ->
+            Discr.fold (fun key node acc -> match key with
+              | ConstKey (_,n) when n<=arity ->
+                  visit node (if n=arity then args else List.take n args) acc
+              | _ -> acc) b.tree.children b.tree.rules
+        | key -> match Discr.find_opt key b.tree.children with
+          | None -> b.tree.rules
+          | Some node -> visit node (snd root) b.tree.rules in
       List.sort (fun (i,_,k) (j,_,l) ->
         let ord = Int.compare (priority l) (priority k) in
         if ord<>0 then ord else Int.compare i j) matches
+
+(* Like DiscrTree.reduceUntilBadKey, look through abbreviations unless
+   doing so would lose the head. Retain the original path for local
+   declarations and use the original application in the proof. *)
+let candidates (c:Type_checker.checker) f args =
+  let rec at f args =
+    let arity = List.length args in
+    let matches = lookup_path c f args in
+    let here = List.map (fun ((_,_,kind) as rule) ->
+      let extra = match kind with
+        | SimpTheorem {keys=ConstKey (_,n)::_;_} -> arity-n
+        | _ -> 0 in
+      extra,rule) matches in
+    match f.node with
+    | Const (name,us) ->
+        (match find c.env name with
+         | Some ({kind=Definition (rank,body);_} as d) when rank=max_int && d.line<c.decl.line ->
+             Type_checker.tick c;
+             let head,ys = spine (beta c.a (Type_checker.apply_levels c d us body) args) in
+             (match head.node with
+              | Const _ | Proj _ | Pi _ -> here @ at head ys
+              | _ -> here)
+         | _ -> here)
+    | _ -> here in
+  at f args

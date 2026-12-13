@@ -110,8 +110,9 @@ bench-derive: build
 	python3 -B tools/bench_derive.py $(JOBS)
 
 .PHONY: check-stock
+STOCK_WORKERS ?= 1
 check-stock: build
-	python3 -B test/stock.py _build/default/bin/main.exe --full
+	python3 -B test/stock.py _build/default/bin/main.exe --full --jobs $(JOBS) --workers $(STOCK_WORKERS)
 
 .PHONY: check-headers
 check-headers: build

@@ -27,12 +27,12 @@ def shared_head(count=1024):
     source.parent.mkdir(exist_ok=True, parents=True)
     with source.open("w", encoding="utf-8") as out:
         out.write("def marker (n : Nat) := n\n")
-        out.write("def tagged (_tag x : Nat) := 1 + x\n")
+        out.write("def tagged (tag x : Nat) := tag + x\n")
         for i in range(count):
             out.write(f"@[simp] theorem rule{i} (x : Nat) : tagged (marker {i}) x = "
-                      "x + 1 := Nat.add_comm 1 x\n")
+                      f"x + {i} := Nat.add_comm {i} x\n")
         for i in range(count):
-            out.write(f"theorem use{i} (x : Nat) : tagged (marker {i}) x = x + 1 := by simp\n")
+            out.write(f"theorem use{i} (x : Nat) : tagged (marker {i}) x = x + {i} := by simp\n")
     return source
 
 

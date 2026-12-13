@@ -435,30 +435,6 @@ let try_rule c ctx ~root_only ~backward ~perm rule goal =
     Some (Rewrite (target,p,u,a,x,y))
   with Failure _ when c.fuel>0 -> None
 
-(* Reduce a projection on a visible constructor one step. In particular
-   keep the head of the returned field available for the next simp rule.
-   Full whnf can unfold an array operation past its lemmas. *)
-let projection c f args =
-  let select owner i target rest =
-    match spine target with
-    | {node=Const (name,_);_},fields ->
-        (match (lookup c name).kind with
-         | Constructor k when k.parent=owner && i<k.fields &&
-                              List.length fields=k.params+k.fields ->
-             Some (apps c.a (List.nth fields (k.params+i)) rest)
-         | _ -> None)
-    | _ -> None in
-  let rec body v args = match v.node,args with
-    | Lam (_,{node=Proj (owner,i,{node=Bound 0;_});_}),target::rest ->
-        select owner i target rest
-    | Lam (_,b),_::rest -> body b rest
-    | _ -> None in
-  match f.node with
-  | Proj (owner,i,target) -> select owner i target args
-  | Const (s,_) when args<>[] ->
-      (match (lookup c s).kind with Definition (_,v) -> body v args | _ -> None)
-  | _ -> None
-
 (* Search only the buckets of heads actually present. Try post-rules
    after the children and before unfolding the definition. Do not open
    a binder and then use its local in a proof outside its scope. *)
@@ -471,11 +447,17 @@ let indexed c ctx erased goal =
       let f,args = spine t in
       let rules = if t.loose=0 then Simp_index.candidates c f args else [] in
       let phase post =
-        List.find_map (fun (_,id,kind) ->
+        List.find_map (fun (extra,(_,id,kind)) ->
           match kind with
           | Env.SimpTheorem k when k.post=post && not (List.mem k.origin erased) ->
               let d = lookup c id in
-              try_rule c ctx ~root_only:true ~backward:false ~perm:k.perm (Lemma (d,[])) t
+              (* Abstract just the matched prefix in the transport.
+                 The original trailing arguments stay in its motive. *)
+              let rec prefix x count = match x.node with
+                | App (fn,_) when count>0 -> prefix fn (count-1)
+                | _ -> x in
+              let target = prefix t extra in
+              try_rule c ctx ~root_only:true ~backward:false ~perm:k.perm (Lemma (d,[])) target
           | SimpUnfold when post && not (List.mem id erased) ->
               (match Equation.head c (lookup c id) t with
                | Some v when not (same v t) -> Some (Unfold (t,v))
@@ -492,7 +474,7 @@ let indexed c ctx erased goal =
           match List.find_map visit children with
           | Some _ as step -> step
           | None ->
-              match if t.loose=0 then projection c f args else None with
+              match if t.loose=0 then Equation.reduce_step c f args else None with
               | Some v -> Some (Unfold (t,v))
               | None -> phase true
     end in

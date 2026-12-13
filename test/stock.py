@@ -1,6 +1,8 @@
 """Check unmodified source files installed with the pinned Lean toolchain."""
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from subprocess import check_output, run
+import os
+from subprocess import CalledProcessError, STDOUT, check_output, run
 import sys
 import tempfile
 
@@ -470,7 +472,24 @@ if "--coverage" in options:
     report(options[options.index("--coverage") + 1])
     sys.exit(0)
 
-for path, *names in files if "--full" in options else files[:22]:
+def check_module(entry, env):
+    path, *names = entry
+    # Buffer one module at a time so parallel workers never interleave
+    # command diagnostics. Each stage has the same share of the budget.
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as log:
+        def execute(args):
+            run(args, check=True, env=env, stdout=log, stderr=STDOUT)
+
+        error = None
+        try:
+            check_source(path, names, execute)
+        except CalledProcessError as exc:
+            error = str(exc)
+        log.seek(0)
+        return path, log.read(), error
+
+
+def check_source(path, names, execute):
     with tempfile.TemporaryDirectory() as directory:
         # Keep the installed module name, including the project prefix
         # used for generated names. Isolate the source so dependencies
@@ -480,13 +499,43 @@ for path, *names in files if "--full" in options else files[:22]:
         source.parent.mkdir(parents=True)
         source.write_bytes((root / "src/lean" / (path + ".lean")).read_bytes())
         out = Path(directory) / "out" / (path + ".olean")
-        run([checker, "build", "--oracle", "-R", base, "-I", lib, "-o", Path(directory) / "out",
-             source], check=True)
+        execute([checker, "build", "--oracle", "-R", base, "-I", lib, "-o", Path(directory) / "out",
+             source])
         if names[0] in ("--names", "--aliases"):
-            run([extensions, names.pop(0), out, lib / (path + ".olean")], check=True)
+            execute([extensions, names.pop(0), out, lib / (path + ".olean")])
             if not names:
-                continue
+                return
         if names[0] in ("--defeq", "--helper", "--cases", "--convert"):
             names.insert(1, path.replace("/", "."))
-        run(["lean", "--run", Path(__file__).with_name("Stock.lean"),
-             out, lib / (path + ".olean"), *names], check=True)
+        execute(["lean", "--run", Path(__file__).with_name("Stock.lean"),
+             out, lib / (path + ".olean"), *names])
+
+def option(name, default):
+    return int(options[options.index(name) + 1]) if name in options else default
+
+
+selected = files if "--full" in options else files[:22]
+workers = option("--workers", 1)
+jobs = option("--jobs", os.cpu_count() or 1)
+if jobs < 1 or workers < 1:
+    sys.exit("jobs and workers must be positive")
+for key in ("LEANOX_MAX_DOMAINS", "LEAN_NUM_THREADS"):
+    if key in os.environ:
+        jobs = min(jobs, int(os.environ[key]))
+if jobs < 1:
+    sys.exit("domain and thread limits must be positive")
+workers = min(workers, jobs, len(selected))
+limit = str(jobs // workers)
+env = dict(os.environ, LEANOX_MAX_DOMAINS=limit, LEAN_NUM_THREADS=limit)
+failures = []
+with ThreadPoolExecutor(max_workers=workers) as pool:
+    results = [pool.submit(check_module, entry, env) for entry in selected]
+    for index, result in enumerate(as_completed(results), 1):
+        path, log, error = result.result()
+        print(log, end="")
+        if error:
+            failures.append(path)
+            print(error)
+        print(f"[{index}/{len(selected)}] {path} {'FAILED' if error else 'passed'}", flush=True)
+if failures:
+    sys.exit("Failed stock modules: " + ", ".join(sorted(failures)))

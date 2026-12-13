@@ -116,3 +116,39 @@ let reduce c ~replace (d:Env.decl) ~all goal =
   | _ when all -> result
   | None -> fail "rw found no applicable equation for %s" d.name
   | Some (t,v) -> replace t v goal
+
+(* Reduce a projection on a visible constructor one step. In particular
+   keep the head of the returned field available for the next simp rule.
+   Full whnf can unfold an array operation past its lemmas. *)
+let projection c f args =
+  let select owner i target rest =
+    match spine target with
+    | {node=Const (name,_);_},fields ->
+        (match (lookup c name).kind with
+         | Constructor k when k.parent=owner && i<k.fields &&
+                              List.length fields=k.params+k.fields ->
+             Some (apps c.a (List.nth fields (k.params+i)) rest)
+         | _ -> None)
+    | _ -> None in
+  let rec body v args = match v.node,args with
+    | Lam (_,{node=Proj (owner,i,{node=Bound 0;_});_}),target::rest ->
+        select owner i target rest
+    | Lam (_,b),_::rest -> body b rest
+    | _ -> None in
+  match f.node with
+  | Proj (owner,i,target) -> select owner i target args
+  | Const (s,_) when args<>[] ->
+      (match (lookup c s).kind with Definition (_,v) -> body v args | _ -> None)
+  | _ -> None
+
+(* Definitional reductions for simp. Preserve the head of a branch
+   result so library rules can still distinguish it. *)
+let reduce_step c f args =
+  match f.node,args with
+  | Lam _,_::_ -> Some (beta c.a f args)
+  | Let (_,v,b),_ -> Some (apps c.a (inst c.a b v) args)
+  | Const (id,us),_::_ ->
+      (match (lookup c id).kind with
+       | Recursor _ -> constructor_step c id us args
+       | _ -> projection c f args)
+  | _ -> projection c f args

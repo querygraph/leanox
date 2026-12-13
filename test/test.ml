@@ -394,6 +394,20 @@ theorem nested (n : Nat) : shift (shift n) = n + 4096 + 4096 := by simp
     let env = Native.file ~jobs ~fuel file in
     require (Iarray.for_all Option.is_none (Kernel.run ~jobs ~fuel env))
       "simp on a symbolic sum must stay within the step budget");
+  (* Both rules prove convertible equations because tagged ignores its
+     first argument. Check the dependency, not only the proof result. *)
+  with_input {|
+def marker (n : Nat) := n
+def tagged (_tag x : Nat) := 1 + x
+@[simp] theorem firstTag (x : Nat) : tagged (marker 0) x = x + 1 := Nat.add_comm 1 x
+@[simp] theorem nextTag (x : Nat) : tagged (marker 1) x = x + 1 := Nat.add_comm 1 x
+theorem selected (x : Nat) : tagged (marker 1) x = x + 1 := by simp
+|} (fun file ->
+    List.iter (fun jobs ->
+      let env = native jobs file in
+      let deps = Env.dependencies (Env.Names.find "selected" env.names) in
+      require (List.mem "nextTag" deps && not (List.mem "firstTag" deps))
+        "simp ignored nested literal discrimination") [1;8]);
   let simp_rule = "def f (x : Nat) := 1 + x\n" ^
     "@[simp] theorem move (x : Nat) : f x = x + 1 := Nat.add_comm 1 x\n" in
   rejects (simp_rule ^ "theorem bad (x : Nat) : f x = x + 1 := by simp only");
@@ -516,7 +530,7 @@ let () =
     let n = mk (Nat (Z.of_int i)) in
     let x = mk (App (mk (Const ("Nat.succ",[])),n)) in
     Simp_index.candidates c (mk (Const ("Eq",[Level.Succ Level.Zero])))
-      [mk (Const ("Nat",[]));x;n] |> List.map (fun (_,name,_) -> name) in
+      [mk (Const ("Nat",[]));x;n] |> List.map (fun (_,(_,name,_)) -> name) in
   require (find extended 73=["preferred";"general";"73"]) "simp priority or registration order";
   require (find extended 4096=["general"]) "simp wildcard consumed the wrong number of arguments";
   require (find indexed 73=["general";"73"]) "later registration changed a previous snapshot";
