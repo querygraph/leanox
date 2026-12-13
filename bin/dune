@@ -1,0 +1,24 @@
+(executable
+ (name main)
+ (public_name leanox)
+ (libraries leanox unix yojson))
+
+(rule
+ (target frontend_source.ml)
+ (deps ../bridge/Frontend.lean)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target config.ml)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/toolchain.exe} %{env:LEANOX_PORTABLE=0} %{read-lines:../VERSION} %{ocamlopt} %{lib:zarith:zarith.cmxa} %{lib:yojson:yojson.cmxa}))))
+
+(rule
+ (target replay_source.ml)
+ (deps ../bridge/Replay.lean)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))

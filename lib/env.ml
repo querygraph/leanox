@@ -1,0 +1,165 @@
+type rule = { ctor : string; fields : int; rhs : Term.t }
+type kind =
+  | Axiom | Definition of int * Term.t | Theorem of Term.t | Opaque of Term.t
+  | Inductive of { params : int; indices : int; ctors : string list; recursive : bool;
+                    all : string list; nested : int; reflexive : bool }
+  | Constructor of { parent : string; index : int; params : int; fields : int }
+  | Recursor of { params : int; indices : int; prefix : int; k : bool; rules : rule list;
+                   all : string list; motives : int; minors : int }
+  | Quotient
+(* Binder information belongs to the elaborator. Trailing explicit
+   binders are omitted. The kernel ignores this metadata. *)
+type binder = Explicit | Implicit | Strict | Instance
+let cons kind rest = match kind,rest with Explicit,[] -> [] | _ -> kind::rest
+let hidden n = List.init n (fun _ -> Implicit)
+let next_binder = function [] -> Explicit,[] | k::ks -> k,ks
+
+(* Parameters inferred from a constructor, major premise or receiver
+   remain instance arguments when declared with square brackets. *)
+let rec inferred_parameters n ks =
+  if n=0 then [] else
+  let k,rest = next_binder ks in
+  (if k=Instance then Instance else Implicit) :: inferred_parameters (n-1) rest
+
+type decl = {
+  name : string; params : string list; binders : binder list; labels : string list;
+  synth_order : int list; ty : Term.t; kind : kind; line : int;
+}
+module Names = Map.Make(String)
+(* Only worker-local snapshots in the incremental builder record reads.
+   Record keys (including misses), then sample the external environment
+   before the command's own transient inductive bindings were installed. *)
+type reads = {
+  constants_read : (string,unit) Hashtbl.t;
+  simp_read : (string,unit) Hashtbl.t;
+  instances_read : (string,unit) Hashtbl.t;
+  classes_read : (string,unit) Hashtbl.t;
+  protected_read : (string,unit) Hashtbl.t;
+  aliases_read : (string,unit) Hashtbl.t;
+  records_read : (string,unit) Hashtbl.t;
+}
+
+(* A registration id breaks priority ties across the two candidate lists.
+   The complete list remains the witness used by the incremental engine. *)
+type ranked = int * string * int * decl
+type dispatch = { next : int; general : ranked list; by_head : ranked list Names.t }
+
+(* Lean.Compiler.InlineAttributeKind. This is compilation metadata,
+   independent of kernel reducibility and declaration hints. *)
+type inline_attr = Inline | NoInline | MacroInline | InlineIfReduce | AlwaysInline
+let inline_code = function
+  | Inline -> 0 | NoInline -> 1 | MacroInline -> 2 | InlineIfReduce -> 3 | AlwaysInline -> 4
+let inline_attr = function
+  | 0 -> Inline | 1 -> NoInline | 2 -> MacroInline | 3 -> InlineIfReduce | 4 -> AlwaysInline
+  | _ -> failwith "invalid Lean.Compiler.InlineAttributeKind"
+
+type simp_kind =
+  | SimpUnfold
+  | SimpTheorem of {origin:string;priority:int;post:bool;perm:bool;inv:bool}
+
+type parent = { structure_name : string; projection : string; subobject : bool }
+type record_info = { fields : string list; parents : parent list }
+
+type t = {
+  simp : (string * simp_kind) list Names.t;
+  inline_attrs : inline_attr Names.t;
+  dispatch : dispatch Names.t;
+  reads : reads option;
+  names : decl Names.t;
+  (* Unchecked imported constants may be named, never used as terms. *)
+  quote_only : unit Names.t;
+  instances : ranked list Names.t;
+  classes : unit Names.t;
+  protected : unit Names.t;
+  aliases : string list Names.t;
+  records : record_info Names.t;
+  decls : decl iarray;
+  last_id : int;
+}
+let of_list ~last_id ds =
+  let names = List.fold_left (fun m d ->
+    if Names.mem d.name m then failwith ("duplicate declaration " ^ d.name);
+    Names.add d.name d m) Names.empty ds
+  in { reads=None; quote_only=Names.empty; simp=Names.empty; inline_attrs=Names.empty; dispatch=Names.empty; names; protected=Names.empty; aliases=Names.empty; instances=Names.empty; classes=Names.empty; records=Names.empty; last_id; decls = Iarray.of_list ds }
+
+let find env name =
+  (match env.reads with None -> () | Some r -> Hashtbl.replace r.constants_read name ());
+  Names.find_opt name env.names
+
+let simp_rules env head =
+  (match env.reads with None -> () | Some r -> Hashtbl.replace r.simp_read head ());
+  Option.value ~default:[] (Names.find_opt head env.simp)
+
+let is_protected env name =
+  (match env.reads with None -> () | Some r -> Hashtbl.replace r.protected_read name ());
+  Names.mem name env.protected
+
+let aliases env name =
+  (match env.reads with None -> () | Some r -> Hashtbl.replace r.aliases_read name ());
+  Option.value ~default:[] (Names.find_opt name env.aliases)
+
+let is_class env name =
+  (match env.reads with None -> () | Some r -> Hashtbl.replace r.classes_read name ());
+  Names.mem name env.classes
+
+let record_info env name =
+  (match env.reads with None -> () | Some r -> Hashtbl.replace r.records_read name ());
+  Names.find_opt name env.records
+
+let fields env name = Option.map (fun r -> r.fields) (record_info env name)
+
+let record_instances env name =
+  match env.reads with None -> () | Some r -> Hashtbl.replace r.instances_read name ()
+
+let candidates env name =
+  record_instances env name;
+  Names.find_opt name env.instances |> Option.map (List.map (fun (p,_,_,d) -> p,d))
+
+let name_part s =
+  if s = "" || String.contains s '.' || String.starts_with ~prefix:"«" s
+     || (s.[0] >= '0' && s.[0] <= '9')
+  then "«" ^ String.escaped s ^ "»" else s
+
+(* Include dependencies introduced by elaboration, even when the source
+   contains no identifier for them. The exporter additionally includes
+   helpers for expanding strings that a literal alone does not reference. *)
+let dependencies ?(expand_strings=false) d =
+  let open Term in
+  let visited = Ids.create 32 and seen = Hashtbl.create 8 and deps = ref [] in
+  let add n = if not (Hashtbl.mem seen n) then begin
+    Hashtbl.add seen n (); deps := n::!deps
+  end in
+  let rec visit x =
+    if not (Ids.mem visited x.id) then begin
+      Ids.add visited x.id ();
+      match x.node with
+      | Const (s,_) -> add s
+      | App (a,b) | Pi (a,b) | Lam (a,b) -> visit a; visit b
+      | Let (t,a,b) -> visit t; visit a; visit b
+      | Proj (s,_,a) -> add s; visit a
+      | Nat _ -> add "Nat"
+      | Str _ ->
+          add "String";
+          if expand_strings then (add "Char.ofNat"; add "String.ofList")
+      | Bound _ | Sort _ -> ()
+      | Local _ -> failwith ("open term in " ^ d.name)
+    end in
+  visit d.ty;
+  (match d.kind with
+   | Definition (_,v) | Theorem v | Opaque v -> visit v
+   | Recursor r -> List.iter (fun (rule:rule) -> visit rule.rhs) r.rules
+   | _ -> ());
+  List.rev !deps
+
+(* Compare closed declarations across independently allocated term DAGs. *)
+let same_rule (a:rule) (b:rule) =
+  a.ctor = b.ctor && a.fields = b.fields && Term.same a.rhs b.rhs
+
+let same_kind a b = match a,b with
+  | Definition (i,x),Definition (j,y) -> i=j && Term.same x y
+  | Theorem x,Theorem y | Opaque x,Opaque y -> Term.same x y
+  | Recursor x,Recursor y ->
+      x.params=y.params && x.indices=y.indices && x.prefix=y.prefix &&
+      x.motives=y.motives && x.minors=y.minors && x.k=y.k && x.all=y.all &&
+      List.equal same_rule x.rules y.rules
+  | _ -> a=b

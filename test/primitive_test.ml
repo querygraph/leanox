@@ -1,0 +1,130 @@
+open Leanox
+open Env
+open Term
+
+let require b message = if not b then failwith message
+let fuel = 500000
+let failure f =
+  match f () with exception Failure _ -> () | _ -> failwith "unexpected success"
+
+let () =
+  let reference = Export.file ~jobs:4 "../lib/primitives.ndjson" in
+  let required = Primitive.required reference in
+  require (Iarray.for_all Option.is_none (Kernel.run ~jobs:4 ~fuel reference))
+    "reference declarations failed";
+  let find name = Names.find name reference.names in
+  List.iter (fun name ->
+    let d = find name in
+    require (Names.mem name required) ("unprotected primitive " ^ name);
+    failure (fun () -> Primitive.check required {d with kind=Axiom});
+    failure (fun () -> Primitive.check required {d with params="extra"::d.params});
+    let wrong_ty = make (arena ~shared:false) (Sort (Succ (Succ (Succ Zero)))) in
+    failure (fun () -> Primitive.check required {d with ty=wrong_ty}))
+    Primitive.roots;
+  (* A different opaque body is legal in the kernel, but cannot use the
+     compiler's implementation of mixHash. Unrelated roots still compile. *)
+  let hash = find "mixHash" in
+  require (not (Names.mem hash.name required)) "mixHash must remain opaque";
+  let c = Type_checker.checker ~fuel reference hash in
+  let args,_ = Inductive.bind c 2 hash.ty in
+  let value = close c.a ~lambda:true args (List.hd args) in
+  Type_checker.expect c value hash.ty;
+  let replaced = {hash with kind=Opaque value} in
+  let modified = {reference with names=Names.add hash.name replaced reference.names} in
+  List.iter (fun jobs ->
+    ignore (Lower.program ~jobs ~fuel modified ["Nat.add"]);
+    match Lower.program ~jobs ~fuel modified ["mixHash"] with
+    | exception Failure msg when String.starts_with ~prefix:"primitive dependency mixHash" msg -> ()
+    | _ -> failwith "changed opaque hash compiled as the stock implementation") [1;4];
+  (* A well-typed binary function returning just its left argument
+     must never be redirected to UTF-8 concatenation, even through the
+     multi-piece optimization. *)
+  let append = find "String.append" in
+  let c = Type_checker.checker ~fuel reference append in
+  let args,_ = Inductive.bind c 2 append.ty in
+  let left = close c.a ~lambda:true args (List.hd args) in
+  Type_checker.expect c left append.ty;
+  let replaced = {append with kind=Definition (1,left)} in
+  let modified = {reference with names=Names.add append.name replaced reference.names} in
+  List.iter (fun jobs ->
+    ignore (Lower.program ~jobs ~fuel reference ["String.append"]);
+    match Lower.program ~jobs ~fuel modified ["String.append"] with
+    | exception Failure msg when String.starts_with ~prefix:"primitive dependency String.append" msg -> ()
+    | _ -> failwith "changed append compiled as UTF-8 concatenation") [1;8];
+  (* Compiled array traversal may bypass the implementation only when
+     Init agrees, even though the type and arity have not changed. *)
+  let filter = find "Array.filter" in
+  let c = Type_checker.checker ~fuel reference filter in
+  let args,_ = Inductive.bind c 5 filter.ty in
+  let identity = close c.a ~lambda:true args (List.nth args 2) in
+  Type_checker.expect c identity filter.ty;
+  let changed = {filter with kind=Definition (1,identity)} in
+  let modified = {reference with names=Names.add filter.name changed reference.names} in
+  (match Lower.program ~jobs:4 ~fuel modified ["Array.filter"] with
+   | exception Failure msg when String.starts_with ~prefix:"primitive dependency Array.filter" msg -> ()
+   | _ -> failwith "changed filter compiled as the stock implementation");
+  (* A primitive's body can be unchanged while an auxiliary definition
+     makes its ordinary delta reduction disagree with native arithmetic. *)
+  let d = find "Nat.add._f" in
+  let a = {(arena ~shared:true) with next=reference.last_id} in
+  let c = { (Type_checker.checker ~fuel reference d) with a } in
+  let args,_ = Inductive.bind c 3 d.ty in
+  let value = close c.a ~lambda:true args (Type_checker.nat c Z.zero) in
+  Type_checker.expect c value d.ty;
+  let altered = {d with kind=Definition (1,value)} in
+  failure (fun () -> Primitive.check required altered);
+  let modified = Env.of_list ~last_id:a.next
+      (List.map (fun x -> if x.name = d.name then altered else x)
+         (Iarray.to_list reference.decls)) in
+  require ((Names.find "Nat.add" modified.names) == find "Nat.add") "changed public definition";
+  let failures = Kernel.run ~jobs:4 ~fuel modified in
+  require (Iarray.exists (function
+    | Some (x,msg) -> x.name = d.name && String.ends_with ~suffix:"(body)" msg
+    | _ -> false) failures) "changed primitive helper escaped kernel checking";
+  let exports = Export.file ~jobs:2 "data/altered-add.ndjson" in
+  require (Names.mem "unsound" exports.names) "missing 0 = 1 proof fixture";
+  List.iter (fun jobs ->
+    let failures = Kernel.run ~jobs ~fuel exports |> Iarray.to_list |> List.filter_map Fun.id in
+    match failures with
+    | [d,msg] when d.name = "Nat.add" && String.starts_with ~prefix:"primitive dependency" msg -> ()
+    | _ -> failwith "altered arithmetic was not rejected at its definition") [1;4];
+  (* Neither huge shifts by zero nor huge right shifts narrow their counts. *)
+  let huge = Z.shift_left Z.one 100 in
+  require (Z.equal (Natural.shift_left Z.zero huge) Z.zero) "zero shift";
+  require (Z.equal (Natural.shift_right (Z.of_int 42) huge) Z.zero) "huge shift";
+  require (Z.equal (Natural.power Z.one (Z.of_int 10000000)) Z.one) "one power";
+  failure (fun () -> Natural.power Z.one huge);
+  failure (fun () -> Natural.shift_left Z.one huge);
+  failure (fun () -> Natural.power (Z.of_int 2) (Z.of_int 10000000));
+  let c = Type_checker.checker ~fuel reference {d with line=max_int} in
+  failure (fun () -> Type_checker.infer c true (make c.a (Str "\xc0\x80")));
+  print_endline "Primitive signatures, helpers and literal checks passed"
+
+let () =
+  let path = Filename.temp_file "leanox-proj" ".lean" in
+  let env = Fun.protect ~finally:(fun () -> Sys.remove path) (fun () ->
+    Out_channel.with_open_bin path (fun oc ->
+      output_string oc {|
+inductive Independent : Prop where
+  | mk (n : Nat) (p : True)
+inductive Dependent : Prop where
+  | mk (n : Nat) (p : n = n) (q : True)
+inductive Indexed (A : Type) : Nat → Type where
+  | mk (n : Nat) (x : A) : Indexed A n
+|});
+    Native.file ~jobs:4 ~fuel path) in
+  require (Iarray.for_all Option.is_none (Kernel.run ~jobs:4 ~fuel env)) "projection families";
+  let open Type_checker in
+  let c = checker ~fuel env {(Names.find "Indexed" env.names) with line=max_int} in
+  let proj s args i =
+    let x = fresh c.a (apps c.a (const c s) args) in
+    infer c true (mk c (Proj (s,i,x))) in
+  require (same (proj "Independent" [] 1) (const c "True")) "nondependent proof";
+  failure (fun () -> proj "Independent" [] 0);
+  failure (fun () -> proj "Dependent" [] 1);
+  failure (fun () -> proj "Dependent" [] 2);
+  let args = [const c "Bool";nat c Z.zero] in
+  require (same (proj "Indexed" args 1) (const c "Bool")) "indexed projection";
+  failure (fun () -> proj "Indexed" args 2);
+  failure (fun () -> proj "Indexed" args 4294967296);
+  print_endline "Indexed and propositional projection checks passed"

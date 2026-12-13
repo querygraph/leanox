@@ -1,0 +1,212 @@
+import Lean
+
+open Lean
+
+-- Compare the signature against the official binary independently of
+-- the replay of our implementation. Universe and binder names can differ.
+private def signature (path : System.FilePath) (id : Name) : IO (Array Import × ConstantInfo) := do
+  let (m, _) ← readModuleData path
+  unless m.isModule do throw (IO.userError s!"expected a module in {path}")
+  let some c := m.constants.find? (·.name == id)
+    | throw (IO.userError s!"missing {id} in {path}")
+  return (m.imports, c)
+
+-- Keep the default comparison strict. Opt in per signature when the
+-- elaborators produce different presentations of the same universe.
+private def normalizeUniverses (e : Expr) : Expr :=
+  e.replace fun
+    | .const n us => some (.const n (us.map Level.normalize))
+    | .sort u => some (.sort u.normalize)
+    | _ => none
+
+private def compareSignature (out original name : String) (levels := false) : IO Unit := do
+  let (a, x) ← signature out name.toName
+  let (b, y) ← signature original name.toName
+  unless a == b && ConstantKind.ofConstantInfo x == ConstantKind.ofConstantInfo y && x.levelParams.length == y.levelParams.length do
+    throw (IO.userError s!"module header or declaration kind differs for {name}")
+  let ty := y.type.instantiateLevelParams y.levelParams (x.levelParams.map mkLevelParam)
+  unless x.type == ty || (levels && normalizeUniverses x.type == normalizeUniverses ty) do throw (IO.userError s!"{x.type} differs from {ty}")
+  let rec binders : Expr → List BinderInfo
+    | .forallE _ _ t bi => bi :: binders t
+    | _ => []
+  unless binders x.type == binders ty do throw (IO.userError s!"binder kind differs for {name}")
+  let note := if x.type == ty then "" else " after universe normalization"
+  IO.println s!"{name} matches the official module signature{note}"
+
+private def full (file : System.FilePath) : IO ModuleData := do
+  let parts ← readModuleDataParts #[file, file.addExtension "server", file.addExtension "private"]
+  let some (m, _) := parts.back? | throw (IO.userError s!"missing private part of {file}")
+  return m
+
+private def value (m : ModuleData) (id : Name) : IO Expr := do
+  let some c := m.constants.find? (·.name == id) | throw (IO.userError s!"missing {id}")
+  let some v := c.value? | throw (IO.userError s!"missing body of {id}")
+  return v
+
+-- Two decision trees can split their arguments in different orders.
+-- Compare every constructor combination at symbolic field values. Keep
+-- ordinary parameters and each constructor's dependent fields abstract.
+private def freshArg (ctx : LocalContext) (n : Name) (dom : Expr) : LocalContext × Expr :=
+  let id : FVarId := ⟨Name.num `arg ctx.numIndices⟩
+  (ctx.mkLocalDecl id n dom, mkFVar id)
+
+-- Also split enum fields such as the sign of an infinity when the two
+-- trees scrutinize them at different points. Preserve dependent fields.
+private partial def applyFields (env : Environment) (ctx : LocalContext) (ty e : Expr)
+    (path : List Name) : List (LocalContext × Expr × List Name) := Id.run do
+  match ty with
+  | .forallE n dom rest _ =>
+    if let .const id [] := dom then
+      if let some (.inductInfo ind) := env.find? id then
+        if ind.numParams == 0 && ind.numIndices == 0 && !ind.ctors.isEmpty &&
+            ind.ctors.all (fun k => match env.find? k with
+              | some (.ctorInfo c) => c.numFields == 0
+              | _ => false) then
+          return ind.ctors.flatMap fun k =>
+            let x := mkConst k
+            applyFields env ctx (rest.instantiate1 x) (mkApp e x) (k :: path)
+    let (ctx, x) := freshArg ctx n dom
+    return applyFields env ctx (rest.instantiate1 x) (mkApp e x) path
+  | _ => return [(ctx, e, path)]
+
+private partial def compareCases (env : Environment) (family : Name)
+    (ctx : LocalContext) (ty left right : Expr) (path : List Name) : IO Nat := do
+  match ty with
+  | .forallE n dom rest _ =>
+    if dom == mkConst family then
+      let some (.inductInfo ind) := env.find? family | throw (IO.userError "expected an inductive")
+      unless ind.numParams == 0 && ind.numIndices == 0 && !ind.ctors.isEmpty do
+        throw (IO.userError "expected a nonempty unparameterized family")
+      let mut count := 0
+      for ctor in ind.ctors do
+        let some (.ctorInfo c) := env.find? ctor | throw (IO.userError "missing constructor")
+        for (sub, x, trail) in applyFields env ctx c.type (mkConst ctor) (ctor :: path) do
+          count := count + (← compareCases env family sub (rest.instantiate1 x)
+            (mkApp left x) (mkApp right x) trail)
+      return count
+    else
+      let (ctx, x) := freshArg ctx n dom
+      compareCases env family ctx (rest.instantiate1 x) (mkApp left x) (mkApp right x) path
+  | _ =>
+    if path.isEmpty then throw (IO.userError s!"no arguments of type {family}")
+    for e in [left, right] do
+      let .ok actual := Kernel.check env ctx e | throw (IO.userError "invalid case expression")
+      unless Kernel.isDefEqGuarded env ctx actual ty do throw (IO.userError "case type mismatch")
+    unless Kernel.isDefEqGuarded env ctx left right do
+      throw (IO.userError s!"results not definitionally equal for {path.reverse}")
+    return 1
+
+-- A matcher helper and a recursor can give definitionally equal terms.
+-- Compare in the installed module so the kernel can unfold its helpers.
+-- Expand local definitions on the generated side before using Lean's
+-- environment. In particular divCore must never silently resolve to the
+-- installed implementation while comparing the generated division.
+private partial def expandLocal (m : ModuleData) (e : Expr) (seen : List Name := []) : IO Expr := do
+  let mut result := e
+  for id in e.getUsedConstants do
+    if !m.constNames.contains id then continue
+    if seen.contains id then throw (IO.userError s!"cyclic dependency on {id}")
+    let some (.defnInfo d) := m.constants.find? (·.name == id)
+      | throw (IO.userError s!"unsupported local dependency on {id}")
+    let body ← expandLocal m d.value (id :: seen)
+    result := result.replace fun
+      | .const k us => if k == id then some (body.instantiateLevelParams d.levelParams us) else none
+      | _ => none
+  return result
+
+private def compareDefEq (out original mod : String) (names : List String) (cases : Option Name := none) : IO Unit := do
+  initSearchPath (← findSysroot)
+  unless (← findOLean mod.toName) == (original : System.FilePath) do
+    throw (IO.userError s!"unexpected reference module for {mod}")
+  let env ← importModules #[{module := mod.toName}] {}
+  let x ← full out
+  for name in names do
+    let some c := x.constants.find? (·.name == name.toName)
+      | throw (IO.userError s!"missing {name}")
+    let some d := env.find? c.name | throw (IO.userError s!"missing reference {name}")
+    let some w := d.value? | throw (IO.userError s!"missing reference body of {name}")
+    let v ← expandLocal x (← value x c.name)
+    let .ok actual := Kernel.check env {} v | throw (IO.userError s!"invalid expanded body of {name}")
+    unless Kernel.isDefEqGuarded env {} actual c.type do
+      throw (IO.userError s!"expanded type mismatch for {name}")
+    let w := w.instantiateLevelParams d.levelParams (c.levelParams.map mkLevelParam)
+    if let some family := cases then
+      let count ← compareCases env family {} c.type v w []
+      IO.println s!"{name} agrees in all {count} constructor combinations"
+    else
+      unless Kernel.isDefEqGuarded env {} v w do
+        throw (IO.userError s!"body of {name} is not definitionally equal")
+      IO.println s!"{name} is definitionally equal to the official definition"
+
+-- The outer body must use the right private helper. Compare its
+-- telescope independently, since the two producers use different
+-- recursors to implement the helper itself.
+private def compareHelper (out original mod name : String) : IO Unit := do
+  let id := mkPrivateNameCore mod.toName (name.toName ++ `go)
+  let inspect (path : System.FilePath) : IO ConstantInfo := do
+    let (visible, _) ← readModuleData path
+    if visible.constants.any (fun d => privateToUserName d.name == privateToUserName id) then
+      throw (IO.userError s!"public helper {id} in {path}")
+    let some c := (← full path).constants.find? (·.name == id)
+      | throw (IO.userError s!"missing {id} in {path}")
+    return c
+  let x ← inspect out
+  let y ← inspect original
+  unless x.isDefinition && y.isDefinition && x.levelParams.length == y.levelParams.length do
+    throw (IO.userError s!"unexpected declaration kind or universe arity for {id}")
+  let ty := y.type.instantiateLevelParams y.levelParams (x.levelParams.map mkLevelParam)
+  let rec binders : Expr → List BinderInfo
+    | .forallE _ _ t bi => bi :: binders t
+    | _ => []
+  unless x.type == ty && binders x.type == binders ty do
+    throw (IO.userError s!"helper signature differs for {id}: {x.type} vs {ty}")
+  IO.println s!"{id} matches the official private signature"
+
+def main (args : List String) : IO Unit := do
+  let out :: original :: args := args | throw (IO.userError "expected output and reference")
+  if args.isEmpty then throw (IO.userError "expected declaration names")
+  let args ← match args with
+    | ["--helper", mod, "--bodies", name] => do
+      compareHelper out original mod name
+      pure ["--bodies", name]
+    | "--helper" :: _ => throw (IO.userError "expected a module and one public definition")
+    | _ => pure args
+  let args ← match args with
+    | mode :: mod :: rest => do
+      if mode != "--defeq" && mode != "--cases" then pure args else
+        let (family, rest) ← if mode == "--cases" then do
+          let id :: tail := rest | throw (IO.userError "expected an inductive name")
+          pure (some id.toName, tail)
+        else pure (none, rest)
+        let names := rest.takeWhile (fun s => !s.startsWith "--")
+        if names.isEmpty then throw (IO.userError "expected declaration names")
+        for name in names do compareSignature out original name
+        compareDefEq out original mod names family
+        match rest.drop names.length with
+        | "--signatures" :: tail => pure tail
+        | tail => pure tail
+    | _ => pure args
+  if args.isEmpty then return
+  let signatures := args.takeWhile (· != "--bodies")
+  let bodies := args.drop (signatures.length + 1)
+  if (signatures ++ bodies).isEmpty || (args.contains "--bodies" && bodies.isEmpty) then
+    throw (IO.userError "expected declaration names")
+  let strict := signatures.takeWhile (· != "--levels")
+  let normalized := signatures.drop (strict.length + 1)
+  if signatures.contains "--levels" && normalized.isEmpty then
+    throw (IO.userError "expected signatures after --levels")
+  for name in strict ++ bodies do compareSignature out original name
+  for name in normalized do compareSignature out original name true
+  unless bodies.isEmpty do
+    let x ← full out
+    let y ← full original
+    for name in bodies do
+      -- Use the same universe renaming as for the public signature.
+      let some c := x.constants.find? (·.name == name.toName)
+        | throw (IO.userError s!"missing {name}")
+      let some d := y.constants.find? (·.name == name.toName)
+        | throw (IO.userError s!"missing reference {name}")
+      let body := (← value y d.name).instantiateLevelParams d.levelParams (c.levelParams.map mkLevelParam)
+      unless (← value x c.name) == body do
+        throw (IO.userError s!"body differs for {name}")
+      IO.println s!"{name} matches the official definition body"

@@ -1,0 +1,512 @@
+# Leanox
+
+Leanox is an experimental OxCaml port of parts of [slean](https://github.com/vjeux/slean) and Lean 4.36.0. It has a standalone parallel checker for Lean binary modules and exports, a native frontend and binary module writer for a subset of Lean, an ahead-of-time compiler for pure functions, a backend for Lean’s interpreter and a bridge to Lean's full frontend. The executable contains no Rust code. See [parallel benchmarks](BENCHMARKS.md#reusing-workers-across-batches) for timings on dependent declarations and compiled calls.
+
+## Checker preview
+
+See [PREVIEW.md](PREVIEW.md) for the local `0.1.0-alpha.1` distribution, requirements, negative test and limitations. The experimental source frontend does not yet rebuild Lean, Lake or Mathlib. `make preview JOBS=8` creates a source archive and a macOS archive for the current CPU in `_build/preview`, tests a fresh extraction and writes SHA-256 checksums. Set `LEANOX_MAX_DOMAINS` to limit each Leanox process and generated program. Dune's build-job limit is separate.
+
+## Build
+
+The tested toolchain is the OxCaml `5.4.0+ox` opam switch with Dune 3.24.2, Yojson 2.2.2+ox and Zarith 1.14+ox1. The code uses immutable arrays, unboxed tuples and multicore domains. With the switch installed, run
+
+```sh
+opam install --switch=5.4.0+ox dune yojson zarith
+make build
+make test
+make oracle
+make prove-scheduler prove-arrays JOBS=8
+```
+
+Set `SWITCH` to use another OxCaml switch. The oracle tests require Python 3. The scheduler and array proofs, oracle tests and bootstrap frontend require the Lean toolchain pinned in `lean-toolchain`. Run the examples from this directory so elan selects it.
+
+## Try it
+
+```sh
+L=_build/default/bin/main.exe
+"$L" native examples/Native.lean
+"$L" eval --native examples/Native.lean sumSquares 7 24
+"$L" native --no-axioms --oracle proofs/Batches.lean
+"$L" export -j 4 --oracle examples/Inductive.lean > _build/inductive.ndjson
+"$L" check --no-axioms _build/inductive.ndjson
+"$L" check -j 4 test/data/demo.ndjson
+make prove-kernel JOBS=8
+"$L" eval --native examples/Demo.lean factorial 25
+"$L" eval --native examples/Equations.lean fib 100
+```
+
+The evaluations return `625`, `15511210043330985984000000` and `354224848179261915075` respectively. Evaluation type-checks all supplied declarations and the requested application, then prints its weak head normal form. Arguments are natural numbers. This is kernel computation, with no IO or executable code generation.
+
+| Command | What runs |
+| --- | --- |
+| `native FILE.lean` | OxCaml lexer, parser, elaborator and kernel with a 1,195-declaration axiom-free core and extra imports for loops and ranges |
+| `build -o DIR FILE.lean` | Native source checking and parallel generation of Lean 4.36.0 binary modules, including public and private parts for `module` sources |
+| `build --ir DECL` | Include interpreter code for a local definition and its executable dependencies. Repeat for multiple entry points |
+| `serve FILE.lean` | Resident native project with incremental elaboration and kernel checks over JSON lines |
+| `export FILE.lean` | Native elaboration and checking, then Lean-compatible NDJSON on stdout |
+| `check FILE.olean [DECL ...]` | Read compiled modules and check selected declarations and their dependencies |
+| `export FILE.olean [DECL ...]` | Check the same selection and emit Lean-compatible NDJSON |
+| `-I DIR` | Additional search directory for binary imports. May be repeated |
+| `check FILE.ndjson` | OxCaml reader and kernel, with no Lean process. Use `-` for stdin |
+| `verify FILE.lean [DECL ...]` | Reference Lean frontend, followed by OxCaml checking of the exported dependency closure |
+| `eval FILE DECL [NAT ...]` | Check, then reduce. Use `--native` for the native source path |
+| `compile -o OUTPUT FILE DECL ...` | Check, lower and compile named functions from native source with `--native`, reference source, a binary module or an export |
+| `--emit-ml` | Write generated OxCaml source at the specified output path |
+| `--oracle` | Replay terms with Lean. For `build`, replay the generated modules directly. On native source, also check the original project with Lean |
+| `-R DIR` | Root of local native source modules. Defaults to the directory containing the entry file |
+| `--no-axioms` | Fail if the checked environment contains any axiom, even one unused by the final declaration |
+| `-j N` | Maximum domain count, including the calling domain. Defaults to the CPU recommendation. Use `-j 1` for sequential execution |
+| `--fuel N` | Per-declaration work limit, 500000 by default. Exhaustion fails the run and is inconclusive about validity |
+
+### Compiled Lean modules
+
+Leanox can read Lean 4.36.0 modules directly. Locate the installed library once, then check, evaluate or compile functions with no Lean process. For independent verification, add `--oracle` to replay the resulting export in standard Lean.
+
+```sh
+L=_build/default/bin/main.exe
+LIB="$(lean --print-prefix)/lib/lean"
+"$L" check -j 8 --oracle "$LIB/Lean.olean"
+"$L" eval --no-axioms "$LIB/Init.olean" Nat.gcd 504 156
+"$L" compile --no-axioms -j 8 -o _build/gcd "$LIB/Init.olean" Nat.gcd
+_build/gcd 504 156
+"$L" native --no-axioms --oracle --prelude "$LIB/Init.olean" --prelude-root Nat.gcd examples/Binary.lean
+```
+
+Both GCD calls return `12`. The [source example](examples/Binary.lean) uses the same 262 imported declarations. Repeat `--prelude-root` to select more names. Without explicit roots, `check`, `export` and `--prelude` follow the default `leanexport` selection across the entire import graph. `eval` and `compile` select the named functions and their dependencies. Counts and `--no-axioms` apply to the selected closure.
+
+Keep any `.olean.server` and `.olean.private` files beside the corresponding `.olean`. Leanox searches `-I` directories in order, the entry directory, `LEAN_PATH` and the nearest ancestor containing `Init.olean`. For a custom binary outside the toolchain, pass `-I "$LIB"` along with its package roots. The decoder targets the pinned 64-bit little-endian format. It uses the full private view for kernel checking. Native elaboration also reads exported aliases, protected names, classes, ordered structure fields and parents, class output positions, global instance priorities and instance synthesis order. Compilation uses imported inline attributes. The interpreter backend also reads imported calling conventions. It skips imported executable bodies. See [binary import](ARCHITECTURE.md#binary-import) for details.
+
+### Local source projects
+
+[Main.lean](examples/Modules/Main.lean) imports two modules that share a structure and a class defined in [Series.Base](examples/Modules/Series/Base.lean). Try checking, evaluating and compiling the project.
+
+```sh
+L=_build/default/bin/main.exe
+"$L" native --no-axioms --oracle examples/Modules/Main.lean
+"$L" eval --native -j 8 examples/Modules/Main.lean combined 5
+"$L" compile --native -R examples/Modules -o _build/series examples/Modules/Main.lean combined
+_build/series 10
+```
+
+The last two results are `50` and `175`. The native loader resolves `import A.B` to `A/B.lean` under the source root first. If absent, it looks for `A/B.olean` in `-I` directories, the source root, `LEAN_PATH` and the nearest ancestor of the source root containing `Init.olean`. It rejects source cycles, duplicate definitions, references to unimported siblings and binary dependencies that depend on a local source module in the same build. With `--oracle`, Lean compiles the local dependencies in a temporary directory before checking the entry file and replaying the native export.
+
+### Writing modules for standard Lean
+
+Build the same project with Leanox and import its four generated modules through `Main`. The output directory goes on the client's `LEAN_PATH`.
+
+```sh
+L=_build/default/bin/main.exe
+"$L" build -j 8 --no-axioms --oracle --ir combined -o _build/leanox-lib examples/Modules/Main.lean
+cat > _build/UseSeries.lean <<'EOF'
+import Main
+open Series
+#synth Weight Sample
+#eval combined 5
+example : combined 5 = 50 := rfl
+example : score ({ index := 7, value := 4 } : Sample) = 11 := rfl
+EOF
+LEAN_PATH=_build/leanox-lib lean _build/UseSeries.lean
+"$L" eval -I "$(lean --print-prefix)/lib/lean" _build/leanox-lib/Main.olean combined 5
+```
+
+Both Lean’s `#eval` and Leanox’s kernel evaluation return `50`. The `--ir combined` option includes code for the functions that `combined` uses across all four modules. Without `--ir`, the files support proofs and kernel reduction. Downstream definitions can then require `noncomputable def`.
+
+The native writer uses `-R` for module names and `-I` for binary dependencies. It checks the project, stages the files and reads the declarations back before replacing individual outputs. Use a dedicated output directory. Existing files with matching paths can be replaced. The writer rejects incomplete sets of companion files. Removal of stale outputs and atomic replacement of a whole project are outside this command.
+
+Without `--oracle` this works independently of Lean. For source-only projects Leanox checks against its bundled subset of `Init`, while normal generated modules import the installed `Init`. This can miss name conflicts with the full library. Replacement preludes are unavailable for `build`. **Use `--oracle` before relying on these experimental files.** It checks the original sources with Lean, recomputes cached data and replays each generated module against its imports before publication. It also runs Lean's IR checker on generated functions. Passing those checks does not establish execution equivalence. Use trusted inputs only. Lean trusts the contents of imported binary modules.
+
+Lean resolves an entire package from one search root. If you rebuild part of an installed package like `Init`, put its new files and the remaining dependencies under one root for downstream clients. The oracle stages those dependencies temporarily for its own checks.
+
+The writer targets the pinned 64-bit Lean build. It includes namespaces, basic record and projection metadata, class output metadata, named and anonymous global instances with their synthesis order, abbreviation reducibility, inline attributes and auxiliary recursors. Some generated or nested binders lack source names. Instance indexing is partial. General attributes remain unsupported.
+
+The [interpreter backend](ARCHITECTURE.md#lean-interpreter-code) supports a pure subset with boxed calling conventions. Examples include natural arithmetic, strings, closures, list and array operations, products, simple records, enumerations, vectors indexed by naturals and tree recursion. It rejects unsupported dependencies it detects. Packed scalar fields, erased fields, general indexed and nested data, IO, arbitrary imported calling conventions and linking to native Lean binaries are outside its scope. Use `compile` for standalone OxCaml executables.
+
+### Lean 4.36 module visibility
+
+[Inspect.lean](examples/Visibility/Inspect.lean) imports private definitions from `Numbers` with `import all` and re-exports `Library` with `public import`. A downstream Lean module can reduce the exposed definition `Inspect.plusOne` and execute `Library.total` even though the latter's body is hidden.
+
+```sh
+L=_build/default/bin/main.exe
+"$L" build -j 8 --no-axioms --oracle --ir Inspect.plusOne --ir Library.total --ir Numbers.answer -o _build/visible examples/Visibility/Inspect.lean
+cat > _build/UseVisibility.lean <<'EOF'
+module
+public import Inspect
+public meta import Inspect
+example : Inspect.plusOne 6 = 13 := rfl
+#eval Library.total 9
+#print axioms Library.sample
+EOF
+LEAN_PATH=_build/visible lean _build/UseVisibility.lean
+```
+
+Lean prints `21` and reports that `Library.sample` uses no axioms. The ordinary import makes the types available and the meta import supplies executable code to the interpreter.
+
+With a `module` header, declarations default to private. Use `public` on a declaration or `public section` to publish signatures. Use `@[expose]` on a definition or section to publish definition bodies. The native frontend also exposes `abbrev` and data instance bodies by default. A plain import sees the imported module's public declarations and public imports. The kernel checks the complete definitions, including the bodies hidden from clients. Leanox supports a subset of these rules and does not enforce all meta phase restrictions.
+
+For a source with `module`, the writer generates `.olean`, `.olean.server`, `.olean.private`, `.ir` and `.ir.sig`. Server data currently omit source positions. Choose executable roots with `--ir`. Other definitions without generated code in these modules are marked noncomputable so clients can still use them in proofs.
+
+### Mixing source and compiled imports
+
+The [mixed example](examples/Mixed/App/Main.lean) imports a local client and a compiled module. Both use a [shared library](examples/Mixed/Library/Shapes.lean) defining a record, a class and an instance. Build the two library modules with Lean, compile the application with Leanox, check it with both kernels and run it with
+
+```sh
+make mixed JOBS=8
+```
+
+The program outputs `8`. After building the library, you can evaluate the same application directly in Leanox.
+
+```sh
+_build/default/bin/main.exe eval --native -I _build/mixed-lib \
+  -I "$(lean --print-prefix)/lib/lean" examples/Mixed/App/Main.lean result 5
+```
+
+Each source file starts with an implicit prelude unless it begins with `prelude`. The example explicitly imports only `Init.Prelude` at the bottom of the dependency graph. Normal mixed projects load the full `Init.olean` by default, so pass `-I "$(lean --print-prefix)/lib/lean"` or include that directory in `LEAN_PATH`. One-shot commands check all selected declarations, including the standard library's axioms. `--prelude FILE.olean` can replace the implicit prelude. `--prelude-root` limits that replacement and leaves ordinary imports intact. NDJSON preludes are supported for source-only projects.
+
+For source-only projects the default remains the small embedded prelude. Explicit `import Init` selects the configured prelude, using the full binary if available on the search path and no replacement was specified. There is no Lake package resolution.
+
+### Incremental builds
+
+Run `serve` from an editor or a shell. Each request rereads the sources and checks the paths and bytes of all imported binary parts. Binary changes invalidate the snapshot. The file and parsing counters count local source files. You can edit those files between requests. The server replies with one JSON object per line and exits on EOF.
+
+```sh
+L=_build/default/bin/main.exe
+printf '%s\n' '{"op":"check"}' '{"op":"eval","name":"combined","args":[5]}' |
+  "$L" serve -j 8 --no-axioms examples/Modules/Main.lean
+```
+
+On the first request the server checks the four files and 1,088 declarations. With unchanged inputs the second response reports `"value":"50"` and zero for `parsed`, `elaborated` and `checked`. These counters measure files parsed, commands elaborated and declarations checked on this request. Local `variable` commands count toward elaboration. The kernel counts all declarations, including the prelude, on a fresh build.
+
+| Request | Effect |
+| --- | --- |
+| `{"op":"check"}` | Rebuild the current source and return counts and elapsed seconds |
+| `{"op":"eval","name":"combined","args":[5]}` | Rebuild, then evaluate a declaration. Natural arguments can also be decimal strings |
+| `{"op":"export"}` | Rebuild and return the complete export in the `ndjson` string |
+| `{"op":"reset"}` | Drop the in-memory snapshot so the next request starts fresh |
+
+A failed build returns `"ok":false` and an error message. The previous successful snapshot stays available for reuse once the source is fixed. The server never substitutes an old result for an invalid edit. `--oracle` runs the reference source check and export replay on every successful native check, including cache hits. Use only trusted sources with this option. The cache lives for one process and covers one project. Files are read separately, so finish saving a multi-file edit before requesting a check. See [incremental builds](ARCHITECTURE.md#incremental-builds) for the trust assumptions.
+
+### Compile and run
+
+Compile a program using only Leanox and the OxCaml toolchain. Local Dune builds record the compiler and library paths. Rebuild after moving the switch. A build with `LEANOX_PORTABLE=1` uses the active `OPAM_SWITCH_PREFIX` for compilation and looks for Zarith and Yojson in absolute `OCAMLPATH` directories and the switch library directory.
+
+```sh
+L=_build/default/bin/main.exe
+"$L" compile --native --no-axioms -j 8 -o _build/math examples/Equations.lean fib sumDown zipSum
+_build/math fib 100
+_build/math zipSum '[1,2,3]' '[4,5]'
+printf '%s\n' '["fib",10]' '["sumDown",1000,0]' | _build/math --batch -j 4
+```
+
+These calls return `354224848179261915075`, `[5,7]`, `55` and `500500`. Arguments and results use JSON. With one entry point, pass just its arguments. With several, put the name first. Batch input is always one JSON array per line beginning with the name. Each batch contains up to 4,096 calls. The program writes results in input order.
+
+The [names example](examples/Names.lean) accepts a `Lean.Name` as a JSON array of components from root to leaf. The empty array is the anonymous name. A component such as `"2"` is a string and `2` is a numeric index. A `Char` argument must be a string containing one Unicode scalar. These calls return `2`, `1` and `["A","B","a.b",42]`.
+
+```sh
+"$L" compile --native --oracle --no-axioms -j 8 -o _build/names examples/Names.lean Names.classify Names.describe Names.build
+_build/names Names.classify '["Nat","add"]'
+_build/names Names.describe '"cat"' '"猫"'
+_build/names Names.build '"a.b"' 42
+```
+
+The [array example](examples/Arrays.lean) uses the bundled prelude. Lists and arrays both use JSON arrays. These calls return `[2,3,4]`, `[3]` and `99`.
+
+```sh
+"$L" compile --native --no-axioms --oracle -j 8 -o _build/collection examples/Arrays.lean Arrays.grow Arrays.window Arrays.lookup
+_build/collection Arrays.grow '[1,2,3]'
+_build/collection Arrays.window '[1,2,3,4,5]' 1 4
+_build/collection Arrays.lookup '[]' 0
+```
+
+For parallel work within a single call, generate a larger prelude with Lean 4.36.0. It includes `Array.map` and `Array.range` and depends on `propext`.
+
+```sh
+make array-prelude JOBS=8
+"$L" compile --native --oracle --prelude _build/arrays.ndjson -j 8 -o _build/arrays examples/ParallelArrays.lean ParallelArrays.checksum ParallelArrays.stable
+_build/arrays -j 8 ParallelArrays.checksum 65536 256
+_build/arrays -j 8 ParallelArrays.stable 12
+```
+
+The [checksum](examples/ParallelArrays.lean) returns `70364160082904`. Large independent maps and filters can share work across domains. The runtime joins chunks in input order, so the second example returns `[10,7,4,1]` after reversing the filtered array. Folds and short-circuiting predicates run in order. See [benchmarks](BENCHMARKS.md#parallel-array-traversal) for timings.
+
+The [display example](examples/Display.lean) derives a printer and a hash function for a recursive tree and a record. Compile the functions, then print the same tree with two line widths.
+
+```sh
+"$L" compile --native --no-axioms -j 8 -o _build/display examples/Display.lean Display.treeHash Display.showReport
+_build/display Display.treeHash 5
+_build/display Display.showReport 5 30
+_build/display Display.showReport 5 200
+```
+
+The hash is `15140400048558223741`. The first report breaks over several lines and the second fits on one. The executable returns both reports as JSON strings.
+
+The bundled prelude includes list operations, arithmetic classes and string literals. The [classes example](examples/Classes.lean) uses a polymorphic class with instances for natural numbers and lists.
+
+```sh
+"$L" compile --native --no-axioms -o _build/classes examples/Classes.lean timesThree weighted
+_build/classes timesThree '[1,2,3]'
+_build/classes weighted 7 6
+```
+
+These return `[3,6,9]` and `43`. The following batch exercises [dependent instance search](examples/Outputs.lean), retrying an alternative output and calling polymorphic methods. It prints `7`, `9` and `[3,5]` in order.
+
+```sh
+"$L" compile --native --oracle --no-axioms -j 8 -o _build/outputs examples/Outputs.lean Outputs.run Choices.backtrack Methods.run
+_build/outputs --batch -j 4 <<'JSON'
+["Outputs.run",[true,false,true]]
+["Choices.backtrack",8]
+["Methods.run",[3,5]]
+JSON
+```
+
+[Boolean equality](examples/BooleanEquality.lean) lets the same tree comparison use natural equality or a custom parity test. These calls return `false`, `true` and `false`.
+
+```sh
+"$L" compile --native --oracle --no-axioms -o _build/equality examples/BooleanEquality.lean Compare.same Compare.parity Compare.color
+_build/equality Compare.same 4 6
+_build/equality Compare.parity 4 6
+_build/equality Compare.color '"Compare.Color.red"' '"Compare.Color.blue"'
+```
+
+For the larger [library example](examples/Library.lean), generate a replacement prelude once with Lean 4.36.0's `leanexport`. Its dependencies include three axioms. The following compile command then parses, elaborates, checks and compiles the source in OxCaml. Add `--oracle` for a separate check by standard Lean.
+
+```sh
+make library-prelude
+"$L" compile --native --prelude _build/library.ndjson -o _build/library examples/Library.lean sortInput stringInput
+_build/library sortInput '[9,2,4,2]'
+_build/library stringInput '"Lé🙂"'
+```
+
+The supported entry arguments are monomorphic naturals, booleans, strings, Unicode characters, Lean names, lists, arrays, pairs and non-indexed enumerations. Pass a nullary constructor by its fully qualified name or as an object such as `{"ctor":"Compare.Color.red","fields":[]}`. Functions may use higher-order and user-defined data internally. Other output constructors are JSON objects with `ctor` and `fields` keys. Proofs and types are erased. An executable dependency on an axiom fails compilation. The backend covers a pure subset. IO, foreign implementations, Lean's runtime ABI and general code generation remain unfinished. Recursive data and large natural-number computations can exhaust stack or memory. The kernel fuel setting does not bound execution of compiled programs. The oracle checks the terms before code generation. It provides no guarantee that the generated machine code preserves their meaning.
+
+### Native source coverage
+
+The native frontend accepts `def`, `noncomputable def`, `theorem`, `opaque`, `axiom`, `structure`, `class`, named or anonymous `instance` and `inductive` declarations, including `mutual` blocks of inductives. Supply a replacement prelude with `--prelude FILE.ndjson` or `--prelude FILE.olean`. The lexer separates logical operators and angle brackets even when they touch identifiers.
+
+| Example | Native features |
+| --- | --- |
+| [Operators](examples/Operators.lean) | Mapping, binding, sequencing, lazy alternatives, shifts and structures callable through `CoeFun` |
+| [Names](examples/Names.lean) | Name quotations, `decl_name%`, character and string patterns, forward and reverse pipelines |
+| [Arrays](examples/Arrays.lean) | Array literals and patterns, dependent indexing, a custom `GetElem` instance, bounded folds, slicing and persistent updates |
+| [ParallelArrays](examples/ParallelArrays.lean) | Nested maps, stable filtering and short-circuiting predicates with the optional array prelude |
+| [Display](examples/Display.lean) | Recursive `Repr` and `Hashable` instances, Unicode record fields, grouping, alignment and indentation |
+| [Simplify](examples/Simplify/Main.lean) | Imported simplification rules, an exposed definition and a proof using only a named rule |
+| [Mixed](examples/Mixed/App/Main.lean) | Compiled libraries, record fields, imported class instances and import order |
+| [Modules](examples/Modules/Main.lean) | Local source imports, nested namespaces, plain `open` and a class instance shared across files |
+| [Sections](examples/Sections.lean) | Scoped universes, typed section variables, local instances and `include` and `omit` for named proof hypotheses |
+| [Native](examples/Native.lean) | Universes, dependent functions, lambdas, applications, typed and inferred lets, Nat arithmetic and equality |
+| [Arguments](examples/Arguments.lean) | Named calls, dependent defaults, partial applications and recursive calls with reordered arguments |
+| [Inline](examples/Inline.lean) | Higher-order specialization, lazy arguments, partial applications and runtime diagnostics |
+| [Defaults](examples/Defaults.lean) | Dependent field defaults, record updates, empty collections and combined `deriving Inhabited, DecidableEq` |
+| [Derived](examples/Derived.lean) | Checked `deriving DecidableEq` for an enumeration, a record and a recursive polymorphic tree |
+| [Universes](examples/Universes.lean) | Inference of result universes from constructor fields, including propositions and recursive types |
+| [Inductive](examples/Inductive.lean) | Indexed, higher-order, mutual and nested inductives with explicit recursors |
+| [Helpers](examples/Helpers.lean) | `where` and `let rec`, nested helpers, forward references, implicit parameters, captured instances and list accumulators |
+| [Patterns](examples/Patterns.lean) | Pattern lambdas, named patterns, trailing `..`, grouped alternatives and placeholder functions |
+| [Equations](examples/Equations.lean) | Equation clauses, `match`, nested patterns, list literals, structural recursion, accumulators, indexed families and Fibonacci |
+| [Implicit](examples/Implicit.lean) | Leading implicit arguments, universe inference, products, method calls and equality rewriting |
+| [Shared](examples/Shared.lean) | Tuples, numeric projections, shared lists, partial constructors, closures and large natural numbers |
+| [Anonymous](examples/Anonymous.lean) | Generated instance names, method equations, indexed classes, `OfNat`, `nomatch` and composition |
+| [BooleanEquality](examples/BooleanEquality.lean) | Derived Boolean equality and proofs for trees and enumerations, plus a custom comparator |
+| [Loops](examples/Loops.lean) | Mutable state, nested loops, custom iterators and early exits |
+| [Actions](examples/Actions.lean) | Sequencing, early returns, patterns, custom monad operations and instance selection |
+| [Outputs](examples/Outputs.lean) | Inferring class outputs and universe levels, retrying instances, and methods polymorphic in their arguments |
+| [Classes](examples/Classes.lean) | Structures, projections, instance search, generic arithmetic, mapping, folding, escaped strings and non-leading implicits |
+| [Library](examples/Library.lean) | List sorting, Unicode length, append, division and GCD with the optional library prelude |
+| [Demo](examples/Demo.lean) | The same source works with `native` and `verify`, including `rw [Nat.two_mul]`, factorial and `p.swap.swap` |
+| [Conditions](examples/Conditions.lean) | Comparisons, `decide`, Boolean operators and `if` with or without a named proof |
+| [Logic](proofs/Logic.lean) | Existential witnesses, conjunctions, disjunctions, negation, equivalence, `apply`, `refine`, `have`, `constructor` and bullet goals |
+| [Tactics](proofs/Tactics.lean) | Named cases, induction hypotheses, `change` and `rw`. Other supported tactics include `intro`, `exact`, `assumption` and `rfl` |
+
+`by_cases` requires a decidable proposition. `split` branches on a conditional in the goal and introduces the corresponding hypothesis. `unfold` expands a named definition. The tactics support scoped subproofs such as `refine ⟨x, ?_, ?_⟩` followed by two bullets. They infer arguments from first-order constraints. More complex goals requiring higher-order unification, general simplification or backtracking between tactics can still fail. Both compilers evaluate only the chosen branch of saturated `if` expressions.
+
+`induction` can generalize dependent hypotheses, group alternatives and omit trailing names. `contradiction` recognizes disjoint constructor tags and incompatible local hypotheses. `rcases` handles disjunctions with names or `rfl` substitutions. `simp` uses a small set of built-in arithmetic and conditional rules, plus indexed rules from source and binary imports. Use `@[simp]` on a definition or on an equality theorem whose left side has a constant head. Higher priorities such as `@[simp 1100]` take precedence within a phase, with registration order breaking ties for identical patterns. In a `module`, expose definitions that clients should unfold.
+
+`simp only [rule]` restricts rewriting to explicit rules. `simp [h]`, `simp [← h]`, `simp [*]` and `simp [-rule]` add a local equality, reverse it, use local equalities or disable a rule. `simp at h` transports the proof of a hypothesis. The [proof examples](proofs/Simplification.lean) include conditional rewriting. The [two-module example](examples/Simplify/Main.lean) also works with Lean as the downstream client.
+
+```sh
+"$L" build -j 8 --oracle -I "$(lean --print-prefix)/lib/lean" -o _build/simplify examples/Simplify/Main.lean
+```
+
+Leanox lacks general proposition and `Iff` preprocessing, scoped simp attributes, user-defined simplification procedures and full matching under binders. A proof can still require an explicit rewrite or a separate proof of a side condition.
+
+Both compiler backends support `@[inline]`, `@[always_inline]`, `@[noinline]`, `@[inline_if_reduce]` and `@[macro_inline]` on definitions. The last form can keep a costly argument unevaluated. Leanox preserves these annotations in binary modules. The kernel export format omits them, so use native source or a binary module when evaluation order matters. The optimization heuristics differ from Lean's. The native compiler can run single-accumulator arithmetic loops with machine integers and fall back to arbitrary precision on overflow. See [the compiler notes](ARCHITECTURE.md#executable-code) for limits on expansion.
+
+`panic!` and `unreachable!` require an expected type with an `Inhabited` instance. In a proof they reduce to the default value. The OxCaml runtime prints a message with the declaration and source position to standard error and returns that value. Concurrent diagnostics can arrive in any order.
+
+For a structure with `high : Nat := low + width`, the literal `{ low, width := 7 }` takes `low` from the context and computes `high` from the supplied values. The update `{ w with low := 2 }` keeps the old `high`. Defaults can refer to later fields with explicit types. A field with an inferred type becomes available to subsequent defaults. Leanox checks missing and duplicate fields and rejects cycles when filling defaults. Empty braces can also use `EmptyCollection`. Field lookup follows parent projections in imported binary modules. Declaring structures with `extends` and running tactic defaults at the call site remain unsupported.
+
+`deriving Inhabited` tries constructors in order, using field defaults and existing instances. If none succeeds, it retries with `Inhabited` assumptions on type parameters and keeps only those it uses. This supports non-indexed types such as `Slot α` in [Defaults](examples/Defaults.lean), whose empty constructor works for every `α`. Independent consecutive families deriving the same classes can run in parallel within one file.
+
+`deriving DecidableEq` builds checked instances for single non-indexed data families with type parameters, independent fields and direct recursion. Field types need equality instances. Derived instances are available to later commands and downstream Lean clients. Executable clients need an `--ir` entry that reaches the instance, as in [the interpreter tests](test/ir.py).
+
+For a single non-indexed inductive with independent fields and direct recursion, `deriving BEq, ReflBEq, LawfulBEq` generates the comparison and proofs of reflexivity and soundness. Unequal constructors compare false. Matching constructors compare data fields in order, skipping proofs. Field types need corresponding instances. The generated proofs use the selected comparison, including the dictionaries for type parameters.
+
+For `deriving Repr, Hashable`, the native frontend supports individual records and inductives, including direct recursion and indexed families. A printer skips implicit constructor fields and displays proofs as `_`. A hash combines the constructor number and the hash of each field in order, including implicit fields. Each field that needs a dictionary must have an instance in scope. The bundled prelude has printers for natural numbers, Booleans and options. Other instances may require additional imports. Mutual, nested and higher-order recursion remain unsupported by these two derivations. The display example runs in the OxCaml backend. The Lean interpreter backend cannot yet execute this example because of unsupported data layouts.
+
+The frontend infers simple implicit parameters in declaration signatures, including type variables in `(xs : List α)`, natural indices in `(i : Fin n)` and dependent families such as `β : α → Type v` in a `Std.DTreeMap` signature. It cannot infer arbitrary dependent types. Use `set_option autoImplicit false` to disable automatic binding. The parser accepts Boolean `linter.*` settings without running Lean's linters.
+
+Native `section` and `namespace` blocks save and restore local bindings. Use `open Std.Format in` to open a namespace for a single command. Definitions generalize over variables used in their types and values. Theorems choose parameters before elaborating the proof. Declare parameters of inductive families explicitly. For an overloaded root name and declarations brought into scope by `open`, Leanox tries the applications against the arguments and expected type. Multiple successful candidates give an ambiguity error. Section variable rebinding, `open scoped` and many syntax extensions are unsupported.
+
+[Resolution.lean](proofs/Resolution.lean) shows `open N (a b)`, `open N hiding a` and `open N renaming a → b`. The last form opens only the renamed declarations. Ordinary opens skip `protected` declarations. An explicit selection or rename can still access them. `export N (a b)` adds aliases in the current namespace, including for downstream modules. Use `in` with `open`, `include`, `omit` or a supported `set_option` to limit changes to one command. These prefixes can be nested. The parser validates the local target and comment of `add_decl_doc`. Documentation text is not stored in the output binaries.
+
+A single backtick quotes a name literally. Two backticks resolve a global declaration in the current namespace and open namespaces. A local variable with the same name does not affect this lookup. For example, inside `Names`, ``` `exampleValue ``` has one component and ``` ``exampleValue ``` resolves to `Names.exampleValue`. Use `«a.b»` for a string component containing a dot. `decl_name%` gives the current declaration name. Name patterns can share a match with `.str` and `.num`. A string or character pattern can share a column with variables and wildcards, but mixing these literals with constructors in the same column is unsupported.
+
+Array literals and patterns use `#[x,y]`. The elaborator resolves `xs[i]`, `xs[i]'h`, `xs[i]?` and `xs[i]!` using the selected indexing instance. For an omitted proof, it tries a matching hypothesis and `decide`. Supply an explicit proof for bounds requiring additional reasoning. Out-of-bounds `Array` access with `!` prints an error and returns the instance default. The OxCaml executable omits Lean’s native backtrace. The last argument to an application can be an unparenthesized `fun` or `do` block.
+
+Give a `do` block an expected monadic result type. Leanox supports `let x ← action`, nested `←` in expressions, tuple and constructor patterns, alternatives such as `let x :: _ := xs | return 42`, early returns in guards, `unless` and final `if` or `match` expressions. Intermediate actions without a binder must return `Unit`. Nested actions run left to right. Boolean comparisons use `==` and `!=`, while `≠` produces a proposition.
+
+The elaborator uses the selected `Bind` and `Pure` instances. It can insert a `MonadLiftT` lift or convert a returned value using `CoeT` when the environment supplies the instances. The small standalone prelude also supports direct `CoeOut` and `Coe` conversions. References, field accesses and applications support coercions when the expected type is known, including `Fin n` to `Nat`. With the relevant Lean imports, `throwError` and `throwErrorAt` accept interpolated messages such as `throwErrorAt stx "invalid value {x}"`. Exception handlers, arbitrary control flow and coercions requiring general higher-order inference remain unsupported.
+
+[Loops](examples/Loops.lean) shows `let mut`, assignment with `:=` or `←`, and `for x in xs do`. For a membership proof use `for h : x in xs do`. A loop can unpack a pair, carry several variables and use `break`, `continue` or an early `return`. Use a single collection per loop. Multiple parallel iterators in one header, loop invariants and `while` are unsupported. Use explicit types when iterator selection depends on defaulting.
+
+The standalone frontend loads the list, array and option iterators only for sources that use loops. This brings in `propext`. Range syntax such as `[:n]` or `[2:n:3]` also imports `Quot.sound`. These extensions fail `--no-axioms`. Explicit preludes must supply their own iterators. For a compiled example run
+
+```sh
+"$L" compile --native --oracle -j 8 -o _build/loops examples/Loops.lean Loops.stride Loops.nested
+printf '%s\n' '["Loops.stride",12]' '["Loops.nested",16]' | _build/loops --batch -j 8
+```
+
+The outputs are `26` and `59` in request order. Iterations within one stateful loop run sequentially. Independent calls can use different domains. The [loop tests](test/loops.py) compare 305 results with Lean. See [timings](BENCHMARKS.md#stateful-loops).
+
+The [interpolation example](examples/Interpolate.lean) uses `s!` for strings and `f!` for formatted output. `m!` requires the Lean message types. Interpolated expressions can contain other strings, nested interpolations and record literals. The extended prelude below pulls in `propext` through the library's string operations. [Tests](test/interpolate.py) compare 1,878 interpolations and 938 string joins against Lean on one and eight domains. See the [interpolation benchmark](BENCHMARKS.md#string-interpolation) for timings.
+
+```sh
+sh tools/prelude.sh instAppendString instToStringString instToStringBool Std.ToFormat.format Std.instToFormatString instToFormatOfToString > _build/strings.ndjson
+"$L" compile --native --prelude _build/strings.ndjson -o _build/strings examples/Interpolate.lean Interpolate.describe
+echo '["Interpolate.describe","sample",12,true]' | _build/strings --batch -j 8
+```
+
+A call such as `digits 1 3 (b := 2)` reserves `b` and passes the positional arguments to `a` and `c`. With `digits (b := 2)`, the result waits for `a` and `c`. Explicit parameters accept defaults such as `(step := 2) (stop : Nat := start + step)`. Use `@` to leave defaults unapplied. Named calls work on declarations with known parameter names, including the bundled prelude and binary imports. They can fail on local functions, generated binders and custom NDJSON imports. Tactic defaults written with `:= by` in source declarations remain unsupported.
+
+Functions can define helpers with `where` or `let rec`. For example, `Helpers.affine` calls `finish n`, which uses a sibling helper `mul` and captures the outer `scale` and `offset`. The generated function `Helpers.affine.finish` takes those captures before `n`. You can also call it directly. These commands both return `39`.
+
+```sh
+"$L" eval --native examples/Helpers.lean Helpers.affine 4 3 9
+"$L" eval --native examples/Helpers.lean Helpers.affine.finish 4 3 9
+```
+
+Use a result type for recursive helpers. For some equation helpers the expected result and the arguments at a direct call supply enough information to omit the signature. Independent definitions can elaborate on separate domains. Helpers in one declaration are processed in dependency order. Cycles between siblings, local declaration attributes and `where finally` are unsupported. The [local recursion benchmarks](BENCHMARKS.md#local-recursive-functions) show when distributing compiled calls across domains helps.
+
+For data families that support elimination into arbitrary sorts, Leanox generates `ctorIdx` and `noConfusion` definitions when the prelude supplies their dependencies. Families with several constructors also get `ctorElimType`, `ctorElim` and a specialized `elim` for each constructor. Leanox uses the checked definition of `ctorIdx`. It omits Lean’s unsafe `ctorIdx._impl` runtime replacement.
+
+The tactic `injection h` closes a goal when `h` equates different constructors. For equal constructors, `injection h with h₁ h₂` introduces field equalities and tries to solve the goal by assumption. It skips proof fields. See [NoConfusion.lean](proofs/NoConfusion.lean) for examples with dependent types, polymorphic data and nested applications.
+
+For ordinary pattern matches on a nested or mutually defined family, Leanox can use that family's `casesOn` eliminator. Induction requiring several motives still needs an explicit recursor. Recursive calls must correspond to a recursive field of the first constructor split in a definition with a result type. Natural number equations also support nested successors such as `n + 2`. General well-founded and mutually recursive functions, multiple motives in pattern matching and arbitrary index constraints remain unsupported. The argument solver uses first-order constraints from supplied arguments and expected types. Supply universes and use `@` for explicit applications when inference is insufficient. String literals accept UTF-8, common escapes, `\xHH`, `\uHHHH` and line gaps.
+
+An unnamed `instance : Measure Nat` can be referenced as `instMeasureNat`. A second such instance gets the suffix `_1`. Methods can use equations with constructor patterns. When the expected type is a function, the return type can determine the namespace of a constructor like `.ok` in `def success : Nat → Except String Nat := .ok`. With a known expected type, numerals can select a custom `OfNat` instance. The frontend also accepts `f ∘ g`, `nomatch x` for a single empty inductive scrutinee and omitted binder types like `{α}` when the signature gives enough information.
+
+The class fragment supports local instance parameters, named and anonymous instances and recursive search over matching result types. A missing `outParam` or `semiOutParam` can be inferred from a dictionary. In [Outputs](examples/Outputs.lean), `Decode α β` determines `β` before search tries `Measure β`, even though the measure appears first. Search can retry a different output when a later prerequisite fails. For a method with `m : Type → Type`, Leanox can infer a field-local implicit `α` from `m α`.
+
+Search has a depth limit of 32 and shares the declaration's step budget. Global candidates are ordered by priority, then by how specifically their argument patterns match, then by most recent registration. The solver lacks Lean's complete unification, tabled search, scoped attributes and heterogeneous operator handling. Arithmetic infix notation uses homogeneous classes, with natural powers. The default comparator for natural-number `List.mergeSort` uses `Nat.ble`. Other generated tactic defaults generally require explicit arguments.
+
+Use `verify` for Lean syntax outside this fragment. With no roots the bridge selects safe non-internal declarations from the source file. Explicit names select roots from the resulting environment. Dependencies can come from imported modules on Lean's normal search path. Run this command only on trusted source, as elaboration can execute code. Full native support for macros, type classes, tactics, the compiler, runtime, Lake, language server and the module system remains unfinished. No Mathlib build or self-hosting claim is made.
+
+## Checking and trust
+
+The kernel implements universe comparison, dependent type inference, substitution, beta, delta, zeta and recursor reduction, proof irrelevance, function and structure eta, projections, quotients and literal arithmetic. It checks declarations against their original prefix. Parallel checks can speculate on earlier declarations, and the whole run fails if any check fails. The one-shot commands check the entire environment on each invocation. The optional resident server additionally trusts its dependency tracking and cache validation. Use a fresh `check` or `native` invocation for an independent run.
+
+Leanox reconstructs eliminator types and computation rules from the inductive families and constructor signatures. It compares them structurally with the supplied terms and checks field universes, positivity, uniform parameters, metadata and quotient signatures. Native elaboration uses the same recursor generator. The NDJSON writer preserves kernel terms and the explicit, implicit, strict implicit and instance positions on declaration types. It erases binder names. The kernel export omits user class and instance registrations and record field metadata. Native elaboration reads these entries from binary modules. For NDJSON and the bundled prelude it uses a separate catalog of `Init` metadata. See [implementation notes](ARCHITECTURE.md) for regeneration instructions.
+
+Leanox compares built-in natural operations, literal representations and their computational dependencies with the pinned Lean 4.36.0 `Init` declarations. This matters because a redefined addition could give different answers when unfolded and when evaluated on literals. The [altered-addition fixture](test/data/altered-add.ndjson) demonstrates a proof of `0 = 1` using this discrepancy. Leanox rejects the altered definition. A custom prelude or another Lean version can be rejected even when its definition computes the same function. The comparison is structural. See [primitive validation](ARCHITECTURE.md#primitive-validation).
+
+**This is an experimental checker.** Use exports from a trusted toolchain. The reference data, arithmetic implementation, nested positivity and conversion still need independent review. The CLI reports counts of axioms and inductive or quotient declarations. Axioms, including Lean's `sorryAx` when present, are assumptions. Use `--no-axioms` to exclude them and `--oracle` for independent replay. Even when both kernels accept an export, the elaborated proposition may differ from the intended one. The reader and work limit provide no security boundary.
+
+### Proofs
+
+- [Operators.lean](proofs/Operators.lean) checks ten laws for `Option` operators, membership, divisibility and list notation. [The operator test](test/operators.py) compares 126 compiled evaluations against Lean on one and eight domains, including unused branches that would exceed the runtime power limit. The `Nat` instances for `&&&`, `|||` and `^^^` require `propext` and are tested with an extended prelude.
+- [Loops.lean](proofs/Loops.lean) proves by induction that accumulating with a list loop agrees with `List.foldl`. Further theorems cover `break`, `continue`, early return and an empty input.
+- [Actions.lean](proofs/Actions.lean) proves the two constructor equations and associativity of `Option` sequencing for types in any one universe. It also proves early return behavior and which error wins when sequencing two `Except Nat Nat` values. These proofs cover the elaborated expressions. They leave the compiler optimization unverified.
+- [BooleanEquality.lean](proofs/BooleanEquality.lean) proves that Boolean equality returns true exactly when two recursive trees are equal, assuming lawful comparisons for the element types. The trees have arbitrary depth and two independent element universes. It also checks the derived laws for an enumeration and for a record containing a proof field. Both kernels check Leanox’s generated proofs with zero axioms. Compiled tests cover 2,148 comparisons, including a user-supplied parity test and every pair in a ten-constructor enumeration.
+- [ArrayChunks.lean](proofs/ArrayChunks.lean) proves that joining mapped or filtered chunks in order gives the same array as processing their concatenation. It also proves that splitting an array at multiples of any positive chunk size and clipping the last slice preserves the full input.
+- [ArgumentOrder.lean](proofs/ArgumentOrder.lean) proves that removing reserved slots after inserting named values recovers the original sequence of positional inputs in a model of explicit argument placement. Tests compare the compiled model with the elaborated calls for all 1,024 layouts of ten fully supplied parameters.
+- [Batches.lean](proofs/Batches.lean) proves that two arbitrary lists of successful checks can be joined, split and swapped. [Native.lean](proofs/Native.lean) gives the corresponding pair proofs.
+- [Closure.lean](proofs/Closure.lean) proves that every dependency-closed set containing the roots covers all reachable declaration groups. Searching two sets of roots separately and taking the union reaches exactly the same groups as searching their union.
+- [Inlining.lean](proofs/Inlining.lean) proves that substituting a natural literal preserves evaluation in a model with nested bindings, addition and conditionals. Tests compare the compiled model with the OxCaml substitution routine on 3,840 variable, depth and value combinations. A second theorem proves that restarting an arithmetic loop preserves its result if each fast step either gives the exact result or requests a restart.
+- [Instances.lean](proofs/Instances.lean) models the order of instance registrations. It proves that publishing consecutive batches separately preserves the result, that higher priorities stay ahead and that the newest candidate wins when priority and the modeled specificity agree. It also proves that filtering candidates preserves the first success if every discarded candidate would fail. The retry theorem shows that exhausting a prefix leaves the first success in the suffix unchanged. Tests compare the compiled model with the OxCaml implementation on 3,280 registration sequences, 9,331 filtered searches and 1,020 searches with a dependent prerequisite. The proof assumes the filtering condition and leaves the implementation of type matching unverified.
+- [Incremental.lean](proofs/Incremental.lean) proves a reuse rule for a deterministic query whose next read depends on earlier answers. Agreement on the original path implies equal results.
+- [Interpolation.lean](proofs/Interpolation.lean) proves that accumulating a nonempty sequence of converted strings from the left gives the same result as concatenating the pieces from the right. The proof allows arbitrary conversions.
+- [Resolution.lean](proofs/Resolution.lean) checks that renaming preserves a recursive call and constructor case analysis, and that quotation resolves the original name. Its proofs exercise temporary section hypotheses and implicit parameters of records and inductive types.
+- [LocalRec.lean](proofs/LocalRec.lean) proves that a local fold capturing its step function agrees with an explicit fold for arbitrary element and accumulator types. It proves the same digit calculation for `where` and `let rec` and the repeated-addition formula for both operand orders. [Tests](test/helpers.py) compare 6,264 calls with Lean and 120 large and boundary cases with independent integer arithmetic on one and eight domains.
+- [NameParts.lean](proofs/NameParts.lean) proves both round trips between a name and a list of text or numeric components, and proves that distinct names have distinct encodings. The [executable test](test/names.py) sends 269 names through the compiled model and the JSON adapter. It also compares 2,085 results with standard Lean on one and eight domains.
+- [Modules.lean](proofs/Modules.lean) imports the batches model and proves that checking a shared dependency once and swapping its two clients preserves success for fixed job outcomes.
+- [Induction.lean](proofs/Induction.lean) uses the generated eliminator for a unary datatype to prove that recursive copying is the identity.
+- [Equations.lean](proofs/Equations.lean) proves that flattening two consecutive groups of batches separately and concatenating the results preserves element order.
+- [Ownership.lean](proofs/Ownership.lean) proves that the reference operations planned for one owned value keep it alive through every use and leave zero references at the end. Tests compare the compiled model with the OxCaml pass on all 2,047 borrow and consume sequences of length at most ten. The proof covers straight-line use of a single value.
+- [Relocation.lean](proofs/Relocation.lean) proves that fixing each pointer at the final chunk origin agrees with two successive relocations. This model assumes the pointer positions are known and arithmetic does not overflow.
+- [Bulk.lean](proofs/Bulk.lean) proves that replacing any list of closed arguments in one traversal agrees with sequential substitution on a model of variables, applications and binders. The test suite also compares `Term.instantiate_prefix` with repeated `Term.inst` calls on 1,026 inputs.
+- [NoConfusion.lean](proofs/NoConfusion.lean) proves that distinct colors and packet constructors cannot be equal, and recovers payloads and indexed tails from constructor equalities.
+- [Tactics.lean](proofs/Tactics.lean) uses structural induction to prove identity properties over naturals and lists.
+- [Arithmetic.lean](proofs/Arithmetic.lean) proves that addition agrees with a `Nat.rec` specification and establishes multiplication and power identities involving zero and one.
+- [Fold.lean](proofs/Fold.lean) proves an invariant for the iterative loop used to implement natural-number recursion and its equivalence to `Nat.rec` in a Lean model.
+- [Logic.lean](proofs/Logic.lean) exercises constructive proofs of equivalence, disjunction and existence with multiple subgoals.
+- [Scheduler.lean](proofs/Scheduler.lean) proves that for a positive grain every live index has a unique chunk and offset. It also proves coverage, bounds safety and disjoint writes for the ranges used by `Parallel.init`. The executable tests compare 10,642 counts and ranges with the compiled model. To run both kernels on the proof, use `make prove-scheduler prove-arrays JOBS=8`.
+- [Visibility.lean](proofs/Visibility.lean) proves that a hidden dependency stays hidden along a single import path and that access to a signature never becomes full access farther down that path. Tests compare the compiled model with the OxCaml rule on 10,922 paths through length six.
+- [Representation.lean](proofs/Representation.lean) proves the generated hash equations for an indexed chain and a record with a proof field, and the printer equation for the empty chain. [The runtime comparison](test/display.py) checks 1,893 results against Lean on one and eight domains.
+- [Simplification.lean](proofs/Simplification.lean) proves the two transport rules for an arbitrary predicate using `Eq.rec`. The examples use nested rules, local assumptions, ordered commutativity and a conditional rule that infers the contents of an `Option`. Both kernels check the generated equality transports with zero axioms.
+- [Kernel.lean](proofs/Kernel.lean) proves positivity and preservation of evaluation by the universe simplifier's `imax` rule. Run `make prove-kernel JOBS=8` to elaborate it in OxCaml and check the result in both kernels. The compiled test compares 1,600 structural simplifications with `Level.imax` and checks 6,400 evaluations against the unsimplified expression.
+
+The native frontend handles all 32 files in [proofs](proofs). Five proofs use opt-in extensions to the bundled prelude. The imported library lemmas for `Kernel.lean` depend on `propext`. Those for `Scheduler.lean`, `Loops.lean` and `Interpolation.lean` depend on `propext` and `Quot.sound`. The slice lemmas used by `ArrayChunks.lean` additionally depend on `Classical.choice`. The remaining proofs use the axiom-free bundled prelude. `make oracle` checks the sources with Lean and replays the exports with both kernels. The proofs do not establish that the OxCaml code implements the model, that the runtime is race-free, or that the kernel is sound.
+
+## Reproduction
+
+`make check-headers JOBS=8` compares the parsed headers of all 2,419 installed `Init`, `Std` and `Lean` sources against their official binaries, including 10,523 ordered imports and their flags. This check stops before parsing declarations.
+
+`make source-coverage` reports how far the standalone parser gets through these same files. It writes a declaration count or the first syntax error per file to `_build/source-coverage.tsv`. The report in `_build/source-coverage.md` groups the results by package and lists the most frequent first errors. The parser reaches the end of 431 files (17.8%), of which 204 contain declarations. A successful parse does not imply correct syntax interpretation or successful elaboration.
+
+`make check-stock` builds [109 unchanged source files](test/stock.py) with installed binary dependencies, replays their declarations in Lean and compares 707 selected public signatures with the official binaries. These include `Fin.log2`, `Option.get!`, `Std.Iter.empty`, `Vector.iter`, `Std.Time.DateFormatSymbols.enUS`, `Lean.Meta.FVarSubst.find?`, `Std.Slice.iter`, `optionCoe`, `instHashableNat`, `Float.Model.instReprUnpackedFloat`, `Float.Model.Format.Valid.eq_packedNaN`, `Lean.LBool.instToString`, `Lean.instBEqLOption`, `Std.AtomicT`, `Lean.NameMap.filterMap`, `Std.Tactic.BVDecide.LRAT.check_sound`, `Lean.PPContext.opts._default`, `Lean.Elab.Term.instInhabitedMatchAltView`, `Lean.Meta.MonadSimp.withNewLemmas`, `Lean.markBorrowed`, `Lean.removeRoot` and `Lean.Meta.Sym.Arith.instToExprExpr`. It checks declaration kinds, types up to universe parameter names, leading binder kinds and direct imports. For `instHashableProd` and `Std.DTreeMap.toList_iter` it also normalizes universes before comparing the two types.
+
+A separate [module test](test/module_writer.py) builds 16 data families with both compilers and compares 107 generated signatures and bodies. It also imports Leanox output in Lean to check `injection` on indexed, mutual and nested families.
+
+The suite checks all 45 signatures for `Lean.Server.FileSource`, 33 instance bodies and the exported `fileSource` alias. It also compares the bodies of `ctorIdx`, `noConfusionType`, `noConfusion` and `mk.noConfusion` for this class and both `Std.Iter.Total` and `Std.IterM.Total`. For the three-way enum `Lean.LBool`, it compares eight construction bodies, including each constructor’s `elim`. The tests compare the five aliases of the declaration-free `Lean.Meta.Tactic.Grind.SynthInstance` module and the protected name `Int.repr` on both public and private interfaces.
+
+For `Task.mapList`, `Lean.Meta.Sym.DSimp.dsimpForall` and `Lean.Meta.Sym.DSimp.dsimpLet` the comparison also checks that the generated `go` functions are private and that their parameter types, binder kinds and universe arities agree with Lean. The recursive implementations of the helpers use different recursors. The public definitions calling them agree structurally.
+
+The suite compares 361 definition bodies structurally up to universe parameter names, including all nine stream instances in `Init.Data.Range.Polymorphic.Stream` and twelve definitions each in `Init.Data.Hashable` and `Std.Http.Data.Body.Basic`. For `Float.Model.UnpackedFloat.roundToInt`, `Lean.LocalDecl.ppAsBinder`, `Lean.Meta.Sym.mkSimprocFor`, `Lean.Meta.Grind.mkLetOfMap`, `Lean.Meta.compatibleCtors` and `Lean.Compiler.LCNF.getOtherDeclType`, Lean's kernel checks definitional equality with the installed definitions. For ten functions in the unpacked float model, the kernel checks the two implementations on all 616 combinations of input constructors and signs. It expands local helper definitions from the generated module before comparing division and square root. In particular `fma` has 343 combinations. The remaining fields stay symbolic. Some terms still differ. For example, `readUTF8` uses a generated sparse matcher in Lean and a direct `Option.rec` in Leanox. Replay and matching signatures leave the equivalence of those bodies open. This is a sample of source compatibility. It does not rebuild the standard library from source.
+
+```sh
+make bench-scheduler JOBS=8
+make bench-waves JOBS=8
+make bench-names JOBS=8
+make bench-helpers JOBS=8
+make bench-interpolate JOBS=8
+make bench-arrays JOBS=8
+make bench-native JOBS=8
+make bench-arguments JOBS=8
+make bench-instances JOBS=8
+make bench-actions JOBS=8
+make bench-derive JOBS=8
+make bench-simp JOBS=8
+make bench-display JOBS=8
+make bench-beq JOBS=8
+make bench-defaults JOBS=8
+make bench-modules JOBS=8
+make bench-writer JOBS=8
+make bench-ir JOBS=8
+make bench-incremental JOBS=8
+make bench-mixed JOBS=8
+make bench-compiled JOBS=8
+make bench-inline JOBS=8
+make bench-build JOBS=8
+make bench MODULE=Init JOBS=8
+make bench-olean MODULE=Lean JOBS=8
+make compare-olean MODULE=Lean
+make compare-extensions MODULE=Lean
+exporter="$(lean --print-prefix)/bin/leanexport"
+"$exporter" Init -- Nat.add_comm Eq.symm List.append_assoc > _build/sample.ndjson
+_build/default/bin/main.exe check --oracle _build/sample.ndjson
+"$exporter" Lean > _build/lean.ndjson
+_build/default/bin/main.exe check -j 8 _build/lean.ndjson
+leanchecker --from-export _build/lean.ndjson
+```
+
+See [measurements](BENCHMARKS.md) and [implementation notes](ARCHITECTURE.md). The template revision is [slean b88a41d](https://github.com/vjeux/slean/tree/b88a41db64449c185dfcbd6ad9344b8466340dfc). See [NOTICE](NOTICE) for source and fixture attribution.
+
+### Lean Kernel Arena
+
+To run the optional bugs, corner cases, other and tutorial suites, use the pinned [Arena revision](https://github.com/leanprover/lean-kernel-arena/tree/b26c629ba938b3b664b6efdbd772785ed0fe93b6) with `uv`, Python 3 and Lean installed. Building fixtures runs upstream Lean code. The local runner checks the expected outcome of each export and reports cases that allow either verdict separately.
+
+```sh
+git clone https://github.com/leanprover/lean-kernel-arena _ref/arena
+(cd _ref/arena && git checkout b26c629ba938b3b664b6efdbd772785ed0fe93b6 && uv run lka.py build-test 'bugs/*' 'corner-cases/*' 'other/*' tutorial)
+make arena
+```

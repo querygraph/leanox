@@ -1,0 +1,105 @@
+(library
+ (name leanox_core)
+ (modules level term env record parallel reader)
+ (libraries yojson zarith))
+
+(library
+ (name leanox)
+ (modules (:standard \ level term env record parallel reader))
+ (flags (:standard -open Leanox_core))
+ (libraries leanox_core unix yojson zarith))
+
+(ocamllex lexer)
+
+(rule
+ (target prelude.ml)
+ (deps prelude.ndjson prelude.binders)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/freeze.exe} %{deps}))))
+
+(rule
+ (target loops_full.ndjson)
+ (deps prelude.ndjson loops.ndjson)
+ (action (with-stdout-to %{target} (cat %{deps}))))
+
+(rule
+ (target loops_full.binders)
+ (deps prelude.binders loops.binders)
+ (action (with-stdout-to %{target} (cat %{deps}))))
+
+(rule
+ (target loops_prelude.ml)
+ (deps loops_full.ndjson loops_full.binders)
+ (action (with-stdout-to %{target} (run %{exe:../tools/freeze.exe} %{deps}))))
+
+(rule
+ (target ranges_full.ndjson)
+ (deps loops_full.ndjson ranges.ndjson)
+ (action (with-stdout-to %{target} (cat %{deps}))))
+
+(rule
+ (target ranges_full.binders)
+ (deps loops_full.binders ranges.binders)
+ (action (with-stdout-to %{target} (cat %{deps}))))
+
+(rule
+ (target ranges_prelude.ml)
+ (deps ranges_full.ndjson ranges_full.binders)
+ (action (with-stdout-to %{target} (run %{exe:../tools/freeze.exe} %{deps}))))
+
+(rule
+ (target arrays_source.ml)
+ (deps ../runtime/arrays.ml)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target pretty_source.ml)
+ (deps ../runtime/pretty.ml)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target runtime_source.ml)
+ (deps ../runtime/runtime.ml)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target parallel_source.ml)
+ (deps parallel.ml)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target instance_index.ml)
+ (deps instances.txt)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target primitive_source.ml)
+ (deps primitives.ndjson)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/freeze.exe} %{deps}))))
+
+(rule
+ (target hash64_source.ml)
+ (deps hash64.ml)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target natural_source.ml)
+ (deps natural.ml)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/embed.exe} %{deps}))))

@@ -1,0 +1,194 @@
+SWITCH ?= 5.4.0+ox
+DUNE = opam exec --switch=$(SWITCH) -- dune
+JOBS ?= 8
+MODULE ?= Init
+
+.PHONY: build test oracle bench
+build:
+	$(DUNE) build --profile release
+
+test:
+	$(DUNE) runtest --profile release
+
+oracle:
+	$(DUNE) build --profile release @oracle
+
+bench: build
+	mkdir -p _build/bench
+	"$$(lean --print-prefix)/bin/leanexport" $(MODULE) > _build/bench/$(MODULE).ndjson
+	_build/default/bin/main.exe check -j 1 _build/bench/$(MODULE).ndjson
+	_build/default/bin/main.exe check -j $(JOBS) _build/bench/$(MODULE).ndjson
+
+ARENA ?= _ref/arena
+.PHONY: arena
+arena: build
+	python3 tools/arena.py "$(ARENA)" _build/default/bin/main.exe
+
+.PHONY: bench-native
+bench-native: build
+	python3 tools/bench_native.py $(JOBS)
+
+.PHONY: bench-compiled
+bench-compiled: build
+	python3 tools/bench_compiled.py $(JOBS)
+
+.PHONY: bench-build
+bench-build: build
+	python3 -B tools/bench_build.py $(JOBS)
+
+.PHONY: library-prelude
+library-prelude: build
+	sh tools/prelude.sh String.length String.append instAppendString List.mergeSort > _build/library.ndjson.tmp
+	_build/default/bin/main.exe check -j $(JOBS) _build/library.ndjson.tmp
+	mv _build/library.ndjson.tmp _build/library.ndjson
+
+.PHONY: bench-modules
+bench-modules: build
+	python3 -B tools/bench_modules.py $(JOBS)
+
+.PHONY: bench-incremental
+bench-incremental: build
+	python3 -B tools/bench_incremental.py $(JOBS)
+
+.PHONY: compare-olean
+compare-olean: build
+	mkdir -p _build/bench
+	"$$(lean --print-prefix)/bin/leanexport" $(MODULE) > _build/bench/$(MODULE).ndjson
+	lean --run bridge/Binders.lean $(MODULE) > _build/bench/$(MODULE).binders
+	_build/default/test/compare_olean.exe "$$(lean --print-prefix)/lib/lean/$(subst .,/,$(MODULE)).olean" _build/bench/$(MODULE).ndjson _build/bench/$(MODULE).binders
+
+.PHONY: bench-olean
+bench-olean: build
+	python3 tools/bench_olean.py $(JOBS) $(MODULE)
+
+.PHONY: compare-extensions mixed
+compare-extensions: build
+	mkdir -p _build/bench
+	lean --run bridge/Extensions.lean $(MODULE) > _build/bench/$(MODULE).extensions
+	_build/default/test/compare_extensions.exe "$$(lean --print-prefix)/lib/lean/$(subst .,/,$(MODULE)).olean" _build/bench/$(MODULE).extensions
+
+mixed: build
+	mkdir -p _build/mixed-lib
+	lean -R examples/Mixed/Library -o _build/mixed-lib/Shapes.olean examples/Mixed/Library/Shapes.lean
+	LEAN_PATH=_build/mixed-lib lean -R examples/Mixed/Library -o _build/mixed-lib/Alternate.olean examples/Mixed/Library/Alternate.lean
+	_build/default/bin/main.exe compile --native --oracle -j $(JOBS) -I _build/mixed-lib -I "$$(lean --print-prefix)/lib/lean" -o _build/mixed-example examples/Mixed/App/Main.lean result
+	_build/mixed-example 5
+
+.PHONY: bench-mixed
+bench-mixed: build
+	python3 -B tools/bench_mixed.py $(JOBS)
+
+.PHONY: bench-constructors
+bench-constructors: build
+	python3 -B tools/bench_constructors.py $(JOBS)
+
+.PHONY: bench-writer
+bench-writer: build
+	python3 -B tools/bench_writer.py $(JOBS)
+
+.PHONY: bench-ir
+bench-ir: build
+	python3 -B tools/bench_writer.py $(JOBS) --ir
+
+.PHONY: bench-scheduler prove-scheduler
+bench-scheduler: build
+	_build/default/tools/bench_scheduler.exe $(JOBS)
+
+prove-scheduler: build
+	sh tools/scheduler.sh > _build/scheduler.ndjson.tmp
+	mv _build/scheduler.ndjson.tmp _build/scheduler.ndjson
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude _build/scheduler.ndjson proofs/Scheduler.lean
+
+.PHONY: prove-kernel
+prove-kernel: build
+	sh tools/kernel.sh > _build/kernel.ndjson.tmp
+	mv _build/kernel.ndjson.tmp _build/kernel.ndjson
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude _build/kernel.ndjson proofs/Kernel.lean
+
+.PHONY: bench-derive
+bench-derive: build
+	python3 -B tools/bench_derive.py $(JOBS)
+
+.PHONY: check-stock
+check-stock: build
+	python3 -B test/stock.py _build/default/bin/main.exe --full
+
+.PHONY: check-headers
+check-headers: build
+	_build/default/tools/check_headers.exe $(JOBS) "$$(lean --print-prefix)"
+
+.PHONY: source-coverage
+source-coverage: build
+	_build/default/tools/check_headers.exe $(JOBS) "$$(lean --print-prefix)" --coverage > _build/source-coverage.tsv
+	python3 -B test/stock.py _build/default/bin/main.exe --coverage _build/source-coverage.tsv > _build/source-coverage.md
+	cat _build/source-coverage.md
+
+.PHONY: bench-defaults
+bench-defaults: build
+	python3 -B tools/bench_defaults.py $(JOBS)
+
+.PHONY: bench-inline
+bench-inline: build
+	python3 -B tools/bench_inline.py $(JOBS)
+
+.PHONY: bench-arguments
+bench-arguments: build
+	python3 -B tools/bench_arguments.py $(JOBS)
+
+.PHONY: bench-instances
+bench-instances: build
+	python3 -B tools/bench_instances.py $(JOBS)
+
+.PHONY: bench-actions
+bench-actions: build
+	python3 -B tools/bench_actions.py $(JOBS)
+
+.PHONY: bench-beq
+bench-beq: build
+	python3 -B tools/bench_beq.py $(JOBS)
+
+.PHONY: bench-simp
+bench-simp: build
+	python3 -B tools/bench_simp.py $(JOBS)
+
+.PHONY: bench-display
+bench-display: build
+	python3 -B tools/bench_display.py $(JOBS)
+
+.PHONY: array-prelude prove-arrays bench-arrays
+array-prelude: build
+	sh tools/arrays.sh > _build/arrays.ndjson.tmp
+	_build/default/bin/main.exe check -j $(JOBS) _build/arrays.ndjson.tmp
+	mv _build/arrays.ndjson.tmp _build/arrays.ndjson
+
+prove-arrays: build
+	sh tools/arrays.sh --proof > _build/array-proofs.ndjson.tmp
+	mv _build/array-proofs.ndjson.tmp _build/array-proofs.ndjson
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude _build/array-proofs.ndjson proofs/ArrayChunks.lean
+
+bench-arrays: array-prelude
+	python3 -B tools/bench_arrays.py $(JOBS)
+
+.PHONY: bench-waves
+bench-waves: build
+	python3 -B tools/bench_waves.py $(JOBS)
+
+.PHONY: bench-names
+bench-names: build
+	python3 -B tools/bench_names.py $(JOBS)
+
+.PHONY: bench-helpers
+bench-helpers: build
+	python3 -B tools/bench_helpers.py $(JOBS)
+
+.PHONY: bench-interpolate
+bench-interpolate: build
+	python3 -B tools/bench_interpolate.py $(JOBS)
+
+.PHONY: bench-loops
+bench-loops: build
+	python3 -B tools/bench_loops.py $(JOBS) $(BASELINE)
+
+.PHONY: preview
+preview:
+	opam exec --switch=$(SWITCH) -- python3 -B tools/preview.py $(JOBS)

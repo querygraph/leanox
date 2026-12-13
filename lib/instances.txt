@@ -1,0 +1,3477 @@
+100 Lean.Grind.AddCommGroup.toAddCommMonoid
+100 Lean.Grind.AddCommGroup.toNeg
+100 Lean.Grind.AddCommGroup.toSub
+100 Lean.Grind.AddCommMonoid.toAdd
+100 Lean.Grind.AddCommMonoid.toZero
+100 Lean.Grind.Field.toDiv
+100 Lean.Grind.Field.toInv
+100 Lean.Grind.Field.zpow
+100 Lean.Grind.IntModule.toAddCommGroup
+100 Lean.Grind.IntModule.toNatModule
+100 Lean.Grind.IntModule.zsmul
+100 Lean.Grind.NatModule.nsmul
+100 Lean.Grind.NatModule.toAddCommMonoid
+100 Lean.Grind.Ring.toNeg
+100 Lean.Grind.Ring.toSub
+100 Lean.Grind.Semiring.npow
+100 Lean.Grind.Semiring.ofNat
+100 Lean.Grind.Semiring.toAdd
+100 Lean.Grind.Semiring.toMul
+100 Std.instDecidableLEOfDecidableLT
+100 Std.instForInOfMonadOfStream
+100 instEquivBEqOfLawfulBEq
+100 instGetElem?OfGetElemOfDecidable
+100 instLawfulGetElem
+100 instLawfulHashableOfLawfulBEq
+100 instSizeOfDefault
+100 instToFormatOfToString
+100 sizeOfWFRel
+1000 Acc.wfRel
+1000 Alternative.toApplicative
+1000 Applicative.toFunctor
+1000 Applicative.toPure
+1000 Applicative.toSeq
+1000 Applicative.toSeqLeft
+1000 Applicative.toSeqRight
+1000 Array._sizeOf_inst
+1000 Array.instAppend
+1000 Array.instAppendSubarray
+1000 Array.instAsymmLt
+1000 Array.instBEq
+1000 Array.instDecidableEmpEq
+1000 Array.instDecidableEq
+1000 Array.instDecidableEqEmp
+1000 Array.instDecidableExistsAndMemOfDecidablePred
+1000 Array.instDecidableForallForallMemOfDecidablePred
+1000 Array.instDecidableLEOfDecidableEqOfDecidableLT
+1000 Array.instDecidableLTOfDecidableEq
+1000 Array.instDecidableMemOfLawfulBEq
+1000 Array.instEmptyCollection
+1000 Array.instForIn'InferInstanceMembershipOfMonad
+1000 Array.instForMOfMonad
+1000 Array.instFunctor
+1000 Array.instGetElem?NatLtSize
+1000 Array.instGetElemNatLtSize
+1000 Array.instGetElemUSizeLtNatToNatSize
+1000 Array.instHAppendList
+1000 Array.instInhabited
+1000 Array.instIsLinearOrderOfLawfulOrderLT
+1000 Array.instLE
+1000 Array.instLT
+1000 Array.instLawfulBEq
+1000 Array.instLawfulBEqCmpCompareLex
+1000 Array.instLawfulBEqOrd
+1000 Array.instLawfulEqCmpCompareLex
+1000 Array.instLawfulEqOrd
+1000 Array.instLawfulGetElemNatLtSize
+1000 Array.instLawfulOrderOrd
+1000 Array.instLinearOrderPackage
+1000 Array.instMembership
+1000 Array.instOrd
+1000 Array.instOrientedCmpCompareLex
+1000 Array.instOrientedOrd
+1000 Array.instReflBEq
+1000 Array.instReflCmpCompareLex
+1000 Array.instReflLeOfIrreflLt
+1000 Array.instReflOrd
+1000 Array.instRepr
+1000 Array.instReprSubarray
+1000 Array.instToStringSubarray
+1000 Array.instTotalLeOfAsymmLt
+1000 Array.instTransCmpCompareLex
+1000 Array.instTransLeOfLawfulOrderLTOfIsLinearOrder
+1000 Array.instTransLt
+1000 Array.instTransOrd
+1000 Array.instTransPerm
+1000 Array.ltIrrefl
+1000 BitVec.DivModArgs._sizeOf_inst
+1000 BitVec.DivModState._sizeOf_inst
+1000 BitVec._sizeOf_inst
+1000 BitVec.instAdd
+1000 BitVec.instAndOp
+1000 BitVec.instAssociativeHAdd
+1000 BitVec.instAssociativeHAnd
+1000 BitVec.instAssociativeHMul
+1000 BitVec.instAssociativeHOr
+1000 BitVec.instAssociativeHXor
+1000 BitVec.instCommutativeHAdd
+1000 BitVec.instCommutativeHAnd
+1000 BitVec.instCommutativeHMul
+1000 BitVec.instCommutativeHOr
+1000 BitVec.instCommutativeHXor
+1000 BitVec.instComplement
+1000 BitVec.instDecidableExistsBitVec
+1000 BitVec.instDecidableExistsBitVecSucc
+1000 BitVec.instDecidableExistsBitVecZero
+1000 BitVec.instDecidableForallBitVec
+1000 BitVec.instDecidableForallBitVecSucc
+1000 BitVec.instDecidableForallBitVecZero
+1000 BitVec.instDiv
+1000 BitVec.instGetElemNatBoolLt
+1000 BitVec.instHAppendHAddNat
+1000 BitVec.instHShiftLeft
+1000 BitVec.instHShiftLeftNat
+1000 BitVec.instHShiftRight
+1000 BitVec.instHShiftRightNat
+1000 BitVec.instHashable
+1000 BitVec.instIdempotentOpHAnd
+1000 BitVec.instIdempotentOpHOr
+1000 BitVec.instInhabited
+1000 BitVec.instIntCast
+1000 BitVec.instIsLinearOrder
+1000 BitVec.instLawfulCommIdentityHAndAllOnes
+1000 BitVec.instLawfulCommIdentityHMulOfNatOfNatNat
+1000 BitVec.instLawfulCommIdentityHOrOfNatOfNatNat
+1000 BitVec.instLawfulCommIdentityHXorOfNatOfNatNat
+1000 BitVec.instLawfulEqOrd
+1000 BitVec.instLawfulIdentityHAddOfNatOfNatNat
+1000 BitVec.instLawfulOrderLT
+1000 BitVec.instLawfulUpwardEnumerable
+1000 BitVec.instLawfulUpwardEnumerableLE
+1000 BitVec.instLawfulUpwardEnumerableLT
+1000 BitVec.instLinearOrderPackage
+1000 BitVec.instMax
+1000 BitVec.instMin
+1000 BitVec.instMod
+1000 BitVec.instMul
+1000 BitVec.instNatCast
+1000 BitVec.instNeg
+1000 BitVec.instOfNat
+1000 BitVec.instOrOp
+1000 BitVec.instPowNat
+1000 BitVec.instRepr
+1000 BitVec.instRxcHasSize
+1000 BitVec.instRxcIsAlwaysFinite
+1000 BitVec.instRxcLawfulHasSize
+1000 BitVec.instRxiHasSize
+1000 BitVec.instRxiIsAlwaysFinite
+1000 BitVec.instRxiLawfulHasSize
+1000 BitVec.instRxoHasSize
+1000 BitVec.instRxoIsAlwaysFinite
+1000 BitVec.instRxoLawfulHasSize
+1000 BitVec.instSub
+1000 BitVec.instSubsingletonOfNatNat
+1000 BitVec.instToString
+1000 BitVec.instTransOrd
+1000 BitVec.instUpwardEnumerable
+1000 BitVec.instXorOp
+1000 Bool._sizeOf_inst
+1000 Bool.instAssociativeBne
+1000 Bool.instCommutativeAnd
+1000 Bool.instCommutativeOr
+1000 Bool.instDecidableExistsOfDecidablePred
+1000 Bool.instDecidableForallOfDecidablePred
+1000 Bool.instDecidableLe
+1000 Bool.instDecidableLt
+1000 Bool.instLE
+1000 Bool.instLT
+1000 Bool.instLawfulEqOrd
+1000 Bool.instLawfulIdentityBeqTrue
+1000 Bool.instLawfulIdentityBneFalse
+1000 Bool.instMax
+1000 Bool.instMin
+1000 Bool.instTransOrd
+1000 ByteArray.Iterator._sizeOf_inst
+1000 ByteArray._sizeOf_inst
+1000 ByteArray.instAppend
+1000 ByteArray.instBEq
+1000 ByteArray.instDecidableEq
+1000 ByteArray.instDecidableLE
+1000 ByteArray.instDecidableLT
+1000 ByteArray.instEmptyCollection
+1000 ByteArray.instForInUInt8OfMonad
+1000 ByteArray.instGetElemNatUInt8LtSize
+1000 ByteArray.instGetElemUSizeUInt8LtNatValToFinSize
+1000 ByteArray.instHashable
+1000 ByteArray.instInhabited
+1000 ByteArray.instInhabitedIterator
+1000 ByteArray.instLE
+1000 ByteArray.instLT
+1000 ByteArray.instLinearOrderPackage
+1000 ByteArray.instOrd
+1000 ByteArray.instSizeOfIterator
+1000 ByteArray.utf8DecodeChar?.FirstByte._sizeOf_inst
+1000 Char._sizeOf_inst
+1000 Char.instDecidableLe
+1000 Char.instDecidableLt
+1000 Char.instHasSize
+1000 Char.instHasSize_1
+1000 Char.instHasSize_2
+1000 Char.instInhabited
+1000 Char.instIsAlwaysFinite
+1000 Char.instIsAlwaysFinite_1
+1000 Char.instIsAlwaysFinite_2
+1000 Char.instIsLinearOrder
+1000 Char.instLE
+1000 Char.instLT
+1000 Char.instLawfulEqOrd
+1000 Char.instLawfulHasSize
+1000 Char.instLawfulHasSize_1
+1000 Char.instLawfulHasSize_2
+1000 Char.instLawfulOrderLT
+1000 Char.instLawfulUpwardEnumerable
+1000 Char.instLawfulUpwardEnumerableLE
+1000 Char.instLawfulUpwardEnumerableLT
+1000 Char.instLawfulUpwardEnumerableLeast?
+1000 Char.instLeast?
+1000 Char.instTransOrd
+1000 Char.instUpwardEnumerable
+1000 Char.leAntisymm
+1000 Char.leRefl
+1000 Char.leTotal
+1000 Char.leTrans
+1000 Char.ltAsymm
+1000 Char.ltIrrefl
+1000 Char.ltTrans
+1000 Char.ltTrichotomous
+1000 Classical.Order.instLawfulOrderBEq
+1000 Classical.Order.instLawfulOrderLT
+1000 Classical.Order.instLawfulOrderOrd
+1000 Classical.instNonemptyDecidable
+1000 Decidable._sizeOf_inst
+1000 Decidable.predToBool
+1000 DoResultBC._sizeOf_inst
+1000 DoResultPR._sizeOf_inst
+1000 DoResultPRBC._sizeOf_inst
+1000 DoResultSBC._sizeOf_inst
+1000 Dyadic._sizeOf_inst
+1000 Dyadic.instAdd
+1000 Dyadic.instCommRing
+1000 Dyadic.instDecidableLE
+1000 Dyadic.instDecidableLT
+1000 Dyadic.instHShiftLeftInt
+1000 Dyadic.instHShiftLeftNat
+1000 Dyadic.instHShiftRightInt
+1000 Dyadic.instHShiftRightNat
+1000 Dyadic.instIntCast
+1000 Dyadic.instIsCharPOfNatNat
+1000 Dyadic.instIsLinearOrder
+1000 Dyadic.instIsLinearPreorder
+1000 Dyadic.instIsPartialOrder
+1000 Dyadic.instIsPreorder
+1000 Dyadic.instLE
+1000 Dyadic.instLT
+1000 Dyadic.instLawfulOrderLT
+1000 Dyadic.instMul
+1000 Dyadic.instNatCast
+1000 Dyadic.instNeg
+1000 Dyadic.instNoNatZeroDivisors
+1000 Dyadic.instOfNat
+1000 Dyadic.instOrderedRing
+1000 Dyadic.instPowNat
+1000 Dyadic.instSub
+1000 EST.Out._sizeOf_inst
+1000 EStateM.Result._sizeOf_inst
+1000 EStateM.instInhabited
+1000 EStateM.instInhabitedResult
+1000 EStateM.instLawfulMonad
+1000 EStateM.instMonad
+1000 EStateM.instMonadAttach
+1000 EStateM.instMonadExceptOfOfBacktrackable
+1000 EStateM.instMonadFinally
+1000 EStateM.instMonadStateOf
+1000 EStateM.instOrElseOfBacktrackable
+1000 EStateM.instReprResult
+1000 EStateM.instToStringResult
+1000 EStateM.nonBacktrackable
+1000 EquivBEq.toPartialEquivBEq
+1000 EquivBEq.toReflBEq
+1000 Except._sizeOf_inst
+1000 Except.instMonad
+1000 ExceptCpsT.instInhabited
+1000 ExceptCpsT.instLawfulMonad
+1000 ExceptCpsT.instLawfulMonadLiftOfLawfulMonad
+1000 ExceptCpsT.instMonad
+1000 ExceptCpsT.instMonadAttach
+1000 ExceptCpsT.instMonadExceptOf
+1000 ExceptCpsT.instMonadLiftOfMonad
+1000 ExceptT.finally
+1000 ExceptT.instLawfulMonad
+1000 ExceptT.instLawfulMonadLift
+1000 ExceptT.instLawfulMonadLiftExcept
+1000 ExceptT.instMonad
+1000 ExceptT.instMonadFunctor
+1000 ExceptT.instMonadLift
+1000 ExceptT.instMonadLiftExcept
+1000 Fin._sizeOf_inst
+1000 Fin.coeToNat
+1000 Fin.decLe
+1000 Fin.decLt
+1000 Fin.instAdd
+1000 Fin.instAndOp
+1000 Fin.instAssociativeHMul
+1000 Fin.instCommutativeHMul
+1000 Fin.instDiv
+1000 Fin.instGetElem?FinVal
+1000 Fin.instGetElemFinVal
+1000 Fin.instHasSize
+1000 Fin.instHasSize_1
+1000 Fin.instHasSize_2
+1000 Fin.instInhabited
+1000 Fin.instIsAlwaysFinite
+1000 Fin.instIsAlwaysFinite_1
+1000 Fin.instIsAlwaysFinite_2
+1000 Fin.instIsLinearOrder
+1000 Fin.instLawfulEqOrd
+1000 Fin.instLawfulGetElemValOfNat
+1000 Fin.instLawfulHasSize
+1000 Fin.instLawfulHasSize_1
+1000 Fin.instLawfulHasSize_2
+1000 Fin.instLawfulIdentityHMulOfNat
+1000 Fin.instLawfulOrderLT
+1000 Fin.instLawfulUpwardEnumerable
+1000 Fin.instLawfulUpwardEnumerableLE
+1000 Fin.instLawfulUpwardEnumerableLT
+1000 Fin.instLawfulUpwardEnumerableLeast?
+1000 Fin.instLawfulUpwardEnumerableLeast?OfNatNat
+1000 Fin.instLeast?OfNatNat
+1000 Fin.instLeast?OfNeZeroNat
+1000 Fin.instLinearOrderPackage
+1000 Fin.instMax
+1000 Fin.instMin
+1000 Fin.instMod
+1000 Fin.instMul
+1000 Fin.instNatPow
+1000 Fin.instOfNat
+1000 Fin.instOrOp
+1000 Fin.instOrientedOrd
+1000 Fin.instShiftLeft
+1000 Fin.instShiftRight
+1000 Fin.instSub
+1000 Fin.instTransOrd
+1000 Fin.instUpwardEnumerable
+1000 Fin.instXorOp
+1000 Fin.neg
+1000 Fin.subsingleton_one
+1000 Fin.subsingleton_zero
+1000 Float.Model.Format._sizeOf_inst
+1000 Float.Model.UnpackedFloat.Accuracy._sizeOf_inst
+1000 Float.Model.UnpackedFloat.ExtendedMantissa._sizeOf_inst
+1000 Float.Model.UnpackedFloat.ExtendedMantissa.instHShiftRightNat
+1000 Float.Model.UnpackedFloat.Sign._sizeOf_inst
+1000 Float.Model.UnpackedFloat.Sign.instDiv
+1000 Float.Model.UnpackedFloat.Sign.instMul
+1000 Float.Model.UnpackedFloat.Sign.instNeg
+1000 Float.Model.UnpackedFloat.Sign.instOrd
+1000 Float.Model.UnpackedFloat._sizeOf_inst
+1000 Float.Model.UnpackedFloat.instDecidableEqSign
+1000 Float.Model.UnpackedFloat.instReprSign
+1000 Float.Model._sizeOf_inst
+1000 Float.Model.instAdd
+1000 Float.Model.instBEq
+1000 Float.Model.instBEqUnpackedFloat
+1000 Float.Model.instDecidableLE
+1000 Float.Model.instDecidableLT
+1000 Float.Model.instDiv
+1000 Float.Model.instInhabited
+1000 Float.Model.instLE
+1000 Float.Model.instLT
+1000 Float.Model.instMax
+1000 Float.Model.instMin
+1000 Float.Model.instMul
+1000 Float.Model.instNeg
+1000 Float.Model.instReprUnpackedFloat
+1000 Float.Model.instSub
+1000 Float._sizeOf_inst
+1000 Float.decLe
+1000 Float.decLt
+1000 Float.instDecidableEqModel
+1000 Float32.Model._sizeOf_inst
+1000 Float32.Model.instAdd
+1000 Float32.Model.instBEq
+1000 Float32.Model.instDecidableLE
+1000 Float32.Model.instDecidableLT
+1000 Float32.Model.instDiv
+1000 Float32.Model.instInhabited
+1000 Float32.Model.instLE
+1000 Float32.Model.instLT
+1000 Float32.Model.instMax
+1000 Float32.Model.instMin
+1000 Float32.Model.instMul
+1000 Float32.Model.instNeg
+1000 Float32.Model.instSub
+1000 Float32._sizeOf_inst
+1000 Float32.decLe
+1000 Float32.decLt
+1000 Float32.instDecidableEqModel
+1000 FloatArray._sizeOf_inst
+1000 FloatArray.instBEq
+1000 FloatArray.instEmptyCollection
+1000 FloatArray.instForInFloatOfMonad
+1000 FloatArray.instGetElemNatFloatLtSize
+1000 FloatArray.instGetElemUSizeFloatLtNatToNatSize
+1000 FloatArray.instInhabited
+1000 ForInStep._sizeOf_inst
+1000 GetElem?.toGetElem
+1000 IO.AccessRight._sizeOf_inst
+1000 IO.CancelToken._sizeOf_inst
+1000 IO.Error._sizeOf_inst
+1000 IO.Error.instToString
+1000 IO.FS.DirEntry._sizeOf_inst
+1000 IO.FS.FileType._sizeOf_inst
+1000 IO.FS.Metadata._sizeOf_inst
+1000 IO.FS.Mode._sizeOf_inst
+1000 IO.FS.Stream.Buffer._sizeOf_inst
+1000 IO.FS.Stream._sizeOf_inst
+1000 IO.FS.SystemTime._sizeOf_inst
+1000 IO.FS.instBEqFileType
+1000 IO.FS.instBEqSystemTime
+1000 IO.FS.instInhabitedStream
+1000 IO.FS.instInhabitedSystemTime
+1000 IO.FS.instLESystemTime
+1000 IO.FS.instLTSystemTime
+1000 IO.FS.instOrdSystemTime
+1000 IO.FS.instReprDirEntry
+1000 IO.FS.instReprFileType
+1000 IO.FS.instReprMetadata
+1000 IO.FS.instReprSystemTime
+1000 IO.FileRight._sizeOf_inst
+1000 IO.Process.Child._sizeOf_inst
+1000 IO.Process.Output._sizeOf_inst
+1000 IO.Process.SpawnArgs._sizeOf_inst
+1000 IO.Process.Stdio._sizeOf_inst
+1000 IO.Process.StdioConfig._sizeOf_inst
+1000 IO.Promise._sizeOf_inst
+1000 IO.RealWorld.instNonempty
+1000 IO.TaskState._sizeOf_inst
+1000 IO.instDecidableEqTaskState
+1000 IO.instInhabitedTaskState
+1000 IO.instLETaskState
+1000 IO.instLTTaskState
+1000 IO.instMaxTaskState
+1000 IO.instMinTaskState
+1000 IO.instMonadLiftSTRealWorldBaseIO
+1000 IO.instNonemptyCancelToken
+1000 IO.instNonemptyPromise
+1000 IO.instOrdTaskState
+1000 IO.instReprTaskState
+1000 IO.instToStringTaskState
+1000 ISize._sizeOf_inst
+1000 ISize.decLe
+1000 ISize.decLt
+1000 ISize.instIsAlwaysFinite
+1000 ISize.instIsLinearOrder
+1000 ISize.instLawfulEqOrd
+1000 ISize.instNeg
+1000 ISize.instOfNat
+1000 ISize.instOrd
+1000 ISize.instRxcHasSize
+1000 ISize.instRxcLawfulHasSize
+1000 ISize.instRxiHasSize
+1000 ISize.instRxiIsAlwaysFinite
+1000 ISize.instRxiLawfulHasSize
+1000 ISize.instRxoHasSize
+1000 ISize.instRxoIsAlwaysFinite
+1000 ISize.instRxoLawfulHasSize
+1000 ISize.instTransOrd
+1000 ISize.instUpwardEnumerable
+1000 Id.finally
+1000 Id.instLawfulMonad
+1000 Id.instLawfulMonadAttach
+1000 Id.instLawfulMonadLiftTOfLawfulMonad
+1000 Id.instMonad
+1000 Id.instMonadAttach
+1000 Id.instMonadLiftTOfPure
+1000 Id.instOfNat
+1000 Int.Internal.Linear.Expr._sizeOf_inst
+1000 Int.Internal.Linear.Poly._sizeOf_inst
+1000 Int.Internal.Linear.instBEqExpr
+1000 Int.Internal.Linear.instBEqPoly
+1000 Int.Internal.Linear.instInhabitedExpr
+1000 Int.Internal.Linear.instLawfulBEqPoly
+1000 Int.Internal.Linear.instReflBEqPoly
+1000 Int._sizeOf_inst
+1000 Int.decLe
+1000 Int.decLt
+1000 Int.decidableDvd
+1000 Int.instAdd
+1000 Int.instAssociativeHAdd
+1000 Int.instAssociativeHMul
+1000 Int.instAssociativeMax
+1000 Int.instAssociativeMin
+1000 Int.instCommutativeHAdd
+1000 Int.instCommutativeHMul
+1000 Int.instCommutativeMax
+1000 Int.instCommutativeMin
+1000 Int.instComplement
+1000 Int.instDecidableEq
+1000 Int.instDiv
+1000 Int.instDvd
+1000 Int.instHShiftLeftNat
+1000 Int.instHShiftRightNat
+1000 Int.instIdempotentOpMax
+1000 Int.instIdempotentOpMin
+1000 Int.instInhabited
+1000 Int.instIsLinearOrder
+1000 Int.instLEInt
+1000 Int.instLTInt
+1000 Int.instLawfulEqOrd
+1000 Int.instLawfulIdentityHAddOfNat
+1000 Int.instLawfulIdentityHMulOfNat
+1000 Int.instLawfulOrderLT
+1000 Int.instLawfulOrderLeftLeaningMax
+1000 Int.instLawfulOrderLeftLeaningMin
+1000 Int.instLawfulOrderOrd
+1000 Int.instLinearOrderPackage
+1000 Int.instMax
+1000 Int.instMin
+1000 Int.instMod
+1000 Int.instMul
+1000 Int.instNatPow
+1000 Int.instNeZeroCastOfNat
+1000 Int.instNeZeroHMul
+1000 Int.instNeZeroHPowNat
+1000 Int.instNeZeroHPowOfNat
+1000 Int.instNeZeroHShiftLeftNat
+1000 Int.instNeZeroOfNatOfNat
+1000 Int.instNegInt
+1000 Int.instRepr
+1000 Int.instSub
+1000 Int.instTransLe
+1000 Int.instTransLeLt
+1000 Int.instTransLt
+1000 Int.instTransLtLe
+1000 Int.instTransOrd
+1000 Int16._sizeOf_inst
+1000 Int16.decLe
+1000 Int16.decLt
+1000 Int16.instDecidableExists
+1000 Int16.instDecidableForall
+1000 Int16.instIsAlwaysFinite
+1000 Int16.instIsLinearOrder
+1000 Int16.instLawfulEqOrd
+1000 Int16.instNeg
+1000 Int16.instOfNat
+1000 Int16.instOrd
+1000 Int16.instRxcHasSize
+1000 Int16.instRxcLawfulHasSize
+1000 Int16.instRxiHasSize
+1000 Int16.instRxiIsAlwaysFinite
+1000 Int16.instRxiLawfulHasSize
+1000 Int16.instRxoHasSize
+1000 Int16.instRxoIsAlwaysFinite
+1000 Int16.instRxoLawfulHasSize
+1000 Int16.instTransOrd
+1000 Int16.instUpwardEnumerable
+1000 Int32._sizeOf_inst
+1000 Int32.decLe
+1000 Int32.decLt
+1000 Int32.instDecidableExists
+1000 Int32.instDecidableForall
+1000 Int32.instIsAlwaysFinite
+1000 Int32.instIsLinearOrder
+1000 Int32.instLawfulEqOrd
+1000 Int32.instNeg
+1000 Int32.instOfNat
+1000 Int32.instOrd
+1000 Int32.instRxcHasSize
+1000 Int32.instRxcLawfulHasSize
+1000 Int32.instRxiHasSize
+1000 Int32.instRxiIsAlwaysFinite
+1000 Int32.instRxiLawfulHasSize
+1000 Int32.instRxoHasSize
+1000 Int32.instRxoIsAlwaysFinite
+1000 Int32.instRxoLawfulHasSize
+1000 Int32.instTransOrd
+1000 Int32.instUpwardEnumerable
+1000 Int64._sizeOf_inst
+1000 Int64.decLe
+1000 Int64.decLt
+1000 Int64.instDecidableExists
+1000 Int64.instDecidableForall
+1000 Int64.instIsAlwaysFinite
+1000 Int64.instIsLinearOrder
+1000 Int64.instLawfulEqOrd
+1000 Int64.instNeg
+1000 Int64.instOfNat
+1000 Int64.instOrd
+1000 Int64.instRxcHasSize
+1000 Int64.instRxcLawfulHasSize
+1000 Int64.instRxiHasSize
+1000 Int64.instRxiIsAlwaysFinite
+1000 Int64.instRxiLawfulHasSize
+1000 Int64.instRxoHasSize
+1000 Int64.instRxoIsAlwaysFinite
+1000 Int64.instRxoLawfulHasSize
+1000 Int64.instTransOrd
+1000 Int64.instUpwardEnumerable
+1000 Int8._sizeOf_inst
+1000 Int8.decLe
+1000 Int8.decLt
+1000 Int8.instDecidableExists
+1000 Int8.instDecidableForall
+1000 Int8.instIsAlwaysFinite
+1000 Int8.instIsLinearOrder
+1000 Int8.instLawfulEqOrd
+1000 Int8.instNeg
+1000 Int8.instOfNat
+1000 Int8.instOrd
+1000 Int8.instRxcHasSize
+1000 Int8.instRxcLawfulHasSize
+1000 Int8.instRxiHasSize
+1000 Int8.instRxiIsAlwaysFinite
+1000 Int8.instRxiLawfulHasSize
+1000 Int8.instRxoHasSize
+1000 Int8.instRxoIsAlwaysFinite
+1000 Int8.instRxoLawfulHasSize
+1000 Int8.instTransOrd
+1000 Int8.instUpwardEnumerable
+1000 LawfulApplicative.toLawfulFunctor
+1000 LawfulBEq.toReflBEq
+1000 LawfulMonad.toLawfulApplicative
+1000 LawfulMonadAttach.toWeaklyLawfulMonadAttach
+1000 Lean.Data.AC.Context._sizeOf_inst
+1000 Lean.Data.AC.Expr._sizeOf_inst
+1000 Lean.Data.AC.Variable._sizeOf_inst
+1000 Lean.Data.AC.instBEqExpr
+1000 Lean.Data.AC.instContextInformationContext
+1000 Lean.Data.AC.instEvalInformationContext
+1000 Lean.Data.AC.instInhabitedExpr
+1000 Lean.Data.AC.instReprExpr
+1000 Lean.Grind.AC.Context._sizeOf_inst
+1000 Lean.Grind.AC.Expr._sizeOf_inst
+1000 Lean.Grind.AC.Seq._sizeOf_inst
+1000 Lean.Grind.AC.instBEqExpr
+1000 Lean.Grind.AC.instBEqSeq
+1000 Lean.Grind.AC.instInhabitedExpr
+1000 Lean.Grind.AC.instInhabitedSeq
+1000 Lean.Grind.AC.instLawfulBEqSeq
+1000 Lean.Grind.AC.instReflBEqSeq
+1000 Lean.Grind.AC.instReprExpr
+1000 Lean.Grind.AC.instReprSeq
+1000 Lean.Grind.CommRing.Expr._sizeOf_inst
+1000 Lean.Grind.CommRing.Mon._sizeOf_inst
+1000 Lean.Grind.CommRing.Poly._sizeOf_inst
+1000 Lean.Grind.CommRing.PolyQ._sizeOf_inst
+1000 Lean.Grind.CommRing.Power._sizeOf_inst
+1000 Lean.Grind.CommRing.instBEqExpr
+1000 Lean.Grind.CommRing.instBEqMon
+1000 Lean.Grind.CommRing.instBEqPoly
+1000 Lean.Grind.CommRing.instBEqPolyQ
+1000 Lean.Grind.CommRing.instBEqPower
+1000 Lean.Grind.CommRing.instHashableExpr
+1000 Lean.Grind.CommRing.instHashableMon
+1000 Lean.Grind.CommRing.instHashablePoly
+1000 Lean.Grind.CommRing.instHashablePower
+1000 Lean.Grind.CommRing.instInhabitedExpr
+1000 Lean.Grind.CommRing.instInhabitedMon
+1000 Lean.Grind.CommRing.instInhabitedPoly
+1000 Lean.Grind.CommRing.instInhabitedPolyQ
+1000 Lean.Grind.CommRing.instInhabitedPower
+1000 Lean.Grind.CommRing.instLawfulBEqMon
+1000 Lean.Grind.CommRing.instLawfulBEqPoly
+1000 Lean.Grind.CommRing.instLawfulBEqPolyQ
+1000 Lean.Grind.CommRing.instLawfulBEqPower
+1000 Lean.Grind.CommRing.instReflBEqMon
+1000 Lean.Grind.CommRing.instReflBEqPoly
+1000 Lean.Grind.CommRing.instReflBEqPolyQ
+1000 Lean.Grind.CommRing.instReflBEqPower
+1000 Lean.Grind.CommRing.instReprExpr
+1000 Lean.Grind.CommRing.instReprMon
+1000 Lean.Grind.CommRing.instReprPoly
+1000 Lean.Grind.CommRing.instReprPolyQ
+1000 Lean.Grind.CommRing.instReprPower
+1000 Lean.Grind.CommRing.toCommSemiring
+1000 Lean.Grind.CommRing.toRing
+1000 Lean.Grind.CommSemiring.toSemiring
+1000 Lean.Grind.Config._sizeOf_inst
+1000 Lean.Grind.ConfigInteractive._sizeOf_inst
+1000 Lean.Grind.CutsatConfig._sizeOf_inst
+1000 Lean.Grind.Field.toCommRing
+1000 Lean.Grind.Fin.instCommRingFinOfNeZeroNat
+1000 Lean.Grind.Fin.instIsCharPFin
+1000 Lean.Grind.Fin.instPowIdentityFinOfNatNat
+1000 Lean.Grind.GrobnerConfig._sizeOf_inst
+1000 Lean.Grind.IntModule.OfNatModule.instIsLinearOrderQ
+1000 Lean.Grind.IntModule.OfNatModule.instIsLinearPreorderQ
+1000 Lean.Grind.IntModule.OfNatModule.instIsPartialOrderQ
+1000 Lean.Grind.IntModule.OfNatModule.instIsPreorderQ
+1000 Lean.Grind.IntModule.OfNatModule.instLEQOfOrderedAdd
+1000 Lean.Grind.IntModule.OfNatModule.instLTQOfOrderedAdd
+1000 Lean.Grind.IntModule.OfNatModule.instNoNatZeroDivisorsQOfAddRightCancel
+1000 Lean.Grind.IntModule.OfNatModule.instOrderedAddQ
+1000 Lean.Grind.IntModule.OfNatModule.ofNatModule
+1000 Lean.Grind.Linarith.Expr._sizeOf_inst
+1000 Lean.Grind.Linarith.Poly._sizeOf_inst
+1000 Lean.Grind.Linarith.instBEqExpr
+1000 Lean.Grind.Linarith.instBEqPoly
+1000 Lean.Grind.Linarith.instInhabitedExpr
+1000 Lean.Grind.Linarith.instLawfulBEqPoly
+1000 Lean.Grind.Linarith.instReflBEqPoly
+1000 Lean.Grind.Linarith.instReprExpr
+1000 Lean.Grind.Linarith.instReprPoly
+1000 Lean.Grind.LinarithConfig._sizeOf_inst
+1000 Lean.Grind.NodeDef._sizeOf_inst
+1000 Lean.Grind.NoopConfig._sizeOf_inst
+1000 Lean.Grind.OrderConfig._sizeOf_inst
+1000 Lean.Grind.OrderedRing.instIsCharPOfNatNatOfLawfulOrderLT
+1000 Lean.Grind.OrderedRing.toOrderedAdd
+1000 Lean.Grind.Ring.OfSemiring.ofSemiring
+1000 Lean.Grind.Ring.toAddCommGroup
+1000 Lean.Grind.Ring.toIntModule
+1000 Lean.Grind.Ring.toSemiring
+1000 Lean.Grind.Semiring.toNatModule
+1000 Lean.Grind.instAddRightCancelNat
+1000 Lean.Grind.instBEqConfig
+1000 Lean.Grind.instCommRingBitVec
+1000 Lean.Grind.instCommRingISize
+1000 Lean.Grind.instCommRingInt
+1000 Lean.Grind.instCommRingInt16
+1000 Lean.Grind.instCommRingInt32
+1000 Lean.Grind.instCommRingInt64
+1000 Lean.Grind.instCommRingInt8
+1000 Lean.Grind.instCommRingUInt16
+1000 Lean.Grind.instCommRingUInt32
+1000 Lean.Grind.instCommRingUInt64
+1000 Lean.Grind.instCommRingUInt8
+1000 Lean.Grind.instCommRingUSize
+1000 Lean.Grind.instCommSemiringNat
+1000 Lean.Grind.instExistsAddOfLTNat
+1000 Lean.Grind.instFieldRat
+1000 Lean.Grind.instInhabitedConfig
+1000 Lean.Grind.instIsCharPBitVecHPowNatOfNat
+1000 Lean.Grind.instIsCharPISizeHPowNatOfNatNumBits
+1000 Lean.Grind.instIsCharPInt16HPowNatOfNat
+1000 Lean.Grind.instIsCharPInt32HPowNatOfNat
+1000 Lean.Grind.instIsCharPInt64HPowNatOfNat
+1000 Lean.Grind.instIsCharPInt8HPowNatOfNat
+1000 Lean.Grind.instIsCharPIntOfNatNat
+1000 Lean.Grind.instIsCharPNatOfNat
+1000 Lean.Grind.instIsCharPRatOfNatNat
+1000 Lean.Grind.instIsCharPUInt16OfNatNat
+1000 Lean.Grind.instIsCharPUInt32OfNatNat
+1000 Lean.Grind.instIsCharPUInt64OfNatNat
+1000 Lean.Grind.instIsCharPUInt8OfNatNat
+1000 Lean.Grind.instIsCharPUSizeHPowNatOfNatNumBits
+1000 Lean.Grind.instIsLinearOrderInt
+1000 Lean.Grind.instIsLinearOrderRat
+1000 Lean.Grind.instIsPreorderNat
+1000 Lean.Grind.instLawfulOfScientificRat
+1000 Lean.Grind.instLawfulOrderLTInt
+1000 Lean.Grind.instLawfulOrderLTNat
+1000 Lean.Grind.instLawfulOrderLTRat
+1000 Lean.Grind.instNoNatZeroDivisorsInt
+1000 Lean.Grind.instNoNatZeroDivisorsNat
+1000 Lean.Grind.instNoNatZeroDivisorsRat
+1000 Lean.Grind.instOrderedAddInt
+1000 Lean.Grind.instOrderedAddRat
+1000 Lean.Grind.instOrderedRingInt
+1000 Lean.Grind.instOrderedRingNat
+1000 Lean.Grind.instOrderedRingRat
+1000 Lean.Loop._sizeOf_inst
+1000 Lean.Macro.Context._sizeOf_inst
+1000 Lean.Macro.Exception._sizeOf_inst
+1000 Lean.Macro.Methods._sizeOf_inst
+1000 Lean.Macro.State._sizeOf_inst
+1000 Lean.Macro.instInhabitedMethods
+1000 Lean.Macro.instInhabitedMethodsRef
+1000 Lean.Macro.instInhabitedState
+1000 Lean.Macro.instMonadQuotationMacroM
+1000 Lean.Macro.instMonadRefMacroM
+1000 Lean.Macro.instNonemptyMethodsRef
+1000 Lean.MacroScopesView._sizeOf_inst
+1000 Lean.Meta.ApplyConfig._sizeOf_inst
+1000 Lean.Meta.ApplyNewGoals._sizeOf_inst
+1000 Lean.Meta.Command.ReduceConfig._sizeOf_inst
+1000 Lean.Meta.DSimp.Config._sizeOf_inst
+1000 Lean.Meta.DSimp.instBEqConfig
+1000 Lean.Meta.DSimp.instInhabitedConfig
+1000 Lean.Meta.EtaStructMode._sizeOf_inst
+1000 Lean.Meta.ExtractLetsConfig._sizeOf_inst
+1000 Lean.Meta.LiftLetsConfig._sizeOf_inst
+1000 Lean.Meta.Occurrences._sizeOf_inst
+1000 Lean.Meta.Omega.OmegaConfig._sizeOf_inst
+1000 Lean.Meta.Rewrite.Config._sizeOf_inst
+1000 Lean.Meta.Simp.Config._sizeOf_inst
+1000 Lean.Meta.Simp.ConfigCtx._sizeOf_inst
+1000 Lean.Meta.Simp.NormCastConfig._sizeOf_inst
+1000 Lean.Meta.Simp.instBEqConfig
+1000 Lean.Meta.Simp.instInhabitedConfig
+1000 Lean.Meta.TransparencyMode._sizeOf_inst
+1000 Lean.Meta.instBEqEtaStructMode
+1000 Lean.Meta.instBEqOccurrences
+1000 Lean.Meta.instBEqTransparencyMode
+1000 Lean.Meta.instCoeListNatOccurrences
+1000 Lean.Meta.instInhabitedEtaStructMode
+1000 Lean.Meta.instInhabitedOccurrences
+1000 Lean.Meta.instInhabitedTransparencyMode
+1000 Lean.Meta.instReprConfig
+1000 Lean.Meta.instReprConfig_1
+1000 Lean.Meta.instReprEtaStructMode
+1000 Lean.Meta.instReprTransparencyMode
+1000 Lean.Module._sizeOf_inst
+1000 Lean.MonadQuotation.toMonadRef
+1000 Lean.Name.instBEq
+1000 Lean.Name.instDecidableEq
+1000 Lean.Name.instLawfulBEq
+1000 Lean.Name.instRepr
+1000 Lean.Name.instToString
+1000 Lean.NameGenerator._sizeOf_inst
+1000 Lean.Omega.Constraint._sizeOf_inst
+1000 Lean.Omega.Constraint.instToString
+1000 Lean.Omega.IntList.instAdd
+1000 Lean.Omega.IntList.instHMulInt
+1000 Lean.Omega.IntList.instMul
+1000 Lean.Omega.IntList.instNeg
+1000 Lean.Omega.IntList.instSub
+1000 Lean.Omega.LinearCombo._sizeOf_inst
+1000 Lean.Omega.LinearCombo.instAdd
+1000 Lean.Omega.LinearCombo.instHMulInt
+1000 Lean.Omega.LinearCombo.instInhabited
+1000 Lean.Omega.LinearCombo.instNeg
+1000 Lean.Omega.LinearCombo.instSub
+1000 Lean.Omega.LinearCombo.instToString
+1000 Lean.Omega.instBEqConstraint
+1000 Lean.Omega.instDecidableEqConstraint
+1000 Lean.Omega.instDecidableEqLinearCombo
+1000 Lean.Omega.instReprConstraint
+1000 Lean.Omega.instReprLinearCombo
+1000 Lean.Option.hasQuote
+1000 Lean.Order.CCPO.toPartialOrder
+1000 Lean.Order.CompleteLattice.toPartialOrder
+1000 Lean.Order.FlatOrder.instCCPO
+1000 Lean.Order.FlatOrder.instOrder
+1000 Lean.Order.ImplicationOrder.instCompleteLattice
+1000 Lean.Order.ImplicationOrder.instOrder
+1000 Lean.Order.MonadTail.instCCPO
+1000 Lean.Order.ReverseImplicationOrder.instCompleteLattice
+1000 Lean.Order.ReverseImplicationOrder.instOrder
+1000 Lean.Order.instCCPOEIOOfNonempty
+1000 Lean.Order.instCCPOESTOfNonempty
+1000 Lean.Order.instCCPOExceptT
+1000 Lean.Order.instCCPOIO
+1000 Lean.Order.instCCPOOption
+1000 Lean.Order.instCCPOOptionT
+1000 Lean.Order.instCCPOPProd
+1000 Lean.Order.instCCPOPi
+1000 Lean.Order.instCCPOProd
+1000 Lean.Order.instCCPOReaderT
+1000 Lean.Order.instCCPOSTOfNonempty
+1000 Lean.Order.instCCPOStateRefT'
+1000 Lean.Order.instCCPOStateT
+1000 Lean.Order.instCCPOUnit
+1000 Lean.Order.instCompleteLatticePProd
+1000 Lean.Order.instCompleteLatticePi
+1000 Lean.Order.instCompleteLatticeProd
+1000 Lean.Order.instCompleteLatticeUnit
+1000 Lean.Order.instMonadTailBaseIO
+1000 Lean.Order.instMonadTailEIOOfNonempty
+1000 Lean.Order.instMonadTailESTOfNonempty
+1000 Lean.Order.instMonadTailExcept
+1000 Lean.Order.instMonadTailExceptT
+1000 Lean.Order.instMonadTailIO
+1000 Lean.Order.instMonadTailId
+1000 Lean.Order.instMonadTailOption
+1000 Lean.Order.instMonadTailOptionT
+1000 Lean.Order.instMonadTailReaderT
+1000 Lean.Order.instMonadTailST
+1000 Lean.Order.instMonadTailStateRefT'
+1000 Lean.Order.instMonadTailStateT
+1000 Lean.Order.instMonoBindEIO
+1000 Lean.Order.instMonoBindEST
+1000 Lean.Order.instMonoBindExceptT
+1000 Lean.Order.instMonoBindIO
+1000 Lean.Order.instMonoBindOption
+1000 Lean.Order.instMonoBindOptionT
+1000 Lean.Order.instMonoBindReaderT
+1000 Lean.Order.instMonoBindStateRefT'
+1000 Lean.Order.instMonoBindStateT
+1000 Lean.Order.instOrderPi
+1000 Lean.Order.instPartialOrderExceptT
+1000 Lean.Order.instPartialOrderOption
+1000 Lean.Order.instPartialOrderOptionT
+1000 Lean.Order.instPartialOrderPProd
+1000 Lean.Order.instPartialOrderProd
+1000 Lean.Order.instPartialOrderReaderT
+1000 Lean.Order.instPartialOrderStateRefT'
+1000 Lean.Order.instPartialOrderStateT
+1000 Lean.Order.instPartialOrderUnit
+1000 Lean.ParserDescr._sizeOf_inst
+1000 Lean.PrettyPrinter.instMonadQuotationUnexpandM
+1000 Lean.RArray._sizeOf_inst
+1000 Lean.SourceInfo._sizeOf_inst
+1000 Lean.Syntax.SepArray._sizeOf_inst
+1000 Lean.Syntax.TSepArray._sizeOf_inst
+1000 Lean.Syntax._sizeOf_inst
+1000 Lean.Syntax.instBEq
+1000 Lean.Syntax.instBEqPreresolved
+1000 Lean.Syntax.instBEqTSyntax
+1000 Lean.Syntax.instCoeIdentTSyntaxConsSyntaxNodeKindMkStr4Nil
+1000 Lean.Syntax.instCoeOutTSepArraySepArray
+1000 Lean.Syntax.instCoeOutTSepArrayTSyntaxArray
+1000 Lean.Syntax.instCoeOutTSyntaxArrayArray
+1000 Lean.Syntax.instCoeTSyntaxArrayOfTSyntax
+1000 Lean.Syntax.instCoeTSyntaxArrayTSepArray
+1000 Lean.Syntax.instCoeTermTSyntaxConsSyntaxNodeKindMkStr4Nil
+1000 Lean.Syntax.instEmptyCollectionSepArray
+1000 Lean.Syntax.instEmptyCollectionTSepArray
+1000 Lean.Syntax.instGetElemNatTrue
+1000 Lean.Syntax.instRepr
+1000 Lean.Syntax.instReprPreresolved
+1000 Lean.Syntax.instReprTSyntax
+1000 Lean.Syntax.instToFormat
+1000 Lean.Syntax.instToFormatTSyntax
+1000 Lean.Syntax.instToString
+1000 Lean.Syntax.instToStringTSyntax
+1000 Lean.TSyntax._sizeOf_inst
+1000 Lean.TSyntax.instCoeCharLitTerm
+1000 Lean.TSyntax.instCoeConsSyntaxNodeKind
+1000 Lean.TSyntax.instCoeConsSyntaxNodeKindNil
+1000 Lean.TSyntax.instCoeDepTermMkIdentIdent
+1000 Lean.TSyntax.instCoeIdentLevel
+1000 Lean.TSyntax.instCoeIdentTerm
+1000 Lean.TSyntax.instCoeNameLitTerm
+1000 Lean.TSyntax.instCoeNumLitPrec
+1000 Lean.TSyntax.instCoeNumLitPrio
+1000 Lean.TSyntax.instCoeNumLitTerm
+1000 Lean.TSyntax.instCoeScientificLitTerm
+1000 Lean.TSyntax.instCoeStrLitTerm
+1000 Lean.Try.instInhabitedConfig
+1000 Lean.instAppendName
+1000 Lean.instCoeOutTSyntaxSyntax
+1000 Lean.instCoeSyntaxNodeKindSyntaxNodeKinds
+1000 Lean.instCoeSyntaxTSyntaxConsSyntaxNodeKindMkStr1Nil
+1000 Lean.instForInLoopUnitOfMonad
+1000 Lean.instGetElemRArrayNatTrue
+1000 Lean.instHashableName
+1000 Lean.instInhabitedMacroScopesView
+1000 Lean.instInhabitedName
+1000 Lean.instInhabitedNameGenerator
+1000 Lean.instInhabitedParserDescr
+1000 Lean.instInhabitedSourceInfo
+1000 Lean.instInhabitedSyntax
+1000 Lean.instInhabitedTSyntax
+1000 Lean.instMonadQuotationOfMonadFunctorOfMonadLift
+1000 Lean.instMonadRefOfMonadLiftOfMonadFunctor
+1000 Lean.instQuoteArrayMkStr1
+1000 Lean.instQuoteBoolMkStr1
+1000 Lean.instQuoteCharCharLitKind
+1000 Lean.instQuoteListMkStr1
+1000 Lean.instQuoteNameMkStr1
+1000 Lean.instQuoteNatNumLitKind
+1000 Lean.instQuoteOfCoeHTCTTSyntaxConsSyntaxNodeKindNil
+1000 Lean.instQuoteProdMkStr1
+1000 Lean.instQuoteRawMkStr1
+1000 Lean.instQuoteStringStrLitKind
+1000 Lean.instQuoteTermMkStr1
+1000 Lean.instSizeOfName
+1000 Lean.monadNameGeneratorLift
+1000 List._sizeOf_inst
+1000 List.decidableBAll
+1000 List.decidableBEx
+1000 List.decidableLE
+1000 List.decidableLT
+1000 List.decidableLex
+1000 List.decidablePerm
+1000 List.instAntisymmLeOfTrichotomousLt
+1000 List.instAppend
+1000 List.instAppendListSlice
+1000 List.instAssociativeHAppend
+1000 List.instAsymmLt
+1000 List.instBEq
+1000 List.instDecidableEqNil
+1000 List.instDecidableIsInfixOfDecidableEq
+1000 List.instDecidableIsPrefixOfDecidableEq
+1000 List.instDecidableIsSuffixOfDecidableEq
+1000 List.instDecidableMemOfLawfulBEq
+1000 List.instDecidableNilEq
+1000 List.instDecidablePairwise
+1000 List.instDecidableRelSubsetOfDecidableEq
+1000 List.instDecidableSublistOfDecidableEq
+1000 List.instEmptyCollection
+1000 List.instForIn'InferInstanceMembershipOfMonad
+1000 List.instForMOfMonad
+1000 List.instFunctor
+1000 List.instGetElem?NatLtLength
+1000 List.instGetElemNatLtLength
+1000 List.instHasSubset
+1000 List.instIsLinearOrder
+1000 List.instLE
+1000 List.instLT
+1000 List.instLawfulBEq
+1000 List.instLawfulBEqCmpCompareLex
+1000 List.instLawfulBEqOrd
+1000 List.instLawfulEqCmpCompareLex
+1000 List.instLawfulEqOrd
+1000 List.instLawfulGetElemNatLtLength
+1000 List.instLawfulIdentityHAppendNil
+1000 List.instLawfulOrderLTOfAsymmLt
+1000 List.instLawfulOrderOrd
+1000 List.instLinearOrderPackage
+1000 List.instMembership
+1000 List.instOrd
+1000 List.instOrientedCmpCompareLex
+1000 List.instOrientedOrd
+1000 List.instReflBEq
+1000 List.instReflCmpCompareLex
+1000 List.instReflLeOfIrreflLt
+1000 List.instReflOrd
+1000 List.instReprListSlice
+1000 List.instToStringListSlice
+1000 List.instTotalLeOfAsymmLt
+1000 List.instTransCmpCompareLex
+1000 List.instTransLeOfIsLinearOrderOfLawfulOrderLT
+1000 List.instTransLt
+1000 List.instTransOrd
+1000 List.instTransPerm
+1000 List.instTransSublist
+1000 List.instTransSublistMem
+1000 List.instTransSublistSubset
+1000 List.instTransSubset
+1000 List.instTransSubsetMem
+1000 List.instTransSubsetSublist
+1000 List.isSetoid
+1000 List.ltIrrefl
+1000 List.nodupDecidable
+1000 ListSlice.instLawfulSliceSizeTakeListIteratorIdListSliceData
+1000 ListSlice.instToIterator
+1000 MProd._sizeOf_inst
+1000 Monad.toApplicative
+1000 Monad.toBind
+1000 MonadExcept.instOrElse
+1000 Nat.Internal.Linear.Expr._sizeOf_inst
+1000 Nat.Internal.Linear.ExprCnstr._sizeOf_inst
+1000 Nat.Internal.Linear.PolyCnstr._sizeOf_inst
+1000 Nat.Internal.Linear.instBEqExpr
+1000 Nat.Internal.Linear.instBEqPolyCnstr
+1000 Nat.Internal.Linear.instInhabitedExpr
+1000 Nat.Internal.Linear.instLawfulBEqPolyCnstr
+1000 Nat.Internal.Linear.instReflBEqPolyCnstr
+1000 Nat.Internal.SOM.Expr._sizeOf_inst
+1000 Nat.Internal.SOM.instInhabitedExpr
+1000 Nat.decLe
+1000 Nat.decLt
+1000 Nat.decidableBallLE
+1000 Nat.decidableBallLT
+1000 Nat.decidableExistsFin
+1000 Nat.decidableExistsLE
+1000 Nat.decidableExistsLE'
+1000 Nat.decidableExistsLT
+1000 Nat.decidableExistsLT'
+1000 Nat.decidableForallFin
+1000 Nat.decidable_dvd
+1000 Nat.instAndOp
+1000 Nat.instAntisymmLe
+1000 Nat.instAssociativeGcd
+1000 Nat.instAssociativeHAdd
+1000 Nat.instAssociativeHAnd
+1000 Nat.instAssociativeHMul
+1000 Nat.instAssociativeHOr
+1000 Nat.instAssociativeHXor
+1000 Nat.instAssociativeLcm
+1000 Nat.instAssociativeMax
+1000 Nat.instAssociativeMin
+1000 Nat.instCommutativeGcd
+1000 Nat.instCommutativeHAdd
+1000 Nat.instCommutativeHAnd
+1000 Nat.instCommutativeHMul
+1000 Nat.instCommutativeHOr
+1000 Nat.instCommutativeHXor
+1000 Nat.instCommutativeLcm
+1000 Nat.instCommutativeMax
+1000 Nat.instCommutativeMin
+1000 Nat.instDecidableCoprime
+1000 Nat.instDecidableIsPowerOfTwo
+1000 Nat.instDiv
+1000 Nat.instDvd
+1000 Nat.instIdempotentOpGcd
+1000 Nat.instIdempotentOpHAnd
+1000 Nat.instIdempotentOpHOr
+1000 Nat.instIdempotentOpLcm
+1000 Nat.instIdempotentOpMax
+1000 Nat.instIdempotentOpMin
+1000 Nat.instIsLinearOrder
+1000 Nat.instLawfulCommIdentityHOrOfNat
+1000 Nat.instLawfulCommIdentityHXorOfNat
+1000 Nat.instLawfulEqOrd
+1000 Nat.instLawfulIdentityGcdOfNat
+1000 Nat.instLawfulIdentityHAddOfNat
+1000 Nat.instLawfulIdentityHMulOfNat
+1000 Nat.instLawfulIdentityLcmOfNat
+1000 Nat.instLawfulIdentityMaxOfNat
+1000 Nat.instLawfulOrderBEq
+1000 Nat.instLawfulOrderLT
+1000 Nat.instLawfulOrderMax
+1000 Nat.instLawfulOrderMin
+1000 Nat.instLawfulOrderOrd
+1000 Nat.instMax
+1000 Nat.instMod
+1000 Nat.instNeZeroHPow
+1000 Nat.instNeZeroHPowOfNat
+1000 Nat.instNeZeroHShiftLeft
+1000 Nat.instNeZeroSucc
+1000 Nat.instOrOp
+1000 Nat.instShiftLeft
+1000 Nat.instShiftRight
+1000 Nat.instTransLe
+1000 Nat.instTransLeLt
+1000 Nat.instTransLt
+1000 Nat.instTransLtLe
+1000 Nat.instTransOrd
+1000 Nat.instTrichotomousLt
+1000 Nat.instXorOp
+1000 NonScalar._sizeOf_inst
+1000 Option._sizeOf_inst
+1000 Option.associative_merge
+1000 Option.commutative_merge
+1000 Option.decidableEqNone
+1000 Option.decidableExistsMem
+1000 Option.decidableForallMem
+1000 Option.decidableNoneEq
+1000 Option.idempotentOp_merge
+1000 Option.instAssociativeOr
+1000 Option.instDecidableEq
+1000 Option.instDecidableMemOfDecidableEq
+1000 Option.instDecidableRelLe
+1000 Option.instDecidableRelLt
+1000 Option.instForIn'InferInstanceMembershipOfMonad
+1000 Option.instForMOfMonad
+1000 Option.instIdempotentOpMax
+1000 Option.instIdempotentOpOr
+1000 Option.instLawfulBEq
+1000 Option.instLawfulBEqOrd
+1000 Option.instLawfulEqOrd
+1000 Option.instLawfulIdentityMaxNone
+1000 Option.instLawfulIdentityOrNone
+1000 Option.instLawfulMonadAttach
+1000 Option.instMax
+1000 Option.instMembership
+1000 Option.instMin
+1000 Option.instMonadAttach
+1000 Option.instOrElse
+1000 Option.instOrientedOrd
+1000 Option.instReflBEq
+1000 Option.instReflOrd
+1000 Option.instSubsingletonSubtypeEqSome
+1000 Option.instTransOrd
+1000 Option.lawfulIdentity_merge
+1000 OptionT.instAlternative
+1000 OptionT.instInhabitedOfPure
+1000 OptionT.instLawfulMonad
+1000 OptionT.instLawfulMonadAttachOfLawfulMonad
+1000 OptionT.instLawfulMonadLift
+1000 OptionT.instMonad
+1000 OptionT.instMonadAttach
+1000 OptionT.instMonadExceptOf
+1000 OptionT.instMonadExceptOfPUnit
+1000 OptionT.instMonadFunctor
+1000 OptionT.instMonadLift
+1000 OptionT.instWeaklyLawfulMonadAttachOfLawfulMonad
+1000 Ordering._sizeOf_inst
+1000 Ordering.instAssociativeThen
+1000 Ordering.instDecidableExistsOfDecidablePred
+1000 Ordering.instDecidableForallOfDecidablePred
+1000 Ordering.instIdempotentOpThen
+1000 Ordering.instLawfulIdentityThenEq
+1000 PLift._sizeOf_inst
+1000 PNonScalar._sizeOf_inst
+1000 PProd._sizeOf_inst
+1000 PSigma._sizeOf_inst
+1000 PSigma.instWellFoundedRelation
+1000 PSum._sizeOf_inst
+1000 PSum.nonemptyLeft
+1000 PSum.nonemptyRight
+1000 PUnit._sizeOf_inst
+1000 Pi.instInhabited
+1000 Pi.instNonempty
+1000 Pi.instSubsingleton
+1000 Prod.Lex.instDecidableRelOfDecidableEq
+1000 Prod._sizeOf_inst
+1000 Prod.instLawfulBEq
+1000 Prod.instReflBEq
+1000 Prod.instWellFoundedRelation
+1000 Prod.lexLtDec
+1000 Quotient.decidableEq
+1000 Rat._sizeOf_inst
+1000 Rat.instAdd
+1000 Rat.instAssociativeHAdd
+1000 Rat.instCommutativeHAdd
+1000 Rat.instDecidableLe
+1000 Rat.instDecidableLt
+1000 Rat.instDiv
+1000 Rat.instIntCast
+1000 Rat.instInv
+1000 Rat.instLE
+1000 Rat.instLT
+1000 Rat.instLawfulIdentityHAddOfNat
+1000 Rat.instMax
+1000 Rat.instMin
+1000 Rat.instMul
+1000 Rat.instNatCast
+1000 Rat.instNeg
+1000 Rat.instOfNat
+1000 Rat.instOfScientific
+1000 Rat.instPowInt
+1000 Rat.instPowNat
+1000 Rat.instSub
+1000 ReaderT.instAlternativeOfMonad
+1000 ReaderT.instApplicativeOfMonad
+1000 ReaderT.instFunctorOfMonad
+1000 ReaderT.instLawfulApplicative
+1000 ReaderT.instLawfulFunctor
+1000 ReaderT.instLawfulMonad
+1000 ReaderT.instLawfulMonadLift
+1000 ReaderT.instMonad
+1000 ReaderT.instMonadExceptOf
+1000 ReaderT.instMonadFunctor
+1000 ReaderT.instMonadLift
+1000 ReaderT.tryFinally
+1000 ST.Out._sizeOf_inst
+1000 ST.Ref._sizeOf_inst
+1000 ST.instNonemptyRef
+1000 ShareCommon.StateFactoryBuilder._sizeOf_inst
+1000 ShareCommon.StateFactoryImpl._sizeOf_inst
+1000 ShareCommon.instInhabitedState
+1000 ShareCommon.instNonemptyState
+1000 ShareCommon.instNonemptyStateFactory
+1000 ShareCommonT.monadShareCommon
+1000 Sigma._sizeOf_inst
+1000 StateCpsT.instLawfulMonad
+1000 StateCpsT.instLawfulMonadLiftOfLawfulMonad
+1000 StateCpsT.instMonad
+1000 StateCpsT.instMonadAttach
+1000 StateCpsT.instMonadLiftOfMonad
+1000 StateCpsT.instMonadStateOf
+1000 StateRefT'.instAlternativeOfMonad
+1000 StateRefT'.instLawfulMonadLift
+1000 StateRefT'.instMonad
+1000 StateRefT'.instMonadAttachOfMonad
+1000 StateRefT'.instMonadExceptOf
+1000 StateRefT'.instMonadFunctor
+1000 StateRefT'.instMonadLift
+1000 StateRefT'.instMonadStateOfOfMonadLiftTST
+1000 StateT.instAlternative
+1000 StateT.instLawfulMonad
+1000 StateT.instLawfulMonadLift
+1000 StateT.instMonad
+1000 StateT.instMonadExceptOf
+1000 StateT.instMonadFunctor
+1000 StateT.instMonadLift
+1000 StateT.monadControl
+1000 StateT.tryFinally
+1000 Std.Antisymm.trichotomous_of_antisymm_not
+1000 Std.FactoryInstances.instLawfulOrderBEqOfDecidableLE
+1000 Std.FactoryInstances.instLawfulOrderLeftLeaningMaxOfOrd
+1000 Std.FactoryInstances.instLawfulOrderLeftLeaningMinOfOrd
+1000 Std.FactoryInstances.instLawfulOrderOrdOfDecidableLE
+1000 Std.Format.FlattenAllowability._sizeOf_inst
+1000 Std.Format.FlattenBehavior._sizeOf_inst
+1000 Std.Format._sizeOf_inst
+1000 Std.Format.instAppend
+1000 Std.Format.instBEqFlattenAllowability
+1000 Std.Format.instBEqFlattenBehavior
+1000 Std.Format.instCoeString
+1000 Std.Format.instInhabitedFlattenBehavior
+1000 Std.Identity.toLeftIdentity
+1000 Std.Identity.toRightIdentity
+1000 Std.Internal.instLawfulMonadLiftBindFunctionBindMonadLiftOfLawfulMonadLiftTOfLawfulMonad
+1000 Std.Internal.instLawfulMonadLiftBindFunctionFlipForallBindOfLawfulMonad
+1000 Std.Internal.instLawfulMonadLiftBindFunctionIdRunOfLawfulMonad
+1000 Std.Internal.instLawfulMonadLiftFunctionId
+1000 Std.Internal.instLawfulMonadLiftFunctionMonadLiftOfLawfulMonadLiftT
+1000 Std.Internal.instLawfulMonadLiftFunctionOfLawfulMonadLiftBindFunctionBindOfLawfulMonad
+1000 Std.Internal.instLawfulMonadLiftOfLawfulMonadLiftFunction
+1000 Std.IsLinearOrder.toIsLinearPreorder
+1000 Std.IsLinearOrder.toIsPartialOrder
+1000 Std.IsLinearPreorder.toIsPreorder
+1000 Std.IsPartialOrder.toIsPreorder
+1000 Std.Iter.Partial._sizeOf_inst
+1000 Std.Iter.Total._sizeOf_inst
+1000 Std.Iter._sizeOf_inst
+1000 Std.IterM.Partial._sizeOf_inst
+1000 Std.IterM.Partial.instForInOfIteratorLoop
+1000 Std.IterM.Partial.instForMOfItreratorLoop
+1000 Std.IterM.TerminationMeasures.Finite._sizeOf_inst
+1000 Std.IterM.TerminationMeasures.Productive._sizeOf_inst
+1000 Std.IterM.TerminationMeasures.instWellFoundedRelationFinite
+1000 Std.IterM.TerminationMeasures.instWellFoundedRelationProductive
+1000 Std.IterM.Total._sizeOf_inst
+1000 Std.IterM._sizeOf_inst
+1000 Std.IterM.instForInOfIteratorLoop
+1000 Std.IterM.instForMOfIteratorLoop
+1000 Std.IterStep._sizeOf_inst
+1000 Std.IteratorLoop.WithWF._sizeOf_inst
+1000 Std.IteratorLoop.WithWF.instWellFoundedRelation
+1000 Std.Iterators.FinitenessRelation._sizeOf_inst
+1000 Std.Iterators.PostconditionT._sizeOf_inst
+1000 Std.Iterators.PostconditionT.instLawfulMonadLift
+1000 Std.Iterators.ProductivenessRelation._sizeOf_inst
+1000 Std.Iterators.Types.Append._sizeOf_inst
+1000 Std.Iterators.Types.Append.instFinite
+1000 Std.Iterators.Types.Append.instIterator
+1000 Std.Iterators.Types.Append.instIteratorLoop
+1000 Std.Iterators.Types.Append.instProductive
+1000 Std.Iterators.Types.Attach._sizeOf_inst
+1000 Std.Iterators.Types.Attach.instFinite
+1000 Std.Iterators.Types.Attach.instIterator
+1000 Std.Iterators.Types.Attach.instIteratorLoop
+1000 Std.Iterators.Types.Attach.instProductive
+1000 Std.Iterators.Types.FilterMap._sizeOf_inst
+1000 Std.Iterators.Types.FilterMap.instFinite
+1000 Std.Iterators.Types.FilterMap.instIterator
+1000 Std.Iterators.Types.FilterMap.instIteratorLoop
+1000 Std.Iterators.Types.Flatten._sizeOf_inst
+1000 Std.Iterators.Types.Flatten.instFinite
+1000 Std.Iterators.Types.Flatten.instIterator
+1000 Std.Iterators.Types.Flatten.instIteratorLoop
+1000 Std.Iterators.Types.ListIterator._sizeOf_inst
+1000 Std.Iterators.Types.ListIterator.instFinite
+1000 Std.Iterators.Types.ListIterator.instIterator
+1000 Std.Iterators.Types.ListIterator.instIteratorLoop
+1000 Std.Iterators.Types.Map.instFinite
+1000 Std.Iterators.Types.Map.instIterator
+1000 Std.Iterators.Types.Map.instIteratorLoop
+1000 Std.Iterators.Types.Map.instProductive
+1000 Std.Iterators.Types.Take._sizeOf_inst
+1000 Std.Iterators.Types.Take.instFinite
+1000 Std.Iterators.Types.Take.instIterator
+1000 Std.Iterators.Types.Take.instIteratorLoop
+1000 Std.Iterators.Types.ULiftIterator._sizeOf_inst
+1000 Std.Iterators.Types.ULiftIterator.instFinite
+1000 Std.Iterators.Types.ULiftIterator.instIterator
+1000 Std.Iterators.Types.ULiftIterator.instIteratorLoop
+1000 Std.Iterators.Types.ULiftIterator.instProductive
+1000 Std.Iterators.instFunctorPostconditionT
+1000 Std.Iterators.instLawfulMonadPostconditionT
+1000 Std.Iterators.instLawfulMonadULiftT
+1000 Std.Iterators.instMonadLiftPostconditionT
+1000 Std.Iterators.instMonadPostconditionT
+1000 Std.Iterators.instMonadULiftT
+1000 Std.Iterators.instProductiveOfFinte
+1000 Std.LawfulBEqCmp.lawfulEqCmp
+1000 Std.LawfulBEqCmp.opposite
+1000 Std.LawfulBEqOrd.equivBEq
+1000 Std.LawfulBEqOrd.lawfulBEq
+1000 Std.LawfulBEqOrd.opposite
+1000 Std.LawfulCommIdentity.toLawfulIdentity
+1000 Std.LawfulEqCmp.opposite
+1000 Std.LawfulEqCmp.toReflCmp
+1000 Std.LawfulEqOrd.opposite
+1000 Std.LawfulIdentity.toIdentity
+1000 Std.LawfulIdentity.toLawfulLeftIdentity
+1000 Std.LawfulIdentity.toLawfulRightIdentity
+1000 Std.LawfulLeftIdentity.toLeftIdentity
+1000 Std.LawfulOrderLT.of_lt
+1000 Std.LawfulOrderMax.toLawfulOrderSup
+1000 Std.LawfulOrderMax.toMaxEqOr
+1000 Std.LawfulOrderMin.toLawfulOrderInf
+1000 Std.LawfulOrderMin.toMinEqOr
+1000 Std.LawfulRightIdentity.toRightIdentity
+1000 Std.Legacy.Range._sizeOf_inst
+1000 Std.Legacy.Range.instForIn'NatInferInstanceMembershipOfMonad
+1000 Std.Legacy.Range.instForMNatOfMonad
+1000 Std.Legacy.instMembershipNatRange
+1000 Std.LinearOrderPackage.toIsLinearOrder
+1000 Std.LinearOrderPackage.toLawfulOrderMax
+1000 Std.LinearOrderPackage.toLawfulOrderMin
+1000 Std.LinearOrderPackage.toLinearPreorderPackage
+1000 Std.LinearOrderPackage.toMax
+1000 Std.LinearOrderPackage.toMin
+1000 Std.LinearOrderPackage.toPartialOrderPackage
+1000 Std.LinearPreorderPackage.toIsLinearPreorder
+1000 Std.LinearPreorderPackage.toLawfulOrderOrd
+1000 Std.LinearPreorderPackage.toOrd
+1000 Std.LinearPreorderPackage.toPreorderPackage
+1000 Std.OrientedCmp.opposite
+1000 Std.OrientedOrd.opposite
+1000 Std.PRange.UpwardEnumerable.Map._sizeOf_inst
+1000 Std.PRange.instAsymmLTOfLawfulUpwardEnumerable
+1000 Std.PRange.instHasSizeInt
+1000 Std.PRange.instHasSizeInt_1
+1000 Std.PRange.instHasSizeNat
+1000 Std.PRange.instHasSizeNat_1
+1000 Std.PRange.instInfinitelyUpwardEnumerableInt
+1000 Std.PRange.instInfinitelyUpwardEnumerableNat
+1000 Std.PRange.instIsAlwaysFiniteInt
+1000 Std.PRange.instIsAlwaysFiniteInt_1
+1000 Std.PRange.instIsAlwaysFiniteNat
+1000 Std.PRange.instIsAlwaysFiniteNat_1
+1000 Std.PRange.instLawfulHasSizeInt
+1000 Std.PRange.instLawfulHasSizeInt_1
+1000 Std.PRange.instLawfulHasSizeNat
+1000 Std.PRange.instLawfulHasSizeNat_1
+1000 Std.PRange.instLawfulUpwardEnumerableInt
+1000 Std.PRange.instLawfulUpwardEnumerableLEInt
+1000 Std.PRange.instLawfulUpwardEnumerableLENat
+1000 Std.PRange.instLawfulUpwardEnumerableLTInt
+1000 Std.PRange.instLawfulUpwardEnumerableLTNat
+1000 Std.PRange.instLawfulUpwardEnumerableLeast?Nat
+1000 Std.PRange.instLawfulUpwardEnumerableNat
+1000 Std.PRange.instLeast?Nat
+1000 Std.PRange.instLinearlyUpwardEnumerableNat
+1000 Std.PRange.instPreservesLTOfLawfulOrderLTOfPreservesLE
+1000 Std.PRange.instToStreamRccIterIteratorOfUpwardEnumerable
+1000 Std.PRange.instToStreamRciIterIteratorOfUpwardEnumerable
+1000 Std.PRange.instToStreamRcoIterIteratorOfUpwardEnumerable
+1000 Std.PRange.instToStreamRicIterIteratorOfUpwardEnumerableOfLeast?
+1000 Std.PRange.instToStreamRiiIterIteratorOfUpwardEnumerableOfLeast?
+1000 Std.PRange.instToStreamRioIterIteratorOfUpwardEnumerableOfLeast?
+1000 Std.PRange.instToStreamRocIterIteratorOfUpwardEnumerable
+1000 Std.PRange.instToStreamRoiIterIteratorOfUpwardEnumerableOfLeast?
+1000 Std.PRange.instToStreamRooIterIteratorOfUpwardEnumerable
+1000 Std.PRange.instUpwardEnumerableInt
+1000 Std.PRange.instUpwardEnumerableNat
+1000 Std.Packages.LinearOrderOfLEArgs._sizeOf_inst
+1000 Std.Packages.LinearOrderOfOrdArgs._sizeOf_inst
+1000 Std.Packages.LinearPreorderOfLEArgs._sizeOf_inst
+1000 Std.Packages.LinearPreorderOfOrdArgs._sizeOf_inst
+1000 Std.Packages.PartialOrderOfLEArgs._sizeOf_inst
+1000 Std.Packages.PreorderOfLEArgs._sizeOf_inst
+1000 Std.PartialOrderPackage.toIsPartialOrder
+1000 Std.PartialOrderPackage.toPreorderPackage
+1000 Std.PreorderPackage.toBEq
+1000 Std.PreorderPackage.toIsPreorder
+1000 Std.PreorderPackage.toLE
+1000 Std.PreorderPackage.toLT
+1000 Std.PreorderPackage.toLawfulOrderBEq
+1000 Std.PreorderPackage.toLawfulOrderLT
+1000 Std.Queue._sizeOf_inst
+1000 Std.Queue.instEmptyCollection
+1000 Std.Queue.instInhabited
+1000 Std.Rcc._sizeOf_inst
+1000 Std.Rcc.instDecidableMemOfDecidableLE
+1000 Std.Rcc.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLEOfMonadOfFiniteIteratorId
+1000 Std.Rcc.instMembershipOfLE
+1000 Std.Rci._sizeOf_inst
+1000 Std.Rci.instDecidableMemOfDecidableLE
+1000 Std.Rci.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLEOfMonadOfFiniteIteratorId
+1000 Std.Rci.instMembershipOfLE
+1000 Std.Rco._sizeOf_inst
+1000 Std.Rco.instDecidableMemOfDecidableLEOfDecidableLT
+1000 Std.Rco.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLEOfLawfulUpwardEnumerableLTOfMonadOfFiniteIteratorId
+1000 Std.Rco.instMembershipOfLEOfLT
+1000 Std.Ric._sizeOf_inst
+1000 Std.Ric.instDecidableMemOfDecidableLE
+1000 Std.Ric.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLEOfLawfulUpwardEnumerableLeast?OfMonadOfFiniteIteratorId
+1000 Std.Ric.instMembershipOfLE
+1000 Std.Rii._sizeOf_inst
+1000 Std.Rii.instDecidableMem
+1000 Std.Rii.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLeast?OfMonadOfFiniteIteratorId
+1000 Std.Rii.instMembership
+1000 Std.Rio._sizeOf_inst
+1000 Std.Rio.instDecidableMemOfDecidableLT
+1000 Std.Rio.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLTOfLawfulUpwardEnumerableLeast?OfMonadOfFiniteIteratorId
+1000 Std.Rio.instMembershipOfLT
+1000 Std.Roc._sizeOf_inst
+1000 Std.Roc.instDecidableMemOfDecidableLEOfDecidableLT
+1000 Std.Roc.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLEOfLawfulUpwardEnumerableLTOfMonadOfFiniteIteratorId
+1000 Std.Roc.instMembershipOfLEOfLT
+1000 Std.Roi._sizeOf_inst
+1000 Std.Roi.instDecidableMemOfDecidableLT
+1000 Std.Roi.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLTOfMonadOfFiniteIteratorId
+1000 Std.Roi.instMembershipOfLT
+1000 Std.Roo._sizeOf_inst
+1000 Std.Roo.instDecidableMemOfDecidableLT
+1000 Std.Roo.instForIn'InferInstanceMembershipOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLTOfMonadOfFiniteIteratorId
+1000 Std.Roo.instMembershipOfLT
+1000 Std.Rxc.Iterator._sizeOf_inst
+1000 Std.Rxc.Iterator.instFinite
+1000 Std.Rxc.Iterator.instIteratorAccess
+1000 Std.Rxc.Iterator.instIteratorLoop
+1000 Std.Rxc.Iterator.instLawfulDeterministicIterator
+1000 Std.Rxc.Iterator.instLawfulIteratorLoop
+1000 Std.Rxc.Iterator.instProductive
+1000 Std.Rxc.instIsAlwaysFiniteOfLawfulHasSize
+1000 Std.Rxc.instIteratorIteratorIdOfUpwardEnumerableOfDecidableLE
+1000 Std.Rxi.Iterator._sizeOf_inst
+1000 Std.Rxi.Iterator.instFinite
+1000 Std.Rxi.Iterator.instIteratorAccess
+1000 Std.Rxi.Iterator.instIteratorLoop
+1000 Std.Rxi.Iterator.instLawfulDeterministicIterator
+1000 Std.Rxi.Iterator.instLawfulIteratorLoop
+1000 Std.Rxi.Iterator.instProductive
+1000 Std.Rxi.instIsAlwaysFiniteOfLawfulHasSize
+1000 Std.Rxi.instIteratorIteratorIdOfUpwardEnumerable
+1000 Std.Rxo.Iterator._sizeOf_inst
+1000 Std.Rxo.Iterator.instFinite
+1000 Std.Rxo.Iterator.instIteratorAccess
+1000 Std.Rxo.Iterator.instIteratorLoop
+1000 Std.Rxo.Iterator.instLawfulDeterministicIterator
+1000 Std.Rxo.Iterator.instLawfulIteratorLoop
+1000 Std.Rxo.Iterator.instProductive
+1000 Std.Rxo.LawfulHasSize.of_closed
+1000 Std.Rxo.instIsAlwaysFiniteOfLawfulHasSize
+1000 Std.Rxo.instIteratorIteratorIdOfUpwardEnumerableOfDecidableLT
+1000 Std.Slice.Internal.ListSliceData._sizeOf_inst
+1000 Std.Slice.Internal.SubarrayData._sizeOf_inst
+1000 Std.Slice._sizeOf_inst
+1000 Std.Slice.instForInOfMonadOfToIteratorOfIteratorLoopId
+1000 Std.Slice.instToIterator
+1000 Std.Total.asymm_of_total_not
+1000 Std.TransCmp.opposite
+1000 Std.TransCmp.toOrientedCmp
+1000 Std.TransOrd.opposite
+1000 Std.instAntisymmLeOfIsPartialOrder
+1000 Std.instAntisymmLeOfLawfulOrderLTOfTrichotomousLt
+1000 Std.instAntisymmLeOfLawfulOrderOrdOfLawfulEqOrd
+1000 Std.instAntisymmLtOfLawfulOrderLTOfLe
+1000 Std.instAntisymmOfAsymm
+1000 Std.instAssociativeMaxOfIsLinearOrderOfLawfulOrderMax
+1000 Std.instAssociativeMinOfIsLinearOrderOfLawfulOrderMin
+1000 Std.instAsymmLtOfLawfulOrderLT
+1000 Std.instCommutativeAnd
+1000 Std.instCommutativeIff
+1000 Std.instCommutativeMinOfLawfulOrderLeftLeaningMinOfIsLinearOrder
+1000 Std.instCommutativeOr
+1000 Std.instDecidableEqRcc
+1000 Std.instDecidableEqRci
+1000 Std.instDecidableEqRco
+1000 Std.instDecidableEqRic
+1000 Std.instDecidableEqRii
+1000 Std.instDecidableEqRio
+1000 Std.instDecidableEqRoc
+1000 Std.instDecidableEqRoi
+1000 Std.instDecidableEqRoo
+1000 Std.instDecidableLE
+1000 Std.instDecidableLT
+1000 Std.instEquivBEqOfLawfulOrderBEqOfIsPreorder
+1000 Std.instForInIterOfMonadOfIteratorLoopId
+1000 Std.instForInPartialOfMonadOfIteratorLoopId
+1000 Std.instForInTotalOfIteratorLoopOfMonadLiftTOfMonadOfFinite
+1000 Std.instForInTotalOfMonadOfIteratorLoopOfFiniteId
+1000 Std.instForMIterOfIteratorLoopIdOfMonad
+1000 Std.instForMPartialOfIteratorLoopIdOfMonad
+1000 Std.instForMTotalOfIteratorLoopOfMonadOfMonadLiftTOfFinite
+1000 Std.instForMTotalOfMonadOfIteratorLoopOfFiniteId
+1000 Std.instHasRcoIntersectionNat
+1000 Std.instHasRcoIntersectionNat_1
+1000 Std.instHasRcoIntersectionNat_2
+1000 Std.instHasRcoIntersectionNat_3
+1000 Std.instHasRcoIntersectionNat_4
+1000 Std.instHasRcoIntersectionNat_5
+1000 Std.instHasRcoIntersectionNat_6
+1000 Std.instHasRcoIntersectionNat_7
+1000 Std.instIdempotentOpMaxOfMaxEqOr
+1000 Std.instIdempotentOpMinOfMinEqOr
+1000 Std.instInhabitedFormat
+1000 Std.instIrreflOfAsymm
+1000 Std.instIsLinearOrderOfAsymmOfTransNotOfTrichotomousLt
+1000 Std.instIsLinearPreorderOfAsymmOfTransNotLt
+1000 Std.instLawfulBEqCmpOfLawfulEqCmpOfLawfulBEq
+1000 Std.instLawfulBEqOfLawfulOrderBEqOfIsPartialOrder
+1000 Std.instLawfulBEqOrd
+1000 Std.instLawfulBEqOrdOfLawfulOrderOrdOfLawfulOrderBEq
+1000 Std.instLawfulEqOrdOfLawfulOrderOrdOfAntisymmLe
+1000 Std.instLawfulEqOrdOfLawfulOrderOrdOfIsPartialOrder
+1000 Std.instLawfulEqOrdProd
+1000 Std.instLawfulIteratorLoopDefaultImplementation
+1000 Std.instLawfulOrderBEqOfLawfulBEqOfReflOfAntisymmLe
+1000 Std.instLawfulOrderBEqOfLawfulBEqOrdOfLawfulOrderOrd
+1000 Std.instLawfulOrderBEq_ofOrd
+1000 Std.instLawfulOrderLT_ofOrd
+1000 Std.instLawfulOrderLeftLeaningMax
+1000 Std.instLawfulOrderLeftLeaningMaxOfIsLinearOrderOfLawfulOrderSup
+1000 Std.instLawfulOrderLeftLeaningMin
+1000 Std.instLawfulOrderLeftLeaningMinOfIsLinearOrderOfLawfulOrderInf
+1000 Std.instLawfulOrderMaxOfIsLinearPreorderOfLawfulOrderLeftLeaningMax
+1000 Std.instLawfulOrderMinOfIsLinearPreorderOfLawfulOrderLeftLeaningMin
+1000 Std.instLawfulOrderOrd_ofOrd
+1000 Std.instLawfulRcoIntersectionNat
+1000 Std.instLawfulRcoIntersectionNat_1
+1000 Std.instLawfulRcoIntersectionNat_2
+1000 Std.instLawfulRcoIntersectionNat_3
+1000 Std.instLawfulRcoIntersectionNat_4
+1000 Std.instLawfulRcoIntersectionNat_5
+1000 Std.instLawfulRcoIntersectionNat_6
+1000 Std.instLawfulRcoIntersectionNat_7
+1000 Std.instLawfulUpwardEnumerableLTOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLEOfLawfulOrderLT
+1000 Std.instLinearlyUpwardEnumerableOfTotalLeOfLawfulUpwardEnumerableOfLawfulUpwardEnumerableLE
+1000 Std.instMaxEqOrOfIsLinearOrderOfLawfulOrderSup
+1000 Std.instMaxEqOrOfLawfulOrderLeftLeaningMax
+1000 Std.instMaxSubtypeOfMaxEqOr
+1000 Std.instMinEqOrOfIsLinearOrderOfLawfulOrderInf
+1000 Std.instMinEqOrOfLawfulOrderLeftLeaningMin
+1000 Std.instOrientedCmpCompareLex
+1000 Std.instOrientedCmpCompareOnOfOrientedOrd
+1000 Std.instOrientedOrdOfLawfulOrderOrd
+1000 Std.instOrientedOrdProd
+1000 Std.instReflCmpCompareLex
+1000 Std.instReflCmpCompareOnOfReflOrd
+1000 Std.instReflCmpOfOrientedCmp
+1000 Std.instReflLeOfIsPreorder
+1000 Std.instReflOfTotal
+1000 Std.instReflOrdProd
+1000 Std.instStreamIterOfProductiveOfIteratorAccessId
+1000 Std.instStreamList
+1000 Std.instStreamProd
+1000 Std.instStreamRangeNat
+1000 Std.instStreamSubarray
+1000 Std.instSymmEqBoolBeqTrueOfLawfulOrderBEq
+1000 Std.instToFormatFormat
+1000 Std.instToFormatString
+1000 Std.instToStreamArraySubarray
+1000 Std.instToStreamList
+1000 Std.instToStreamRange
+1000 Std.instToStreamStringRaw
+1000 Std.instToStreamSubarray
+1000 Std.instTotalLeOfIsLinearPreorder
+1000 Std.instTotalLeOfLawfulOrderOrd
+1000 Std.instTransCmpCompareLex
+1000 Std.instTransCmpCompareOnOfTransOrd
+1000 Std.instTransLeOfIsPreorder
+1000 Std.instTransLtOfLeOfLawfulOrderLT
+1000 Std.instTransNotLtOfLawfulOrderLTOfTotalOfLe
+1000 Std.instTransOrdOfLawfulOrderOrdOfIsPreorder
+1000 Std.instTransOrdProd
+1000 Std.instTrichotomousLtOfLawfulOrderLTOfTotalOfAntisymmLe
+1000 Std.instTrichotomousOfTotal
+1000 Std.lawfulOrderLeftLeaningMin_minOfLe
+1000 Std.lawfulOrderOrd_compareOfLessAndEq
+1000 Std.lawfulOrderSup_maxOfLe
+1000 StdGen._sizeOf_inst
+1000 String.Legacy.Iterator._sizeOf_inst
+1000 String.Legacy.instDecidableEqIterator
+1000 String.Legacy.instInhabitedIterator
+1000 String.Legacy.instSizeOfIterator
+1000 String.Pos.Down._sizeOf_inst
+1000 String.Pos.Raw._sizeOf_inst
+1000 String.Pos.Raw.instAntisymmLe
+1000 String.Pos.Raw.instLawfulOrderBEq
+1000 String.Pos.Raw.instLawfulOrderLT
+1000 String.Pos.Raw.instLinearOrderPackage
+1000 String.Pos.Raw.instTotalLe
+1000 String.Pos.Raw.instTransLe
+1000 String.Pos._sizeOf_inst
+1000 String.Pos.instAntisymmLe
+1000 String.Pos.instLawfulOrderBEq
+1000 String.Pos.instLawfulOrderLT
+1000 String.Pos.instLinearOrderPackage
+1000 String.Pos.instTotalLe
+1000 String.Pos.instTransLe
+1000 String.Pos.instWellFoundedRelation
+1000 String.Pos.instWellFoundedRelationDown
+1000 String.Slice.ByteIterator._sizeOf_inst
+1000 String.Slice.ByteIterator.instFiniteUInt8
+1000 String.Slice.ByteIterator.instIteratorLoopUInt8OfMonad
+1000 String.Slice.ByteIterator.instIteratorUInt8OfPure
+1000 String.Slice.Pattern.BackwardSliceSearcher.instBackwardPattern
+1000 String.Slice.Pattern.BackwardSliceSearcher.instBackwardPattern_1
+1000 String.Slice.Pattern.Char.instBackwardPatternChar
+1000 String.Slice.Pattern.Char.instForwardPatternChar
+1000 String.Slice.Pattern.Char.instLawfulBackwardPatternChar
+1000 String.Slice.Pattern.Char.instLawfulForwardPatternChar
+1000 String.Slice.Pattern.Char.instStrictBackwardPatternChar
+1000 String.Slice.Pattern.Char.instStrictForwardPatternChar
+1000 String.Slice.Pattern.Char.instToBackwardSearcherCharDefaultBackwardSearcherForallBoolBeq
+1000 String.Slice.Pattern.Char.instToForwardSearcherCharDefaultForwardSearcherForallBoolBeq
+1000 String.Slice.Pattern.CharPred.Decidable.instBackwardPatternForallCharPropOfDecidablePred
+1000 String.Slice.Pattern.CharPred.Decidable.instForwardPatternForallCharPropOfDecidablePred
+1000 String.Slice.Pattern.CharPred.Decidable.instLawfulBackwardPatternForallCharProp
+1000 String.Slice.Pattern.CharPred.Decidable.instLawfulForwardPatternForallCharProp
+1000 String.Slice.Pattern.CharPred.Decidable.instStrictBackwardPatternForallCharProp
+1000 String.Slice.Pattern.CharPred.Decidable.instStrictForwardPatternForallCharProp
+1000 String.Slice.Pattern.CharPred.Decidable.instToBackwardSearcherForallCharPropDefaultBackwardSearcherForallBoolDecide
+1000 String.Slice.Pattern.CharPred.Decidable.instToForwardSearcherForallCharPropDefaultForwardSearcherForallBoolDecide
+1000 String.Slice.Pattern.CharPred.instBackwardPatternForallCharBool
+1000 String.Slice.Pattern.CharPred.instForwardPatternForallCharBool
+1000 String.Slice.Pattern.CharPred.instLawfulBackwardPatternForallCharBool
+1000 String.Slice.Pattern.CharPred.instLawfulForwardPatternForallCharBool
+1000 String.Slice.Pattern.CharPred.instStrictBackwardPatternForallCharBool
+1000 String.Slice.Pattern.CharPred.instStrictForwardPatternForallCharBool
+1000 String.Slice.Pattern.CharPred.instToBackwardSearcherForallCharBoolDefaultBackwardSearcher
+1000 String.Slice.Pattern.CharPred.instToForwardSearcherForallCharBoolDefaultForwardSearcher
+1000 String.Slice.Pattern.ForwardSliceSearcher._sizeOf_inst
+1000 String.Slice.Pattern.ForwardSliceSearcher.instFiniteIdSearchStep
+1000 String.Slice.Pattern.ForwardSliceSearcher.instForwardPattern
+1000 String.Slice.Pattern.ForwardSliceSearcher.instForwardPattern_1
+1000 String.Slice.Pattern.ForwardSliceSearcher.instInhabited
+1000 String.Slice.Pattern.ForwardSliceSearcher.instIteratorIdSearchStep
+1000 String.Slice.Pattern.ForwardSliceSearcher.instIteratorLoopIdSearchStep
+1000 String.Slice.Pattern.ForwardSliceSearcher.instToForwardSearcher
+1000 String.Slice.Pattern.ForwardSliceSearcher.instToForwardSearcher_1
+1000 String.Slice.Pattern.Model.BackwardSliceSearcher.instLawfulBackwardPatternModel
+1000 String.Slice.Pattern.Model.BackwardStringSearcher.instLawfulBackwardPatternModel
+1000 String.Slice.Pattern.Model.Char.instLawfulBackwardPatternModelChar
+1000 String.Slice.Pattern.Model.Char.instLawfulForwardPatternModelChar
+1000 String.Slice.Pattern.Model.Char.instLawfulToBackwardSearcherModelCharDefaultBackwardSearcherForallBoolBeq
+1000 String.Slice.Pattern.Model.Char.instLawfulToForwardSearcherModelCharDefaultForwardSearcherForallBoolBeq
+1000 String.Slice.Pattern.Model.Char.instNoPrefixPatternModelChar
+1000 String.Slice.Pattern.Model.Char.instNoSuffixPatternModelChar
+1000 String.Slice.Pattern.Model.Char.instPatternModelChar
+1000 String.Slice.Pattern.Model.Char.instStrictPatternModelChar
+1000 String.Slice.Pattern.Model.CharPred.Decidable.instLawfulBackwardPatternModelForallCharProp
+1000 String.Slice.Pattern.Model.CharPred.Decidable.instLawfulForwardPatternModelForallCharProp
+1000 String.Slice.Pattern.Model.CharPred.Decidable.instLawfulToBackwardSearcherModelForallCharPropDefaultBackwardSearcherForallBoolDecide
+1000 String.Slice.Pattern.Model.CharPred.Decidable.instLawfulToForwardSearcherModelForallCharPropDefaultForwardSearcherForallBoolDecide
+1000 String.Slice.Pattern.Model.CharPred.Decidable.instNoPrefixPatternModelForallCharProp
+1000 String.Slice.Pattern.Model.CharPred.Decidable.instNoSuffixPatternModelForallCharProp
+1000 String.Slice.Pattern.Model.CharPred.Decidable.instPatternModelForallCharPropOfDecidablePred
+1000 String.Slice.Pattern.Model.CharPred.Decidable.instStrictPatternModelForallCharProp
+1000 String.Slice.Pattern.Model.CharPred.instLawfulBackwardPatternModelForallCharBool
+1000 String.Slice.Pattern.Model.CharPred.instLawfulForwardPatternModelForallCharBool
+1000 String.Slice.Pattern.Model.CharPred.instLawfulToBackwardSearcherModelForallCharBoolDefaultBackwardSearcher
+1000 String.Slice.Pattern.Model.CharPred.instLawfulToForwardSearcherModelForallCharBoolDefaultForwardSearcher
+1000 String.Slice.Pattern.Model.CharPred.instNoPrefixPatternModelForallCharBool
+1000 String.Slice.Pattern.Model.CharPred.instNoSuffixPatternModelForallCharBool
+1000 String.Slice.Pattern.Model.CharPred.instPatternModelForallCharBool
+1000 String.Slice.Pattern.Model.CharPred.instStrictPatternModelForallCharBool
+1000 String.Slice.Pattern.Model.ForwardSliceSearcher.instLawfulForwardPatternModel
+1000 String.Slice.Pattern.Model.ForwardSliceSearcher.instNoPrefixPatternModel
+1000 String.Slice.Pattern.Model.ForwardSliceSearcher.instNoSuffixPatternModel
+1000 String.Slice.Pattern.Model.ForwardSliceSearcher.instPatternModel
+1000 String.Slice.Pattern.Model.ForwardStringSearcher.instLawfulForwardPatternModel
+1000 String.Slice.Pattern.Model.ForwardStringSearcher.instNoPrefixPatternModel
+1000 String.Slice.Pattern.Model.ForwardStringSearcher.instNoSuffixPatternModel
+1000 String.Slice.Pattern.Model.ForwardStringSearcher.instPatternModel
+1000 String.Slice.Pattern.Model.LawfulBackwardPatternModel.toLawfulBackwardPattern
+1000 String.Slice.Pattern.Model.LawfulForwardPatternModel.toLawfulForwardPattern
+1000 String.Slice.Pattern.SearchStep._sizeOf_inst
+1000 String.Slice.Pattern.ToBackwardSearcher.DefaultBackwardSearcher._sizeOf_inst
+1000 String.Slice.Pattern.ToBackwardSearcher.DefaultBackwardSearcher.instFiniteIdSearchStepOfStrictBackwardPattern
+1000 String.Slice.Pattern.ToBackwardSearcher.DefaultBackwardSearcher.instIteratorIdSearchStepOfBackwardPattern
+1000 String.Slice.Pattern.ToBackwardSearcher.DefaultBackwardSearcher.instIteratorLoopIdSearchStep
+1000 String.Slice.Pattern.ToBackwardSearcher.instInhabitedDefaultBackwardSearcher
+1000 String.Slice.Pattern.ToForwardSearcher.DefaultForwardSearcher._sizeOf_inst
+1000 String.Slice.Pattern.ToForwardSearcher.DefaultForwardSearcher.instFiniteIdSearchStepOfStrictForwardPattern
+1000 String.Slice.Pattern.ToForwardSearcher.DefaultForwardSearcher.instIteratorIdSearchStepOfForwardPattern
+1000 String.Slice.Pattern.ToForwardSearcher.DefaultForwardSearcher.instIteratorLoopIdSearchStep
+1000 String.Slice.Pattern.ToForwardSearcher.instInhabitedDefaultForwardSearcher
+1000 String.Slice.Pattern.instBEqSearchStep
+1000 String.Slice.Pattern.instInhabitedSearchStep
+1000 String.Slice.Pos.Down._sizeOf_inst
+1000 String.Slice.Pos._sizeOf_inst
+1000 String.Slice.Pos.instAntisymmLe
+1000 String.Slice.Pos.instLawfulOrderBEq
+1000 String.Slice.Pos.instLawfulOrderLT
+1000 String.Slice.Pos.instLinearOrderPackage
+1000 String.Slice.Pos.instTotalLe
+1000 String.Slice.Pos.instTransLe
+1000 String.Slice.Pos.instWellFoundedRelation
+1000 String.Slice.Pos.instWellFoundedRelationDown
+1000 String.Slice.PosIterator._sizeOf_inst
+1000 String.Slice.PosIterator.instFiniteSubtypePosNeEndPos
+1000 String.Slice.PosIterator.instIteratorLoopSubtypePosNeEndPosOfMonad
+1000 String.Slice.PosIterator.instIteratorSubtypePosNeEndPosOfPure
+1000 String.Slice.RevByteIterator._sizeOf_inst
+1000 String.Slice.RevByteIterator.instFiniteUInt8
+1000 String.Slice.RevByteIterator.instForInCharOfMonad
+1000 String.Slice.RevByteIterator.instIteratorLoopUInt8OfMonad
+1000 String.Slice.RevByteIterator.instIteratorUInt8OfPure
+1000 String.Slice.RevPosIterator._sizeOf_inst
+1000 String.Slice.RevPosIterator.instFiniteSubtypePosNeEndPos
+1000 String.Slice.RevPosIterator.instIteratorLoopSubtypePosNeEndPosOfMonad
+1000 String.Slice.RevPosIterator.instIteratorSubtypePosNeEndPosOfPure
+1000 String.Slice.RevSplitIterator._sizeOf_inst
+1000 String.Slice.RevSplitIterator.instFiniteIdOfSearchStep
+1000 String.Slice.RevSplitIterator.instIteratorLoopOfMonad
+1000 String.Slice.RevSplitIterator.instIteratorOfPure
+1000 String.Slice.SplitInclusiveIterator._sizeOf_inst
+1000 String.Slice.SplitInclusiveIterator.instFiniteIdOfSearchStep
+1000 String.Slice.SplitInclusiveIterator.instIteratorId
+1000 String.Slice.SplitInclusiveIterator.instIteratorLoopIdOfMonad
+1000 String.Slice.SplitIterator.PlausibleStep._sizeOf_inst
+1000 String.Slice.SplitIterator._sizeOf_inst
+1000 String.Slice.SplitIterator.instFiniteIdSubsliceOfSearchStep
+1000 String.Slice.SplitIterator.instIteratorIdSubslice
+1000 String.Slice.SplitIterator.instIteratorLoopIdSubsliceOfMonad
+1000 String.Slice.Subslice._sizeOf_inst
+1000 String.Slice.Subslice.instCoeOut
+1000 String.Slice.Subslice.instToString
+1000 String.Slice._sizeOf_inst
+1000 String.Slice.instBEq
+1000 String.Slice.instDecidableEqPos
+1000 String.Slice.instDecidableLE
+1000 String.Slice.instDecidableLt
+1000 String.Slice.instEquivBEq
+1000 String.Slice.instHAppend
+1000 String.Slice.instHashable
+1000 String.Slice.instInhabitedByteIterator
+1000 String.Slice.instInhabitedPosIterator
+1000 String.Slice.instInhabitedRevByteIterator
+1000 String.Slice.instInhabitedRevPosIterator
+1000 String.Slice.instInhabitedRevSplitIterator
+1000 String.Slice.instInhabitedSplitInclusiveIterator
+1000 String.Slice.instInhabitedSplitIterator
+1000 String.Slice.instInhabitedSubslice
+1000 String.Slice.instLE
+1000 String.Slice.instLT
+1000 String.Slice.instLawfulHashable
+1000 String.Slice.instOrd
+1000 String.Slice.instToFormat
+1000 String.Slice.instToString
+1000 String._sizeOf_inst
+1000 String.decLE
+1000 String.decidableLT
+1000 String.instAssociativeHAppend
+1000 String.instCoeSlice
+1000 String.instDecidableEqPos
+1000 String.instDecidableIsAtEnd
+1000 String.instDecidableIsAtEnd_1
+1000 String.instDecidableIsValid
+1000 String.instDecidableIsValidForSlice
+1000 String.instDecidableLePos
+1000 String.instDecidableLePos_1
+1000 String.instDecidableLeRaw
+1000 String.instDecidableLtPos
+1000 String.instDecidableLtPos_1
+1000 String.instDecidableLtRaw
+1000 String.instForInCharOfMonad
+1000 String.instHAddCharRaw
+1000 String.instHAddRaw
+1000 String.instHAddRawChar
+1000 String.instHAddRawSlice
+1000 String.instHAddRaw_1
+1000 String.instHAddSliceRaw
+1000 String.instHSubRaw
+1000 String.instHSubRawChar
+1000 String.instHSubRawSlice
+1000 String.instHashablePos
+1000 String.instHashablePos_1
+1000 String.instHashableRaw
+1000 String.instInhabited
+1000 String.instInhabitedPos
+1000 String.instInhabitedPos_1
+1000 String.instInhabitedSlice
+1000 String.instIsLinearOrder
+1000 String.instLE
+1000 String.instLEPos
+1000 String.instLEPos_1
+1000 String.instLERaw
+1000 String.instLT
+1000 String.instLTPos
+1000 String.instLTPos_1
+1000 String.instLTRaw
+1000 String.instLawfulEqOrd
+1000 String.instLawfulOrderLT
+1000 String.instLawfulOrderOrd
+1000 String.instLinearOrderPackage
+1000 String.instOfNatRaw
+1000 String.instOrd
+1000 String.instToSlice
+1000 String.instToSliceSlice
+1000 String.instTransOrd
+1000 Subarray.instEmptyCollection
+1000 Subarray.instGetElemNatLtSizeSubarrayData
+1000 Subarray.instInhabited
+1000 Subarray.instLawfulSliceSizeSubarrayIteratorSubarrayData
+1000 Subarray.instSliceSizeSubarrayData
+1000 Subarray.instToIterator
+1000 SubarrayIterator._sizeOf_inst
+1000 SubarrayIterator.instFinite
+1000 Substring.Raw._sizeOf_inst
+1000 Substring.Raw.hasBeq
+1000 Subtype._sizeOf_inst
+1000 Subtype.instAntisymmLE
+1000 Subtype.instBEq
+1000 Subtype.instDecidableEq
+1000 Subtype.instIsLinearOrder
+1000 Subtype.instIsLinearPreorder
+1000 Subtype.instIsPartialOrder
+1000 Subtype.instIsPreorder
+1000 Subtype.instLE
+1000 Subtype.instLT
+1000 Subtype.instLawfulBEq
+1000 Subtype.instLawfulOrderLT
+1000 Subtype.instLawfulOrderMax
+1000 Subtype.instLawfulOrderMin
+1000 Subtype.instMax
+1000 Subtype.instMaxEqOr
+1000 Subtype.instMin
+1000 Subtype.instMinEqOr
+1000 Subtype.instReflBEq
+1000 Subtype.instReflLE
+1000 Subtype.instTotalLE
+1000 Subtype.instTransLE
+1000 Sum._sizeOf_inst
+1000 Sum.instBEq
+1000 Sum.instDecidableLiftRel
+1000 Sum.instDecidableRelSumLex
+1000 Sum.instLawfulBEq
+1000 Sum.instReflBEq
+1000 Sum.nonemptyLeft
+1000 Sum.nonemptyRight
+1000 System.FilePath._sizeOf_inst
+1000 System.FilePath.instDiv
+1000 System.FilePath.instHDivString
+1000 System.Platform.instNeZeroNatNumBits
+1000 System.instCoeStringFilePath
+1000 System.instDecidableEqFilePath
+1000 System.instHashableFilePath
+1000 System.instInhabitedFilePath
+1000 System.instReprFilePath
+1000 System.instToStringFilePath
+1000 Task._sizeOf_inst
+1000 Thunk._sizeOf_inst
+1000 UInt16._sizeOf_inst
+1000 UInt16.decLe
+1000 UInt16.decLt
+1000 UInt16.instDecidableExists
+1000 UInt16.instDecidableForall
+1000 UInt16.instHasSize
+1000 UInt16.instHasSize_1
+1000 UInt16.instHasSize_2
+1000 UInt16.instIsAlwaysFinite
+1000 UInt16.instIsAlwaysFinite_1
+1000 UInt16.instIsLinearOrder
+1000 UInt16.instLawfulEqOrd
+1000 UInt16.instLawfulHasSize
+1000 UInt16.instLawfulHasSize_1
+1000 UInt16.instLawfulHasSize_2
+1000 UInt16.instLawfulOrderLT
+1000 UInt16.instLawfulUpwardEnumerable
+1000 UInt16.instLawfulUpwardEnumerableLE
+1000 UInt16.instLawfulUpwardEnumerableLT
+1000 UInt16.instLawfulUpwardEnumerableLeast?
+1000 UInt16.instLeast?
+1000 UInt16.instOfNat
+1000 UInt16.instOrd
+1000 UInt16.instTransOrd
+1000 UInt16.instUpwardEnumerable
+1000 UInt32._sizeOf_inst
+1000 UInt32.decLe
+1000 UInt32.decLt
+1000 UInt32.instDecidableExists
+1000 UInt32.instDecidableForall
+1000 UInt32.instHasSize
+1000 UInt32.instHasSize_1
+1000 UInt32.instHasSize_2
+1000 UInt32.instIsAlwaysFinite
+1000 UInt32.instIsAlwaysFinite_1
+1000 UInt32.instIsLinearOrder
+1000 UInt32.instLawfulEqOrd
+1000 UInt32.instLawfulHasSize
+1000 UInt32.instLawfulHasSize_1
+1000 UInt32.instLawfulHasSize_2
+1000 UInt32.instLawfulOrderLT
+1000 UInt32.instLawfulUpwardEnumerable
+1000 UInt32.instLawfulUpwardEnumerableLE
+1000 UInt32.instLawfulUpwardEnumerableLT
+1000 UInt32.instLawfulUpwardEnumerableLeast?
+1000 UInt32.instLeast?
+1000 UInt32.instOfNat
+1000 UInt32.instOrd
+1000 UInt32.instTransOrd
+1000 UInt32.instUpwardEnumerable
+1000 UInt64._sizeOf_inst
+1000 UInt64.decLe
+1000 UInt64.decLt
+1000 UInt64.instDecidableExists
+1000 UInt64.instDecidableForall
+1000 UInt64.instHasSize
+1000 UInt64.instHasSize_1
+1000 UInt64.instHasSize_2
+1000 UInt64.instIsAlwaysFinite
+1000 UInt64.instIsAlwaysFinite_1
+1000 UInt64.instIsLinearOrder
+1000 UInt64.instLawfulEqOrd
+1000 UInt64.instLawfulHasSize
+1000 UInt64.instLawfulHasSize_1
+1000 UInt64.instLawfulHasSize_2
+1000 UInt64.instLawfulOrderLT
+1000 UInt64.instLawfulUpwardEnumerable
+1000 UInt64.instLawfulUpwardEnumerableLE
+1000 UInt64.instLawfulUpwardEnumerableLT
+1000 UInt64.instLawfulUpwardEnumerableLeast?
+1000 UInt64.instLeast?
+1000 UInt64.instOfNat
+1000 UInt64.instOrd
+1000 UInt64.instTransOrd
+1000 UInt64.instUpwardEnumerable
+1000 UInt8._sizeOf_inst
+1000 UInt8.decLe
+1000 UInt8.decLt
+1000 UInt8.instDecidableExists
+1000 UInt8.instDecidableForall
+1000 UInt8.instDecidableIsUTF8FirstByte
+1000 UInt8.instHasSize
+1000 UInt8.instHasSize_1
+1000 UInt8.instHasSize_2
+1000 UInt8.instIsAlwaysFinite
+1000 UInt8.instIsAlwaysFinite_1
+1000 UInt8.instIsLinearOrder
+1000 UInt8.instLawfulEqOrd
+1000 UInt8.instLawfulHasSize
+1000 UInt8.instLawfulHasSize_1
+1000 UInt8.instLawfulHasSize_2
+1000 UInt8.instLawfulOrderLT
+1000 UInt8.instLawfulUpwardEnumerable
+1000 UInt8.instLawfulUpwardEnumerableLE
+1000 UInt8.instLawfulUpwardEnumerableLT
+1000 UInt8.instLawfulUpwardEnumerableLeast?
+1000 UInt8.instLeast?
+1000 UInt8.instOfNat
+1000 UInt8.instOrd
+1000 UInt8.instTransOrd
+1000 UInt8.instUpwardEnumerable
+1000 ULift._sizeOf_inst
+1000 USize._sizeOf_inst
+1000 USize.decLe
+1000 USize.decLt
+1000 USize.instHasSize
+1000 USize.instHasSize_1
+1000 USize.instHasSize_2
+1000 USize.instIsAlwaysFinite
+1000 USize.instIsAlwaysFinite_1
+1000 USize.instIsLinearOrder
+1000 USize.instLawfulEqOrd
+1000 USize.instLawfulHasSize
+1000 USize.instLawfulHasSize_1
+1000 USize.instLawfulHasSize_2
+1000 USize.instLawfulOrderLT
+1000 USize.instLawfulUpwardEnumerable
+1000 USize.instLawfulUpwardEnumerableLE
+1000 USize.instLawfulUpwardEnumerableLT
+1000 USize.instLawfulUpwardEnumerableLeast?
+1000 USize.instLeast?
+1000 USize.instOfNat
+1000 USize.instOrd
+1000 USize.instTransOrd
+1000 USize.instUpwardEnumerable
+1000 Vector.Vector.instRepr
+1000 Vector._sizeOf_inst
+1000 Vector.instAdd
+1000 Vector.instAddCommGroup
+1000 Vector.instAddCommMonoid
+1000 Vector.instAddRightCancel
+1000 Vector.instAsymmLt
+1000 Vector.instBEq
+1000 Vector.instDecidableExistsAndMemOfDecidablePred
+1000 Vector.instDecidableExistsVectorSucc
+1000 Vector.instDecidableExistsVectorZero
+1000 Vector.instDecidableForallForallMemOfDecidablePred
+1000 Vector.instDecidableForallVectorSucc
+1000 Vector.instDecidableForallVectorZero
+1000 Vector.instDecidableLEOfDecidableEqOfDecidableLT
+1000 Vector.instDecidableLTOfDecidableEq
+1000 Vector.instDecidableMemOfLawfulBEq
+1000 Vector.instForIn'InferInstanceMembershipOfMonad
+1000 Vector.instForMOfMonad
+1000 Vector.instGetElemNatLt
+1000 Vector.instHAppendHAddNat
+1000 Vector.instHMul
+1000 Vector.instInhabited
+1000 Vector.instIntModule
+1000 Vector.instIsLinearOrderOfLawfulOrderLT
+1000 Vector.instLE
+1000 Vector.instLT
+1000 Vector.instLawfulBEq
+1000 Vector.instLawfulBEqCmpCompareLex
+1000 Vector.instLawfulBEqOrd
+1000 Vector.instLawfulEqCmpCompareLex
+1000 Vector.instLawfulEqOrd
+1000 Vector.instLawfulOrderLTOfAsymmLt
+1000 Vector.instLawfulOrderOrd
+1000 Vector.instLinearOrderPackage
+1000 Vector.instMembership
+1000 Vector.instNatModule
+1000 Vector.instNeg
+1000 Vector.instNoNatZeroDivisors
+1000 Vector.instNonempty
+1000 Vector.instNonemptyOfNatNat
+1000 Vector.instOrd
+1000 Vector.instOrientedCmpCompareLex
+1000 Vector.instOrientedOrd
+1000 Vector.instReflBEq
+1000 Vector.instReflCmpCompareLex
+1000 Vector.instReflLeOfIrreflLt
+1000 Vector.instReflOrd
+1000 Vector.instSMul
+1000 Vector.instSub
+1000 Vector.instToStreamSubarray
+1000 Vector.instTotalLeOfAsymmLt
+1000 Vector.instTransCmpCompareLex
+1000 Vector.instTransLeOfLawfulOrderLTOfIsLinearOrder
+1000 Vector.instTransLt
+1000 Vector.instTransOrd
+1000 Vector.instTransPerm
+1000 Vector.instZero
+1000 Vector.ltIrrefl
+1000 Void.instNonempty
+1000 _private.Init.Data.ByteArray.Lex.0.ByteArray.instAsymmLt
+1000 _private.Init.Data.ByteArray.Lex.0.ByteArray.instLawfulBEq
+1000 _private.Init.Data.ByteArray.Lex.0.ByteArray.instLawfulOrderOrd
+1000 _private.Init.Data.ByteArray.Lex.0.ByteArray.instTransNotLt
+1000 _private.Init.Data.ByteArray.Lex.0.ByteArray.instTrichotomousLt
+1000 _private.Init.Data.Format.Basic.0.Std.Format.SpaceResult._sizeOf_inst
+1000 _private.Init.Data.Format.Basic.0.Std.Format.State._sizeOf_inst
+1000 _private.Init.Data.Format.Basic.0.Std.Format.WorkGroup._sizeOf_inst
+1000 _private.Init.Data.Format.Basic.0.Std.Format.WorkItem._sizeOf_inst
+1000 _private.Init.Data.Format.Basic.0.Std.Format.instInhabitedSpaceResult
+1000 _private.Init.Data.Format.Basic.0.Std.Format.instMonadPrettyFormatStateMState
+1000 _private.Init.Data.Order.Factories.0.Std.instReflOfTotal
+1000 _private.Init.Data.Range.Polymorphic.Char.0.Char.instPreservesLEFinNumCodePointsMap
+1000 _private.Init.Data.Range.Polymorphic.Char.0.Char.instPreservesLeast?FinNumCodePointsMap
+1000 _private.Init.Data.Range.Polymorphic.Char.0.Char.instPreservesRxcSizeFinNumCodePointsMap
+1000 _private.Init.Data.Range.Polymorphic.Char.0.Char.instPreservesRxiSizeFinNumCodePointsMap
+1000 _private.Init.Data.Range.Polymorphic.Char.0.Char.instPreservesRxoSizeFinNumCodePointsMap
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.HasModel.instHasSizeInt8
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.ISize.instHasModelBitVecNumBits
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.ISize.instLawfulUpwardEnumerable
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.ISize.instLawfulUpwardEnumerableLE
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.ISize.instLawfulUpwardEnumerableLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.ISize.instLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int16.instHasModelBitVecOfNatNat
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int16.instLawfulUpwardEnumerable
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int16.instLawfulUpwardEnumerableLE
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int16.instLawfulUpwardEnumerableLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int16.instLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int32.instHasModelBitVecOfNatNat
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int32.instLawfulUpwardEnumerable
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int32.instLawfulUpwardEnumerableLE
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int32.instLawfulUpwardEnumerableLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int32.instLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int64.instHasModelBitVecOfNatNat
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int64.instLawfulUpwardEnumerable
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int64.instLawfulUpwardEnumerableLE
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int64.instLawfulUpwardEnumerableLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int64.instLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int8.instHasModelBitVecOfNatNat
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int8.instLawfulUpwardEnumerable
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int8.instLawfulUpwardEnumerableLE
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int8.instLawfulUpwardEnumerableLeast?
+1000 _private.Init.Data.Range.Polymorphic.SInt.0.Int8.instLeast?
+1000 _private.Init.Data.SInt.Package.0.instLinearOrderPackageISize
+1000 _private.Init.Data.SInt.Package.0.instLinearOrderPackageInt16
+1000 _private.Init.Data.SInt.Package.0.instLinearOrderPackageInt32
+1000 _private.Init.Data.SInt.Package.0.instLinearOrderPackageInt64
+1000 _private.Init.Data.SInt.Package.0.instLinearOrderPackageInt8
+1000 _private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.instDecidablePartialMatch
+1000 _private.Init.Data.String.Pattern.String.0.String.Slice.Pattern.ForwardSliceSearcher.instWellFoundedRelation
+1000 _private.Init.While.0.instNonemptySubtypePred
+1000 boolToProp
+1000 boolToSort
+1000 decPropToBool
+1000 exists_prop_decidable
+1000 forall_prop_decidable
+1000 instAddFloat
+1000 instAddFloat32
+1000 instAddISize
+1000 instAddInt16
+1000 instAddInt32
+1000 instAddInt64
+1000 instAddInt8
+1000 instAddNat
+1000 instAddUInt16
+1000 instAddUInt32
+1000 instAddUInt64
+1000 instAddUInt8
+1000 instAddUSize
+1000 instAlternativeOption
+1000 instAndOpISize
+1000 instAndOpInt16
+1000 instAndOpInt32
+1000 instAndOpInt64
+1000 instAndOpInt8
+1000 instAndOpUInt16
+1000 instAndOpUInt32
+1000 instAndOpUInt64
+1000 instAndOpUInt8
+1000 instAndOpUSize
+1000 instAppendString
+1000 instAssociativeAnd
+1000 instAssociativeBoolAnd
+1000 instAssociativeBoolOr
+1000 instAssociativeISizeHAdd
+1000 instAssociativeISizeHAnd
+1000 instAssociativeISizeHMul
+1000 instAssociativeISizeHOr
+1000 instAssociativeISizeHXor
+1000 instAssociativeInt16HAdd
+1000 instAssociativeInt16HAnd
+1000 instAssociativeInt16HMul
+1000 instAssociativeInt16HOr
+1000 instAssociativeInt16HXor
+1000 instAssociativeInt32HAdd
+1000 instAssociativeInt32HAnd
+1000 instAssociativeInt32HMul
+1000 instAssociativeInt32HOr
+1000 instAssociativeInt32HXor
+1000 instAssociativeInt64HAdd
+1000 instAssociativeInt64HAnd
+1000 instAssociativeInt64HMul
+1000 instAssociativeInt64HOr
+1000 instAssociativeInt64HXor
+1000 instAssociativeInt8HAdd
+1000 instAssociativeInt8HAnd
+1000 instAssociativeInt8HMul
+1000 instAssociativeInt8HOr
+1000 instAssociativeInt8HXor
+1000 instAssociativeMaxOnOfIsLinearPreorder
+1000 instAssociativeMinOnOfIsLinearPreorder
+1000 instAssociativeOr
+1000 instAssociativeUInt16HAdd
+1000 instAssociativeUInt16HAnd
+1000 instAssociativeUInt16HMul
+1000 instAssociativeUInt16HOr
+1000 instAssociativeUInt16HXor
+1000 instAssociativeUInt32HAdd
+1000 instAssociativeUInt32HAnd
+1000 instAssociativeUInt32HMul
+1000 instAssociativeUInt32HOr
+1000 instAssociativeUInt32HXor
+1000 instAssociativeUInt64HAdd
+1000 instAssociativeUInt64HAnd
+1000 instAssociativeUInt64HMul
+1000 instAssociativeUInt64HOr
+1000 instAssociativeUInt64HXor
+1000 instAssociativeUInt8HAdd
+1000 instAssociativeUInt8HAnd
+1000 instAssociativeUInt8HMul
+1000 instAssociativeUInt8HOr
+1000 instAssociativeUInt8HXor
+1000 instAssociativeUSizeHAdd
+1000 instAssociativeUSizeHAnd
+1000 instAssociativeUSizeHMul
+1000 instAssociativeUSizeHOr
+1000 instAssociativeUSizeHXor
+1000 instBEqFloat
+1000 instBEqFloat32
+1000 instBEqOption
+1000 instBEqProd
+1000 instCoeHTC
+1000 instCoeHTCOfCoeHeadOfCoeOTC
+1000 instCoeHTCOfCoeOTC
+1000 instCoeHTCT
+1000 instCoeHTCTIntOfIntCast
+1000 instCoeHTCTNatOfNatCast
+1000 instCoeHTCTOfCoeHTC
+1000 instCoeHTCTOfCoeTailOfCoeHTC
+1000 instCoeOTC
+1000 instCoeOTCOfCoeOut
+1000 instCoeOTCOfCoeTC
+1000 instCoeOutOfCoeFun
+1000 instCoeOutOfCoeSort
+1000 instCoeStringError
+1000 instCoeSubarrayArray
+1000 instCoeT
+1000 instCoeTC
+1000 instCoeTCOfCoe
+1000 instCoeTCOfCoe_1
+1000 instCoeTOfCoeDep
+1000 instCoeTOfCoeHTCT
+1000 instCoeTailIntOfIntCast
+1000 instCoeTailNatOfNatCast
+1000 instCommutativeISizeHAdd
+1000 instCommutativeISizeHAnd
+1000 instCommutativeISizeHMul
+1000 instCommutativeISizeHOr
+1000 instCommutativeISizeHXor
+1000 instCommutativeInt16HAdd
+1000 instCommutativeInt16HAnd
+1000 instCommutativeInt16HMul
+1000 instCommutativeInt16HOr
+1000 instCommutativeInt16HXor
+1000 instCommutativeInt32HAdd
+1000 instCommutativeInt32HAnd
+1000 instCommutativeInt32HMul
+1000 instCommutativeInt32HOr
+1000 instCommutativeInt32HXor
+1000 instCommutativeInt64HAdd
+1000 instCommutativeInt64HAnd
+1000 instCommutativeInt64HMul
+1000 instCommutativeInt64HOr
+1000 instCommutativeInt64HXor
+1000 instCommutativeInt8HAdd
+1000 instCommutativeInt8HAnd
+1000 instCommutativeInt8HMul
+1000 instCommutativeInt8HOr
+1000 instCommutativeInt8HXor
+1000 instCommutativeUInt16HAdd
+1000 instCommutativeUInt16HAnd
+1000 instCommutativeUInt16HMul
+1000 instCommutativeUInt16HOr
+1000 instCommutativeUInt16HXor
+1000 instCommutativeUInt32HAdd
+1000 instCommutativeUInt32HAnd
+1000 instCommutativeUInt32HMul
+1000 instCommutativeUInt32HOr
+1000 instCommutativeUInt32HXor
+1000 instCommutativeUInt64HAdd
+1000 instCommutativeUInt64HAnd
+1000 instCommutativeUInt64HMul
+1000 instCommutativeUInt64HOr
+1000 instCommutativeUInt64HXor
+1000 instCommutativeUInt8HAdd
+1000 instCommutativeUInt8HAnd
+1000 instCommutativeUInt8HMul
+1000 instCommutativeUInt8HOr
+1000 instCommutativeUInt8HXor
+1000 instCommutativeUSizeHAdd
+1000 instCommutativeUSizeHAnd
+1000 instCommutativeUSizeHMul
+1000 instCommutativeUSizeHOr
+1000 instCommutativeUSizeHXor
+1000 instComplementISize
+1000 instComplementInt16
+1000 instComplementInt32
+1000 instComplementInt64
+1000 instComplementInt8
+1000 instComplementUInt16
+1000 instComplementUInt32
+1000 instComplementUInt64
+1000 instComplementUInt8
+1000 instComplementUSize
+1000 instDecidableAnd
+1000 instDecidableCond
+1000 instDecidableDite
+1000 instDecidableEqBitVec
+1000 instDecidableEqBool
+1000 instDecidableEqChar
+1000 instDecidableEqDyadic
+1000 instDecidableEqEmpty
+1000 instDecidableEqFin
+1000 instDecidableEqFloat
+1000 instDecidableEqFloat32
+1000 instDecidableEqISize
+1000 instDecidableEqInt16
+1000 instDecidableEqInt32
+1000 instDecidableEqInt64
+1000 instDecidableEqInt8
+1000 instDecidableEqList
+1000 instDecidableEqNat
+1000 instDecidableEqOfIff
+1000 instDecidableEqOrdering
+1000 instDecidableEqPEmpty
+1000 instDecidableEqPLift
+1000 instDecidableEqPSigma
+1000 instDecidableEqPUnit
+1000 instDecidableEqProd
+1000 instDecidableEqRat
+1000 instDecidableEqRaw
+1000 instDecidableEqSigma
+1000 instDecidableEqString
+1000 instDecidableEqSum
+1000 instDecidableEqUInt16
+1000 instDecidableEqUInt32
+1000 instDecidableEqUInt64
+1000 instDecidableEqUInt8
+1000 instDecidableEqULift
+1000 instDecidableEqUSize
+1000 instDecidableEqVector
+1000 instDecidableFalse
+1000 instDecidableForall
+1000 instDecidableIff
+1000 instDecidableIsValidUTF8
+1000 instDecidableIte
+1000 instDecidableLeBitVec
+1000 instDecidableLtBitVec
+1000 instDecidableNot
+1000 instDecidableOr
+1000 instDecidablePredComp
+1000 instDecidableRelLe
+1000 instDecidableRelLt
+1000 instDecidableTrue
+1000 instDivFloat
+1000 instDivFloat32
+1000 instDivISize
+1000 instDivInt16
+1000 instDivInt32
+1000 instDivInt64
+1000 instDivInt8
+1000 instDivUInt16
+1000 instDivUInt32
+1000 instDivUInt64
+1000 instDivUInt8
+1000 instDivUSize
+1000 instForInListSliceOfMonad
+1000 instForInSubarrayOfMonad
+1000 instFunctorOption
+1000 instHAdd
+1000 instHAndOfAndOp
+1000 instHAndThenOfAndThen
+1000 instHAppendOfAppend
+1000 instHDiv
+1000 instHMod
+1000 instHModUInt16Nat
+1000 instHModUInt32Nat
+1000 instHModUInt64Nat
+1000 instHModUInt8Nat
+1000 instHModUSizeNat
+1000 instHMul
+1000 instHOrElseOfOrElse
+1000 instHOrOfOrOp
+1000 instHPow
+1000 instHSMul
+1000 instHShiftLeftOfShiftLeft
+1000 instHShiftRightOfShiftRight
+1000 instHSub
+1000 instHXorOfXorOp
+1000 instHasEquivOfSetoid
+1000 instHashable
+1000 instHashableArray
+1000 instHashableBool
+1000 instHashableChar
+1000 instHashableFin
+1000 instHashableISize
+1000 instHashableInt
+1000 instHashableInt16
+1000 instHashableInt32
+1000 instHashableInt64
+1000 instHashableInt8
+1000 instHashableList
+1000 instHashableNat
+1000 instHashableOption
+1000 instHashablePEmpty
+1000 instHashablePUnit
+1000 instHashableProd
+1000 instHashableRat
+1000 instHashableString
+1000 instHashableSubtype
+1000 instHashableUInt16
+1000 instHashableUInt32
+1000 instHashableUInt64
+1000 instHashableUInt8
+1000 instHashableUSize
+1000 instHomogeneousPowFloat
+1000 instHomogeneousPowFloat32
+1000 instIdempotentOpAnd
+1000 instIdempotentOpBoolAnd
+1000 instIdempotentOpBoolOr
+1000 instIdempotentOpISizeHAnd
+1000 instIdempotentOpISizeHOr
+1000 instIdempotentOpInt16HAnd
+1000 instIdempotentOpInt16HOr
+1000 instIdempotentOpInt32HAnd
+1000 instIdempotentOpInt32HOr
+1000 instIdempotentOpInt64HAnd
+1000 instIdempotentOpInt64HOr
+1000 instIdempotentOpInt8HAnd
+1000 instIdempotentOpInt8HOr
+1000 instIdempotentOpOr
+1000 instIdempotentOpUInt16HAnd
+1000 instIdempotentOpUInt16HOr
+1000 instIdempotentOpUInt32HAnd
+1000 instIdempotentOpUInt32HOr
+1000 instIdempotentOpUInt64HAnd
+1000 instIdempotentOpUInt64HOr
+1000 instIdempotentOpUInt8HAnd
+1000 instIdempotentOpUInt8HOr
+1000 instIdempotentOpUSizeHAnd
+1000 instIdempotentOpUSizeHOr
+1000 instInhabitedBool
+1000 instInhabitedEIO
+1000 instInhabitedEST
+1000 instInhabitedError
+1000 instInhabitedExcept
+1000 instInhabitedExceptTOfMonad
+1000 instInhabitedFloat
+1000 instInhabitedFloat32
+1000 instInhabitedForInStep
+1000 instInhabitedForall
+1000 instInhabitedForallOfMonad
+1000 instInhabitedISize
+1000 instInhabitedInt16
+1000 instInhabitedInt32
+1000 instInhabitedInt64
+1000 instInhabitedInt8
+1000 instInhabitedList
+1000 instInhabitedMProd
+1000 instInhabitedNat
+1000 instInhabitedNonScalar
+1000 instInhabitedNonemptyType
+1000 instInhabitedOfMonad
+1000 instInhabitedOption
+1000 instInhabitedOrdering
+1000 instInhabitedPNonScalar
+1000 instInhabitedPProd
+1000 instInhabitedPUnit
+1000 instInhabitedProd
+1000 instInhabitedProp
+1000 instInhabitedRat
+1000 instInhabitedRaw
+1000 instInhabitedRaw_1
+1000 instInhabitedReaderT
+1000 instInhabitedST
+1000 instInhabitedSort
+1000 instInhabitedStdGen
+1000 instInhabitedTask
+1000 instInhabitedThunk
+1000 instInhabitedTrue
+1000 instInhabitedUInt16
+1000 instInhabitedUInt32
+1000 instInhabitedUInt64
+1000 instInhabitedUInt8
+1000 instInhabitedULift
+1000 instInhabitedUSize
+1000 instIntCastInt
+1000 instIteratorLoopSubarrayIteratorIdOfMonad
+1000 instIteratorSubarrayIteratorId
+1000 instLEBitVec
+1000 instLEFin
+1000 instLEFloat
+1000 instLEFloat32
+1000 instLEISize
+1000 instLEInt16
+1000 instLEInt32
+1000 instLEInt64
+1000 instLEInt8
+1000 instLENat
+1000 instLEOption
+1000 instLEUInt16
+1000 instLEUInt32
+1000 instLEUInt64
+1000 instLEUInt8
+1000 instLEUSize
+1000 instLTBitVec
+1000 instLTFin
+1000 instLTFloat
+1000 instLTFloat32
+1000 instLTISize
+1000 instLTInt16
+1000 instLTInt32
+1000 instLTInt64
+1000 instLTInt8
+1000 instLTNat
+1000 instLTOption
+1000 instLTUInt16
+1000 instLTUInt32
+1000 instLTUInt64
+1000 instLTUInt8
+1000 instLTUSize
+1000 instLawfulApplicativeExcept
+1000 instLawfulApplicativeOption
+1000 instLawfulBEq
+1000 instLawfulCommIdentityISizeHAndNegOfNat
+1000 instLawfulCommIdentityISizeHMulOfNat
+1000 instLawfulCommIdentityISizeHOrOfNat
+1000 instLawfulCommIdentityISizeHXorOfNat
+1000 instLawfulCommIdentityInt16HAndNegOfNat
+1000 instLawfulCommIdentityInt16HMulOfNat
+1000 instLawfulCommIdentityInt16HOrOfNat
+1000 instLawfulCommIdentityInt16HXorOfNat
+1000 instLawfulCommIdentityInt32HAndNegOfNat
+1000 instLawfulCommIdentityInt32HMulOfNat
+1000 instLawfulCommIdentityInt32HOrOfNat
+1000 instLawfulCommIdentityInt32HXorOfNat
+1000 instLawfulCommIdentityInt64HAndNegOfNat
+1000 instLawfulCommIdentityInt64HMulOfNat
+1000 instLawfulCommIdentityInt64HOrOfNat
+1000 instLawfulCommIdentityInt64HXorOfNat
+1000 instLawfulCommIdentityInt8HAndNegOfNat
+1000 instLawfulCommIdentityInt8HMulOfNat
+1000 instLawfulCommIdentityInt8HOrOfNat
+1000 instLawfulCommIdentityInt8HXorOfNat
+1000 instLawfulCommIdentityUInt16HAndNegOfNat
+1000 instLawfulCommIdentityUInt16HMulOfNat
+1000 instLawfulCommIdentityUInt16HOrOfNat
+1000 instLawfulCommIdentityUInt16HXorOfNat
+1000 instLawfulCommIdentityUInt32HAndNegOfNat
+1000 instLawfulCommIdentityUInt32HMulOfNat
+1000 instLawfulCommIdentityUInt32HOrOfNat
+1000 instLawfulCommIdentityUInt32HXorOfNat
+1000 instLawfulCommIdentityUInt64HAndNegOfNat
+1000 instLawfulCommIdentityUInt64HMulOfNat
+1000 instLawfulCommIdentityUInt64HOrOfNat
+1000 instLawfulCommIdentityUInt64HXorOfNat
+1000 instLawfulCommIdentityUInt8HAndNegOfNat
+1000 instLawfulCommIdentityUInt8HMulOfNat
+1000 instLawfulCommIdentityUInt8HOrOfNat
+1000 instLawfulCommIdentityUInt8HXorOfNat
+1000 instLawfulCommIdentityUSizeHAndNegOfNat
+1000 instLawfulCommIdentityUSizeHMulOfNat
+1000 instLawfulCommIdentityUSizeHOrOfNat
+1000 instLawfulCommIdentityUSizeHXorOfNat
+1000 instLawfulFunctorExcept
+1000 instLawfulFunctorOption
+1000 instLawfulIdentityAndTrue
+1000 instLawfulIdentityBoolAndTrue
+1000 instLawfulIdentityBoolOrFalse
+1000 instLawfulIdentityISizeHAddOfNat
+1000 instLawfulIdentityInt16HAddOfNat
+1000 instLawfulIdentityInt32HAddOfNat
+1000 instLawfulIdentityInt64HAddOfNat
+1000 instLawfulIdentityInt8HAddOfNat
+1000 instLawfulIdentityOrFalse
+1000 instLawfulIdentityUInt16HAddOfNat
+1000 instLawfulIdentityUInt32HAddOfNat
+1000 instLawfulIdentityUInt64HAddOfNat
+1000 instLawfulIdentityUInt8HAddOfNat
+1000 instLawfulIdentityUSizeHAddOfNat
+1000 instLawfulMonadAttachEStateM
+1000 instLawfulMonadAttachExcept
+1000 instLawfulMonadAttachExceptTOfLawfulMonad
+1000 instLawfulMonadAttachReaderTOfLawfulMonad
+1000 instLawfulMonadAttachStateRefT'OfLawfulMonad
+1000 instLawfulMonadAttachStateTOfLawfulMonad
+1000 instLawfulMonadExcept
+1000 instLawfulMonadLiftT
+1000 instLawfulMonadLiftTOfLawfulMonadLift
+1000 instLawfulMonadOption
+1000 instLawfulMonadStateRefT'
+1000 instLawfulOrderLTISize
+1000 instLawfulOrderLTInt16
+1000 instLawfulOrderLTInt32
+1000 instLawfulOrderLTInt64
+1000 instLawfulOrderLTInt8
+1000 instLinearOrderPackageUInt16
+1000 instLinearOrderPackageUInt32
+1000 instLinearOrderPackageUInt64
+1000 instLinearOrderPackageUInt8
+1000 instLinearOrderPackageUSize
+1000 instMaxFloat
+1000 instMaxFloat32
+1000 instMaxISize
+1000 instMaxInt16
+1000 instMaxInt32
+1000 instMaxInt64
+1000 instMaxInt8
+1000 instMaxUInt16
+1000 instMaxUInt32
+1000 instMaxUInt64
+1000 instMaxUInt8
+1000 instMaxUSize
+1000 instMinFloat
+1000 instMinFloat32
+1000 instMinISize
+1000 instMinInt16
+1000 instMinInt32
+1000 instMinInt64
+1000 instMinInt8
+1000 instMinNat
+1000 instMinUInt16
+1000 instMinUInt32
+1000 instMinUInt64
+1000 instMinUInt8
+1000 instMinUSize
+1000 instModISize
+1000 instModInt16
+1000 instModInt32
+1000 instModInt64
+1000 instModInt8
+1000 instModUInt16
+1000 instModUInt32
+1000 instModUInt64
+1000 instModUInt8
+1000 instModUSize
+1000 instMonadAttachBaseIO
+1000 instMonadAttachEIO
+1000 instMonadAttachEST
+1000 instMonadAttachExcept
+1000 instMonadAttachExceptTOfMonad
+1000 instMonadAttachReaderTOfMonad
+1000 instMonadAttachST
+1000 instMonadAttachStateTOfMonad
+1000 instMonadBaseIO
+1000 instMonadControlExceptTOfMonad
+1000 instMonadControlOptionTOfMonad
+1000 instMonadControlReaderT
+1000 instMonadControlStateRefT'
+1000 instMonadControlTOfMonadControl
+1000 instMonadControlTOfPure
+1000 instMonadEIO
+1000 instMonadEST
+1000 instMonadEvalOfMonadLift
+1000 instMonadEvalT
+1000 instMonadEvalTOfMonadEval
+1000 instMonadExceptOfEIO
+1000 instMonadExceptOfEST
+1000 instMonadExceptOfExcept
+1000 instMonadExceptOfExceptT
+1000 instMonadExceptOfExceptTOfMonad
+1000 instMonadExceptOfMonadExceptOf
+1000 instMonadExceptOfUnitOption
+1000 instMonadFinallyBaseIO
+1000 instMonadFinallyEIO
+1000 instMonadFinallyEST
+1000 instMonadFinallyST
+1000 instMonadFinallyStateRefT'
+1000 instMonadFunctorTOfMonadFunctor
+1000 instMonadLiftBaseIOEIO
+1000 instMonadLiftSTEST
+1000 instMonadLiftT
+1000 instMonadLiftTOfMonadLift
+1000 instMonadOption
+1000 instMonadReaderOfMonadReaderOf
+1000 instMonadReaderOfOfMonadLift
+1000 instMonadReaderOfReaderTOfMonad
+1000 instMonadST
+1000 instMonadStateOfMonadStateOf
+1000 instMonadStateOfOfMonadLift
+1000 instMonadStateOfStateTOfMonad
+1000 instMonadWithReaderOfMonadWithReaderOf
+1000 instMonadWithReaderOfOfMonadFunctor
+1000 instMonadWithReaderOfReaderT
+1000 instMulFloat
+1000 instMulFloat32
+1000 instMulISize
+1000 instMulInt16
+1000 instMulInt32
+1000 instMulInt64
+1000 instMulInt8
+1000 instMulNat
+1000 instMulUInt16
+1000 instMulUInt32
+1000 instMulUInt64
+1000 instMulUInt8
+1000 instMulUSize
+1000 instNatCastInt
+1000 instNatCastNat
+1000 instNatPowNat
+1000 instNeZeroNatHAdd
+1000 instNeZeroNatHAdd_1
+1000 instNeZeroNatHMul
+1000 instNeZeroNatIte
+1000 instNegFloat
+1000 instNegFloat32
+1000 instNegUInt16
+1000 instNegUInt32
+1000 instNegUInt64
+1000 instNegUInt8
+1000 instNegUSize
+1000 instNonemptyDynamic
+1000 instNonemptyFloat
+1000 instNonemptyFloat32
+1000 instNonemptyForall
+1000 instNonemptyMProd
+1000 instNonemptyOfInhabited
+1000 instNonemptyOfMonad
+1000 instNonemptyPProd
+1000 instNonemptyProd
+1000 instNonemptyTask
+1000 instNonemptyTypeName
+1000 instOfNat
+1000 instOfNatFloat
+1000 instOfNatFloat32
+1000 instOfNatNat
+1000 instOfScientificFloat
+1000 instOfScientificFloat32
+1000 instOrElseEIO
+1000 instOrElseOfAlternative
+1000 instOrOpISize
+1000 instOrOpInt16
+1000 instOrOpInt32
+1000 instOrOpInt64
+1000 instOrOpInt8
+1000 instOrOpUInt16
+1000 instOrOpUInt32
+1000 instOrOpUInt64
+1000 instOrOpUInt8
+1000 instOrOpUSize
+1000 instOrdBitVec
+1000 instOrdBool
+1000 instOrdChar
+1000 instOrdFin
+1000 instOrdInt
+1000 instOrdNat
+1000 instOrdOption
+1000 instOrdOrdering
+1000 instOrdSubtype
+1000 instPowISizeNat
+1000 instPowInt16Nat
+1000 instPowInt32Nat
+1000 instPowInt64Nat
+1000 instPowInt8Nat
+1000 instPowNat
+1000 instPowOfHomogeneousPow
+1000 instPowUInt16Nat
+1000 instPowUInt32Nat
+1000 instPowUInt64Nat
+1000 instPowUInt8Nat
+1000 instPowUSizeNat
+1000 instRandomGenStdGen
+1000 instReprAtomBool
+1000 instReprAtomChar
+1000 instReprAtomFloat
+1000 instReprAtomFloat32
+1000 instReprAtomISize
+1000 instReprAtomInt
+1000 instReprAtomInt16
+1000 instReprAtomInt32
+1000 instReprAtomInt64
+1000 instReprAtomInt8
+1000 instReprAtomNat
+1000 instReprAtomString
+1000 instReprAtomUInt16
+1000 instReprAtomUInt32
+1000 instReprAtomUInt64
+1000 instReprAtomUInt8
+1000 instReprAtomUSize
+1000 instReprBool
+1000 instReprChar
+1000 instReprDecidable
+1000 instReprEmpty
+1000 instReprExcept
+1000 instReprFin
+1000 instReprFloat
+1000 instReprFloat32
+1000 instReprISize
+1000 instReprId
+1000 instReprId_1
+1000 instReprInt16
+1000 instReprInt32
+1000 instReprInt64
+1000 instReprInt8
+1000 instReprIterator
+1000 instReprList
+1000 instReprListOfReprAtom
+1000 instReprNat
+1000 instReprOption
+1000 instReprOrdering
+1000 instReprPUnit
+1000 instReprProdOfReprTuple
+1000 instReprRat
+1000 instReprRaw
+1000 instReprRaw_1
+1000 instReprSigma
+1000 instReprSourceInfo
+1000 instReprStdGen
+1000 instReprString
+1000 instReprSubtype
+1000 instReprSum
+1000 instReprTupleOfRepr
+1000 instReprTupleProdOfRepr
+1000 instReprUInt16
+1000 instReprUInt32
+1000 instReprUInt64
+1000 instReprUInt8
+1000 instReprULift
+1000 instReprUSize
+1000 instReprUnit
+1000 instSTWorldEST
+1000 instSTWorldOfMonadLift
+1000 instSTWorldST
+1000 instSelfSliceSubarrayDataSubarray
+1000 instShiftLeftISize
+1000 instShiftLeftInt16
+1000 instShiftLeftInt32
+1000 instShiftLeftInt64
+1000 instShiftLeftInt8
+1000 instShiftLeftUInt16
+1000 instShiftLeftUInt32
+1000 instShiftLeftUInt64
+1000 instShiftLeftUInt8
+1000 instShiftLeftUSize
+1000 instShiftRightISize
+1000 instShiftRightInt16
+1000 instShiftRightInt32
+1000 instShiftRightInt64
+1000 instShiftRightInt8
+1000 instShiftRightUInt16
+1000 instShiftRightUInt32
+1000 instShiftRightUInt64
+1000 instShiftRightUInt8
+1000 instShiftRightUSize
+1000 instSizeOfForallUnit
+1000 instSizeOfNat
+1000 instSliceSizeListSliceData
+1000 instSliceableArrayNatSubarray
+1000 instSliceableArrayNatSubarray_1
+1000 instSliceableArrayNatSubarray_2
+1000 instSliceableArrayNatSubarray_3
+1000 instSliceableArrayNatSubarray_4
+1000 instSliceableArrayNatSubarray_5
+1000 instSliceableArrayNatSubarray_6
+1000 instSliceableArrayNatSubarray_7
+1000 instSliceableArrayNatSubarray_8
+1000 instSliceableListNatListSlice
+1000 instSliceableListNatListSlice_1
+1000 instSliceableListNatListSlice_2
+1000 instSliceableListNatListSlice_3
+1000 instSliceableListNatListSlice_4
+1000 instSliceableListNatListSlice_5
+1000 instSliceableListNatListSlice_6
+1000 instSliceableListNatListSlice_7
+1000 instSliceableListNatListSlice_8
+1000 instSliceableListSliceNat
+1000 instSliceableListSliceNat_1
+1000 instSliceableListSliceNat_2
+1000 instSliceableListSliceNat_3
+1000 instSliceableListSliceNat_4
+1000 instSliceableListSliceNat_5
+1000 instSliceableListSliceNat_6
+1000 instSliceableListSliceNat_7
+1000 instSliceableListSliceNat_8
+1000 instSliceableSubarrayNat
+1000 instSliceableSubarrayNat_1
+1000 instSliceableSubarrayNat_2
+1000 instSliceableSubarrayNat_3
+1000 instSliceableSubarrayNat_4
+1000 instSliceableSubarrayNat_5
+1000 instSliceableSubarrayNat_6
+1000 instSliceableSubarrayNat_7
+1000 instSliceableSubarrayNat_8
+1000 instStreamRawChar
+1000 instSubFloat
+1000 instSubFloat32
+1000 instSubISize
+1000 instSubInt16
+1000 instSubInt32
+1000 instSubInt64
+1000 instSubInt8
+1000 instSubNat
+1000 instSubUInt16
+1000 instSubUInt32
+1000 instSubUInt64
+1000 instSubUInt8
+1000 instSubUSize
+1000 instSubsingleton
+1000 instSubsingletonDecidable
+1000 instSubsingletonEmpty
+1000 instSubsingletonPEmpty
+1000 instSubsingletonPLift
+1000 instSubsingletonPUnit
+1000 instSubsingletonProd
+1000 instSubsingletonSquash
+1000 instSubsingletonStateM
+1000 instSubsingletonULift
+1000 instSymmEqBoolBeqTrueOfPartialEquivBEq
+1000 instToBoolBool
+1000 instToBoolOption
+1000 instToFormatArray
+1000 instToFormatList
+1000 instToFormatOption
+1000 instToFormatProd
+1000 instToFormatRaw
+1000 instToStringArray
+1000 instToStringBool
+1000 instToStringByteArray
+1000 instToStringChar
+1000 instToStringDecidable
+1000 instToStringExcept
+1000 instToStringFin
+1000 instToStringFloat
+1000 instToStringFloat32
+1000 instToStringFloatArray
+1000 instToStringFormat
+1000 instToStringISize
+1000 instToStringId
+1000 instToStringId_1
+1000 instToStringInt
+1000 instToStringInt16
+1000 instToStringInt32
+1000 instToStringInt64
+1000 instToStringInt8
+1000 instToStringIterator
+1000 instToStringList
+1000 instToStringNat
+1000 instToStringOption
+1000 instToStringPUnit
+1000 instToStringProd
+1000 instToStringRat
+1000 instToStringRaw
+1000 instToStringRaw_1
+1000 instToStringSigma
+1000 instToStringString
+1000 instToStringSubtype
+1000 instToStringSum
+1000 instToStringUInt16
+1000 instToStringUInt32
+1000 instToStringUInt64
+1000 instToStringUInt8
+1000 instToStringULift
+1000 instToStringUSize
+1000 instTransEq
+1000 instTransEq_1
+1000 instTransIff
+1000 instWeaklyLawfulMonadAttachEStateM
+1000 instWeaklyLawfulMonadAttachExcept
+1000 instWeaklyLawfulMonadAttachExceptTOfLawfulMonad
+1000 instWeaklyLawfulMonadAttachOfLawfulMonad
+1000 instWeaklyLawfulMonadAttachReaderTOfLawfulMonad
+1000 instWeaklyLawfulMonadAttachStateRefT'OfLawfulMonad
+1000 instWeaklyLawfulMonadAttachStateTOfLawfulMonad
+1000 instXorOpISize
+1000 instXorOpInt16
+1000 instXorOpInt32
+1000 instXorOpInt64
+1000 instXorOpInt8
+1000 instXorOpUInt16
+1000 instXorOpUInt32
+1000 instXorOpUInt64
+1000 instXorOpUInt8
+1000 instXorOpUSize
+1000 monadFunctorRefl
+1000 optionCoe
+1000 subtypeCoe
+1000 thunkCoe
+10000 Lean.Grind.CommRing.OfCommSemiring.instAddQ
+10000 Lean.Grind.CommRing.OfCommSemiring.instHPowQNat
+10000 Lean.Grind.CommRing.OfCommSemiring.instIntCastQ
+10000 Lean.Grind.CommRing.OfCommSemiring.instMulQ
+10000 Lean.Grind.CommRing.OfCommSemiring.instNatCastQ
+10000 Lean.Grind.CommRing.OfCommSemiring.instNegQ
+10000 Lean.Grind.CommRing.OfCommSemiring.instOfNatQ
+10000 Lean.Grind.CommRing.OfCommSemiring.instSubQ
+10000 Lean.Grind.CommRing.OfCommSemiring.ofCommSemiring
+10000 Lean.Grind.Ring.OfSemiring.instIsCharPQOfAddRightCancel
+10000 Lean.Grind.Ring.OfSemiring.instIsPreorderQ
+10000 Lean.Grind.Ring.OfSemiring.instLEQOfOrderedAdd
+10000 Lean.Grind.Ring.OfSemiring.instLTQOfOrderedAdd
+10000 Lean.Grind.Ring.OfSemiring.instNoNatZeroDivisorsQOfAddRightCancel
+10000 Lean.Grind.Ring.OfSemiring.instOrderedAddQ
+10000 Lean.Grind.Ring.OfSemiring.instOrderedRingQOfLawfulOrderLTOfExistsAddOfLT
+1100 instSMulOfMul
+200 One.ofOfNat1
+200 Zero.ofOfNat0
+300 One.toOfNat1
+300 Zero.toOfNat0
+500 instBEqOfDecidableEq
+500 instForInOfForIn'
+class Add add
+class Alternative toApplicative failure orElse
+class AndOp and
+class AndThen andThen
+class Append append
+class Applicative toFunctor toPure toSeq toSeqLeft toSeqRight
+class BEq beq
+class Bind bind
+class Coe coe
+class CoeDep coe
+class CoeFun coe
+class CoeHTC coe
+class CoeHTCT coe
+class CoeHead coe
+class CoeOTC coe
+class CoeOut coe
+class CoeSort coe
+class CoeT coe
+class CoeTC coe
+class CoeTail coe
+class Complement complement
+class Decidable decide reflects_decide
+class Div div
+class Dvd dvd
+class EStateM.Backtrackable save restore
+class EmptyCollection emptyCollection
+class EquivBEq toPartialEquivBEq toReflBEq
+class ForIn forIn
+class ForIn' forIn'
+class ForM forM
+class Functor map mapConst
+class GetElem getElem
+class GetElem? toGetElem getElem? getElem!
+class HAdd hAdd
+class HAnd hAnd
+class HAndThen hAndThen
+class HAppend hAppend
+class HDiv hDiv
+class HMod hMod
+class HMul hMul
+class HOr hOr
+class HOrElse hOrElse
+class HPow hPow
+class HSMul hSMul
+class HShiftLeft hShiftLeft
+class HShiftRight hShiftRight
+class HSub hSub
+class HXor hXor
+class HasEquiv Equiv
+class HasSSubset SSubset
+class HasSubset Subset
+class Hashable hash
+class HomogeneousPow pow
+class Inhabited default
+class Insert insert
+class IntCast intCast
+class Inter inter
+class Inv inv
+class LE le
+class LT lt
+class LawfulApplicative toLawfulFunctor seqLeft_eq seqRight_eq pure_seq map_pure seq_pure seq_assoc
+class LawfulBEq toReflBEq eq_of_beq
+class LawfulFunctor map_const id_map comp_map
+class LawfulGetElem getElem?_def getElem!_def
+class LawfulHashable hash_eq
+class LawfulMonad toLawfulApplicative bind_pure_comp bind_map pure_bind bind_assoc
+class LawfulMonadAttach toWeaklyLawfulMonadAttach canReturn_map_imp
+class LawfulMonadLift monadLift_pure monadLift_bind
+class LawfulMonadLiftT monadLift_pure monadLift_bind
+class LawfulSingleton insert_empty_eq
+class Lean.Data.AC.ContextInformation isNeutral isComm isIdem
+class Lean.Data.AC.EvalInformation arbitrary evalOp evalVar
+class Lean.Grind.AddCommGroup toAddCommMonoid toNeg toSub neg_add_cancel sub_eq_add_neg
+class Lean.Grind.AddCommMonoid toZero toAdd add_zero add_comm add_assoc
+class Lean.Grind.AddRightCancel add_right_cancel
+class Lean.Grind.CommRing toRing mul_comm
+class Lean.Grind.CommSemiring toSemiring mul_comm
+class Lean.Grind.ExistsAddOfLT exists_add_of_le
+class Lean.Grind.Field toCommRing toInv toDiv zpow div_eq_mul_inv zero_ne_one inv_zero mul_inv_cancel zpow_zero zpow_succ zpow_neg
+class Lean.Grind.IntModule toAddCommGroup nsmul zsmul zero_zsmul one_zsmul add_zsmul zsmul_natCast_eq_nsmul
+class Lean.Grind.IsCharP ofNat_ext_iff
+class Lean.Grind.LawfulOfScientific ofScientific_def
+class Lean.Grind.NatModule toAddCommMonoid nsmul zero_nsmul add_one_nsmul
+class Lean.Grind.NoNatZeroDivisors no_nat_zero_divisors
+class Lean.Grind.OrderedAdd add_le_left_iff
+class Lean.Grind.OrderedRing toOrderedAdd zero_lt_one mul_lt_mul_of_pos_left mul_lt_mul_of_pos_right
+class Lean.Grind.PowIdentity pow_eq
+class Lean.Grind.Ring toSemiring toNeg toSub intCast zsmul neg_add_cancel sub_eq_add_neg neg_zsmul zsmul_natCast_eq_nsmul intCast_ofNat intCast_neg
+class Lean.Grind.Semiring toAdd toMul natCast ofNat nsmul npow add_zero add_comm add_assoc mul_assoc mul_one one_mul left_distrib right_distrib zero_mul mul_zero pow_zero pow_succ ofNat_succ ofNat_eq_natCast nsmul_eq_natCast_mul
+class Lean.Grind.ToInt
+class Lean.MonadNameGenerator getNGen setNGen
+class Lean.MonadQuotation toMonadRef getCurrMacroScope getContext withFreshMacroScope
+class Lean.MonadRef getRef withRef
+class Lean.Order.CCPO toPartialOrder has_csup
+class Lean.Order.CompleteLattice toPartialOrder has_sup
+class Lean.Order.MonadTail instCCPO bind_mono_right
+class Lean.Order.MonoBind bind_mono_left bind_mono_right
+class Lean.Order.PartialOrder rel rel_refl rel_trans rel_antisymm
+class Lean.Quote quote
+class Max max
+class Membership mem
+class Min min
+class Mod mod
+class Monad toApplicative toBind
+class MonadAttach CanReturn attach
+class MonadControl stM liftWith restoreM
+class MonadControlT stM liftWith restoreM
+class MonadEval monadEval
+class MonadEvalT monadEval
+class MonadExcept throw tryCatch
+class MonadExceptOf throw tryCatch
+class MonadFinally tryFinally'
+class MonadFunctor monadMap
+class MonadFunctorT monadMap
+class MonadLift monadLift
+class MonadLiftT monadLift
+class MonadReader read
+class MonadReaderOf read
+class MonadShareCommon withShareCommon
+class MonadState get set modifyGet
+class MonadStateOf get set modifyGet
+class MonadWithReader withReader
+class MonadWithReaderOf withReader
+class Mul mul
+class NatCast natCast
+class NatPow pow
+class NeZero out
+class Neg neg
+class Nonempty
+class OfNat ofNat
+class OfScientific ofScientific
+class One one
+class OrElse orElse
+class OrOp or
+class Ord compare
+class PartialEquivBEq symm trans
+class Pow pow
+class Pure pure
+class RandomGen range next split
+class ReflBEq rfl
+class Repr reprPrec
+class ReprAtom
+class ReprTuple reprTuple
+class SDiff sdiff
+class SMul smul
+class STWorld
+class Sep sep
+class Seq seq
+class SeqLeft seqLeft
+class SeqRight seqRight
+class Setoid r iseqv
+class ShiftLeft shiftLeft
+class ShiftRight shiftRight
+class Singleton singleton
+class SizeOf sizeOf
+class Std.Antisymm antisymm
+class Std.Associative assoc
+class Std.Asymm asymm
+class Std.Commutative comm
+class Std.Format.MonadPrettyFormat pushOutput pushNewline currColumn startTag endTags
+class Std.IdempotentOp idempotent
+class Std.Identity toLeftIdentity
+class Std.Internal.LawfulMonadLiftBindFunction liftBind_pure liftBind_bind
+class Std.Internal.LawfulMonadLiftFunction lift_pure lift_bind
+class Std.Irrefl irrefl
+class Std.IsLinearOrder toIsPartialOrder le_total
+class Std.IsLinearPreorder toIsPreorder le_total
+class Std.IsPartialOrder toIsPreorder le_antisymm
+class Std.IsPreorder le_refl le_trans
+class Std.Iterator IsPlausibleStep step
+class Std.IteratorAccess nextAtIdx?
+class Std.IteratorLoop forIn
+class Std.Iterators.Finite wf
+class Std.Iterators.Productive wf
+class Std.LawfulBEqCmp compare_eq_iff_beq
+class Std.LawfulCommIdentity toLawfulIdentity
+class Std.LawfulDeterministicIterator isPlausibleStep_eq_eq
+class Std.LawfulEqCmp toReflCmp eq_of_compare
+class Std.LawfulIdentity toIdentity toLawfulLeftIdentity toLawfulRightIdentity
+class Std.LawfulIteratorLoop lawful
+class Std.LawfulLeftIdentity toLeftIdentity left_id
+class Std.LawfulOrderBEq beq_iff_le_and_ge
+class Std.LawfulOrderInf le_min_iff
+class Std.LawfulOrderLT lt_iff
+class Std.LawfulOrderLeftLeaningMax max_eq_left max_eq_right
+class Std.LawfulOrderLeftLeaningMin min_eq_left min_eq_right
+class Std.LawfulOrderMax toMaxEqOr toLawfulOrderSup
+class Std.LawfulOrderMin toMinEqOr toLawfulOrderInf
+class Std.LawfulOrderOrd isLE_compare isGE_compare
+class Std.LawfulOrderSup max_le_iff
+class Std.LawfulRightIdentity toRightIdentity right_id
+class Std.LeftIdentity
+class Std.LinearOrderPackage toLinearPreorderPackage le_antisymm toMin toMax toLawfulOrderMin toLawfulOrderMax
+class Std.LinearPreorderPackage toPreorderPackage toOrd toLawfulOrderOrd le_total
+class Std.MaxEqOr max_eq_or
+class Std.MinEqOr min_eq_or
+class Std.OrientedCmp eq_swap
+class Std.PRange.InfinitelyUpwardEnumerable isSome_succ?
+class Std.PRange.LawfulUpwardEnumerable ne_of_lt succMany?_zero succMany?_add_one
+class Std.PRange.LawfulUpwardEnumerableLE le_iff
+class Std.PRange.LawfulUpwardEnumerableLT lt_iff
+class Std.PRange.LawfulUpwardEnumerableLeast? least?_le
+class Std.PRange.Least? least?
+class Std.PRange.LinearlyUpwardEnumerable eq_of_succ?_eq
+class Std.PRange.UpwardEnumerable succ? succMany?
+class Std.PRange.UpwardEnumerable.Map.PreservesLE le_iff
+class Std.PRange.UpwardEnumerable.Map.PreservesLT lt_iff
+class Std.PRange.UpwardEnumerable.Map.PreservesLeast? map_least?
+class Std.PRange.UpwardEnumerable.Map.PreservesRxcSize size_eq
+class Std.PRange.UpwardEnumerable.Map.PreservesRxiSize size_eq
+class Std.PRange.UpwardEnumerable.Map.PreservesRxoSize size_eq
+class Std.PartialOrderPackage toPreorderPackage le_antisymm
+class Std.PreorderPackage toLE toLT toBEq toLawfulOrderLT toLawfulOrderBEq toIsPreorder decidableLE decidableLT
+class Std.Rcc.HasRcoIntersection intersection
+class Std.Rcc.LawfulRcoIntersection mem_intersection_iff
+class Std.Rcc.Sliceable mkSlice
+class Std.Rci.HasRcoIntersection intersection
+class Std.Rci.LawfulRcoIntersection mem_intersection_iff
+class Std.Rci.Sliceable mkSlice
+class Std.Rco.HasRcoIntersection intersection
+class Std.Rco.LawfulRcoIntersection mem_intersection_iff
+class Std.Rco.Sliceable mkSlice
+class Std.Refl refl
+class Std.ReflCmp compare_self
+class Std.Ric.HasRcoIntersection intersection
+class Std.Ric.LawfulRcoIntersection mem_intersection_iff
+class Std.Ric.Sliceable mkSlice
+class Std.RightIdentity
+class Std.Rii.Sliceable mkSlice
+class Std.Rio.HasRcoIntersection intersection
+class Std.Rio.LawfulRcoIntersection mem_intersection_iff
+class Std.Rio.Sliceable mkSlice
+class Std.Roc.HasRcoIntersection intersection
+class Std.Roc.LawfulRcoIntersection mem_intersection_iff
+class Std.Roc.Sliceable mkSlice
+class Std.Roi.HasRcoIntersection intersection
+class Std.Roi.LawfulRcoIntersection mem_intersection_iff
+class Std.Roi.Sliceable mkSlice
+class Std.Roo.HasRcoIntersection intersection
+class Std.Roo.LawfulRcoIntersection mem_intersection_iff
+class Std.Roo.Sliceable mkSlice
+class Std.Rxc.HasSize size
+class Std.Rxc.IsAlwaysFinite finite
+class Std.Rxc.LawfulHasSize size_eq_zero_of_not_le size_eq_one_of_succ?_eq_none size_eq_succ_of_succ?_eq_some
+class Std.Rxi.HasSize size
+class Std.Rxi.IsAlwaysFinite finite
+class Std.Rxi.LawfulHasSize size_eq_one_of_succ?_eq_none size_eq_succ_of_succ?_eq_some
+class Std.Rxo.HasSize size
+class Std.Rxo.IsAlwaysFinite finite
+class Std.Rxo.LawfulHasSize size_eq_zero_of_not_le size_eq_one_of_succ?_eq_none size_eq_succ_of_succ?_eq_some
+class Std.Slice.LawfulSliceSize lawful
+class Std.Slice.Self eq
+class Std.Slice.SliceSize size
+class Std.Stream next?
+class Std.Symm symm
+class Std.ToFormat format
+class Std.ToIterator iterMInternal
+class Std.ToStream toStream
+class Std.Total total
+class Std.TransCmp toOrientedCmp isLE_trans
+class Std.Trichotomous trichotomous
+class String.Slice.Pattern.BackwardPattern skipSuffix? skipSuffixOfNonempty? endsWith
+class String.Slice.Pattern.ForwardPattern skipPrefix? skipPrefixOfNonempty? startsWith
+class String.Slice.Pattern.LawfulBackwardPattern skipSuffixOfNonempty?_eq endsWith_eq
+class String.Slice.Pattern.LawfulForwardPattern skipPrefixOfNonempty?_eq startsWith_eq
+class String.Slice.Pattern.Model.LawfulBackwardPatternModel toLawfulBackwardPattern skipSuffix?_eq_some_iff
+class String.Slice.Pattern.Model.LawfulForwardPatternModel toLawfulForwardPattern skipPrefix?_eq_some_iff
+class String.Slice.Pattern.Model.LawfulToBackwardSearcherModel isValidRevSearchFrom_toList
+class String.Slice.Pattern.Model.LawfulToForwardSearcherModel isValidSearchFrom_toList
+class String.Slice.Pattern.Model.NoPrefixPatternModel eq_empty
+class String.Slice.Pattern.Model.NoSuffixPatternModel eq_empty
+class String.Slice.Pattern.Model.PatternModel Matches
+class String.Slice.Pattern.Model.StrictPatternModel not_matches_empty
+class String.Slice.Pattern.StrictBackwardPattern ne_endPos
+class String.Slice.Pattern.StrictForwardPattern ne_startPos
+class String.Slice.Pattern.ToBackwardSearcher toSearcher
+class String.Slice.Pattern.ToForwardSearcher toSearcher
+class String.ToSlice toSlice
+class Sub sub
+class Subsingleton allEq
+class ToBool toBool
+class ToString toString
+class Trans trans
+class TypeName data
+class Union union
+class WeaklyLawfulMonadAttach map_attach
+class WellFoundedRelation rel wf
+class XorOp xor
+class Zero zero
+class _private.Init.Data.Range.Polymorphic.SInt.0.HasModel encode decode encode_decode decode_encode le_iff_encode_le lt_iff_encode_lt
+structure And left right
+structure Array toList
+structure Array.Mem val
+structure Array.Perm toList
+structure BitVec toFin
+structure BitVec.DivModArgs n d
+structure BitVec.DivModState wn wr q r
+structure BitVec.DivModState.Lawful hwrn hdPos hrLtDivisor hrWidth hqWidth hdiv
+structure BitVec.DivModState.Poised toLawful hwn_lt
+structure ByteArray data
+structure ByteArray.Iterator array idx
+structure Char val valid
+structure Equivalence refl symm trans
+structure Fin val isLt
+structure Float toModel
+structure Float.Model toBits valid
+structure Float.Model.Format mantissaBitsWithoutImplicit hm exponentBits he
+structure Float.Model.Format.Valid eq_packedNaN
+structure Float.Model.UnpackedFloat.ExtendedMantissa mantissa roundBit stickyBit
+structure Float32 toModel
+structure Float32.Model toBits valid
+structure FloatArray data
+structure IO.AccessRight read write execution
+structure IO.CancelToken promise setRef
+structure IO.FS.DirEntry root fileName
+structure IO.FS.Metadata accessed modified byteSize type numLinks
+structure IO.FS.Stream flush read write getLine putStr isTty
+structure IO.FS.Stream.Buffer data pos
+structure IO.FS.SystemTime sec nsec
+structure IO.FileRight user group other
+structure IO.Process.Child stdin stdout stderr
+structure IO.Process.Output exitCode stdout stderr
+structure IO.Process.SpawnArgs toStdioConfig cmd args cwd env inheritEnv setsid
+structure IO.Process.StdioConfig stdin stdout stderr
+structure IO.Promise prom h
+structure ISize toUSize
+structure Iff mp mpr
+structure Int16 toUInt16
+structure Int32 toUInt32
+structure Int64 toUInt64
+structure Int8 toUInt8
+structure Lean.Data.AC.Context op assoc comm idem vars arbitrary
+structure Lean.Data.AC.Variable value neutral
+structure Lean.Grind.AC.Context vars op
+structure Lean.Grind.CommRing.PolyQ num den
+structure Lean.Grind.CommRing.Power x k
+structure Lean.Grind.Config trace markInstances lax suggestions locals splits ematch gen genLocal instances matchEqs splitMatch splitIte splitIndPred splitImp canonHeartbeats ext extAll etaStruct funext lookahead verbose clean qlia mbtc zetaDelta zeta distrib ring ringSteps ringMaxDegree linarith lia liaSteps hom ac acSteps exp abstractProof inj order min detailed useSorry revert funCC reducible maxSuggestions
+structure Lean.Grind.ConfigInteractive toConfig
+structure Lean.Grind.CutsatConfig toNoopConfig
+structure Lean.Grind.GrobnerConfig toNoopConfig
+structure Lean.Grind.LinarithConfig toNoopConfig
+structure Lean.Grind.NoopConfig toConfig
+structure Lean.Grind.OrderConfig toNoopConfig
+structure Lean.Loop
+structure Lean.Macro.Context methods quotContext currMacroScope currRecDepth maxRecDepth ref
+structure Lean.Macro.Methods expandMacro? getCurrNamespace hasDecl resolveNamespace resolveGlobalName
+structure Lean.Macro.State macroScope traceMsgs expandedMacroDecls
+structure Lean.MacroScopesView name imported ctx scopes
+structure Lean.Meta.ApplyConfig newGoals synthAssignedInstances allowSynthFailures approx
+structure Lean.Meta.Command.ReduceConfig types proofs implicits transparency smartUnfolding check ignoreStuckTC
+structure Lean.Meta.DSimp.Config zeta beta eta etaStruct iota proj decide autoUnfold failIfUnchanged unfoldPartialApp zetaDelta index zetaUnused zetaHave locals instances
+structure Lean.Meta.ExtractLetsConfig proofs types implicits descend underBinder usedOnly merge useContext onlyGivenNames preserveBinderNames lift
+structure Lean.Meta.LiftLetsConfig toExtractLetsConfig
+structure Lean.Meta.Omega.OmegaConfig splitDisjunctions splitNatSub splitNatAbs splitMinMax
+structure Lean.Meta.Rewrite.Config transparency offsetCnstrs occs newGoals
+structure Lean.Meta.Simp.Config maxSteps maxDischargeDepth contextual memoize singlePass zeta beta eta etaStruct iota proj decide arith autoUnfold dsimp failIfUnchanged ground unfoldPartialApp zetaDelta index implicitDefEqProofs zetaUnused catchRuntime zetaHave letToHave congrConsts bitVecOfNat warnExponents suggestions maxSuggestions locals instances
+structure Lean.Meta.Simp.ConfigCtx toConfig
+structure Lean.Meta.Simp.NormCastConfig toConfig
+structure Lean.Module header commands
+structure Lean.NameGenerator namePrefix idx
+structure Lean.Omega.Constraint lowerBound upperBound
+structure Lean.Omega.LinearCombo const coeffs
+structure Lean.Parser.Category
+structure Lean.Parser.Tactic.ConstructorConfig first
+structure Lean.Parser.Tactic.DecideConfig kernel native zetaReduce revert
+structure Lean.Parser.Tactic.ImpossibleConfig levels
+structure Lean.Parser.Tactic.LibrarySearchConfig grind try? star all
+structure Lean.Syntax.SepArray elemsAndSeps
+structure Lean.Syntax.TSepArray elemsAndSeps
+structure Lean.TSyntax raw
+structure Lean.Try.Config main name targetOnly max missing only harder merge wrapWithBy
+structure MProd fst snd
+structure Nat.Internal.Linear.ExprCnstr eq lhs rhs
+structure Nat.Internal.Linear.PolyCnstr eq lhs rhs
+structure NonScalar val
+structure PLift down
+structure PProd fst snd
+structure PSigma fst snd
+structure PULift down
+structure Prod fst snd
+structure Rat num den den_nz reduced
+structure ST.Out val state
+structure ST.Ref ref h
+structure ShareCommon.StateFactoryBuilder Map mkMap mapFind? mapInsert Set mkSet setFind? setInsert
+structure ShareCommon.StateFactoryImpl Map Set mkState mapFind? mapInsert setFind? setInsert
+structure Sigma fst snd
+structure Std.Iter internalState
+structure Std.Iter.Partial it
+structure Std.Iter.Total it
+structure Std.IterM internalState
+structure Std.IterM.Partial it
+structure Std.IterM.TerminationMeasures.Finite it
+structure Std.IterM.TerminationMeasures.Productive it
+structure Std.IterM.Total it
+structure Std.IteratorLoop.WithWF it acc
+structure Std.Iterators.FinitenessRelation Rel wf subrelation
+structure Std.Iterators.PostconditionT Property operation
+structure Std.Iterators.ProductivenessRelation Rel wf subrelation
+structure Std.Iterators.Types.Attach inner invariant
+structure Std.Iterators.Types.FilterMap inner
+structure Std.Iterators.Types.Flatten it₁ it₂
+structure Std.Iterators.Types.ListIterator list
+structure Std.Iterators.Types.Take countdown inner finite
+structure Std.Iterators.Types.ULiftIterator inner
+structure Std.Legacy.Range start stop step step_pos
+structure Std.PRange.UpwardEnumerable.Map toFun injective succ?_toFun succMany?_toFun
+structure Std.Packages.LinearOrderOfLEArgs toLinearPreorderOfLEArgs le_antisymm min max min_eq max_eq
+structure Std.Packages.LinearOrderOfOrdArgs toLinearPreorderOfOrdArgs eq_of_compare min max min_eq max_eq
+structure Std.Packages.LinearPreorderOfLEArgs toPreorderOfLEArgs ord le_total isLE_compare isGE_compare
+structure Std.Packages.LinearPreorderOfOrdArgs ord transOrd le lawfulOrderOrd decidableLE lt lt_iff decidableLT beq beq_iff
+structure Std.Packages.PartialOrderOfLEArgs toPreorderOfLEArgs le_antisymm
+structure Std.Packages.PreorderOfLEArgs le decidableLE lt beq lt_iff decidableLT beq_iff_le_and_ge le_refl le_trans
+structure Std.Queue eList dList
+structure Std.Rcc lower upper
+structure Std.Rci lower
+structure Std.Rco lower upper
+structure Std.Ric upper
+structure Std.Rii
+structure Std.Rio upper
+structure Std.Roc lower upper
+structure Std.Roi lower
+structure Std.Roo lower upper
+structure Std.Rxc.Iterator next upperBound
+structure Std.Rxi.Iterator next
+structure Std.Rxo.Iterator next upperBound
+structure Std.Slice internalRepresentation
+structure Std.Slice.Internal.ListSliceData list stop
+structure Std.Slice.Internal.SubarrayData array start stop start_le_stop stop_le_array_size
+structure StdGen s1 s2
+structure String toByteArray isValidUTF8
+structure String.Legacy.Iterator s i
+structure String.Pos offset isValid
+structure String.Pos.Down inner
+structure String.Pos.Raw byteIdx
+structure String.Pos.Raw.IsValid le_rawEndPos isValidUTF8_extract_zero
+structure String.Pos.Raw.IsValidForSlice le_rawEndPos isValid_offsetBy
+structure String.Pos.Splits eq_append offset_eq_rawEndPos
+structure String.Slice str startInclusive endExclusive startInclusive_le_endExclusive
+structure String.Slice.ByteIterator s offset
+structure String.Slice.Pattern.Model.IsLongestMatch isMatch not_isMatch
+structure String.Slice.Pattern.Model.IsLongestMatchAt le isLongestMatch_sliceFrom
+structure String.Slice.Pattern.Model.IsLongestRevMatch isRevMatch not_isRevMatch
+structure String.Slice.Pattern.Model.IsLongestRevMatchAt le isLongestRevMatch_sliceTo
+structure String.Slice.Pattern.Model.IsMatch matches_copy
+structure String.Slice.Pattern.Model.IsRevMatch matches_copy
+structure String.Slice.Pattern.Model.MatchesAt exists_isLongestMatchAt
+structure String.Slice.Pattern.Model.RevMatchesAt exists_isLongestRevMatchAt
+structure String.Slice.Pattern.ToBackwardSearcher.DefaultBackwardSearcher currPos
+structure String.Slice.Pattern.ToForwardSearcher.DefaultForwardSearcher currPos
+structure String.Slice.Pos offset isValidForSlice
+structure String.Slice.Pos.Down inner
+structure String.Slice.Pos.Splits eq_append offset_eq_rawEndPos
+structure String.Slice.PosIterator currPos
+structure String.Slice.RevByteIterator s offset hinv
+structure String.Slice.RevPosIterator currPos
+structure String.Slice.Subslice startInclusive endExclusive startInclusive_le_endExclusive
+structure SubarrayIterator xs
+structure Substring.Raw str startPos stopPos
+structure Subtype val property
+structure System.FilePath toString
+structure Task get
+structure Thunk fn
+structure UInt16 toBitVec
+structure UInt32 toBitVec
+structure UInt64 toBitVec
+structure UInt8 toBitVec
+structure ULift down
+structure USize toBitVec
+structure Vector toArray size_toArray
+structure Vector.Mem val
+structure Vector.Perm toArray
+structure _private.Init.Data.Format.Basic.0.Std.Format.SpaceResult foundLine foundFlattenedHardLine space
+structure _private.Init.Data.Format.Basic.0.Std.Format.State out column
+structure _private.Init.Data.Format.Basic.0.Std.Format.WorkGroup fla flb items
+structure _private.Init.Data.Format.Basic.0.Std.Format.WorkItem f indent activeTags
+structure _private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.Invariants isEmpty_eq_false partialMatch isValidForSlice'
+structure _private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.IsTable size_le eq_prefixFunction
+structure _private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.PartialMatch stackPos_le_size needlePos_le_size needlePos_le_stackPos getElem_eq

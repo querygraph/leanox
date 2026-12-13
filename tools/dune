@@ -1,0 +1,25 @@
+(executable (name embed) (modules embed))
+(executable (name toolchain) (modules toolchain) (libraries unix))
+(executable
+ (name bench_reduce)
+ (modules bench_reduce)
+ (libraries leanox unix yojson))
+(executable
+ (name freeze)
+ (modules freeze)
+ (libraries leanox_core))
+
+(executable
+ (name bench_olean)
+ (modules bench_olean)
+ (libraries leanox unix))
+
+(executable
+ (name bench_scheduler)
+ (modules bench_scheduler)
+ (libraries leanox_core unix))
+
+(executable
+ (name check_headers)
+ (modules check_headers)
+ (libraries leanox unix))

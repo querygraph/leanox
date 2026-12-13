@@ -1,0 +1,175 @@
+open Leanox
+
+exception Rejected
+
+let usage =
+  "leanox check [options] FILE.(ndjson|olean) [DECL ...]\n\
+   leanox verify [options] FILE.lean [DECL ...]\n\
+   leanox build [options] [--ir DECL ...] -o DIR FILE.lean\n\
+   leanox native [options] FILE.lean\n\
+   leanox serve [options] FILE.lean\n\
+   leanox export [options] FILE.(lean|olean) [DECL ...] > FILE.ndjson\n\
+   leanox compile [options] -o OUTPUT FILE.(lean|olean|ndjson) DECL [DECL ...]\n\
+   leanox eval [options] FILE.(lean|olean|ndjson) DECL [NAT ...]"
+
+let main () =
+  let jobs = ref Parallel.capacity and fuel = ref 500000 and files = ref [] in
+  let includes = ref [] and prelude_roots = ref [] in
+  let ir = ref [] in
+  let no_axioms = ref false in
+  let output = ref None and source = ref false in
+  let oracle = ref false and native = ref false and prelude = ref None and root = ref None in
+  let args = [
+    "--version",Arg.Unit (fun () -> Printf.printf "leanox %s (Lean 4.36.0)\n" Config.version; exit 0)," print version and targeted Lean release";
+    "--ir",Arg.String (fun name -> ir := name :: !ir),"DECL include Lean interpreter code for a local entry in build (repeatable)";
+    "--no-axioms",Arg.Set no_axioms,"reject any axiom in the checked environment";
+    "--oracle",Arg.Set oracle,"also run the standard Lean checker";
+    "--native",Arg.Set native,"use the native source parser for eval or compile";
+    "-o",Arg.String (fun s -> output := Some s),"PATH executable path or module output directory";
+    "--emit-ml",Arg.Set source,"write OxCaml source instead of an executable";
+    "-I",Arg.String (fun path -> includes := path :: !includes),"DIR search path for imported .olean modules (repeatable)";
+    "-R",Arg.String (fun path -> root := Some path),"DIR native module root (default entry file directory)";
+    "--prelude-root",Arg.String (fun s -> prelude_roots := s :: !prelude_roots),"DECL include this .olean prelude dependency closure (repeatable)";
+    "--prelude",Arg.String (fun path -> prelude := Some path),"FILE replace native prelude with NDJSON or .olean";
+    "-j",Arg.Set_int jobs,"N maximum domains, including the caller";
+    "--fuel",Arg.Set_int fuel,"N kernel steps per declaration";
+  ] in
+  Arg.parse args (fun s -> files := s :: !files) usage;
+  if !jobs < 1 || !fuel < 1 then failwith "jobs and fuel must be positive";
+  let includes = List.rev !includes and prelude_roots = List.rev !prelude_roots in
+  let jobs = min !jobs Parallel.capacity and fuel = !fuel in
+  let start = Unix.gettimeofday () in
+  let run file label env =
+    let loaded = Unix.gettimeofday () in
+    let results = Kernel.run ~jobs ~fuel env in
+    let finish = Unix.gettimeofday () in
+    let errors = ref 0 and assumptions = ref 0 and imports = ref 0 in
+    Iarray.iter (fun (d:Env.decl) -> match d.kind with
+      | Axiom ->
+          incr assumptions;
+          if !no_axioms then Printf.eprintf "disallowed axiom %s\n" d.name
+      | Inductive _ | Quotient -> incr imports
+      | _ -> ()) env.decls;
+    Iarray.iter (function None -> () | Some (d,msg) ->
+      incr errors;
+      Printf.eprintf "%s (%s %d): %s: %s\n" file label d.Env.line d.name msg) results;
+    Printf.eprintf "%d declarations, %d errors, %d axioms, %d inductives/quotients\n"
+      (Iarray.length results) !errors !assumptions !imports;
+    Printf.eprintf "load %.4fs  kernel %.4fs  total %.4fs  max domains %d\n%!"
+      (loaded -. start) (finish -. loaded) (finish -. start) jobs;
+    if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
+  in
+  let exported file action path =
+    if includes <> [] || prelude_roots <> [] || !prelude <> None || !root <> None || !native then failwith "native options require native source input";
+    let env = if path = "-" then Export.read ~jobs stdin else Export.file ~jobs path in
+    if !oracle then Frontend.replay path;
+    run file "export line" env; action env
+  in
+  let emit ~export env =
+    (if !oracle then
+      Frontend.temp ".ndjson" (fun path ->
+        Out_channel.with_open_bin path (fun oc -> Emit.write ~jobs oc env);
+        Frontend.replay path;
+        if export then In_channel.with_open_bin path (fun ic ->
+          let buf = Bytes.create 65536 in
+          let rec copy () = match input ic buf 0 (Bytes.length buf) with
+            | 0 -> () | n -> Stdlib.output stdout buf 0 n; copy ()
+          in copy ()))
+    else if export then Emit.write ~jobs stdout env)
+  in
+  let compiled_module ?(export=false) file roots action =
+    if prelude_roots <> [] || !native || !root <> None || !prelude <> None then
+      failwith "native source flags do not apply to .olean input";
+    let metadata = Option.map (fun _ -> Olean_extensions.for_compilation ~jobs) !output in
+    let env,inputs = Olean.load ~jobs ~includes ~roots ?metadata file in
+    Option.iter (fun out ->
+      if Sys.file_exists out && List.mem (Unix.realpath out) inputs then
+        failwith "refusing to overwrite an input module") !output;
+    run file "environment position" env;
+    emit ~export env;
+    action env
+  in
+  let binary file = Filename.check_suffix file ".olean" in
+  let standalone ?(export=false) file action =
+    let project = Project.load ~jobs ?root:!root ~includes file in
+    Option.iter (fun path ->
+      if Sys.file_exists path then begin
+        let out = Unix.realpath path in
+        if Iarray.exists (fun (src:Project.source) -> src.path = out) project.sources then
+          failwith "refusing to overwrite a source module"
+      end) !output;
+    let protect path = Option.iter (fun output ->
+      if Sys.file_exists output && Unix.realpath output = Unix.realpath path then
+        failwith "refusing to overwrite an input module") !output in
+    let env = Native.elaborate ~jobs ~fuel ?prelude:!prelude ~includes ~roots:prelude_roots ~protect project in
+    if !oracle then Frontend.compare_source ~jobs project;
+    run file "environment position" env;
+    emit ~export env;
+    action env
+  in
+  let load file roots action =
+    if binary file then compiled_module file roots action
+    else if !native then standalone file action
+    else if Filename.check_suffix file ".lean" then
+      Frontend.with_source ~jobs file roots (exported file action)
+    else exported file action file
+  in
+  match List.rev !files with
+  | ["build";file] ->
+      let output = match !output with
+        | Some path when path <> "" -> path | _ -> failwith "build requires -o DIR" in
+      if !prelude <> None || prelude_roots <> [] || !source then
+        failwith "build uses source imports and the standard prelude";
+      let project = Project.load ~jobs ?root:!root ~includes file in
+      let inputs = ref [] in
+      let units = Array.make (Iarray.length project.sources) None in
+      let interfaces = Array.make (Iarray.length project.sources) None in
+      let capture i cmds ds aliases public_aliases =
+        let src = Iarray.get project.sources i in
+        if src.modular then interfaces.(i) <- Some (Olean_write.capture ~public:true ~aliases:public_aliases src cmds ds);
+        units.(i) <- Some (Olean_write.capture ~aliases src cmds ds) in
+      let abi = ref None in
+      let on_binary = if !ir=[] then None else
+        Some (fun graph -> abi := Some (Lean_abi.collect ~jobs graph)) in
+      let env = Native.elaborate ~jobs ~fuel ~includes ~capture ?on_binary
+        ~protect:(fun p -> inputs := Unix.realpath p :: !inputs) project in
+      run file "environment position" env;
+      if !oracle then Frontend.compare_source ~jobs project;
+      let units = Iarray.init (Array.length units) (fun i -> Option.get units.(i)) in
+      Modules.publish ~interfaces:(Iarray.of_array interfaces) ~jobs ~fuel ~env ~abi:!abi ~roots:(List.rev !ir) ~oracle:!oracle ~inputs:!inputs ~output project units
+  | _ when !ir <> [] -> failwith "--ir requires build"
+  | "compile"::file::(_::_ as names) ->
+      let output = match !output with
+        | Some path -> path | None -> failwith "compile requires -o OUTPUT" in
+      if Sys.file_exists output &&
+         (Unix.realpath output = Unix.realpath file ||
+          Option.fold ~none:false ~some:(fun p -> Unix.realpath output = Unix.realpath p) !prelude)
+      then failwith "refusing to overwrite an input file";
+      load file names (fun env ->
+        let start = Unix.gettimeofday () in
+        let unit_ = Codegen.prepare ~jobs ~fuel env names in
+        let lowered = Unix.gettimeofday () in
+        Compiler.write ~jobs ~source:!source ~output unit_;
+        Printf.eprintf "code generation %.4fs  build %.4fs  wrote %s\n%!"
+          (lowered -. start) (Unix.gettimeofday () -. lowered) output)
+  | _ when !output <> None || !source -> failwith "-o requires build or compile and --emit-ml requires compile"
+  | "check"::file::roots when binary file -> compiled_module file roots ignore
+  | "export"::file::roots when binary file -> compiled_module ~export:true file roots ignore
+  | ["check";file] -> exported file ignore file
+  | ["export";file] -> standalone ~export:true file ignore
+  | ["native";file] -> standalone file ignore
+  | ["serve";file] -> Serve.run ~jobs ~fuel ~includes ~roots:prelude_roots ~oracle:!oracle ~no_axioms:!no_axioms
+      ?root:!root ?prelude:!prelude file
+  | "verify"::file::roots -> Frontend.with_source ~jobs file roots (exported file ignore)
+  | "eval"::file::name::args ->
+      load file [name] (fun env -> print_endline (Kernel.evaluate ~fuel env name args))
+  | _ -> Arg.usage args usage; exit 2
+
+let () =
+  try main () with
+  | Rejected -> exit 1
+  | End_of_file -> prerr_endline "empty export"; exit 2
+  | Yojson.Json_error s | Failure s | Sys_error s | Invalid_argument s ->
+      Printf.eprintf "leanox: %s\n" s; exit 2
+  | Unix.Unix_error (e,fn,path) ->
+      Printf.eprintf "leanox: %s %s: %s\n" fn path (Unix.error_message e); exit 2

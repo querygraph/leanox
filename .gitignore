@@ -1,0 +1,7 @@
+_build/
+_ref/
+*.install
+*.olean
+*.olean.*
+*.ir
+*.ir.sig

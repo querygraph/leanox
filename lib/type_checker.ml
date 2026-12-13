@@ -1,0 +1,428 @@
+(* Lean src/kernel/{type_checker,environment,inductive,quot}.cpp.
+   Like slean-kernel, check a frozen environment speculatively. Every
+   declaration is restricted to its own prefix, even on parallel runs. *)
+open Term
+open Env
+
+type checker = {
+  env : Env.t;
+  decl : decl;
+  a : arena;
+  types : Term.t Ids.t;
+  checked : Term.t Ids.t;
+  reduced : Term.t Ids.t;
+  specialized : (string list * Level.t list * Term.t) Ids.t;
+  equalities : bool Pairs.t;
+  mutable rules_visible : bool;
+  mutable fuel : int;
+  mutable speculation_limit : int;
+}
+
+let fail fmt = Printf.ksprintf failwith fmt
+exception Defer
+let tick c =
+  c.fuel <- c.fuel - 1;
+  if c.fuel < 0 then fail "kernel step budget exhausted";
+  if c.fuel < c.speculation_limit then raise Defer
+
+let lookup c name =
+  match Env.find c.env name with
+  | None -> fail "unknown constant %s" name
+  | Some d when d.line < c.decl.line -> d
+  | Some d when d.line = c.decl.line ->
+      (match c.decl.kind,d.kind with
+       | (Constructor _ | Recursor _),Inductive _
+       | Recursor _,Constructor _ -> d
+       | Recursor _,Recursor _ when c.rules_visible -> d
+       | _ -> fail "recursive or unavailable constant %s" name)
+  | Some _ -> fail "forward reference to %s" name
+
+let apply_levels c d us body =
+  if List.length us <> List.length d.params then fail "wrong universe arity for %s" d.name;
+  if not body.poly || us=[] ||
+     List.for_all2 (fun p u -> match u with Level.Param q -> p=q | _ -> false) d.params us
+  then body else
+  (* Bodies can be shared between declarations with different universe
+     binders. Keep just the last specialization per body in this job. *)
+  match Ids.find_opt c.specialized body.id with
+  | Some (ps,vs,t) when ps=d.params && vs=us -> t
+  | _ ->
+      let t = specialize c.a d.params us body in
+      Ids.replace c.specialized body.id (d.params,us,t);
+      t
+
+let memo table k compute =
+  match Hashtbl.find_opt table k with
+  | Some v -> v
+  | None -> let v = compute () in Hashtbl.add table k v; v
+
+let memo_id table k compute =
+  match Ids.find_opt table k with
+  | Some v -> v
+  | None -> let v = compute () in Ids.add table k v; v
+
+let memo_pair table k compute =
+  match Pairs.find_opt table k with
+  | Some v -> v
+  | None -> let v = compute () in Pairs.add table k v; v
+
+let mk c node = make c.a node
+let const c name = mk c (Const (name,[]))
+let nat c n = mk c (Nat n)
+let nat_view c n =
+  if Z.equal n Z.zero then const c "Nat.zero"
+  else mk c (App (const c "Nat.succ",nat c (Z.pred n)))
+
+let string_view c s =
+  let ch = const c "Char" in
+  let list op = mk c (Const ("List." ^ op,[Level.Zero])) in
+  let rec chars i acc =
+    if i = String.length s then acc else
+    let u = String.get_utf_8_uchar s i in
+    if not (Uchar.utf_decode_is_valid u) then fail "invalid UTF-8";
+    let n = nat c (Z.of_int (Uchar.to_int (Uchar.utf_decode_uchar u))) in
+    chars (i + Uchar.utf_decode_length u) (mk c (App (const c "Char.ofNat",n)) :: acc)
+  in
+  let nil = apps c.a (list "nil") [ch] in
+  let cons = apps c.a (list "cons") [ch] in
+  let xs = List.fold_left (fun xs x -> apps c.a cons [x;xs]) nil (chars 0 []) in
+  mk c (App (const c "String.ofList",xs))
+
+let rec has_args n t =
+  n=0 || match t.node with App (f,_) -> has_args (n-1) f | _ -> false
+
+let rec whnf c e =
+  match e.node with
+  | Pi _ | Lam _ | Sort _ | Local _ | Nat _ | Str _ | Bound _ -> e
+  | _ -> memo_id c.reduced e.id (fun () ->
+      tick c;
+      let h,args = spine e in
+      let resume head rest = whnf c (beta c.a head rest) in
+      match h.node,args with
+      | Let (_,v,b),_ -> resume (inst c.a b v) args
+      | Lam _,_::_ -> resume h args
+      | Proj (s,i,x),_ ->
+          let v = whnf c x in
+          let v = match v.node with Str s -> whnf c (string_view c s) | _ -> v in
+          let ctor,fields = spine v in
+          (match ctor.node with
+           | Const (name,_) ->
+               (match (lookup c name).kind with
+                | Constructor k when k.parent = s && i < k.fields ->
+                    resume (List.nth fields (k.params+i)) args
+                | _ -> e)
+           | _ -> e)
+      | Const (name,us),_ ->
+          let d = lookup c name in
+          let unfold () = match d.kind with
+            | Definition (_,body) -> resume (apply_levels c d us body) args
+            | _ -> e
+          in
+          (match d.kind with
+           | Recursor r when List.length args > r.prefix + r.indices ->
+               let major_pos = r.prefix + r.indices in
+               let major = List.nth args major_pos in
+               (* Recognize a constructor before reducing the major.
+                  A structure proof can be eta-expanded even when evaluating
+                  it would diverge. See slean-kernel's to_cnstr_when_structure. *)
+               let constructor v =
+                 let h,fields = spine v in
+                 match h.node with
+                 | Const (name,_) -> List.find_opt (fun r -> r.ctor = name) r.rules,fields
+                 | _ -> None,fields
+               in
+               let rule,fields = constructor major in
+               let rule,fields = match rule,r.rules with
+                 | None,[rule] when r.indices = 0 ->
+                     (match (lookup c rule.ctor).kind with
+                      | Constructor k ->
+                          let ind = lookup c k.parent in
+                          (match ind.kind with
+                           | Inductive {ctors=[_]; recursive=false; indices=0; _} ->
+                               let ty = whnf c (infer c false major) in
+                               let head,_ = spine ty in
+                               (match head.node with
+                                | Const (s,_) when s = k.parent &&
+                                    (List.length us > List.length ind.params || not (is_prop c ty)) ->
+                                    Some rule,List.init rule.fields (fun i -> mk c (Proj (s,i,major)))
+                                | _ -> None,fields)
+                           | _ -> None,fields)
+                      | _ -> None,fields)
+                 | _ -> rule,fields
+               in
+               let rule = match rule,r.rules with
+                 | None,[rule] when r.k && rule.fields = 0 ->
+                     (* K reduction needs the indices to match the unique
+                        constructor's result, even when the proof is stuck. *)
+                     let ty = whnf c (infer c false major) in
+                     let th,ts = spine ty in
+                     (match th.node with
+                      | Const (_,levels) ->
+                          let intro = apps c.a (mk c (Const (rule.ctor,levels)))
+                                        (List.take r.params ts) in
+                          if defeq c (infer c false intro) ty then Some rule else None
+                      | _ -> None)
+                 | _ -> rule
+               in
+               let rule,fields = match rule with
+                 | Some _ -> rule,fields
+                 | None ->
+                     let v = whnf c major in
+                     constructor (match v.node with
+                       | Nat n -> nat_view c n
+                       | Str s -> whnf c (string_view c s)
+                       | _ -> v)
+               in
+               (match rule with
+                | None -> e
+                | Some rule ->
+                    let rhs = apply_levels c d us rule.rhs in
+                    let data = List.drop (List.length fields - rule.fields) fields in
+                    resume rhs (List.take r.prefix args @ data @ List.drop (major_pos+1) args))
+           | Quotient when name = "Quot.lift" || name = "Quot.ind" ->
+               let pos = if name = "Quot.lift" then 5 else 4 in
+               if List.length args <= pos then e else
+               let ctor,xs = spine (whnf c (List.nth args pos)) in
+               (match ctor.node,xs with
+                | Const ("Quot.mk",_),[_;_;x] -> resume (List.nth args 3) (x::List.drop (pos+1) args)
+                | _ -> e)
+           | _ ->
+               (match name,args with
+                | "Nat.zero",[] -> nat c Z.zero
+                | "Nat.succ",[x] ->
+                    (match (whnf c x).node with Nat n -> nat c (Natural.succ n) | _ -> e)
+                | _,[x;y] when String.starts_with ~prefix:"Nat." name ->
+                    (match Primitive.binary name with
+                     | None -> unfold ()
+                     | Some (_,op) ->
+                         match (whnf c x).node with
+                         | Nat m ->
+                             (match (whnf c y).node with
+                              | Nat n ->
+                                  (match op with
+                                   | Primitive.Number f -> nat c (f m n)
+                                   | Predicate f -> const c (if f m n then "Bool.true" else "Bool.false"))
+                              | _ -> unfold ())
+                         | _ -> unfold ())
+                | _ -> unfold ()))
+      | _ -> e)
+
+and sort c ty =
+  match (whnf c ty).node with
+  | Sort u -> u
+  | _ -> fail "expected a sort, found %s" (show ty)
+
+and pi c ty =
+  match (whnf c ty).node with
+  | Pi (d,b) -> d,b
+  | _ -> fail "expected a function type, found %s" (show ty)
+
+and infer c check e =
+  memo_id (if check then c.checked else c.types) e.id (fun () ->
+    tick c;
+    let visit = infer c check in
+    let validate u = if check then Level.validate c.decl.params u in
+    match e.node with
+    | Bound i -> fail "loose bound variable %d" i
+    | Local (_,ty) -> ty
+    | Sort u -> validate u; mk c (Sort (Succ u))
+    | Const (name,us) ->
+        List.iter validate us;
+        let d = lookup c name in
+        apply_levels c d us d.ty
+    | Nat n -> ignore (Natural.bounded n); ignore (lookup c "Nat"); const c "Nat"
+    | Str s ->
+        if check && not (String.is_valid_utf_8 s) then fail "invalid UTF-8 in string literal";
+        ignore (lookup c "String"); const c "String"
+    | App (f,x) when has_args 3 f && not (Ids.mem (if check then c.checked else c.types) f.id) ->
+        (* A large recursor can have hundreds of minor premises.
+           Check arguments in order but instantiate only the next
+           domain. Resume at a cached prefix or an exposed definition. *)
+        let cache = if check then c.checked else c.types in
+        let rec collect args f = match f.node with
+          | App (g,y) when not (Ids.mem cache f.id) ->
+              tick c; collect (y::args) g
+          | _ -> visit f,Array.of_list args in
+        let ty,args = collect [x] f in
+        let rec apply base i ty =
+          if i=Array.length args then instantiate_prefix c.a args base i ty else
+          let base,d,b = match ty.node with
+            | Pi (dom,b) ->
+                let dom = if check then instantiate_prefix c.a args base i dom else dom in
+                base,dom,b
+            | _ ->
+                let dom,b = pi c (instantiate_prefix c.a args base i ty) in
+                i,dom,b in
+          if check then expect c args.(i) d;
+          apply base (i+1) b in
+        apply 0 0 ty
+    | App (f,x) ->
+        let d,b = pi c (visit f) in
+        if check then expect c x d;
+        inst c.a b x
+    | Pi (d,b) ->
+        let u = sort c (visit d) in
+        let v = sort c (visit (inst c.a b (fresh c.a d))) in
+        mk c (Sort (Level.imax u v))
+    | Lam (d,b) ->
+        if check then ignore (sort c (visit d));
+        let x = fresh c.a d in
+        let result = visit (inst c.a b x) in
+        mk c (Pi (d,abstract c.a x result))
+    | Let (d,v,b) ->
+        if check then (ignore (sort c (visit d)); expect c v d);
+        visit (inst c.a b v)
+    | Proj (s,i,x) ->
+        let ty = whnf c (visit x) in
+        let h,args = spine ty in
+        (match h.node,(lookup c s).kind with
+         | Const (name,us),Inductive {ctors=[ctor]; params; indices; _}
+           when name = s && List.length args = params + indices ->
+             let d = lookup c ctor in
+             (match d.kind with
+              | Constructor k when i >= 0 && i < k.fields -> ()
+              | _ -> fail "invalid projection %s.%d" s i);
+             let prop = Level.zero (sort c (infer c false ty)) in
+             let rec field j ty =
+               let dom,b = pi c ty in
+               (* An independent preceding field needs no projection.
+                  A dependent one must itself be legal to extract. *)
+               if j < i && b.loose = 0 then field (j+1) b else begin
+                 if prop && not (is_prop c dom) then fail "data projection out of Prop";
+                 if j = i then dom
+                 else field (j+1) (inst c.a b (mk c (Proj (s,j,x))))
+               end
+             in
+             let ty = List.fold_left (fun ty arg ->
+               let _,b = pi c ty in inst c.a b arg) (apply_levels c d us d.ty) (List.take params args) in
+             field 0 ty
+         | _ -> fail "invalid projection %s.%d" s i))
+
+and expect c e target =
+  let actual = infer c true e in
+  if not (defeq c actual target) then
+    fail "type mismatch for %s\n  inferred %s\n  expected %s"
+      (show e) (show actual) (show target)
+
+and is_prop c ty =
+  match (whnf c (infer c false ty)).node with
+  | Sort u -> Level.equal u Zero
+  | _ -> false
+
+and defeq c a b =
+  a == b ||
+  memo_pair c.equalities (a.id,b.id) (fun () ->
+    tick c;
+    let eq = defeq c in
+    let congruent a b =
+      let f,xs = spine a and g,ys = spine b in
+      let heads = f == g || match f.node,g.node with
+        | Const (s,us),Const (t,vs) -> s = t && List.equal Level.equal us vs
+        | Proj (s,i,x),Proj (t,j,y) -> s = t && i = j && eq x y
+        | _ -> false
+      in heads && List.equal eq xs ys
+    in
+    let eta_struct a b =
+      let h,args = spine a in
+      match h.node with
+      | Const (name,_) ->
+          (match (lookup c name).kind with
+           | Constructor k when List.length args = k.params + k.fields ->
+               (match (lookup c k.parent).kind with
+                | Inductive {ctors=[_]; recursive=false; indices=0; _} ->
+                    eq (infer c false a) (infer c false b) &&
+                    List.for_all Fun.id (List.mapi (fun i arg ->
+                      eq arg (mk c (Proj (k.parent,i,b)))) (List.drop k.params args))
+                | _ -> false)
+           | _ -> false)
+      | _ -> false
+    in
+    (* Stop unfolding as soon as the heads agree. In particular comparing
+       an abstraction with its definition should not compute either side
+       of an expensive arithmetic certificate. *)
+    let rec step t =
+      let h,args = spine t in
+      match h.node with
+      | Lam _ when args <> [] -> Some (max_int,fun () -> beta c.a h args)
+      | Let (_,x,b) -> Some (max_int,fun () -> beta c.a (inst c.a b x) args)
+      | Proj (s,i,x) ->
+          let ctor,fields = spine x in
+          let expose () = Option.map (fun (_,f) ->
+            max_int,fun () -> apps c.a (mk c (Proj (s,i,f ()))) args) (step x)
+          in
+          (match ctor.node with
+           | Const (name,_) ->
+               (match (lookup c name).kind with
+                | Constructor k when k.parent = s && i < k.fields ->
+                    Some (max_int,fun () -> beta c.a (List.nth fields (k.params+i)) args)
+                | _ -> expose ())
+           | _ -> expose ())
+      | Const (name,us) when not (String.starts_with ~prefix:"Nat." name) ->
+          let d = lookup c name in
+          (match d.kind with
+           | Definition (rank,body) ->
+               Some (rank,fun () -> beta c.a (apply_levels c d us body) args)
+           | _ -> None)
+      | _ -> None
+    in
+    let rec align n x y =
+      if n = 0 then false else
+      let continue x y = congruent x y || align (n-1) x y in
+      match step x,step y with
+      | None,None -> false
+      | Some (_,f),None -> continue (f ()) y
+      | None,Some (_,g) -> continue x (g ())
+      | Some (i,f),Some (j,g) ->
+          if i > j then continue (f ()) y
+          else if i < j then continue x (g ())
+          else continue (f ()) (g ())
+    in
+    (* A speculative congruence can expose an argument ignored by both
+       functions. Bound its cost, then fall back to normal reduction. *)
+    let try_align () =
+      if c.speculation_limit >= 0 then align 16 a b else begin
+        c.speculation_limit <- max 0 (c.fuel - 2048);
+        let result = try align 16 a b with Defer -> false in
+        c.speculation_limit <- -1;
+        result
+      end
+    in
+    congruent a b || try_align () ||
+    (match a.node,b.node with
+     | (App _ | Const _ | Local _ | Proj _),_ ->
+         let ty = infer c false a in
+         is_prop c ty && eq ty (infer c false b)
+     | _ -> false) ||
+    let a' = whnf c a and b' = whnf c b in
+    a' == b' || ((a != a' || b != b') && congruent a' b') ||
+    match a'.node,b'.node with
+    | Sort u,Sort v -> Level.equal u v
+    | Nat m,Nat n -> Z.equal m n
+    | Str s,Str t -> s = t
+    | Str s,_ -> eq (string_view c s) b'
+    | _,Str s -> eq a' (string_view c s)
+    | Pi (d,p),Pi (e,q) | Lam (d,p),Lam (e,q) ->
+        eq d e && (let x = fresh c.a d in eq (inst c.a p x) (inst c.a q x))
+    | Lam (d,p),_ ->
+        let x = fresh c.a d in eq (inst c.a p x) (mk c (App (b',x)))
+    | _,Lam (d,q) ->
+        let x = fresh c.a d in eq (mk c (App (a',x))) (inst c.a q x)
+    | _ ->
+        let ta = infer c false a in
+        (is_prop c ta && eq ta (infer c false b)) ||
+        eta_struct a' b' || eta_struct b' a' ||
+        let th,_ = spine (whnf c ta) in
+        match th.node with
+        | Const (name,_) ->
+            (match (lookup c name).kind with
+             | Inductive {ctors=[ctor]; recursive=false; indices=0; _} ->
+                 (match (lookup c ctor).kind with
+                  | Constructor {fields=0; _} -> eq ta (infer c false b)
+                  | _ -> false)
+             | _ -> false)
+        | _ -> false)
+
+let checker ~fuel env decl =
+  { env; decl; a = arena ~shared:false; fuel; rules_visible = false; speculation_limit = -1;
+    types = Ids.create 32; checked = Ids.create 32; reduced = Ids.create 32;
+    specialized = Ids.create 8; equalities = Pairs.create 32 }

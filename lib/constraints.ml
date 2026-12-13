@@ -1,0 +1,114 @@
+(* First-order term and universe constraints shared by application
+   elaboration, rewriting and instance search. *)
+open Env
+open Term
+open Type_checker
+
+let head_name ty = match (fst (spine ty)).node with
+  | Const (name,_) -> Some name
+  | _ -> None
+
+type constraints = {
+  c : checker;
+  d : decl;
+  mutable levels : (string * Level.t) list;
+  mutable vars : Term.t list;
+  mutable values : (Term.t * Term.t) list;
+}
+
+let start c d us =
+  if us <> [] && List.length us <> List.length d.params then
+    fail "wrong universe arity for %s" d.name;
+  let levels = if us = [] then [] else List.combine d.params us in
+  {c;d;levels;vars=[];values=[]}
+
+let variable s dom =
+  let x = fresh s.c.a dom in
+  s.vars <- x::s.vars; x
+
+let rec collect_level s pattern actual = match pattern,actual with
+  | Level.Param p,v when List.mem p s.d.params && not (List.mem_assoc p s.levels) ->
+      s.levels <- (p,v)::s.levels
+  | Level.Succ a,b -> Option.iter (collect_level s a) (Level.predecessor b)
+  | _ -> ()
+
+(* Rigid disagreements are checked on the finished term. A constraint
+   under a binder cannot assign an open expression to an outer hole. *)
+let rec collect s pattern actual =
+  match pattern.node,actual.node with
+  | Local (_,dom),_ when actual.loose = 0 && List.exists ((==) pattern) s.vars ->
+      if Option.is_none (Unify.find s.values pattern) then begin
+        s.values <- (pattern,actual)::s.values;
+        if dom.poly || dom.top > 0 then collect s dom (infer s.c true actual)
+      end
+  | App ({node=App ({node=Const ("optParam",_);_},dom);_},_),_ -> collect s dom actual
+  | App ({node=Const (("outParam"|"semiOutParam"),_);_},dom),_ ->
+      (* These class parameter annotations are transparent to unification.
+         Final application checking still uses the original domain. *)
+      collect s dom actual
+  | Sort u,Sort v -> collect_level s u v
+  | Const (n,us),Const (m,vs) when n = m && List.length us = List.length vs ->
+      List.iter2 (collect_level s) us vs
+  | App (p,q),App (x,y) ->
+      (* Reduce a head beta redex before matching. Its last argument
+         need not be the argument of the resulting application. *)
+      (match spine pattern,spine actual with
+       | _,({node=Lam _;_} as f,args) when actual.loose=0 ->
+           tick s.c; collect s pattern (beta s.c.a f args)
+       | ({node=Const (rel,_);_},[a;i;l;r]),({node=Const (other,_);_},[b;j;u;v])
+           when List.mem (rel,other) ["GT.gt","LT.lt";"LT.lt","GT.gt";"GE.ge","LE.le";"LE.le","GE.ge"] ->
+           collect s a b; collect s i j; collect s l v; collect s r u
+       | ({node=Const (a,_);_},args),({node=Const (b,_);_},xs)
+           when (List.mem a ["HAppend.hAppend";"HAdd.hAdd";"HMul.hMul";"HSub.hSub";
+                              "HDiv.hDiv";"HMod.hMod";"HPow.hPow"])
+                && a<>b && List.length args=6 && List.length xs>=2 ->
+           List.iter2 (collect s) (List.drop 4 args) (List.drop (List.length xs-2) xs)
+       | ({node=Const ("Ne",_);_},[a;l;r]),({node=Const ("Not",_);_},[eq]) ->
+           (match spine eq with
+            | {node=Const ("Eq",_);_},[b;u;v] -> collect s a b; collect s l u; collect s r v
+            | _ -> ())
+       | ({node=Const ("Max.max",_);_},[_;_;l;r]),({node=Const ("Nat.max",_);_},[u;v]) ->
+           collect s l u; collect s r v
+       | ({node=Const (a,_);_},_),({node=Const (b,_);_},_) when a<>b ->
+           (match (lookup s.c a).kind with
+            | _ when a="Max.max" && actual.loose=0 ->
+                (match lookup s.c b with
+                 | {kind=Definition _;_} as d ->
+                     (match Equation.head s.c d actual with
+                      | Some v when head_name v=Some "Nat.max" -> collect s pattern v
+                      | _ -> ())
+                 | _ -> ())
+            | Constructor _ when actual.loose=0 ->
+                let v = whnf s.c actual in
+                let v = match v.node with Nat n -> nat_view s.c n | _ -> v in
+                if head_name v=Some a then collect s pattern v
+            | _ when actual.loose=0 ->
+                (* A wrapper can hide the only occurrence of a phantom
+                   parameter, e.g. the comparison of a raw tree map.
+                   Unfold just one layer, retaining the shared head. *)
+                (match lookup s.c b with
+                 | {kind=Definition (_,body);_} as d ->
+                     let f,args = spine actual in
+                     let us = match f.node with Const (_,us) -> us | _ -> assert false in
+                     let rec result t = match t.node with
+                       | Lam (_,b) -> result b
+                       | _ -> head_name t in
+                     if result body=Some a then begin
+                       tick s.c;
+                       let v = beta s.c.a (apply_levels s.c d us body) args in
+                       if head_name v=Some a then collect s pattern v
+                     end
+                 | _ -> ())
+            | _ -> ())
+       | _ -> collect s p x; collect s q y)
+  | Lam (p,q),Lam (x,y) | Pi (p,q),Pi (x,y) ->
+      collect s p x; collect s q y
+  | _ -> ()
+
+let levels s =
+  List.map (fun p -> match List.assoc_opt p s.levels with
+    | Some u -> u | None -> fail "cannot infer universe %s of %s" p s.d.name) s.d.params
+
+let value s x = match Unify.find s.values x with
+  | Some v -> v
+  | None -> fail "cannot infer implicit argument of %s" s.d.name

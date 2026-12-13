@@ -1,0 +1,26 @@
+module
+
+prelude
+public import Init.Data.Nat.Basic
+
+public section
+namespace Shift
+
+-- The hidden definition alone does not let an importer reduce shift.
+def shift (x : Nat) := 1 + x
+
+@[simp 1100] theorem shift_eq (x : Nat) : shift x = x + 1 := Nat.add_comm 1 x
+
+-- The first rule wins the tie, even with the lower-priority rule last.
+@[simp 1100] theorem samePriority (x : Nat) : shift x = 1 + x := Eq.refl (1 + x)
+@[simp] theorem fallback (x : Nat) : shift x = 1 + x := Eq.refl (1 + x)
+
+@[simp, expose] def twice (x : Nat) := shift (shift x)
+
+def hidden (x : Nat) := 1 + x
+@[simp] private theorem hidden_eq (x : Nat) : hidden x = x + 1 := Nat.add_comm 1 x
+
+def combine (x y : Nat) := x + y
+@[simp] theorem swap (x y : Nat) : combine x y = combine y x := Nat.add_comm x y
+
+end Shift

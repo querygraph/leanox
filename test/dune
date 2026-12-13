@@ -1,0 +1,234 @@
+(test
+ (name test)
+ (modules test)
+ (libraries leanox)
+ (deps (glob_files data/*.ndjson) ../examples/Operators.lean ../proofs/Operators.lean ../examples/Loops.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../proofs/NameParts.lean ../examples/Arrays.lean ../proofs/BooleanEquality.lean ../proofs/Representation.lean ../examples/Display.lean ../proofs/Simplification.lean ../proofs/Actions.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Logic.lean ../examples/Conditions.lean ../proofs/Arithmetic.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+       ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean))
+
+(rule
+ (alias oracle)
+ (deps (source_tree ../examples/Modules) ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+       ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean
+       data/demo.ndjson data/ctor-type-names-own-ctor.ndjson)
+ (action
+  (progn
+   (run lean ../proofs/Kernel.lean)
+   (run %{bin:leanox} native --no-axioms --oracle ../examples/Patterns.lean)
+   (run lean ../proofs/Bulk.lean)
+   (run %{bin:leanox} native --no-axioms --oracle ../proofs/Bulk.lean)
+   (run lean ../proofs/NoConfusion.lean)
+   (run %{bin:leanox} native --no-axioms --oracle ../proofs/NoConfusion.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Logic.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Modules/Main.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Sections.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Arithmetic.lean)
+   (run %{bin:leanox} verify --oracle ../proofs/Kernel.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Native.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Native.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Induction.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Batches.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Modules.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Incremental.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Inductive.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Universes.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Equations.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Tactics.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Fold.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Equations.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Classes.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Implicit.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Demo.lean)
+   (run %{bin:leanox} verify --oracle ../examples/Demo.lean)
+   (run %{bin:leanox} check --oracle data/demo.ndjson)
+   (with-accepted-exit-codes 1
+    (run leanchecker --from-export data/ctor-type-names-own-ctor.ndjson)))))
+
+
+(rule
+ (alias runtest)
+ (deps data/Assumption.lean data/altered-add.ndjson ../proofs/Induction.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Batches.lean)
+ (action
+  (progn
+   (run %{bin:leanox} native --no-axioms ../proofs/Induction.lean)
+   (run %{bin:leanox} native --no-axioms ../proofs/Modules.lean)
+   (run %{bin:leanox} native --no-axioms ../proofs/Incremental.lean)
+   (run %{bin:leanox} native data/Assumption.lean)
+   (with-accepted-exit-codes 1
+    (run %{bin:leanox} check --no-axioms data/altered-add.ndjson))
+   (with-accepted-exit-codes 1
+    (run %{bin:leanox} native --no-axioms data/Assumption.lean)))))
+
+(executable
+ (name compiled_test)
+ (modules compiled_test)
+ (libraries leanox unix yojson zarith))
+
+(rule
+ (alias runtest)
+ (deps ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../proofs/Inlining.lean ../proofs/Visibility.lean ../proofs/ArgumentOrder.lean (source_tree ../examples/Modules) ../examples/Conditions.lean ../proofs/Ownership.lean ../proofs/Instances.lean ../lib/primitives.ndjson ../examples/Equations.lean ../examples/Inductive.lean ../examples/Classes.lean data/functions.ndjson)
+ (action (run %{exe:compiled_test.exe} %{bin:leanox} native)))
+
+(rule
+ (alias oracle)
+ (deps ../examples/Sections.lean ../bridge/Frontend.lean ../proofs/Scheduler.lean ../tools/scheduler.sh ../tools/kernel.sh ../proofs/Kernel.lean ../lib/prelude.ndjson ../lib/primitives.ndjson ../tools/primitives.sh ../examples/Library.lean ../tools/prelude.sh ../bridge/Binders.lean ../lib/prelude.binders ../bridge/Instances.lean ../lib/instances.txt)
+ (action (run %{exe:compiled_test.exe} %{bin:leanox} library)))
+
+(test
+ (name primitive_test)
+ (modules primitive_test)
+ (libraries leanox zarith)
+ (deps ../lib/primitives.ndjson data/altered-add.ndjson))
+
+(test
+ (name project_test)
+ (modules project_test)
+ (libraries leanox unix)
+ (deps ../examples/Sections.lean))
+
+(test
+ (name incremental_test)
+ (modules incremental_test)
+ (libraries leanox unix))
+
+(executable
+ (name compare_olean)
+ (modules compare_olean)
+ (libraries leanox))
+
+(test
+ (name compact_test)
+ (modules compact_test)
+ (libraries leanox))
+
+(rule
+ (alias oracle)
+ (deps olean.sh data/Imported.lean ../examples/Binary.lean ../bridge/Binders.lean)
+ (action (run sh olean.sh %{bin:leanox} %{exe:compare_olean.exe})))
+
+(rule
+ (alias oracle)
+ (deps olean_cache.py data/Imported.lean)
+ (action (run python3 olean_cache.py %{bin:leanox})))
+
+(rule
+ (alias runtest)
+ (deps ../proofs/Closure.lean)
+ (action (run %{bin:leanox} native --no-axioms ../proofs/Closure.lean)))
+
+(rule
+ (alias oracle)
+ (deps ../proofs/Closure.lean)
+ (action (run %{bin:leanox} native --oracle --no-axioms ../proofs/Closure.lean)))
+
+(executable
+ (name compare_extensions)
+ (modules compare_extensions)
+ (libraries leanox unix yojson))
+
+(rule
+ (alias oracle)
+ (deps interpolate.py ../tools/prelude.sh ../examples/Interpolate.lean ../proofs/Interpolation.lean)
+ (action (run python3 interpolate.py %{bin:leanox})))
+
+(rule
+ (alias oracle)
+ (deps helpers.py ../examples/Helpers.lean ../proofs/LocalRec.lean)
+ (action (run python3 helpers.py %{bin:leanox})))
+
+(rule
+ (alias oracle)
+ (deps names.py ../examples/Names.lean ../proofs/NameParts.lean)
+ (action (run python3 names.py %{bin:leanox})))
+
+(rule
+ (alias oracle)
+ (deps arrays.py ../examples/Arrays.lean ../examples/ParallelArrays.lean ../proofs/ArrayChunks.lean
+       ../tools/arrays.sh ../tools/prelude.sh ../bridge/Replay.lean)
+ (action (run python3 arrays.py %{bin:leanox})))
+
+(rule
+ (alias oracle)
+ (deps display.py Stock.lean ../bridge/Replay.lean ../examples/Display.lean ../proofs/Representation.lean)
+ (action (run python3 display.py %{bin:leanox})))
+
+(rule
+ (alias oracle)
+ (deps simp.py (source_tree ../examples/Simplify))
+ (action (run python3 simp.py %{bin:leanox})))
+
+(rule
+ (alias oracle)
+ (deps mixed.py ../bridge/Extensions.lean (source_tree ../examples/Mixed))
+ (action (run python3 mixed.py %{bin:leanox} %{exe:compare_extensions.exe})))
+
+(rule
+ (alias oracle)
+ (deps ../proofs/BooleanEquality.lean ../proofs/Representation.lean ../examples/Display.lean ../proofs/Simplification.lean ../proofs/Actions.lean ../proofs/Instances.lean ../proofs/Inlining.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../proofs/ArgumentOrder.lean)
+ (action (progn
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Instances.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/ArgumentOrder.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Outputs.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Actions.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/BooleanEquality.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Simplification.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Representation.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Display.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/BooleanEquality.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Anonymous.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Actions.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../examples/Arguments.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Inlining.lean))))
+
+(rule
+ (alias runtest)
+ (deps module_writer.py Stock.lean ../examples/Sections.lean ../proofs/Relocation.lean ../proofs/BooleanEquality.lean (source_tree ../examples/Modules) ../examples/Classes.lean)
+ (action (run python3 module_writer.py %{bin:leanox} native)))
+
+(rule
+ (alias oracle)
+ (deps module_writer.py Stock.lean ../examples/Sections.lean ../proofs/Relocation.lean ../proofs/BooleanEquality.lean (source_tree ../examples/Modules) (source_tree ../examples/Mixed)
+       ../examples/Classes.lean ../examples/Inductive.lean ../examples/Equations.lean ../bridge/Replay.lean)
+ (action (run python3 module_writer.py %{bin:leanox} oracle)))
+
+(rule
+ (alias runtest)
+ (deps ir.py ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../examples/Arrays.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Ownership.lean ../examples/Conditions.lean (source_tree ../examples/Modules) ../examples/Native.lean ../examples/Shared.lean
+       ../examples/Classes.lean ../examples/Equations.lean)
+ (action (run python3 ir.py %{bin:leanox} native)))
+
+(rule
+ (alias oracle)
+ (deps ir.py ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../examples/Arrays.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Ownership.lean ../examples/Conditions.lean (source_tree ../examples/Modules) (source_tree ../examples/Mixed)
+       ../examples/Native.lean ../examples/Shared.lean ../examples/Classes.lean ../examples/Equations.lean)
+ (action (run python3 ir.py %{bin:leanox} oracle)))
+
+(rule
+ (alias runtest)
+ (deps visibility.py ../proofs/Visibility.lean (source_tree ../examples/Visibility))
+ (action (run python3 visibility.py %{bin:leanox} native)))
+
+(rule
+ (alias oracle)
+ (deps visibility.py ../proofs/Visibility.lean (source_tree ../examples/Visibility) ../bridge/Replay.lean)
+ (action (run python3 visibility.py %{bin:leanox} oracle)))
+
+(rule
+ (alias oracle)
+ (deps stock.py Stock.lean ../bridge/Replay.lean)
+ (action (run python3 stock.py %{bin:leanox} --extensions %{exe:compare_extensions.exe})))
+
+(rule
+ (alias oracle)
+ (deps loops.py ../examples/Loops.lean ../proofs/Loops.lean ../tools/loops.sh ../tools/prelude.sh
+       ../bridge/Binders.lean ../lib/prelude.ndjson ../lib/prelude.binders
+       ../lib/loops.ndjson ../lib/loops.binders ../lib/ranges.ndjson ../lib/ranges.binders)
+ (action (run python3 loops.py %{bin:leanox})))
+
+(rule
+ (alias oracle)
+ (deps operators.py ../examples/Operators.lean ../proofs/Operators.lean ../tools/prelude.sh ../bridge/Replay.lean)
+ (action
+  (progn
+   (run lean ../proofs/Operators.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/Operators.lean)
+   (run python3 operators.py %{bin:leanox}))))

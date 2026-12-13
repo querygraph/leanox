@@ -1,0 +1,283 @@
+(* Lean.Elab.AutoBound and slean-elab/src/auto_bound.rs. Discover free
+   parameters only in the signature. Open them like section variables,
+   so neither the declaration body nor a proof can create assumptions. *)
+open Term
+open Env
+
+let levels (cmd:Parser.command) =
+  let scope = cmd.scope in
+  if not scope.auto then scope else
+  let used = ref [] in
+  let rec level = function
+    | Level.Param p ->
+        if not (List.mem p cmd.params || List.mem p scope.universes || List.mem p !used)
+        then used := p::!used
+    | Succ u -> level u
+    | Max (u,v) | Imax (u,v) -> level u; level v
+    | Zero -> () in
+  let scan t = ignore (Parser.reference_rank ~level (fun _ -> 0) t) in
+  Option.iter scan cmd.ty;
+  let rec domains = function
+    | Parser.Lambda (_,_,Some t,b) -> scan t; domains b
+    | _ -> () in
+  if cmd.ty=None then Option.iter domains cmd.value;
+  List.iter (fun (t:Parser.inductive) ->
+    scan t.signature; List.iter (fun (_,v) -> scan v) t.constructors) cmd.inductives;
+  if !used=[] then scope else {scope with universes=scope.universes @ List.rev !used}
+
+(* Applications can share universe constraints through several arguments.
+   E.g. Rii α : Type fixes both arguments of ToStream at level zero,
+   including the result of Iter (α := Rxi.Iterator α) α. *)
+type level_var = Unknown | Known of Level.t | Link of level_var ref
+type constraint_ = AnySort | Type of level_var ref | Family of string * level_var ref | Fixed of Term.t
+
+let rec representative r = match !r with
+  | Link parent ->
+      let root = representative parent in r := Link root; root
+  | _ -> r
+
+let join r s =
+  let a = representative r and b = representative s in
+  if a!=b then match !a,!b with
+    | Unknown,_ -> a := Link b
+    | _,Unknown -> b := Link a
+    | _ -> () (* Actual binder checking diagnoses incompatible uses. *)
+
+let constrain r u = join r (ref (Known u))
+
+let parameters a env line (cmd:Parser.command) vs =
+  let inferred = ref [] and omitted = ref [] and functions = ref [] in
+  let resolve name =
+    let find n = match Env.find env n with Some d -> d.line < line | _ -> false in
+    Scope.resolve ~env cmd.scope find name in
+  let bind ctx id dom =
+    if id<>"_" && not (String.contains id '.') && not (List.mem id ctx) &&
+       (List.mem id !omitted || (cmd.scope.auto && resolve id=None)) then
+      match List.assoc_opt id !inferred with
+      | None -> inferred := (id,ref dom)::!inferred
+      | Some current ->
+          match !current,dom with
+          | Type a,Type b | Family (_,a),Family (_,b) -> join a b
+          | Type a,Fixed {node=Sort (Succ u);_}
+          | Fixed {node=Sort (Succ u);_},Type a -> constrain a u
+          | AnySort,_ | Type _,Fixed _ -> current := dom
+          | _ -> () in
+  let rec flatten args = function
+    | Parser.Apply (f,x) -> flatten (x::args) f
+    | f -> f,args in
+  let domain ctx id t =
+    match t with
+    | Parser.Hole ->
+        if List.mem id ctx || List.mem id !omitted then failwith ("duplicate implicit binder " ^ id);
+        omitted := id :: !omitted;
+        ctx
+    | _ -> functions := (id,t)::!functions; id::ctx in
+  (* Method signatures may identify distinct universe parameters of
+     the receiver. For example DTreeMap.keysIter takes a map over one
+     universe even though DTreeMap itself accepts two. Only transfer
+     equalities forced by the receiver's type. *)
+  let constrain_methods id body owner levels =
+    let method_ refname =
+      match String.split_on_char '.' refname with
+      | x::part::_ when x=id ->
+          (match Env.find env (owner ^ "." ^ part) with
+           | Some d when d.line < line ->
+               let rec domains t = match t.node with
+                 | Pi (ty,b) ->
+                     (match spine ty with
+                      | {node=Const (n,us);_},_ when n=owner && List.length levels=List.length us ->
+                          let known = ref [] in
+                          List.iter2 (fun u r ->
+                            match List.assoc_opt u !known with
+                            | Some s -> join r s
+                            | None -> known := (u,r)::!known) us levels
+                      | _ -> domains b)
+                 | _ -> () in
+               domains d.ty
+           | _ -> ())
+      | _ -> () in
+    if List.length levels>1 then
+      ignore (Parser.reference_rank (fun n -> method_ n; 0) body) in
+  let rec scan ?receiver ctx expected = function
+    | Parser.Ref (id,[]) -> bind ctx id expected
+    | Optional (ty,_) -> Option.iter (scan ctx AnySort) ty
+    | Forall (_,id,t,b) ->
+        scan ~receiver:(id,b) ctx AnySort t;
+        let saved = !functions in
+        scan (domain ctx id t) AnySort b;
+        functions := saved
+    | Apply _ as term ->
+        let head,args = flatten [] term in
+        (match head with
+         | Ref (id,_) when List.mem id ctx ->
+             (* A local m : Type u → Type v constrains the input sort
+                of nested terms such as m (Option α). *)
+             let rec walk t xs = match t,xs with
+               | Parser.Forall (_,_,Parser.Universe l,rest),x::xs ->
+                   scan ctx (Fixed (make a (Sort l))) x; walk rest xs
+               | _ -> () in
+             Option.iter (fun t -> walk t args) (List.assoc_opt id !functions)
+         | Ref (id,_) ->
+             (match Option.bind (resolve id) (Env.find env) with
+              | None -> ()
+              | Some d ->
+                  (* Parameters at the same universe in one application
+                     share a level, including outParam arguments. *)
+                  let levels = Hashtbl.create 4 in
+                  let level p = match Hashtbl.find_opt levels p with
+                    | Some r -> r
+                    | None -> let r = ref Unknown in Hashtbl.add levels p r; r in
+                  let rec result t = match t.node with Pi (_,b) -> result b | _ -> t.node in
+                  (match result d.ty,expected with
+                   | Sort (Succ (Param p)),Fixed {node=Sort (Succ u);_} ->
+                       constrain (level p) u
+                   | Sort (Succ (Param p)),Type r -> join (level p) r
+                   | Sort (Succ u),Type r when not d.ty.poly || u=Zero -> constrain r u
+                   | _ -> ());
+                  Option.iter (fun (id,body) ->
+                    constrain_methods id body d.name (List.map level d.params)) receiver;
+                  let named,args = Parser.arguments args in
+                  let earlier = ref [] in
+                  let rec visit ks ty labels named args = match ty.node with
+                    | Pi (dom,b) when args<>[] || named<>[] ->
+                        let k,ks = Env.next_binder ks in
+                        let given,labels,named = Parser.next_argument labels named in
+                        let next = visit ks b labels named in
+                        (match given,k,args with
+                         | None,(Implicit|Strict|Instance),_ | None,_,[] ->
+                             earlier := None::!earlier; next args
+                         | Some arg,_,rest | None,Explicit,arg::rest ->
+                          let dom = match dom.node with
+                            | App ({node=Const (("outParam"|"semiOutParam"),_);_},t) -> t
+                            | _ -> dom in
+                          (match dom.node with
+                           | Pi ({node=Sort (Succ (Param p));_},{node=Sort (Succ (Param q));_}) ->
+                               (match arg with
+                                | Parser.Ref (n,[]) when not (List.mem n ctx) ->
+                                    (match Option.bind (resolve n) (Env.find env) with
+                                     | Some {ty={node=Pi ({node=Sort u;_},{node=Sort v;_});_};_}
+                                         when Level.equal u v -> join (level q) (level p)
+                                     | _ -> ())
+                                | _ -> ())
+                           | Pi ({node=Bound i;_},{node=Sort (Succ (Param q));_}) ->
+                               (match List.nth_opt !earlier i,arg with
+                                | Some (Some (Parser.Ref (input,[]))),Parser.Ref (n,[]) ->
+                                    bind ctx n (Family (input,level q))
+                                | _,Parser.Lambda (_,x,_,value) ->
+                                    scan (x::ctx) (Type (level q)) value
+                                | _ -> ())
+                           | Sort (Succ (Param p)) -> scan ctx (Type (level p)) arg
+                           | Sort (Param _) -> scan ctx AnySort arg
+                           | Sort (Zero | Succ Zero) -> scan ctx (Fixed dom) arg
+                           | _ when dom.loose=0 && not dom.poly -> scan ctx (Fixed dom) arg
+                           | _ -> ());
+                          earlier := Some arg::!earlier; next rest)
+                    | _ -> () in
+                  visit d.binders d.ty d.labels named args)
+         | _ -> ())
+    | _ -> () in
+  let ctx = List.map (fun (name,_,_) -> name) vs in
+  (match cmd.ty,cmd.value with
+   | Some ty,_ -> scan ctx AnySort ty
+   | None,Some value ->
+       let rec domains ctx = function
+         | Parser.Lambda (_,id,Some ty,b) ->
+             scan ctx AnySort ty; domains (domain ctx id ty) b
+         | _ -> () in
+       domains ctx value
+   | _ -> ());
+  List.iter (fun id -> if not (List.mem_assoc id !inferred) then
+    failwith ("cannot infer type of implicit binder " ^ id)) !omitted;
+  if !inferred=[] then cmd,vs else
+  let us = ref cmd.scope.universes and counter = ref 0 in
+  let rec fresh_level () =
+    incr counter;
+    let p = "u_" ^ string_of_int !counter in
+    if List.mem p cmd.params || List.mem p !us then fresh_level ()
+    else (us := !us @ [p]; Level.Param p) in
+  let type_at r =
+    let r = representative r in
+    let u = match !r with
+      | Known u -> u
+      | Unknown -> let u = fresh_level () in r := Known u; u
+      | Link _ -> assert false in
+    make a (Sort (Succ u)) in
+  let explicit = ref [] in
+  let vs = List.fold_left (fun vs (id,k) ->
+    let dom = match !k with
+      | AnySort -> make a (Sort (fresh_level ()))
+      | Type r -> type_at r
+      | Family (input,r) ->
+          let v = match List.find_opt (fun (n,_,_) -> n=input) vs with
+            | Some (_,_,v) -> v
+            | None -> failwith ("cannot infer domain of family " ^ id) in
+          make a (Pi (v,type_at r))
+      | Fixed dom -> dom in
+    if List.mem id !omitted then begin
+      let rec syntax t = match t.node with
+        | Sort u -> Parser.Universe u
+        | Const (s,us) -> Ref ("_root_." ^ s,us)
+        | App (f,x) -> Apply (syntax f,syntax x)
+        | _ -> failwith ("unsupported implicit binder type for " ^ id) in
+      explicit := (id,syntax dom)::!explicit; vs
+    end else (id,Implicit,fresh a dom)::vs) vs (List.rev !inferred) in
+  let replace id = function
+    | Parser.Hole -> List.assoc id !explicit
+    | t -> t in
+  let rec fill = function
+    | Parser.Forall (k,id,t,b) -> Parser.Forall (k,id,replace id t,fill b)
+    | Parser.Lambda (k,id,Some t,b) -> Parser.Lambda (k,id,Some (replace id t),fill b)
+    | t -> t in
+  let cmd = if !explicit=[] then cmd else
+    {cmd with ty=Option.map fill cmd.ty;value=Option.map fill cmd.value} in
+  {cmd with scope={cmd.scope with universes= !us}},vs
+
+(* A type constructor parameter such as m : Type u → Type v determines
+   the domain of an undeclared α in m α. Generalize inside each field,
+   so unrelated methods of the same class can instantiate α separately. *)
+let fields env line (cmd:Parser.command) =
+  let open Parser in
+  if not cmd.scope.auto then cmd else
+  let global id = Scope.resolve ~env cmd.scope (fun n ->
+    match Env.find env n with Some d -> d.line < line | _ -> false) id <> None in
+  let generalize ctx ty kinds =
+    let found = ref [] in
+    let rec scan ctx = function
+      | Forall (_,id,dom,b) -> scan ctx dom; scan ((id,dom)::ctx) b
+      | Apply _ as t ->
+          let rec visit args = function
+            | Apply (f,x) -> visit (x::args) f
+            | Ref (id,[]) ->
+                let rec check signature args = match signature,args with
+                  | Forall (_,_,(Universe _ as dom),b),Ref (n,[])::xs ->
+                      if n<>"_" && not (String.contains n '.') && not (List.mem_assoc n ctx)
+                         && not (List.mem_assoc n !found) && not (global n)
+                      then found := (n,dom)::!found;
+                      check b xs
+                  | Forall (_,_,_,b),_::xs -> check b xs
+                  | _ -> () in
+                Option.iter (fun signature -> check signature args) (List.assoc_opt id ctx)
+            | _ -> () in
+          visit [] t;
+          let rec children = function
+            | Apply (f,x) -> children f; scan ctx x
+            | _ -> () in
+          children t
+      | _ -> () in
+    scan ctx ty;
+    List.fold_left (fun (ty,ks) (n,dom) -> Forall (false,n,dom,ty),Implicit::ks)
+      (ty,kinds) !found in
+  match cmd.inductives with
+  | [{constructors=[ctor,signature];field_binders=_::_ as kinds;_} as t] ->
+      let rec loop ctx n syntax kinds = match syntax,kinds with
+        | Forall (k,id,dom,b),_ when n>0 ->
+            let b,ks = loop ((id,dom)::ctx) (n-1) b kinds in
+            Forall (k,id,dom,b),ks
+        | Forall (k,id,dom,b),ks::rest ->
+            let dom,ks = generalize ctx dom ks in
+            let b,rest = loop ((id,dom)::ctx) 0 b rest in
+            Forall (k,id,dom,b),ks::rest
+        | _ -> syntax,kinds in
+      let signature,field_binders = loop [] t.arity signature kinds in
+      {cmd with inductives=[{t with constructors=[ctor,signature];field_binders}]}
+  | _ -> cmd

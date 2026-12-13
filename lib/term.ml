@@ -1,0 +1,230 @@
+(* Lean src/Lean/Expr.lean and src/kernel/{instantiate,abstract}.cpp.
+   The shared input DAG has positive ids. Each checker owns a disjoint
+   scratch arena with negative ids. No scratch node escapes a check. *)
+type t = { id : int; loose : int; top : int; poly : bool; node : node }
+and node =
+  | Bound of int | Local of int * t | Sort of Level.t
+  | Const of string * Level.t list | Nat of Z.t | Str of string
+  | App of t * t | Pi of t * t | Lam of t * t | Let of t * t * t
+  | Proj of string * int * t
+
+(* Scratch terms are interned by immediate children. Comparing subtrees
+   recursively would revisit shared nodes once per path. *)
+module Node_key = struct
+  type t = node
+  let equal a b = match a,b with
+    | Bound i,Bound j | Local (i,_),Local (j,_) -> i = j
+    | Sort l,Sort r -> l = r
+    | Const (s,u),Const (t,v) -> s = t && u = v
+    | Nat m,Nat n -> Z.equal m n
+    | Str s,Str t -> s = t
+    | App (f,x),App (g,y) | Pi (f,x),Pi (g,y) | Lam (f,x),Lam (g,y) ->
+        f == g && x == y
+    | Proj (s,i,x),Proj (t,j,y) -> x == y && i = j && s = t
+    | Let (d,v,b),Let (e,w,c) -> d == e && v == w && b == c
+    | _ -> false
+  let hash = function
+    | App (f,x) -> f.id * 65599 + x.id
+    | Pi (f,x) -> f.id * 101 + x.id
+    | Lam (f,x) -> f.id * 31 + x.id
+    | Let (t,v,b) -> t.id * 19 + v.id * 53 + b.id
+    | Proj (_,i,x) -> i * 37 + x.id
+    | Local (i,_) -> i
+    | n -> Hashtbl.hash n
+end
+module Nodes = Hashtbl.Make(Node_key)
+
+(* Most keys are consecutive ids. Mix pairs before masking off the low
+   bits to avoid the cost of polymorphic hashing in substitution. *)
+module Pairs = Hashtbl.Make(struct
+  type t = int * int
+  let equal (a,b) (x,y) = a = x && b = y
+  let hash (a,b) = (a * 65599) lxor (b * 16777619)
+end)
+
+module Ids = Hashtbl.Make(struct
+  type t = int
+  let equal (a:int) b = a = b
+  let hash i = i
+end)
+
+type arena = { mutable next : int; step : int; mutable locals : int; nodes : t Nodes.t }
+let arena ~shared =
+  { next = 0; step = if shared then 1 else -1; locals = 0; nodes = Nodes.create 128 }
+
+let allocate a node =
+  if a.step > 0 && a.next > max_int - a.step then failwith "term id space exhausted";
+  a.next <- a.next + a.step;
+  let #(loose, top, poly) = match node with
+    | Bound i -> #(i+1, 0, false)
+    | Local (i,_) -> #(0, i, false)
+    | Sort _ | Const (_, _::_) -> #(0, 0, true)
+    | Const _ | Nat _ | Str _ -> #(0, 0, false)
+    | Proj (_,_,x) -> #(x.loose, x.top, x.poly)
+    | App (x,y) -> #(max x.loose y.loose, max x.top y.top, x.poly || y.poly)
+    | Pi (x,y) | Lam (x,y) ->
+        #(max x.loose (y.loose-1), max x.top y.top, x.poly || y.poly)
+    | Let (x,v,y) ->
+        #(max v.loose (max x.loose (y.loose-1)), max v.top (max x.top y.top),
+          x.poly || y.poly || v.poly)
+  in
+  { id = a.next; node; loose; top; poly }
+
+let make a node =
+  if a.step > 0 then allocate a node else
+  match Nodes.find_opt a.nodes node with
+  | Some t -> t
+  | None ->
+      let t = allocate a node in
+      Nodes.add a.nodes node t; t
+
+let fresh a ty =
+  a.locals <- a.locals + 1;
+  make a (Local (a.locals, ty))
+
+let apps a = List.fold_left (fun fn arg -> make a (App (fn,arg)))
+let spine e =
+  let rec go e args = match e.node with
+    | App (f,x) -> go f (x::args)
+    | _ -> e,args
+  in go e []
+
+(* Rewrite each shared subterm once per binder depth. Only closed terms
+   are substituted, so inserted variables never need shifting. *)
+let rewrite a ~skip ~leaf e =
+  let cache = Pairs.create 16 in
+  let rec go n e =
+    if skip n e then e else
+    match e.node with
+    | Bound _ | Local _ -> leaf n e
+    | _ ->
+    let key = e.id,n in
+    match Pairs.find_opt cache key with
+    | Some v -> v
+    | None ->
+        let build2 ctor x y depth =
+          let x' = go n x and y' = go depth y in
+          if x == x' && y == y' then e else make a (ctor x' y')
+        in
+        let v = match e.node with
+          | App (x,y) -> build2 (fun x y -> App (x,y)) x y n
+          | Pi (x,y) -> build2 (fun x y -> Pi (x,y)) x y (n+1)
+          | Lam (x,y) -> build2 (fun x y -> Lam (x,y)) x y (n+1)
+          | Let (x,v,y) -> make a (Let (go n x, go n v, go (n+1) y))
+          | Proj (s,i,x) -> make a (Proj (s,i,go n x))
+          | _ -> leaf n e
+        in
+        Pairs.add cache key v; v
+  in go 0 e
+
+let inst a body arg =
+  if body.loose = 0 then body else
+  match body.node with
+  | Bound 0 -> arg
+  | _ -> rewrite a body ~skip:(fun n e -> e.loose <= n)
+    ~leaf:(fun n e -> match e.node with
+      | Bound i when i = n -> arg
+      | Bound i when i > n -> make a (Bound (i-1))
+      | _ -> e)
+
+(* Substitute a prefix of a telescope in one traversal. Arguments
+   are already closed. Index zero denotes the most recent argument. *)
+let instantiate_prefix a args base stop e =
+  let count = stop-base in
+  if count=0 || e.loose=0 then e else
+  if count=1 then inst a e args.(base) else
+  let at n i =
+    if i < n+count then args.(stop-1-(i-n))
+    else make a (Bound (i-count)) in
+  match e.node with
+  | Bound i -> at 0 i
+  | _ -> rewrite a e ~skip:(fun n e -> e.loose <= n)
+      ~leaf:(fun n e -> match e.node with
+        | Bound i when i>=n -> at n i
+        | _ -> e)
+
+let abstract a x body =
+  if body.top < x.top then body else
+  rewrite a body ~skip:(fun _ e -> e.top < x.top)
+    ~leaf:(fun n e -> if e == x then make a (Bound n) else e)
+
+let specialize a params us body =
+  if params = [] || not body.poly then body else
+  let sub = Level.subst (List.combine params us) in
+  rewrite a body ~skip:(fun _ e -> not e.poly)
+    ~leaf:(fun _ e -> match e.node with
+      | Sort u -> make a (Sort (sub u))
+      | Const (s,vs) -> make a (Const (s,List.map sub vs))
+      | _ -> e)
+
+let rec show ?(depth=5) e =
+  if depth <= 0 then "…" else
+  let pp = show ~depth:(depth-1) in
+  match e.node with
+  | Bound i -> "#" ^ string_of_int i | Local (i,_) -> "$" ^ string_of_int i
+  | Sort u -> "Sort " ^ Level.show u
+  | Const (s,[]) -> s
+  | Const (s,us) -> s ^ ".{" ^ String.concat "," (List.map Level.show us) ^ "}"
+  | Nat n -> Z.to_string n | Str s -> Printf.sprintf "%S" s
+  | App (f,x) -> "(" ^ pp f ^ " " ^ pp x ^ ")"
+  | Pi (d,b) -> "(" ^ pp d ^ " → " ^ pp b ^ ")"
+  | Lam (d,b) -> "(fun : " ^ pp d ^ " => " ^ pp b ^ ")"
+  | Let (_,v,b) -> "(let := " ^ pp v ^ " in " ^ pp b ^ ")"
+  | Proj (s,i,x) -> Printf.sprintf "%s.%d(%s)" s i (pp x)
+
+(* Fuse a whole beta spine into one traversal. The last argument is #0. *)
+let beta a head args =
+  let rec peel e args subst =
+    match e.node,args with
+    | Lam (_,body),arg::rest -> peel body rest (arg::subst)
+    | _ ->
+        let result = match subst with
+          | [] -> e
+          | [x] -> inst a e x
+          | _ when e.loose = 0 -> e
+          | _ ->
+              let xs = Iarray.of_list subst in
+              rewrite a e ~skip:(fun n e -> e.loose <= n)
+                ~leaf:(fun n e -> match e.node with
+                  | Bound i -> Iarray.get xs (i-n)
+                  | _ -> e)
+        in apps a result args
+  in peel head args []
+
+(* Compare the exact term DAGs, ignoring only binder names/info, which
+   the representation erases on import. No delta or proof irrelevance. *)
+let same x y =
+  let seen = Hashtbl.create 32 in
+  let rec eq x y =
+    x == y || Hashtbl.mem seen (x.id,y.id) ||
+    (Hashtbl.add seen (x.id,y.id) ();
+     match x.node,y.node with
+     | App (f,a),App (g,b) | Pi (f,a),Pi (g,b) | Lam (f,a),Lam (g,b) ->
+         eq f g && eq a b
+     | Let (d,v,b),Let (e,w,c) -> eq d e && eq v w && eq b c
+     | Proj (s,i,x),Proj (t,j,y) -> s=t && i=j && eq x y
+     | _ -> Node_key.equal x.node y.node)
+  in eq x y
+
+let local_type x = match x.node with
+  | Local (_,ty) -> ty
+  | _ -> invalid_arg "expected local binder"
+
+(* Close a whole telescope, including dependencies between its domains,
+   in one traversal. At depth n a variable introduced at position i
+   has index n-i-1. Existing bound variables are internal to their terms. *)
+let close a ~lambda xs body =
+  match xs with
+  | [] -> body
+  | _ ->
+      let positions = Hashtbl.create 16 in
+      List.iteri (fun i x -> Hashtbl.add positions x.id i) xs;
+      let t = List.fold_right (fun x b ->
+        let dom = local_type x in
+        make a (if lambda then Lam (dom,b) else Pi (dom,b))) xs body in
+      rewrite a t ~skip:(fun _ e -> e.top = 0)
+        ~leaf:(fun n e ->
+          match Hashtbl.find_opt positions e.id with
+          | Some i when n > i -> make a (Bound (n-1-i))
+          | Some _ -> invalid_arg "out-of-scope telescope variable"
+          | None -> e)

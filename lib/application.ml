@@ -1,0 +1,500 @@
+(* Application elaboration, following Lean.Elab.App and Lean.Meta.SynthInstance.
+   Telescope holes are fresh locals, never kernel metavariables. Collect
+   first-order constraints, then build the application a second time
+   against its actual specialized domains. *)
+open Env
+open Term
+open Type_checker
+
+include Constraints
+
+(* DecidableEq unfolds to a telescope ending in the Decidable class. *)
+let is_class env name = Env.is_class env name ||
+  (name="DecidableEq" && Env.is_class env "Decidable" && Option.is_some (Env.find env name))
+
+(* Two distinct inductive heads cannot unify. Never drop candidates for
+   a variable, abbreviation, projection or other reducible head. *)
+let rigid env ty =
+  match spine ty with
+  | _,arg::_ ->
+      (match head_name arg with
+       | Some id ->
+           (match Env.find env id with
+            | Some {kind=Inductive _;_} -> Some id
+            | _ -> None)
+       | None -> None)
+  | _ -> None
+
+(* DiscrTree.getUnify visits the exact edge ahead of the wildcard
+   during synthesis. Preserve that order at each argument position
+   inside an equal-priority group, including nested applications. *)
+let specificity env target =
+  let buf = Buffer.create 8 and scratch = lazy (arena ~shared:false) in
+  let rec visit t = match spine t with
+    | {node=Const (name,_);_},xs ->
+        (* Discrimination keys see through reducible type aliases.
+           A concrete alias can be more specific than its head alone. *)
+        (match Env.find env name with
+         | Some {kind=Definition (r,body);_} when r=max_int ->
+             visit (beta (Lazy.force scratch) body xs)
+         | _ -> Buffer.add_char buf '1'; List.iter visit xs)
+    | _ -> Buffer.add_char buf '0' in
+  List.iter visit (snd (spine target));
+  Buffer.contents buf
+
+let before (p,a,i,_) (q,b,j,_) =
+  p>q || (p=q && (a>b || (a=b && i>j)))
+
+let rec insert candidate = function
+  | x::xs when before x candidate -> x::insert candidate xs
+  | rest -> candidate::rest
+
+let add_candidate (index:Env.dispatch) head candidate =
+  let insert = insert candidate in
+  let next = index.next+1 in
+  match head with
+  | None -> {index with next;general=insert index.general}
+  | Some id ->
+      let by_head = Names.update id (fun old -> Some (insert (Option.value ~default:[] old))) index.by_head in
+      {index with next;by_head}
+
+let candidates env name goal =
+  let all () = Option.value ~default:[] (Env.candidates env name) in
+  match Names.find_opt name env.dispatch with
+  | None -> all ()
+  | Some index ->
+      match rigid env goal with
+      | None -> all ()
+      | Some id ->
+          Env.record_instances env name;
+          let bucket = Option.value ~default:[] (Names.find_opt id index.by_head) in
+          let rec merge a b = match a,b with
+            | [],xs | xs,[] -> List.map (fun (p,_,_,d) -> p,d) xs
+            | ((p,_,_,d) as x)::xs,((q,_,_,e) as y)::ys ->
+                if before x y then (p,d)::merge xs b
+                else (q,e)::merge a ys in
+          merge bucket index.general
+
+let register ?(imported=false) env priority d =
+  let rec result t = match t.node with Pi (_,b) -> result b | _ -> t in
+  let target = result d.ty in
+  match head_name target with
+  | None when imported -> env
+  | None -> fail "expected class in result of instance %s" d.name
+  | Some name when not imported && not (is_class env name) ->
+      fail "%s is not a class" name
+  | Some name ->
+      let index = Option.value ~default:{next=0;general=[];by_head=Names.empty}
+        (Names.find_opt name env.dispatch) in
+      let candidate = priority,specificity env target,index.next,d in
+      let instances = Names.update name (fun xs ->
+        Some (insert candidate (Option.value ~default:[] xs))) env.instances in
+      let dispatch = Names.add name (add_candidate index (rigid env target) candidate) env.dispatch in
+      {env with instances;dispatch}
+
+(* Instance attributes are absent from the kernel export. Only use
+   entries which are actually present in this imported environment. *)
+type metadata = Class of string list | Structure of string list | Priority of int
+
+let catalog =
+  String.split_on_char '\n' Instance_index.source
+  |> List.fold_left (fun map s ->
+    match String.split_on_char ' ' s with
+    | [""] -> map
+    | "class"::name::fields -> Names.add name (Class fields) map
+    | "structure"::name::fields -> Names.add name (Structure fields) map
+    | [p;name] -> Names.add name (Priority (int_of_string p)) map
+    | _ -> fail "malformed instance metadata %s" s) Names.empty
+
+let index_one env d =
+  (* Init exports these aliases, which the kernel interchange omits. *)
+  let env = match d.name with
+    | "Bool.true" -> {env with aliases=Names.add "true" [d.name] env.aliases}
+    | "Bool.false" -> {env with aliases=Names.add "false" [d.name] env.aliases}
+    | "Pure.pure" -> {env with aliases=Names.add "pure" [d.name] env.aliases}
+    | "Bind.bind" -> {env with aliases=Names.add "bind" [d.name] env.aliases}
+    | "Hashable.hash" -> {env with aliases=Names.add "hash" [d.name] env.aliases}
+    | "Repr.reprPrec" -> {env with aliases=Names.add "reprPrec" [d.name] env.aliases}
+    | "GetElem.getElem" -> {env with aliases=Names.add "getElem" [d.name] env.aliases}
+    | "GetElem?.getElem?" -> {env with aliases=Names.add "getElem?" [d.name] env.aliases}
+    | "GetElem?.getElem!" -> {env with aliases=Names.add "getElem!" [d.name] env.aliases}
+    | "Inhabited.default" -> {env with aliases=Names.add "default" [d.name] env.aliases}
+    | "Option.none" -> {env with aliases=Names.add "none" [d.name] env.aliases}
+    | "Option.some" -> {env with aliases=Names.add "some" [d.name] env.aliases}
+    | _ -> env in
+  match Names.find_opt d.name catalog with
+  | None -> env
+  | Some (Priority p) -> register ~imported:true env p d
+  | Some ((Class fields | Structure fields) as metadata) ->
+      let classes = match metadata with Class _ -> Names.add d.name () env.classes
+        | _ -> env.classes in
+      {env with classes;records=Names.add d.name {fields;parents=[]} env.records}
+
+let index env = Iarray.fold_left index_one env env.decls
+
+let instance c ctx goal = Synth_instance.require (Synth_instance.create ~candidates c ctx) goal
+
+(* Resolve CoeT through the instance graph from Init.Coe, including
+   CoeDep, CoeHead, CoeOut, Coe, and CoeTail. A small custom prelude
+   can also expose the individual classes without the graph. *)
+let coerce c ctx target v =
+  (* A delayed higher-kinded argument such as Id is checked against a
+     telescope with unresolved output universes. Its inferred type is
+     an input to constraint collection, not a target for coercion. *)
+  let enabled cls = Env.is_class c.env cls && Option.is_some (Env.find c.env (cls ^ ".coe")) in
+  if (match target.node with Pi _ -> true | _ -> false) ||
+     not (List.exists enabled ["CoeT";"CoeOut";"Coe";"CoeTail";"CoeHead";"CoeDep"]) then v else
+  let source = infer c true v in
+  if defeq c source target then v else
+  if target.node=Const ("Bool",[]) && (whnf c source).node=Sort Zero then
+    let inst = instance c ctx (Recursor.app c "Decidable" [] [v]) in
+    Recursor.app c "Decidable.decide" [] [v;inst]
+  else
+  let us = [sort c (infer c true source);sort c (infer c true target)] in
+  let search = Synth_instance.create ~candidates c ctx in
+  (* Reduce the projections but leave the selected function opaque.
+     Check each expansion against the actual projection definition. *)
+  let rec expand depth t =
+    if depth=0 then t else
+    match spine t with
+    | {node=Const (name,_);_},[a;b;d;x]
+       when List.mem name ["Coe.coe";"CoeOut.coe";"CoeTC.coe";"CoeHead.coe";
+                           "CoeHTC.coe";"CoeOTC.coe";"CoeTail.coe";"CoeHTCT.coe"] ->
+        project depth name [a;b] d [expand (depth-1) x] t
+    | {node=Const (("CoeT.coe"|"CoeDep.coe") as name,_);_},[a;x;b;d] ->
+        project depth name [a;x;b] d [] t
+    | _ -> t
+  and project depth name params d args t =
+    let cls = String.sub name 0 (String.length name-4) in
+    match spine (whnf c d) with
+    | {node=Const (ctor,_);_},fields when ctor=cls ^ ".mk" ->
+        (match List.drop (List.length params) fields with
+         | [fn] ->
+             let value = beta c.a fn args in
+             if defeq c t value then expand (depth-1) value else t
+         | _ -> t)
+    | _ -> t in
+  let rec try_class = function
+    | [] -> v
+    | cls::rest when not (enabled cls) -> try_class rest
+    | cls::rest ->
+        let dependent = cls="CoeT" || cls="CoeDep" in
+        let params = if dependent then [source;v;target] else [source;target] in
+        let goal = Recursor.app c cls us params in
+        match search (Synth_instance.known goal) with
+        | dict ->
+            let args = if dependent then [dict] else [dict;v] in
+            expand 32 (Recursor.app c (cls ^ ".coe") us (params @ args))
+        | exception Unify.Mismatch -> try_class rest in
+  try_class ["CoeT";"CoeDep";"CoeHTCT";"CoeOut";"Coe";"CoeHead";"CoeTail"]
+
+(* Dot notation must try every intermediate type namespace before full
+   reduction, e.g. Weekday.Ordinal -> Bounded.LE -> Bounded -> Subtype.
+   Keep a successful type application for learning hidden arguments. *)
+let rec expose_head c accept t =
+  match spine t with
+  | {node=Const (id,us);_},args ->
+      (match accept id with
+       | Some x -> Some (x,t)
+       | None ->
+           match lookup c id with
+           | {kind=Definition (_,body);_} as d ->
+               tick c;
+               expose_head c accept (beta c.a (apply_levels c d us body) args)
+           | _ -> None)
+  | _ -> None
+
+(* Init.Coe.CoeFun has a dependent output. Ask class search for the
+   family before instantiating it at this particular receiver. Do not
+   retry an ordinary function application whose argument failed. *)
+let apply c ctx check fn args =
+  let rec function_view seen fn =
+    let ty = infer c false fn in
+    match (whnf c ty).node with
+    | Pi (dom,_) -> fn,dom
+    | _ ->
+        let reject () = fail "expected a function type, found %s" (show ty) in
+        if not (Env.is_class c.env "CoeFun") || List.length seen >= 32 ||
+           List.exists (Term.same ty) seen then reject ();
+        let u = sort c (infer c true ty) in
+        let q = Synth_instance.{cls="CoeFun";us=[Some u;None];args=[Some ty;None];exact=None} in
+        match Synth_instance.create ~candidates c ctx q with
+        | exception Unify.Mismatch -> reject ()
+        | dict ->
+            let _,us,params = Synth_instance.split (infer c true dict) in
+            let next = Recursor.app c "CoeFun.coe" us (params @ [dict;fn]) in
+            ignore (infer c true next);
+            function_view (ty::seen) next in
+  List.fold_left (fun fn x ->
+    let fn,dom = function_view [] fn in
+    mk c (App (fn,check dom x))) fn args
+
+type argument = Abstract | Auto | Given of Term.t | Syntax of Parser.term | Goal | Hidden | Dictionary
+
+let default c dom =
+  match spine dom with
+  | {node=Const ("optParam",_);_},[_;v] -> v
+  | {node=Const ("autoParam",_);_},[ty;{node=Const ("List.mergeSort._auto_1",_);_}] ->
+      (* Lean's default is fun a b => decide (a ≤ b). For Nat this
+         is definitionally Nat.ble, as checked in the oracle suite. *)
+      let v = const c "Nat.ble" in
+      expect c v ty; v
+  | _ -> fail "unsupported default argument %s" (show dom)
+
+(* Keep the direct natural-number path after overload resolution.
+   The shortcut is conditional on conversion, including the dictionary. *)
+let specialize_nat c name fn =
+  let op = match name with
+    | "Add.add" -> "Nat.add" | "Mul.mul" -> "Nat.mul" | "Sub.sub" -> "Nat.sub"
+    | "Div.div" -> "Nat.div" | "Mod.mod" -> "Nat.mod" | _ -> "" in
+  if op = "" || Option.is_none (Env.find c.env op) then fn else
+  let candidate = const c op in
+  if Unify.compatible c fn candidate then candidate else fn
+
+let optional dom = match head_name dom with
+  | Some ("autoParam"|"optParam") -> true
+  | _ -> false
+
+let rec has_default args ty = match args,ty.node with
+  | _::rest,Pi (_,b) -> has_default rest b
+  | [],Pi (dom,_) -> optional dom
+  | _ -> false
+
+let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
+  let symbolic = function Parser.Ref ("_",[]) -> true | _ -> false in
+  let fn us = match head with Some x -> x | None -> mk c (Const (d.name,us)) in
+  let kinds = if explicit then [] else d.binders in
+  let special = function Parser.Named _ -> true | arg -> symbolic arg in
+  if not complete && (us <> [] || d.params = []) && (explicit ||
+      (receiver = None && kinds = [] && not (has_default args d.ty))) && not (List.exists special args) then begin
+    Option.iter (fun r ->
+      let n = List.length args in
+      r := List.drop n d.labels,List.drop n d.binders) residual;
+    apply c ctx check (fn us) args
+  end else
+  let named,args = Parser.arguments args in
+  let s = start c d us in
+  let rec arity ty = match ty.node with Pi (_,b) -> 1 + arity b | _ -> 0 in
+  let remaining = if complete then Option.fold ~none:0 ~some:arity expected else 0 in
+  let rec schedule acc ty kinds labels receiver named args =
+    let finish () =
+      (match named with
+       | (id,_)::_ -> fail "unknown named argument %s of %s" id d.name
+       | [] -> ());
+      if receiver <> None then fail "no receiver argument of %s" d.name;
+      List.rev acc,ty,args in
+    match ty.node with
+    | Pi (dom,body) ->
+        let k,ks = next_binder kinds in
+        let given,labels,named = Parser.next_argument labels named in
+        let push arg receiver args =
+          let x = variable s dom in
+          schedule ((x,dom,arg)::acc) (inst c.a body x) ks labels receiver named args in
+        let supply t = if symbolic t then Hidden else Syntax t in
+        (match given with
+         | Some t -> push (supply t) receiver args
+         | None ->
+         match k,receiver,args with
+         | _,None,[] when named=[] && complete && remaining > 0 && arity ty <= remaining -> finish ()
+         | Strict,None,[] when named=[] && not complete -> finish ()
+         | (Implicit|Strict),_,_ -> push Hidden receiver args
+         | (Explicit|Instance),Some (owner,v),_ when head_name dom = Some owner ->
+             push (Given v) None args
+         | Instance,_,_ -> push Dictionary receiver args
+         | Explicit,_,arg::rest -> push (supply arg) receiver rest
+         | Explicit,None,[] when complete -> push Goal None []
+         | Explicit,None,[] when not explicit && optional dom ->
+             push Auto None []
+         | Explicit,None,[] when named<>[] -> push Abstract None []
+         | _ -> finish ())
+    | _ -> finish ()
+  in
+  let slots,result,extra = schedule [] d.ty kinds d.labels receiver named args in
+  (* A definition inferred from a partial application inherits both the
+     abstracted names and the remaining part of the original telescope. *)
+  if extra=[] then Option.iter (fun r ->
+    let rec keep labels kinds = function
+      | [] -> labels,kinds
+      | (_,_,arg)::rest ->
+          let name,labels = match labels with [] -> "_",[] | n::ns -> n,ns in
+          let labels,kinds = keep labels (snd (next_binder kinds)) rest in
+          if arg=Abstract then name::labels,Env.cons Explicit kinds else labels,kinds in
+    r := keep d.labels d.binders slots) residual;
+  if extra = [] then Option.iter (fun target ->
+    let result = if named=[] then result else
+      let gaps = List.filter_map (function x,_,Abstract -> Some x | _ -> None) slots in
+      close c.a ~lambda:false gaps result in
+    (* A partial application like id can get its entire domain from
+       an abbreviation for a function type. Expose just the outer Pi. *)
+    let target = match result.node,target.node with
+      | Pi _,Pi _ -> target
+      | Pi _,_ -> whnf c target
+      | _ -> target in
+    collect s result target) expected;
+  Option.iter (fun ty -> match spine ty with
+    | {node=Const (name,vs);_},xs when name=d.name && List.length xs=List.length slots ->
+        List.iter2 (collect_level s) (List.map (fun p -> Level.Param p) d.params) vs;
+        List.iter2 (fun (x,_,k) arg -> if k=Hidden then collect s x arg) slots xs
+    | _ -> ()) ascribed;
+  let need () = List.length s.levels < List.length d.params ||
+    List.exists (function x,_,Hidden -> Option.is_none (Unify.find s.values x) | _ -> false) slots in
+  let cached = ref [] in
+  let learn x dom v =
+    cached := (x,v)::!cached;
+    let ty = infer c true v in
+    collect s dom ty;
+    (* A receiver or argument can be a defined type whose normal form
+       has already lost the namespace used in this telescope. *)
+    if need () then begin
+      let intermediate = match head_name dom with
+        | Some id when head_name ty<>Some id ->
+            expose_head c (fun n -> if id=n then Some () else None) ty
+        | _ -> None in
+      Option.iter (fun (_,t) -> collect s dom t) intermediate;
+      if need () then collect s dom (whnf c ty)
+    end in
+  List.iter (function x,dom,Given v -> learn x dom v | _ -> ()) slots;
+  (* Learn hidden parameters of a single-constructor family from
+     independently inferable fields of an anonymous constructor. The
+     final pass still elaborates every field against its exact domain. *)
+  let learn_fields dom fields = match spine dom with
+    | {node=Const (owner,us);_},params ->
+        (match (lookup c owner).kind with
+         | Inductive {ctors=[name];indices=0;_} ->
+             let ctor = lookup c name in
+             let ty = apply_levels c ctor us ctor.ty in
+             let ty = List.fold_left (fun ty x -> inst c.a (snd (pi c ty)) x) ty params in
+             let rec loop ty xs = match ty.node,xs with
+               | Pi (arg,rest),field::more ->
+                   (match field with
+                    | Parser.Hole | Refine _ | Lambda _ | Anonymous _ | Refl | Assumption -> ()
+                    | _ ->
+                        (match synth [] field with
+                         | v -> collect s arg (infer c true v)
+                         | exception Failure _ when c.fuel>0 -> ()));
+                   if rest.loose=0 then loop rest more
+               | _ -> () in
+             loop ty fields
+         | _ -> ())
+    | _ -> () in
+  let delayed = ref [] in
+  (* A constructor can constrain its own family parameters. For example
+     Tree.pair (.item x) .empty learns the carrier from x before the
+     expected type of .empty is known. *)
+  let rec qualify dom = function
+    | Parser.Dot id ->
+        Option.map (fun owner -> Parser.Ref ("_root_." ^ owner ^ "." ^ id,[])) (head_name dom)
+    | Apply (f,arg) -> Option.map (fun f -> Parser.Apply (f,arg)) (qualify dom f)
+    | _ -> None in
+  List.iter (function
+    | _,dom,Syntax (Parser.Anonymous fields) when need () -> learn_fields dom fields
+    | _,_,Syntax (Parser.Lambda _ | Record _ | Dot _ | ListLit [] | Bounds | Refl | Assumption | Anonymous _ | Hole | Refine _ | Decide) -> ()
+    | _,dom,Syntax _ when (match spine dom with
+        | {node=Local (_,ty);_},_::_ -> Class_info.mode ty = `Output
+        | _ -> false) ->
+        (* The instance supplies the output predicate. Matching valid xs i
+           against i < xs.size as applications would assign valid := LT.lt.
+           Check this argument after synthesizing the instance instead. *)
+        ()
+    | x,dom,Syntax arg when need () ->
+        (match qualify dom arg with
+         | None ->
+             (match synth [] arg with
+              | v -> learn x dom v
+              | exception Failure _ when c.fuel>0 && (match dom.node with Pi _ -> true | _ -> false) ->
+                  delayed := (x,dom,arg)::!delayed
+              | exception Failure _ when c.fuel>0 && (match arg with Ref _ -> true | _ -> false) ->
+                  (* A later argument can supply the expected type for
+                     a polymorphic constant such as none. *)
+                  ())
+         | Some ctor ->
+             (* If still underconstrained, retry with the final domain. *)
+             match synth [] ctor with
+             | v -> learn x dom v
+             | exception Failure _ when c.fuel>0 -> ())
+    | _ -> ()) slots;
+  (* An argument such as Id cannot choose a universe by itself. Use
+     the now-known input type to specialize it, then learn the output. *)
+  List.iter (fun (x,dom,arg) ->
+    let us = List.map (fun p ->
+      Option.value ~default:(Level.Param ("$pending." ^ p)) (List.assoc_opt p s.levels)) d.params in
+    let target = Matcher.replace c s.values (apply_levels c d us dom) in
+    learn x dom (check target arg)) (List.rev !delayed);
+  (* In a do bind the surrounding monad is known before the action
+     result type. Use it only for a still-unknown result constructor.
+     Concrete source monads must stay intact for MonadLiftT. *)
+  (match monad,result.node with
+   | Some m,App (({node=Local _;_} as f),_) when extra=[] && Unify.find s.values f=None ->
+       collect s f m
+   | _ -> ());
+  (* A matching local dictionary may determine output parameters left
+     open by the explicit arguments. Recheck the complete goal below. *)
+  List.iter (function
+    | _,dom,Dictionary when need () ->
+        let head = head_name dom in
+        let choices = List.filter_map (fun (k,v) ->
+          if k<>"$instance" then None else
+          let ty = local_type v in
+          if head_name ty=head then Some ty else None) ctx in
+        (match choices with
+         | [ty] ->
+             (* A local of the right class can still have a different
+                input. Only learn from it if every known argument fits. *)
+             let trial = {s with values= !cached @ s.values} in
+             (match Synth_instance.subgoal ~allow_inputs:true trial dom with
+              | q when Synth_instance.agrees c q ty -> collect s dom ty
+              | _ | exception Unify.Mismatch -> ())
+         | _ -> ())
+    | _ -> ()) slots;
+  (* Delay unannotated lambdas until their input types have been
+     constrained by other arguments, even those to their right. *)
+  let rec hints dom = match dom.node with
+    | App ({node=Const (("outParam"|"semiOutParam"),_);_},family) -> hints family
+    | Pi (input,body) ->
+        (* A later argument can determine the input of a callback even
+           under a type constructor (e.g. Array α). Do not let a
+           dependent binder or an unsolved telescope variable escape. *)
+        let input = if input.loose<>0 then None else
+          match Synth_instance.resolve {s with values= !cached @ s.values} input with
+          | t -> Some t
+          | exception Not_found -> None in
+        (match input with None -> [] | Some t -> t::hints body)
+    | _ -> [] in
+  List.iter (function
+    | x,dom,Syntax (Parser.Lambda _ as arg) when need () ->
+        learn x dom (synth (hints dom) arg)
+    | _ -> ()) slots;
+  let search = lazy (Synth_instance.create ~candidates c ctx) in
+  if need () then begin
+    let dicts = List.filter_map (function x,dom,Dictionary -> Some (x,dom) | _ -> None) slots in
+    if dicts<>[] then
+      try Synth_instance.infer_outputs (Lazy.force search) s !cached dicts
+      with Unify.Mismatch -> fail "cannot infer instance arguments of %s" d.name
+  end;
+  let us = levels s in
+  let rec build gaps fn ty slots = match slots with
+    | [] -> close c.a ~lambda:true (List.rev gaps) (apply c ctx check fn extra)
+    | (x,_,arg)::rest ->
+        let dom,b = pi c ty in
+        let v = match arg with
+          | Abstract -> fresh c.a dom
+          | Given v -> v
+          | Goal ->
+              (match Unify.find s.values x with Some v -> v | None -> check dom Parser.Hole)
+          | Hidden -> value s x
+          | Dictionary ->
+              (match Unify.find s.values x with
+               | None -> Synth_instance.require (Lazy.force search) dom
+               | Some v -> expect c v dom; v)
+          | Auto ->
+              (match spine dom with
+               | {node=Const ("autoParam",_);_},[ty;{node=Const ("Array.set._auto_1",_);_}] ->
+                   check ty Parser.Bounds
+               | _ -> default c dom)
+          | Syntax t ->
+              (match Unify.find !cached x with Some v -> v | None -> check (Recursor.domain dom) t) in
+        let fn = mk c (App (fn,v)) in
+        let fn = if arg = Dictionary then specialize_nat c d.name fn else fn in
+        let gaps = if arg=Abstract then v::gaps else gaps in
+        build gaps fn (inst c.a b v) rest in
+  build [] (fn us) (apply_levels c d us d.ty) slots
