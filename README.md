@@ -1,6 +1,8 @@
 # Leanox
 
 Leanox is an experimental OxCaml port of parts of [slean](https://github.com/vjeux/slean) and Lean 4.36.0. It has a standalone parallel checker for Lean binary modules and exports, a native frontend and binary module writer for a subset of Lean, an ahead-of-time compiler for pure functions, a backend for Lean’s interpreter and a bridge to Lean's full frontend. The executable contains no Rust code. See [parallel benchmarks](BENCHMARKS.md#reusing-workers-across-batches) for timings on dependent declarations and compiled calls.
+[Why implement Lean in OxCaml?](Why-LeanOx.md)
+
 
 ## Checker preview
 
