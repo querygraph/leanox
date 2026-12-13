@@ -177,6 +177,22 @@ All 131 modules passed and replayed exactly once. The comparison retained all 2,
 
 An earlier ungrouped 118-module run took 30 minutes of wall time including a pause for another benchmark. The source sets, background load and interruptions differed, so those runs do not establish a batching speedup.
 
+### Worker counts and placement
+
+At `c5835ea`, the 135-module suite used batches of up to eight sources and plan `bc72d77bc52cb16414bd26ac110426ce3e1b4708f9959fae08abae00f397d10b`. The driver sent a source snapshot over SSH in 1.70 seconds. Source hashes agreed. The Intel host built the release compiler in 26.77 seconds while the arm64 host started its suite. Each host ran the planner, kernel, Lean replay and comparisons locally. The driver did not send individual proof requests over SSH.
+
+| Host | Shard | Builds × domains | Modules | Signatures | Structural bodies | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10-core arm64 Mac | 1/2 | 2 × 3 | 70 | 835 | 476 | 254.26 |
+| 18-core Intel Mac | 2/2 | 6 × 2 | 65 | 518 | 232 | 254.61 |
+| 18-core Intel Mac | 1/2 | 6 × 2 | 70 | 835 | 476 | 265.25 |
+
+The split run started at 13:42:25 on arm64 and 13:42:45 on Intel. Both finished by 13:47:00, about 275 seconds after the first suite started (29.5 modules/minute). The final row repeats the arm64 workload on Intel. Running the two shards sequentially on Intel took 519.86 seconds of suite time (15.6 modules/minute). The split delivered about 1.89 times the throughput. The times exclude the transfer and compiler builds, except for the delay between suite starts in the split measurement. The Intel jobs ran at background priority with a 12-job limit. Local tests and higher-priority work on Intel overlapped these measurements. These are single observations of this partition, and a single queue of 19 batches could have different scheduling costs.
+
+All 135 modules passed and replayed exactly once in each configuration. The 70 repeated modules produced identical comparison and replay results on both architectures. The split run retained the previous 2,259 result lines and added 24 for the list and vector theorems. In addition to the numbers above, the run checked 20 bodies by kernel conversion, 688 constructor combinations and one equality by cases on an option.
+
+For comparison, at `1336cf3` three four-domain builds on Intel took 249.06 seconds for 65 modules of a 133-module suite. Seven of nine batches (49 modules) were unchanged in the six-worker run. For these batches the median ratio of load plus kernel time per batch was 1.98 (six workers divided by three). Twice as many simultaneous builds gave each build half as many domains. Neither timing shows a clear gain in overall throughput from the extra workers. The compiler revision, two batches and host load differed between measurements.
+
 ## Boolean equality and proofs
 
 On the 10-core arm64 Mac, `make bench-beq JOBS=8` generated [256 independent recursive tree families](tools/bench_beq.py) in separate namespaces in a single source file. Each derives `BEq`, `ReflBEq` and `LawfulBEq`. The exports on one and eight domains had identical SHA-256 digests. Leanox and standard Lean accepted the 3,508 declarations with zero axioms.
