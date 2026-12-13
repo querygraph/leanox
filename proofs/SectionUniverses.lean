@@ -37,4 +37,11 @@ theorem arbitrarySpec.{w} [b : Bridge Id.{w}] : arbitrary.{w} = generic.{w} := r
 theorem combinedSpec [first : Bridge Id.{1}] [second : Bridge Id.{0}] :
     combined = Prod.mk second.run first.run := rfl
 
+def Accept.{u,v} {α : Sort u} {β : Sort v} (_f : α → β) : Prop := True
+
+theorem acceptsMap (f : α → β) : Accept (Option.map f) := True.intro
+
+theorem mapAtLevels.{u,v} {α : Type u} {β : Type v} (f : α → β) :
+    Accept (Option.map f) := acceptsMap f
+
 end SectionUniverses

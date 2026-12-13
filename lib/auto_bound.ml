@@ -245,6 +245,24 @@ let parameters a env line (cmd:Parser.command) vs =
                                 | _,Parser.Lambda (_,x,_,value) ->
                                     scan (x::ctx) (Type (level q)) value
                                 | _ -> ())
+                           | Pi ({node=Bound i;_},{node=Bound j;_}) when j>0 ->
+                               (* A callback such as f in Option.map f can
+                                  constrain both auto-bound endpoint sorts. *)
+                               (match arg with
+                                | Parser.Apply _ -> scan ctx AnySort arg
+                                | Parser.Ref (n,[]) ->
+                                    (match List.assoc_opt n !functions with
+                                     | Some (Parser.Forall (_,_,input,output)) ->
+                                         let endpoint index t =
+                                           let rec find k ty = match ty.node with
+                                             | Pi ({node=Sort (Succ (Param p));_},_) when k=0 ->
+                                                 scan ctx (Type (level p)) t
+                                             | Pi (_,b) when k>0 -> find (k-1) b
+                                             | _ -> () in
+                                           find (List.length !earlier - index - 1) d.ty in
+                                         endpoint i input; endpoint (j-1) output
+                                     | _ -> ())
+                                | _ -> ())
                            | Sort (Succ (Param p)) -> scan ctx (Type (level p)) arg
                            | Sort (Param _) -> scan ctx AnySort arg
                            | Sort (Zero | Succ Zero) -> scan ctx (Fixed dom) arg

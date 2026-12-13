@@ -53,7 +53,7 @@ and term =
   | Cases of bool * term * (pattern list * term) list
   | Contradiction
   | Injection of string * string list * term option
-  | Simp of bool * simp_arg list * string option * term
+  | Simp of bool * simp_arg list * (string * bool) option * term
   | Simpa of bool * simp_arg list * term option
   | SimpAll of bool * simp_arg list * term
   | Rcases of term option * rpattern list * goals
@@ -852,7 +852,9 @@ and tactic st =
       else
       let loc = if kind="simp" && eat st "at" then Some (name st) else None in
       ignore (eat st ";");
-      let next = if tactic_start (peek st) then tactic st else Refl in
+      let terminal = not (tactic_start (peek st)) in
+      let loc = Option.map (fun id -> id,terminal) loc in
+      let next = if terminal then Refl else tactic st in
       if kind="simp_all" then SimpAll (only,ids,next) else Simp (only,ids,loc,next)
   | "decide" -> ignore (pop st); Decide
   | "unfold" | "rename_i" ->

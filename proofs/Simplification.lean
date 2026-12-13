@@ -52,4 +52,11 @@ theorem inc_one (x : Nat) (h : x = 1) : inc x = 2 := by
 theorem conditional (x : Nat) (h : x = 1) : inc x = 2 := by
   simp only [inc_one, h]
 
+theorem impossible (p : Prop) (h : true = false) : p := by
+  simp at h
+
+theorem continueAt (n m : Nat) (h : inc n = m) : n = n := by
+  simp at h
+  rfl
+
 end Simplification

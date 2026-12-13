@@ -719,13 +719,15 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
   | Simp (only,ids,loc,next) ->
       let hyp,goal = match loc with
         | None -> None,expected_type ()
-        | Some id ->
+        | Some (id,_) ->
             match List.assoc_opt id ctx with
             | Some h -> Some h,infer c true h
             | None -> fail "unknown hypothesis %s" id in
       Tactic.simplify c ctx ~only ~resolve:required ~synth ids hyp goal (fun value goal ->
         match loc,value with
-        | Some id,Some h ->
+        | Some (id,true),Some h when not only || defeq c goal (const c "False") ->
+            Tactic.contradiction c [id,h] (expected_type ())
+        | Some (id,_),Some h ->
             let x = fresh c.a goal in
             let body = elab ?call c ((id,x)::ctx) expected next in
             mk c (Let (goal,h,abstract c.a x body))
