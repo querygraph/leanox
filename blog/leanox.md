@@ -16,9 +16,9 @@ It has exactly the right type. Give it two natural numbers and you get a natural
 
 Why would a proof checker care? After all, you can define that function in Lean and prove perfectly good theorems about it. The trouble starts when you call it `Nat.add` and the checker has a shortcut for computing natural number sums. Unfold the definition and you get 2. Take the shortcut and you get 5. A checker that accepts both answers as equal has a serious problem.
 
-On a Mac you can [download the checker preview](https://github.com/querygraph/leanox/releases/tag/v0.1.0-alpha.1) and follow the [bundled examples](../PREVIEW.md#try-the-checker) without installing Lean.
+On a Mac you can [download the checker preview](https://github.com/querygraph/leanox/releases/tag/v0.1.0-alpha.1) and follow the [bundled examples](https://github.com/querygraph/leanox/blob/main/PREVIEW.md#try-the-checker) without installing Lean.
 
-Here is how to run that experiment from a LeanOx source checkout with the [build dependencies](../README.md#build) installed.
+Here is how to run that experiment from a LeanOx source checkout with the [build dependencies](https://github.com/querygraph/leanox#build) installed.
 
 ```sh
 make build
@@ -54,7 +54,7 @@ Our scheduler was treating the bare name `Tree` as a possible method call while 
 
 The single-worker time barely moved. The eight-worker speedup rose to **5.66×**. The proof export stayed byte-for-byte identical. Both kernels accepted all 3,508 declarations without axioms.
 
-You can [repeat the experiment](../BENCHMARKS.md#boolean-equality-and-proofs). It measures one deliberately parallel workload. A long chain of proofs where each theorem depends on its predecessor gives the scheduler much less freedom. We still need a controlled comparison with slean.
+You can [repeat the experiment](https://github.com/querygraph/leanox/blob/main/BENCHMARKS.md#boolean-equality-and-proofs). It measures one deliberately parallel workload. A long chain of proofs where each theorem depends on its predecessor gives the scheduler much less freedom. We still need a controlled comparison with slean.
 
 ## What the alpha checks
 
@@ -62,6 +62,6 @@ We unpacked the Apple Silicon and Intel Mac builds of LeanOx 0.1.0-alpha.1 and p
 
 The Apple Silicon package also passed 226 [Lean Kernel Arena](https://github.com/leanprover/lean-kernel-arena/tree/b26c629ba938b3b664b6efdbd772785ed0fe93b6) exports. Of those, 106 had to pass, 90 had to fail, and 30 permitted either result. The altered addition example is a separate regression test we ship with LeanOx.
 
-There is a considerable stretch of road between checking a compiled library and rebuilding it from source. Our native frontend can already handle a selection of unchanged Lean modules. We want to cover the whole language, build Lean and Mathlib, and check more of our own correctness arguments in both systems. The [kernel](../proofs/Kernel.lean) and [scheduler](../proofs/Scheduler.lean) models are early steps. Proving that the running OxCaml code implements those models remains open.
+There is a considerable stretch of road between checking a compiled library and rebuilding it from source. Our native frontend can already handle a selection of unchanged Lean modules. We want to cover the whole language, build Lean and Mathlib, and check more of our own correctness arguments in both systems. The [kernel](https://github.com/querygraph/leanox/blob/main/proofs/Kernel.lean) and [scheduler](https://github.com/querygraph/leanox/blob/main/proofs/Scheduler.lean) models are early steps. Proving that the running OxCaml code implements those models remains open.
 
-If you try [LeanOx](../README.md), I’d especially like to hear about a small proof that the two checkers disagree on. Please include the Lean version, the command you ran and what each checker said. A five-line example that makes a checker say yes when it should say no could be the most useful benchmark we get.
+If you try [LeanOx](https://github.com/querygraph/leanox), I’d especially like to hear about a small proof that the two checkers disagree on. Please include the Lean version, the command you ran and what each checker said. A five-line example that makes a checker say yes when it should say no could be the most useful benchmark we get.

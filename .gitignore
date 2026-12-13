@@ -5,3 +5,5 @@ _ref/
 *.olean.*
 *.ir
 *.ir.sig
+
+/blog/dist/
