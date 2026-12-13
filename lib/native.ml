@@ -657,6 +657,13 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let v = elab ?call c ctx ty value in
       let dom = match ty with None -> infer c true v | Some t -> t in
       let x = fresh c.a dom in
+      (* Keep the let in the emitted term, but make its value available
+         for conversion while elaborating subsequent dependent bindings.
+         Only the fresh local has this definition. *)
+      let defs = match c.local_defs with
+        | Some defs -> defs
+        | None -> let defs = Ids.create 8 in c.local_defs <- Some defs; defs in
+      Ids.add defs x.id v;
       remember_binders c x annotation;
       let ctx = add_instance c ctx false dom x in
       let b = elab ~fixed:(x::fixed) ?call c ((s,x)::ctx) expected body in

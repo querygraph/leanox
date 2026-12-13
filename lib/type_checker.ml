@@ -8,6 +8,7 @@ type checker = {
   env : Env.t;
   decl : decl;
   a : arena;
+  mutable local_defs : Term.t Ids.t option;
   mutable local_binders : (int * (string list * binder list)) list;
   types : Term.t Ids.t;
   checked : Term.t Ids.t;
@@ -94,12 +95,17 @@ let rec has_args n t =
 
 let rec whnf c e =
   match e.node with
-  | Pi _ | Lam _ | Sort _ | Local _ | Nat _ | Str _ | Bound _ -> e
+  | Pi _ | Lam _ | Sort _ | Nat _ | Str _ | Bound _ -> e
+  | Local _ when c.local_defs=None -> e
   | _ -> memo_id c.reduced e.id (fun () ->
       tick c;
       let h,args = spine e in
       let resume head rest = whnf c (beta c.a head rest) in
       match h.node,args with
+      | Local _,_ ->
+          (match Option.bind c.local_defs (fun defs -> Ids.find_opt defs h.id) with
+           | Some value -> resume value args
+           | None -> e)
       | Let (_,v,b),_ -> resume (inst c.a b v) args
       | Lam _,_::_ -> resume h args
       | Proj (s,i,x),_ ->
@@ -424,6 +430,6 @@ and defeq c a b =
         | _ -> false)
 
 let checker ~fuel env decl =
-  { env; decl; local_binders=[]; a = arena ~shared:false; fuel; rules_visible = false; speculation_limit = -1;
+  { env; decl; local_defs=None; local_binders=[]; a = arena ~shared:false; fuel; rules_visible = false; speculation_limit = -1;
     types = Ids.create 32; checked = Ids.create 32; reduced = Ids.create 32;
     specialized = Ids.create 8; equalities = Pairs.create 32 }

@@ -61,7 +61,7 @@ let constructor_step c s us args =
            Some (beta c.a rhs (List.take r.prefix args @ data @ List.drop (pos+1) args)))
   | _ -> None
 
-(* Reduce only beta and constructor equations, keeping the heads of
+(* Reduce only beta, zeta and constructor equations, keeping the heads of
    library functions such as ite available for subsequent rewrites. *)
 let prepare c (d:Env.decl) =
   let body = match d.kind with Definition (_,v) -> v | _ -> fail "expected a definition" in
@@ -74,6 +74,7 @@ let prepare c (d:Env.decl) =
     let stuck () = apps c.a f args in
     match f.node with
     | Lam _ when args<>[] -> iota (beta c.a f args)
+    | Let (_,v,b) -> iota (apps c.a (inst c.a b v) args)
     | Const (s,us) ->
         (match constructor_step c s us args with
          | None -> stuck ()

@@ -91,4 +91,24 @@ def consumeArrow (α : Type) (f : {n : Nat} → α → (Fin n → α) → α) (x
 
 theorem callback (x : Nat) : consume Nat project x = consumeArrow Nat project x := rfl
 
+structure Payload where
+  carrier : Type
+  elem : carrier
+
+def put (ty : Type) (x : ty) : Payload := ⟨ty, x⟩
+
+def package (p : Payload) : Payload :=
+  let ty := p.carrier
+  let x := p.elem
+  let result := put ty x
+  result
+
+theorem eta (p : Payload) : package p = p := rfl
+
+def sized {n : Nat} (i : Nat) (_v : Fin (i + n)) : Nat := n
+
+def acceptFamily (β : Nat → Type) (f : (i : Nat) → β i → Nat) := f
+
+def sizedFamily (n : Nat) := acceptFamily (fun i => Fin (i + n)) sized
+
 end SectionUniverses

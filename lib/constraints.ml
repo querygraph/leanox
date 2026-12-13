@@ -72,6 +72,10 @@ let rec collect s pattern actual =
       (match spine pattern,spine actual with
        | _,({node=Lam _;_} as f,args) when actual.loose=0 ->
            tick s.c; collect s pattern (beta s.c.a f args)
+       | _,({node=Lam _;_},_) ->
+           (* A partially applied family under a callback Pi can still
+              mention the bound input. Use capture-avoiding open beta. *)
+           collect s pattern (Equation.reduce_type s.c actual)
        | ({node=Const (rel,_);_},[a;i;l;r]),({node=Const (other,_);_},[b;j;u;v])
            when List.mem (rel,other) ["GT.gt","LT.lt";"LT.lt","GT.gt";"GE.ge","LE.le";"LE.le","GE.ge"] ->
            collect s a b; collect s i j; collect s l v; collect s r u
