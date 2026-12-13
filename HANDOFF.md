@@ -2,9 +2,15 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
-## 2026-12-13 · 94503a7 · Capitola
+## 2026-12-13 · ffa21d2 · Capitola
 
 **Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon.
+
+Omitted strict binder types already worked. Directly annotated local function parameters now retain binder kinds and names independently of the interned Pi type. Release dune runtest passed including an explicit-argument rejection test. SectionUniverses replayed 32 declarations with no axioms, identical on 1 and 4 domains. Logs in _build/resume/direct-ykGrXI9G. Option.map_injective passed its stock signature check again. Full stock suite last ran at 826177c. No active jobs.
+
+Next, check binder annotations on imported higher-order domains and on unannotated introductions from expected types. The current local table records syntax annotations. Init/Data/Function line 35 also needs grind attribute handling, including registration semantics. Keep the pending BVDecide checks in view.
+
+## 2026-12-13 · 94503a7 · Capitola
 
 826177c recovered strict implicit binders from imported definitions. Full stock suite passed 141 distinct unchanged modules including Init/Data/Option/Function, 1412 signatures, 708 structural bodies and 20 by conversion, 688 constructor combinations and one Option cases proof. Both plans and logs verified in _build/resume/binders-UskWuAVk. Capitola 73 in 215 s, Morrobay 68 in 228 s plus 20 s build.
 
