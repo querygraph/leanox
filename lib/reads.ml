@@ -11,13 +11,14 @@ type t = {
   instances : (string * ranked list option) list;
   classes : (string * unit option) list;
   protected : (string * unit option) list;
+  match_patterns : (string * unit option) list;
   aliases : (string * string list option) list;
   records : (string * record_info option) list;
 }
 
 let record (env:Env.t) position f =
   let r = {simp_read=Hashtbl.create 4; constants_read=Hashtbl.create 16; instances_read=Hashtbl.create 4;
-           protected_read=Hashtbl.create 4; aliases_read=Hashtbl.create 4; classes_read=Hashtbl.create 4; records_read=Hashtbl.create 4} in
+           match_patterns_read=Hashtbl.create 4; protected_read=Hashtbl.create 4; aliases_read=Hashtbl.create 4; classes_read=Hashtbl.create 4; records_read=Hashtbl.create 4} in
   let result = f {env with reads=Some r} in
   let capture keys map = Hashtbl.fold (fun key () rest ->
     (key,Names.find_opt key map)::rest) keys [] in
@@ -27,6 +28,7 @@ let record (env:Env.t) position f =
           instances=capture r.instances_read env.instances;
           classes=capture r.classes_read env.classes;
           protected=capture r.protected_read env.protected;
+          match_patterns=capture r.match_patterns_read env.match_patterns;
           aliases=capture r.aliases_read env.aliases;
           records=capture r.records_read env.records}
 
@@ -51,6 +53,7 @@ let valid (env:Env.t) position reads =
   matches env.simp (=) reads.simp &&
   matches env.instances (List.equal (fun (p,k,_,a) (q,l,_,b) -> p=q && k=l && binding a b)) reads.instances &&
   matches env.protected (=) reads.protected &&
+  matches env.match_patterns (=) reads.match_patterns &&
   matches env.aliases (=) reads.aliases &&
   matches env.classes (=) reads.classes && matches env.records (=) reads.records
 

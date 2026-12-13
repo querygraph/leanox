@@ -155,3 +155,9 @@ Quantified binders, dependent arrows and local instance families reference
 slean-elab/src/{binders,binder_predicates}.rs, slean-meta/src/synth_instance.rs
 and Lean 4.36.0's Init.BinderPredicates, Lean.Elab.Binders and
 Lean.Meta.SynthInstance.
+
+Tagged pattern expansion and registration reference Lean 4.36.0's
+Lean.Meta.Match.MatchPatternAttr, Lean.Elab.Match and Lean.Attributes,
+and slean-meta-match/src/{match_/match_pattern_attr,meta_startup}.rs.
+The diagnostic replay bridge follows Lean 4.36.0's LeanChecker.checkExport,
+Lean.Replay and Lean.Util.FoldConsts.

@@ -80,6 +80,17 @@ let replay dir jobs =
   rename "b" "c"; invalid ();
   rename "b" "a"; check ~elaborated:0 ~value:"5" ();
   leaf "3";
+  (* The declaration and its body stay identical when the tag changes.
+     A lookup in another file must still invalidate a cached match. *)
+  let tagged attr = source "Leaf" (attr ^ "def marker : Nat := 2\n") in
+  entry "import Leaf\ndef result : Nat := match 2 with | marker => 7 | _ => 0";
+  tagged "@[match_pattern] "; check ~value:"7" ();
+  tagged ""; invalid ();
+  tagged "@[match_pattern] "; check ~elaborated:0 ~value:"7" ();
+  entry "import Leaf\ndef result : Nat := match 2 with | marker => marker";
+  tagged ""; check ~value:"2" ();
+  tagged "@[match_pattern] "; invalid ();
+  leaf "3";
   (* Changing an attribute keeps the declaration name and type. Only
      proofs looking up this head in the default simp set are affected. *)
   let rules attribute = source "Leaf" ("def bump (x : Nat) := 1 + x\n" ^ attribute ^

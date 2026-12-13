@@ -44,6 +44,7 @@ unsafe def main (args : List String) : IO Unit := do
       let code : Nat := match kind with
         | .inline => 0 | .noinline => 1 | .macroInline => 2 | .inlineIfReduce => 3 | .alwaysInline => 4
       emit "inline" (toJson code)
+    if hasMatchPatternAttribute env n then emit "match_pattern" Json.null
     if isProtected env n then emit "protected" Json.null
     if let some out := getOutParamPositions? env n then
       emit "class" (toJson (out, (getOutLevelParamPositions? env n).getD #[]))

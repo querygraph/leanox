@@ -36,3 +36,20 @@ class Produce (α : Type u) where
 def producerType (α : Type u) : Type u := Produce α
 
 end Inferred
+
+namespace Annotated
+class Produce (m : Type u → Type v) where
+  pure (α : Type u) : α → m α
+
+structure Applied (m : Type u → Type v) (α : Type u) where
+  value : m α
+
+def build (xs : List α) (m : Type w → Type w') [Produce m] :=
+  (Applied.mk (Produce.pure (List α) xs) : Applied m (List α))
+
+def inferred (xs : List α) (m : _) [Produce m] :=
+  (Applied.mk (Produce.pure (List α) xs) : Applied m (List α))
+
+theorem same {α : Type u} (xs : List α) (m : Type u → Type v) [Produce m] :
+    inferred xs m = build xs m := rfl
+end Annotated

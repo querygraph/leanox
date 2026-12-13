@@ -28,6 +28,7 @@ let read s = match Yojson.Basic.from_string s with
   | `List [`String "simp";n;`List [origin;`Int priority;`Bool post;`Bool perm;`Bool inv;`List keys]] ->
       Simp (name n,Env.SimpTheorem {origin=name origin;priority;post;perm;inv;keys=List.map discr_key keys})
   | `List [`String "inline";n;`Int k] -> Inlining (name n,Env.inline_attr k)
+  | `List [`String "match_pattern";n;`Null] -> MatchPattern (name n)
   | `List [`String "protected";n;`Null] -> Protected (name n)
   | `List [`String "alias";n;target] -> Alias (name n,name target)
   | `List [`String "class";n;`List [xs;us]] -> Class (name n,positions xs,positions us)
@@ -43,7 +44,7 @@ let read s = match Yojson.Basic.from_string s with
 let tag = function
   | Simp (_,SimpUnfold) -> "unfold"
   | Simp (_,SimpTheorem k) -> Printf.sprintf "simp %s %b %b" k.origin k.post k.inv
-  | Inlining _ -> "inline" | Protected _ -> "protected" | Alias (n,_) -> "alias " ^ n | Class _ -> "class" | Structure _ -> "structure" | Instance _ -> "instance"
+  | Inlining _ -> "inline" | MatchPattern _ -> "match_pattern" | Protected _ -> "protected" | Alias (n,_) -> "alias " ^ n | Class _ -> "class" | Structure _ -> "structure" | Instance _ -> "instance"
 (* A module containing only exports has no constants to replay.
    Compare the actual registrations on both sides of the boundary. *)
 let compare_names ~aliases_only output installed =
@@ -51,7 +52,7 @@ let compare_names ~aliases_only output installed =
   let header,ours,visible = read output and expected,theirs,reference = read installed in
   if header<>expected then failwith "different module imports";
   let names src = List.filter (function
-    | Alias _ -> true | Protected _ -> not aliases_only | _ -> false)
+    | Alias _ -> true | Protected _ | MatchPattern _ -> not aliases_only | _ -> false)
       src |> List.sort_uniq compare in
   let check label x y =
     let a = names x and b = names y in

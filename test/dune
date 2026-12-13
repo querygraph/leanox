@@ -2,12 +2,12 @@
  (name test)
  (modules test)
  (libraries leanox)
- (deps (glob_files data/*.ndjson) ../examples/Operators.lean ../proofs/Operators.lean ../proofs/Branches.lean ../proofs/Quantifiers.lean ../examples/Loops.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../proofs/NameParts.lean ../examples/Arrays.lean ../proofs/BooleanEquality.lean ../proofs/Representation.lean ../examples/Display.lean ../proofs/Simplification.lean ../proofs/Actions.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Logic.lean ../examples/Conditions.lean ../proofs/Arithmetic.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+ (deps (glob_files data/*.ndjson) ../examples/Operators.lean ../proofs/Operators.lean ../proofs/Branches.lean ../proofs/Quantifiers.lean ../proofs/MatchPatterns.lean ../examples/Loops.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../proofs/NameParts.lean ../examples/Arrays.lean ../proofs/BooleanEquality.lean ../proofs/Representation.lean ../examples/Display.lean ../proofs/Simplification.lean ../proofs/Actions.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Logic.lean ../examples/Conditions.lean ../proofs/Arithmetic.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
        ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean))
 
 (rule
  (alias oracle)
- (deps (source_tree ../examples/Modules) ../proofs/OpenSubstitution.lean ../proofs/Branches.lean ../proofs/Quantifiers.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+ (deps (source_tree ../examples/Modules) ../proofs/OpenSubstitution.lean ../proofs/Branches.lean ../proofs/Quantifiers.lean ../proofs/MatchPatterns.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
        ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean
        data/demo.ndjson data/ctor-type-names-own-ctor.ndjson)
  (action
@@ -15,6 +15,8 @@
    (run lean ../proofs/Kernel.lean)
    (run lean ../proofs/OpenSubstitution.lean)
    (run %{bin:leanox} native --oracle --no-axioms ../proofs/OpenSubstitution.lean)
+   (run lean ../proofs/MatchPatterns.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/MatchPatterns.lean)
    (run lean ../proofs/Quantifiers.lean)
    (run %{bin:leanox} native --oracle --no-axioms ../proofs/Quantifiers.lean)
    (run lean ../proofs/Branches.lean)
@@ -193,8 +195,8 @@
 (rule
  (alias oracle)
  (deps module_writer.py Stock.lean ../examples/Sections.lean ../proofs/Relocation.lean ../proofs/BooleanEquality.lean (source_tree ../examples/Modules) (source_tree ../examples/Mixed)
-       ../examples/Classes.lean ../examples/Inductive.lean ../examples/Equations.lean ../proofs/Quantifiers.lean ../bridge/Replay.lean)
- (action (run python3 module_writer.py %{bin:leanox} oracle)))
+       ../examples/Classes.lean ../examples/Inductive.lean ../examples/Equations.lean ../proofs/Quantifiers.lean ../proofs/MatchPatterns.lean ../bridge/Replay.lean)
+ (action (run python3 module_writer.py %{bin:leanox} oracle %{exe:compare_extensions.exe})))
 
 (rule
  (alias runtest)
@@ -244,3 +246,8 @@
  (alias oracle)
  (deps stock.py stock_plan.py)
  (action (run python3 stock_plan.py %{bin:leanox} %{exe:../tools/check_headers.exe})))
+
+(rule
+ (alias oracle)
+ (deps replay_export.py ../bridge/ReplayExport.lean ../proofs/MatchPatterns.lean data/quotient.ndjson)
+ (action (run python3 replay_export.py %{bin:leanox})))

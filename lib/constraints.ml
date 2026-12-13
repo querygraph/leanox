@@ -17,9 +17,11 @@ type constraints = {
 }
 
 let start c d us =
-  if us <> [] && List.length us <> List.length d.params then
+  if List.length us > List.length d.params then
     fail "wrong universe arity for %s" d.name;
-  let levels = if us = [] then [] else List.combine d.params us in
+  (* A suffix of explicit universe arguments can be omitted, e.g.
+     ULift.{v} α takes its second level from the type of α. *)
+  let levels = List.combine (List.take (List.length us) d.params) us in
   {c;d;levels;vars=[];values=[]}
 
 let variable s dom =

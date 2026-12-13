@@ -45,7 +45,9 @@ let levels vs (cmd:Parser.command) =
    E.g. Rii α : Type fixes both arguments of ToStream at level zero,
    including the result of Iter (α := Rxi.Iterator α) α. *)
 type level_var = Unknown | Known of Level.t | Link of level_var ref
-type constraint_ = AnySort | Type of level_var ref | Family of string * level_var ref | Fixed of Term.t
+type constraint_ =
+  | AnySort | Type of level_var ref | Family of string * level_var ref
+  | TypeConstructor of level_var ref * level_var ref | Fixed of Term.t
 
 let rec representative r = match !r with
   | Link parent ->
@@ -66,13 +68,16 @@ let parameters a env line (cmd:Parser.command) vs =
   let resolve name =
     let find n = match Env.find env n with Some d -> d.line < line | _ -> false in
     Scope.resolve ~env cmd.scope find name in
+  let ascription = ref false in
   let bind ctx id dom =
     if id<>"_" && not (String.contains id '.') && not (List.mem id ctx) &&
        (List.mem id !omitted || (cmd.scope.auto && resolve id=None)) then
       match List.assoc_opt id !inferred with
+      | None when !ascription && not (List.mem id !omitted) -> ()
       | None -> inferred := (id,ref dom)::!inferred
       | Some current ->
           match !current,dom with
+          | TypeConstructor (p,q),TypeConstructor (u,v) -> join p u; join q v
           | Type a,Type b | Family (_,a),Family (_,b) -> join a b
           | Type a,Fixed {node=Sort (Succ u);_}
           | Fixed {node=Sort (Succ u);_},Type a -> constrain a u
@@ -83,7 +88,7 @@ let parameters a env line (cmd:Parser.command) vs =
     | f -> f,args in
   let domain ctx id t =
     match t with
-    | Parser.Hole ->
+    | Parser.Hole | Parser.Ref ("_",[]) ->
         if List.mem id ctx || List.mem id !omitted then failwith ("duplicate implicit binder " ^ id);
         omitted := id :: !omitted;
         ctx
@@ -211,7 +216,13 @@ let parameters a env line (cmd:Parser.command) vs =
                           (match dom.node with
                            | Pi ({node=Sort (Succ (Param p));_},{node=Sort (Succ (Param q));_}) ->
                                (match arg with
-                                | Parser.Ref (n,[]) when not (List.mem n ctx) ->
+                                | Parser.Ref (n,[]) when List.mem n ctx ->
+                                    (match List.assoc_opt n !functions with
+                                     | Some (Parser.Forall (_,_,Universe (Succ u),Universe (Succ v))) ->
+                                         constrain (level p) u; constrain (level q) v
+                                     | _ -> ())
+                                | Parser.Ref (n,[]) ->
+                                    bind ctx n (TypeConstructor (level p,level q));
                                     (match Option.bind (resolve n) (Env.find env) with
                                      | Some {ty={node=Pi ({node=Sort u;_},{node=Sort v;_});_};_}
                                          when Level.equal u v -> join (level q) (level p)
@@ -242,6 +253,11 @@ let parameters a env line (cmd:Parser.command) vs =
        let rec domains ctx = function
          | Parser.Lambda (_,id,Some ty,b) ->
              scan ctx AnySort ty; domains (domain ctx id ty) b
+         | Typed (_,ty) ->
+             (* A return ascription can constrain existing binders, e.g.
+                IterM m α shares the input universe of m with α. Never
+                introduce a new implicit parameter from the body. *)
+             ascription := true; scan ctx AnySort ty; ascription := false
          | _ -> () in
        domains ctx value
    | _ -> ());
@@ -266,6 +282,9 @@ let parameters a env line (cmd:Parser.command) vs =
     let dom = match !k with
       | AnySort -> make a (Sort (fresh_level ()))
       | Type r -> type_at r
+      | TypeConstructor (input,output) ->
+          let dom = type_at input in
+          make a (Pi (dom,type_at output))
       | Family (input,r) ->
           let v = match List.find_opt (fun (n,_,_) -> n=input) vs with
             | Some (_,_,v) -> v
@@ -275,13 +294,14 @@ let parameters a env line (cmd:Parser.command) vs =
     if List.mem id !omitted then begin
       let rec syntax t = match t.node with
         | Sort u -> Parser.Universe u
+        | Pi (a,b) when b.loose=0 -> Parser.Forall (false,"_",syntax a,syntax b)
         | Const (s,us) -> Ref ("_root_." ^ s,us)
         | App (f,x) -> Apply (syntax f,syntax x)
         | _ -> failwith ("unsupported implicit binder type for " ^ id) in
       explicit := (id,syntax dom)::!explicit; vs
     end else (id,Implicit,fresh a dom)::vs) vs (List.rev !inferred) in
   let replace id = function
-    | Parser.Hole -> List.assoc id !explicit
+    | (Parser.Hole | Parser.Ref ("_",[])) as t -> Option.value ~default:t (List.assoc_opt id !explicit)
     | t -> t in
   let rec fill = function
     | Parser.Forall (k,id,t,b) -> Parser.Forall (k,id,replace id t,fill b)

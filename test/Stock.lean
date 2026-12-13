@@ -194,15 +194,18 @@ private def compareOptionCallback (env : Environment) (ty left right : Expr) : I
     throw (IO.userError "application equality does not match the two bodies")
 
 private def compareDefEq (out original mod : String) (names : List String) (cases : Option Name := none)
-    (callback := false) : IO Unit := do
+    (callback := false) (family : Option Name := none) : IO Unit := do
   initSearchPath (← findSysroot)
   unless (← findOLean mod.toName) == (original : System.FilePath) do
     throw (IO.userError s!"unexpected reference module for {mod}")
   let env ← importModules #[{module := mod.toName}] {}
   let x ← full out
-  let shared ← match cases with
+  -- Conversion of a definition returning a local structure requires
+  -- the same independent comparison of the complete inductive block.
+  let shared ← match family <|> cases with
     | some family => sharedFamily env x family
     | none => pure []
+  if family.isSome && shared.isEmpty then throw (IO.userError "expected a local inductive block")
   for name in names do
     let some c := x.constants.find? (·.name == name.toName)
       | throw (IO.userError s!"missing {name}")
@@ -274,17 +277,19 @@ def main (args : List String) : IO Unit := do
       pure ["--bodies", name]
     | "--helper" :: _ => throw (IO.userError "expected a module and one public definition")
     | _ => pure args
+  let localFamily := args.head? == some "--defeq-family"
   let args ← match args with
     | mode :: mod :: rest => do
-      if !["--defeq", "--cases", "--option-callback"].contains mode then pure args else
-        let (family, rest) ← if mode == "--cases" then do
+      if !["--defeq", "--defeq-family", "--cases", "--option-callback"].contains mode then pure args else
+        let (family, rest) ← if mode == "--cases" || localFamily then do
           let id :: tail := rest | throw (IO.userError "expected an inductive name")
           pure (some id.toName, tail)
         else pure (none, rest)
         let names := rest.takeWhile (fun s => !s.startsWith "--")
         if names.isEmpty then throw (IO.userError "expected declaration names")
-        for name in names do compareSignature left right name
-        compareDefEq out original mod names family (mode == "--option-callback")
+        for name in names do compareSignature left right name localFamily
+        if localFamily then compareDefEq out original mod names (family := family)
+        else compareDefEq out original mod names family (mode == "--option-callback")
         match rest.drop names.length with
         | "--signatures" :: tail => pure tail
         | tail => pure tail
@@ -298,7 +303,7 @@ def main (args : List String) : IO Unit := do
   let normalized := signatures.drop (strict.length + 1)
   if signatures.contains "--levels" && normalized.isEmpty then
     throw (IO.userError "expected signatures after --levels")
-  for name in strict ++ bodies do compareSignature left right name
+  for name in strict ++ bodies do compareSignature left right name localFamily
   for name in normalized do compareSignature left right name true
   unless bodies.isEmpty do
     let x := indexConstants (← full out)

@@ -98,7 +98,7 @@ let name_pattern id =
     | `Num i -> Pattern ("Lean.Name.num",[p;Pattern (string_of_int i,[])]))
     (Pattern ("Lean.Name.anonymous",[])) (Emit.components id)
 
-let rec inspect ~scope ?(induction=false) c parent names = function
+let rec inspect ~scope ?(induction=false) c ty parent names = function
   | Parser.Rest -> fail "expected a constructor before .."
   | Parser.Alias _ -> fail "unexpected named pattern"
   | Parser.Literal s ->
@@ -111,7 +111,7 @@ let rec inspect ~scope ?(induction=false) c parent names = function
              | NameLit id -> id
              | ResolvedName id -> Scope.quoted c.env scope c.decl.line id
              | _ -> assert false in
-           inspect ~scope c parent names (name_pattern id)
+           inspect ~scope c ty parent names (name_pattern id)
        | _ -> fail "literal pattern %s does not match %s" s parent)
   | Parser.Pattern (s,ps) ->
   let ctor name ps =
@@ -145,9 +145,15 @@ let rec inspect ~scope ?(induction=false) c parent names = function
     if Z.gt n (Z.of_int 4096) then fail "numeral pattern too large";
     if Z.equal n Z.zero then ctor "Nat.zero" []
     else ctor "Nat.succ" [Parser.Pattern (Z.to_string (Z.pred n),[])]
-  end else if String.starts_with ~prefix:"." s then ctor (parent ^ s) ps
-  else match Scope.resolve ~env:c.env scope (fun n -> List.mem n names) s with
-    | Some n -> ctor n ps
+  end else
+  let tagged n = not induction && Env.is_match_pattern c.env n &&
+    match Env.find c.env n with Some d -> d.line < c.decl.line | None -> false in
+  let resolved n =
+    if tagged n then inspect ~scope c ty parent names (Match_pattern.expand c ty (lookup c n) ps)
+    else ctor n ps in
+  if String.starts_with ~prefix:"." s then resolved (parent ^ s)
+  else match Scope.resolve ~env:c.env scope (fun n -> List.mem n names || tagged n) s with
+    | Some n -> resolved n
     | None when String.contains s '.' -> ctor s ps
     | None when List.mem (parent ^ "." ^ s) names -> ctor (parent ^ "." ^ s) ps
     | None when ps <> [] -> fail "unknown constructor %s of %s (expected %s)" s parent (String.concat ", " names)
@@ -164,15 +170,7 @@ let replace c subst t =
     match List.find_opt (fun (x,_) -> x == e) subst with
     | Some (_,v) -> v | None -> e)
 
-let occurs x e =
-  let seen = Hashtbl.create 8 in
-  let rec go e = x == e || (e.top >= x.top && memo seen e.id (fun () ->
-    match e.node with
-    | App (f,a) | Lam (f,a) | Pi (f,a) -> go f || go a
-    | Let (d,v,b) -> go d || go v || go b
-    | Proj (_,_,t) -> go t
-    | _ -> false))
-  in go e
+let occurs = Unify.occurs
 
 let family c value =
   let ty = whnf c (infer c true value) in
@@ -194,8 +192,8 @@ let result_type ~scope c ~synth ctx values alternatives =
     | Parser.Alias (name,p) -> introduce ((name,value)::ctx) value p
     | pattern ->
     tick c;
-    let _,parent,us,names,args = family c value in
-    match inspect ~scope c parent names pattern with
+    let ty,parent,us,names,args = family c value in
+    match inspect ~scope c ty parent names pattern with
     | Compare _ | Bind "_" -> ctx
     | Bind s -> (s,value)::ctx
     | Split (name,ps) ->
@@ -251,7 +249,7 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
           | p::ps ->
               let rec peel row = function
                 | Parser.Alias (name,sub) -> peel (bind row name major) sub
-                | p -> inspect ~scope ~induction c parent names p,{row with patterns=ps} in
+                | p -> inspect ~scope ~induction c ty parent names p,{row with patterns=ps} in
               peel row p
           | [] -> fail "missing pattern") rows in
         if List.exists (function Compare _,_ -> true | _ -> false) actions then begin

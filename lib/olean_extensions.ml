@@ -7,6 +7,7 @@ open Olean_decode
 type entry =
   | Simp of string * Env.simp_kind
   | Inlining of string * Env.inline_attr
+  | MatchPattern of string
   | Protected of string
   | Alias of string * string
   | Class of string * int list * int list
@@ -14,7 +15,7 @@ type entry =
   | Instance of string * int * int list
 
 let key = function
-  | Simp (n,_) | Inlining (n,_) | Protected n | Alias (_,n) | Class (n,_,_) | Structure (n,_) | Instance (n,_,_) -> n
+  | Simp (n,_) | Inlining (n,_) | MatchPattern n | Protected n | Alias (_,n) | Class (n,_,_) | Structure (n,_) | Instance (n,_,_) -> n
 
 let read (src:source) = at src.path (fun () ->
   let img = src.names.image in
@@ -99,6 +100,7 @@ let read (src:source) = at src.path (fun () ->
         each (fun p ->
           let e = ctor img p 2 in
           add (Inlining (name (field e 0),Env.inline_attr (small e 1))))
+    | "Lean.matchPatternAttr" -> each (fun p -> add (MatchPattern (name p)))
     | "Lean.protectedExt" -> each (fun p -> add (Protected (name p)))
     | "Lean.aliasExtension" ->
         each (fun p ->
@@ -148,6 +150,7 @@ let publish (env:Env.t) entry =
       match entry with
       | Simp (_,kind) -> Simp_index.publish env d kind
       | Inlining _ -> env
+      | MatchPattern n -> {env with match_patterns=Env.Names.add n () env.match_patterns}
       | Protected n -> {env with protected=Env.Names.add n () env.protected}
       | Alias (id,target) ->
           let old = Env.aliases env id in

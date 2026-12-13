@@ -25,7 +25,11 @@ let exported ~fuel ~env (cmd:Parser.command) ds =
   let ds = if cmd.auxiliaries<>[] && Parser.helper_parent cmd <> cmd.name then
       List.filter (fun d -> d.name=cmd.name) ds
     else ds in
-  List.map (expose ~fuel ~env cmd) ds
+  List.map (fun d ->
+    let visible = expose ~fuel ~env cmd d in
+    if cmd.match_pattern && d.name=cmd.name && visible.kind=Axiom then
+      failwith "match_pattern requires an exposed definition";
+    visible) ds
 
 (* Resolve upgrades before publishing any declarations. Two paths to
    the same dependency may request different levels of access. *)

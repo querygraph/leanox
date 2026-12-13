@@ -14,6 +14,16 @@ let compatible c x y =
   try defeq c (infer c true x) (infer c true y) && defeq c x y with
   | Failure _ when c.fuel > 0 -> false
 
+let occurs x e =
+  let seen = Hashtbl.create 8 in
+  let rec go e = x == e || (e.top >= x.top && memo seen e.id (fun () ->
+    match e.node with
+    | App (f,a) | Lam (f,a) | Pi (f,a) -> go f || go a
+    | Let (d,v,b) -> go d || go v || go b
+    | Proj (_,_,t) -> go t
+    | _ -> false))
+  in go e
+
 let rec solve c vars assignments pattern actual =
   if actual.loose <> 0 then raise Mismatch;
   if List.exists ((==) pattern) vars then
@@ -21,7 +31,7 @@ let rec solve c vars assignments pattern actual =
     | None -> (pattern,actual)::assignments
     | Some x -> if compatible c x actual then assignments else raise Mismatch
   else if same pattern actual then assignments
-  else if not (List.exists (fun x -> Matcher.occurs x pattern) vars) then
+  else if not (List.exists (fun x -> occurs x pattern) vars) then
     if compatible c pattern actual then assignments else raise Mismatch
   else match pattern.node,actual.node with
     | App (f,x),App (g,y) ->

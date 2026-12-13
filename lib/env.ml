@@ -35,6 +35,7 @@ type reads = {
   instances_read : (string,unit) Hashtbl.t;
   classes_read : (string,unit) Hashtbl.t;
   protected_read : (string,unit) Hashtbl.t;
+  match_patterns_read : (string,unit) Hashtbl.t;
   aliases_read : (string,unit) Hashtbl.t;
   records_read : (string,unit) Hashtbl.t;
 }
@@ -83,6 +84,7 @@ type t = {
   instances : ranked list Names.t;
   classes : unit Names.t;
   protected : unit Names.t;
+  match_patterns : unit Names.t;
   aliases : string list Names.t;
   records : record_info Names.t;
   decls : decl iarray;
@@ -92,7 +94,7 @@ let of_list ~last_id ds =
   let names = List.fold_left (fun m d ->
     if Names.mem d.name m then failwith ("duplicate declaration " ^ d.name);
     Names.add d.name d m) Names.empty ds
-  in { reads=None; quote_only=Names.empty; simp=Names.empty; inline_attrs=Names.empty; dispatch=Names.empty; names; protected=Names.empty; aliases=Names.empty; instances=Names.empty; classes=Names.empty; records=Names.empty; last_id; decls = Iarray.of_list ds }
+  in { reads=None; quote_only=Names.empty; simp=Names.empty; inline_attrs=Names.empty; dispatch=Names.empty; names; protected=Names.empty; match_patterns=Names.empty; aliases=Names.empty; instances=Names.empty; classes=Names.empty; records=Names.empty; last_id; decls = Iarray.of_list ds }
 
 let find env name =
   (match env.reads with None -> () | Some r -> Hashtbl.replace r.constants_read name ());
@@ -101,6 +103,10 @@ let find env name =
 let simp_rules env head =
   (match env.reads with None -> () | Some r -> Hashtbl.replace r.simp_read head ());
   Names.find_opt head env.simp
+
+let is_match_pattern env name =
+  (match env.reads with None -> () | Some r -> Hashtbl.replace r.match_patterns_read name ());
+  Names.mem name env.match_patterns
 
 let is_protected env name =
   (match env.reads with None -> () | Some r -> Hashtbl.replace r.protected_read name ());

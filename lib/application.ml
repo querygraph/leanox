@@ -112,8 +112,17 @@ let catalog =
     | _ -> fail "malformed instance metadata %s" s) Names.empty
 
 let index_one env d =
+  (* The kernel interchange also omits Init.Prelude's pattern tags. *)
+  let env = match d.name with
+    | "Unit.unit" | "rfl" | "HEq.rfl" | "Decidable.isFalse" | "Decidable.isTrue"
+    | "Nat.add" | "Add.add" | "HAdd.hAdd" | "Neg.neg" | "Mul.mul" | "HMul.hMul"
+    | "Inv.inv" | "BitVec.ofNatLT" | "BitVec.ofNat" | "Char.ofNat" | "List.toArray" ->
+        {env with match_patterns=Names.add d.name () env.match_patterns}
+    | _ -> env in
   (* Init exports these aliases, which the kernel interchange omits. *)
   let env = match d.name with
+    | "Decidable.isFalse" -> {env with aliases=Names.add "isFalse" [d.name] env.aliases}
+    | "Decidable.isTrue" -> {env with aliases=Names.add "isTrue" [d.name] env.aliases}
     | "Bool.true" -> {env with aliases=Names.add "true" [d.name] env.aliases}
     | "Bool.false" -> {env with aliases=Names.add "false" [d.name] env.aliases}
     | "Pure.pure" -> {env with aliases=Names.add "pure" [d.name] env.aliases}
@@ -274,7 +283,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
     | None -> mk c (Const (d.name,us)) in
   let kinds = if explicit then [] else d.binders in
   let special = function Parser.Named _ -> true | arg -> symbolic arg in
-  if not complete && (us <> [] || d.params = []) && (explicit ||
+  if not complete && List.compare_lengths us d.params = 0 && (explicit ||
       (receiver = None && kinds = [] && not (has_default args d.ty))) && not (List.exists special args) then begin
     Option.iter (fun r ->
       let n = List.length args in

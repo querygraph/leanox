@@ -123,6 +123,7 @@ type inductive = {
 type command = {
   visibility : bool option;
   protected_ : bool;
+  match_pattern : bool;
   documented : bool;
   expose : bool;
   abbrev : bool;
@@ -1324,7 +1325,7 @@ let inductive st kind =
 
 (* Conservative for shadowed references. Sequence traversal explicitly
    since the level callback discovers universe parameters in source order. *)
-let reference_rank ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ignore) ?(simp=fun () -> ()) reference =
+let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ignore) ?(simp=fun () -> ()) reference =
   (* Only the dependency graph inside a local block needs lexical
      shadowing. Module scheduling deliberately overestimates reads. *)
   let bound = ref [] in
@@ -1342,7 +1343,9 @@ let reference_rank ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ign
         (match quoted_name s with ResolvedName id -> reference id | _ -> assert false)
     | Literal _ | Rest -> 0
     | Alias (_,p) -> pattern p
-    | Pattern (_,ps) -> List.fold_left (fun k p -> max k (pattern p)) 0 ps in
+    | Pattern (s,ps) ->
+        let k = if patterns then reference s else 0 in
+        List.fold_left (fun k p -> max k (pattern p)) k ps in
   let rec rank = function
     | Ref (name,us) | Explicit (name,us) -> List.iter level us; lookup name
     | Record (source,fields) -> List.fold_left (fun n (_,v) -> max n (rank v)) (optional source) fields
@@ -1465,7 +1468,7 @@ let anonymous (cmd:command) =
   cmd.kind="instance" && (cmd.name="" ||
     String.starts_with ~prefix:"$anon" (List.hd (List.rev (String.split_on_char '.' cmd.name))))
 
-let command ~documented ~protected_ ~visibility ~expose ~inline_attr ~simp_attr st =
+let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_attr ~simp_attr st =
   let scope = Scope.empty in
   let line = (current st).line in
   let cmd = match peek st with
@@ -1478,14 +1481,14 @@ let command ~documented ~protected_ ~visibility ~expose ~inline_attr ~simp_attr 
           let d = inductive st "inductive" in more (d::acc)
         in
         let inductives = if mutual then more [first] else [first] in
-        {scope;visibility;protected_;documented;expose;simp_attr;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind;name=first.type_name;params=first.universes;
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind;name=first.type_name;params=first.universes;
          binders=[];ty=None;value=None;line;inductives}
     | "variable" ->
         ignore (pop st);
         let kinds = ref [] in
         let bs = binders ~kinds st false in
         if bs = [] then error st "expected variable binders";
-        {scope;visibility;protected_;documented;expose;simp_attr;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind="variable";name="variable";line;params=[];binders=List.rev !kinds;
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind="variable";name="variable";line;params=[];binders=List.rev !kinds;
          ty=Some (pis bs (Universe Level.Zero));value=None;inductives=[]}
     | _ ->
         let noncomputable = eat st "noncomputable" in
@@ -1518,7 +1521,7 @@ let command ~documented ~protected_ ~visibility ~expose ~inline_attr ~simp_attr 
         let auxiliaries = if kind="def" || kind="instance" then
             List.init !(st.proofs) (fun i -> "_proof_" ^ string_of_int (i+1)) @ auxiliaries
           else auxiliaries in
-        {scope;visibility;protected_;documented;expose;simp_attr;auxiliaries;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
   in
   if peek st <> "" then error st "unexpected token";
   cmd
@@ -1648,7 +1651,7 @@ let body ?pool ~jobs source =
     let st = Iarray.get spans i in
     let documented = (current st).documented in
     let optional () = if peek st = "" then "" else name st in
-    let simp_attr = ref None in
+    let simp_attr = ref None and match_pattern = ref false in
     let rec modifiers visibility expose inline_attr =
       match peek st with
       | ("private" | "public") as id ->
@@ -1667,6 +1670,7 @@ let body ?pool ~jobs source =
                     | _ -> error st "invalid simp priority"
                   else 1000 in
                 simp_attr := Some priority; `Simp
+            | "match_pattern" -> ignore (pop st); match_pattern := true; `MatchPattern
             | "expose" -> ignore (pop st); `Expose
             | "inline" -> ignore (pop st); `Inline Env.Inline
             | "noinline" -> ignore (pop st); `Inline Env.NoInline
@@ -1677,7 +1681,7 @@ let body ?pool ~jobs source =
           need st "]";
           (* EnumAttributes.addEntry uses the last value supplied. *)
           let expose,inline_attr = List.fold_left (fun (e,a) -> function
-            | `Expose -> true,a | `Inline k -> e,Some k | `Simp -> e,a) (expose,inline_attr) attributes in
+            | `Expose -> true,a | `Inline k -> e,Some k | `Simp | `MatchPattern -> e,a) (expose,inline_attr) attributes in
           modifiers visibility expose inline_attr
       | _ -> visibility,expose,inline_attr in
     let visibility,expose,inline_attr = modifiers None false None in
@@ -1693,6 +1697,8 @@ let body ?pool ~jobs source =
       loop [] in
     let selected () =
       need st "("; let ns = ids ")" in need st ")"; ns in
+    if !match_pattern && not (List.mem (peek st) ["def";"abbrev";"noncomputable";"instance"])
+      then error st "match_pattern requires a definition";
     if !simp_attr<>None && not (List.mem (peek st) ["theorem";"def";"abbrev";"noncomputable"])
       then error st "simp attribute requires a theorem or definition";
     if inline_attr<>None && not (List.mem (peek st)
@@ -1743,7 +1749,7 @@ let body ?pool ~jobs source =
           let names = ids "" in
           if keyword="universe" then Universes names else Include (keyword="include",names)
       | "import" -> error st "imports must precede declarations"
-      | _ -> Declaration (command ~documented ~protected_ ~visibility ~expose ~inline_attr ~simp_attr:!simp_attr st) in
+      | _ -> Declaration (command ~documented ~match_pattern:!match_pattern ~protected_ ~visibility ~expose ~inline_attr ~simp_attr:!simp_attr st) in
     let item = match item with
       | (Setting _ | Open _ | Hiding _ | Selective _ | Include _ | Universes _) when eat st "in" ->
           Within item
@@ -1894,6 +1900,9 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
         if cmd.expose && cmd.kind<>"def" && cmd.kind<>"instance" then
           failwith "expose requires a definition";
         let context = {!scope with public;expose=cmd.expose || !scope.expose} in
+        if cmd.match_pattern && (not (List.mem cmd.kind ["def";"instance"]) ||
+           (owner<>None && public && not context.expose && cmd.kind<>"instance")) then
+          failwith "match_pattern requires an exposed definition";
         if cmd.inline_attr=Some MacroInline &&
            (cmd.kind="opaque" || (owner<>None && public && not context.expose && cmd.kind<>"instance")) then
           failwith "macro_inline requires an exposed definition";

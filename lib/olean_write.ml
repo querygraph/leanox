@@ -16,13 +16,14 @@ type unit_ = {
   sparse : string list;
   confusion : (string * No_confusion.info) list;
   abbrevs : string list;
+  match_patterns : string list;
   protected : string list;
   aliases : (string * string) list;
 }
 
 let capture ?(public=false) ~env ~aliases src cmds added =
   let sparse = ref [] and protected = ref [] and confusion = ref [] in
-  let simp_rules = ref [] in
+  let simp_rules = ref [] and match_patterns = ref [] in
   let inlining = ref [] and abbrevs = ref [] in
   let noncomputable = ref [] and auxiliary = ref [] in
   let decls = Dynarray.create () and structures = ref [] and instances = ref [] in
@@ -49,6 +50,7 @@ let capture ?(public=false) ~env ~aliases src cmds added =
         let kind = Simp_index.source env ~theorem:(cmd.kind="theorem") priority (List.find (fun d -> d.name=cmd.name) ds) in
         simp_rules := (cmd.name,kind)::!simp_rules) cmd.simp_attr;
       Option.iter (fun k -> inlining := (cmd.name,k)::!inlining) cmd.inline_attr;
+      if cmd.match_pattern then match_patterns := cmd.name :: !match_patterns;
       if cmd.protected_ then protected := cmd.name :: !protected;
       if cmd.abbrev then abbrevs := cmd.name :: !abbrevs;
       if cmd.noncomputable then noncomputable := cmd.name :: !noncomputable;
@@ -61,7 +63,7 @@ let capture ?(public=false) ~env ~aliases src cmds added =
           instances := List.find (fun d -> d.name=cmd.name) ds::!instances
       | _ -> ()
     end) added;
-  {src;aliases;sparse= !sparse;confusion= !confusion;protected= !protected;simp_rules=List.rev !simp_rules;abbrevs= !abbrevs;inlining= !inlining;auxiliary= !auxiliary;noncomputable= !noncomputable;decls=Iarray.init (Dynarray.length decls) (Dynarray.get decls);
+  {src;aliases;match_patterns= !match_patterns;sparse= !sparse;confusion= !confusion;protected= !protected;simp_rules=List.rev !simp_rules;abbrevs= !abbrevs;inlining= !inlining;auxiliary= !auxiliary;noncomputable= !noncomputable;decls=Iarray.init (Dynarray.length decls) (Dynarray.get decls);
    structures=List.rev !structures;instances=List.rev !instances}
 
 (* Lean binary-searches several extension arrays by Name.quickLt. *)
@@ -163,6 +165,7 @@ let entries ~declarations ~ir ~program e m =
       | _ -> acc) [] m.decls in
   let entries = Lean_ir_encode.layouts e families @ [
     "Lean.Meta.simpExtension",List.map simp m.simp_rules;
+    "Lean.matchPatternAttr",List.map n (List.sort Lean_hash.quick_compare m.match_patterns);
     "Lean.protectedExt",List.map n (List.sort Lean_hash.quick_compare m.protected);
     "Lean.aliasExtension",List.map (fun (id,target) -> obj 0 [n id;n target]) m.aliases;
     "Lean.Compiler.inlineAttrs",sorted (List.map (fun (s,k) ->
@@ -293,7 +296,8 @@ let verify ~program ~declarations path m (src:Olean_decode.source) =
       [Class (name,out,levels)] else [])) m.structures in
   let attrs = List.map (fun (n,k) -> Inlining (n,k)) m.inlining in
   let simp = List.map (fun (n,k) -> Simp (n,k)) m.simp_rules in
-  let names = List.map (fun id -> Protected id) m.protected @
+  let names = List.map (fun id -> MatchPattern id) m.match_patterns @
+    List.map (fun id -> Protected id) m.protected @
     List.map (fun (id,target) -> Alias (id,target)) m.aliases in
   let expected = names @ simp @ attrs @ fields @ List.map (fun d -> Instance (d.name,1000,d.synth_order)) m.instances in
   if List.sort compare expected <> List.sort compare (read src) then

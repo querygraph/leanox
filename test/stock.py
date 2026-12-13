@@ -107,6 +107,16 @@ files = [
     ("Std/Data/TreeSet/AdditionalOperations", "--bodies", *members("Std.TreeSet", "getGE getGT getLE getLT")),
     ("Std/Data/TreeSet/Iterator", "Std.TreeSet.toList_iter", "--bodies", "Std.TreeSet.iter"),
     ("Std/Data/TreeSet/Raw/Iterator", "Std.TreeSet.Raw.toList_iter", "--bodies", "Std.TreeSet.Raw.iter"),
+    ("Init/Data/ToString/Basic", "--defeq-family", "ToString",
+     "instToStringDecidable", "instToStringOption", "instToStringId", "instToStringId_1",
+     "instToStringSum", "instToStringProd", "instToStringSigma", "instToStringExcept",
+     "instReprExcept", "ToString.noConfusionType", "ToString.noConfusion", "ToString.mk.noConfusion",
+     "--signatures", "ToString", "ToString.mk", "ToString.rec", "--bodies",
+     *members("ToString", "casesOn recOn ctorIdx toString mk._flat_ctor"), "addParenHeuristic",
+     "instToStringUInt16", "instToStringRaw_1", "instToStringChar", "instToStringUInt32",
+     "instToStringFin", "instToStringFormat", "instToStringRaw", "instToStringPUnit",
+     "instToStringULift", "instToStringSubtype", "instToStringNat", "instToStringUInt8",
+     "instToStringBool", "instToStringUInt64", "instToStringUSize", "instToStringString"),
     ("Init/Data/OfScientific/Basic", "OfScientific"),
     ("Init/Grind/ToInt", "Lean.Grind.ToInt"),
     ("Init/Data/Option/Coe", "optionCoe"),
@@ -333,6 +343,8 @@ files = [
      "Std.Time.DateFormat.recOn", "Std.Time.DateFormat.casesOn", "Std.Time.DateFormat.firstDayOfWeek",
      "Std.Time.DateFormat.minimalDaysInFirstWeek", "Std.Time.DateFormat.symbols",
      "Std.Time.DateFormat.mk._flat_ctor"),
+    ("Std/Data/Iterators/Producers/Monadic/Vector", "--names",
+     "--bodies", "Vector.iterFromIdxM", "Vector.iterM"),
     ("Std/Data/Iterators/Producers/Vector",
      "--bodies", "Vector.iterFromIdx", "Vector.iter"),
     ("Std/Data/Iterators/Producers/Range",
@@ -687,7 +699,7 @@ def compare(path, names, out, execute, comparison):
         execute([extensions, names.pop(0), out, lib / (path + ".olean")])
         if not names:
             return
-    if names[0] in ("--defeq", "--helper", "--cases", "--convert", "--option-callback"):
+    if names[0] in ("--defeq", "--defeq-family", "--helper", "--cases", "--convert", "--option-callback"):
         names.insert(1, path.replace("/", "."))
     driver, environment = comparison
     execute(["lean", "--run", driver, out, lib / (path + ".olean"), *names], environment=environment)
@@ -697,7 +709,7 @@ def option(name, default):
     return int(options[options.index(name) + 1]) if name in options else default
 
 
-selected = files if "--full" in options else files[:26]
+selected = files if "--full" in options else files[:27]
 workers = option("--workers", 1)
 jobs = option("--jobs", os.cpu_count() or 1)
 if jobs < 1 or workers < 1:

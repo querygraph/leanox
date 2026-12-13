@@ -203,7 +203,7 @@ let () =
       let env = native jobs file in
       let results = Kernel.run ~jobs ~fuel:500000 env in
       require (Iarray.for_all Option.is_none results) file)
-      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../proofs/Quantifiers.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
+      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../proofs/Quantifiers.lean";"../proofs/MatchPatterns.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
        "../proofs/Tactics.lean";"../examples/Implicit.lean";"../examples/Demo.lean";"../examples/Inductive.lean";"../examples/Equations.lean";"../proofs/Equations.lean"];
     let env = native jobs "../examples/Native.lean" in
     require (Kernel.evaluate ~fuel:500000 env "sumSquares" ["7";"24"] = "625") "native eval")
@@ -350,6 +350,18 @@ let () =
   rejects "class C (α : Type) (β : outParam Type) where f : α → β\ninstance nat : C Nat Nat := ⟨id⟩\ndef wrong : Bool := C.f 1";
   rejects "set_option autoImplicit false\nclass C (m : Type → Type) where method (xs : m α) : m α";
   rejects "class C (m : Type → Type) where method (xs : m α) : Missing α";
+  rejects "@[match_pattern] theorem bad : True := True.intro";
+  rejects "@[match_pattern] opaque bad : Bool := true";
+  rejects "def noBodyImplicit (x : Nat) := (x : MissingType)";
+  rejects "def unresolved (m : _) := 2";
+  rejects "def wrong := Prod.{0,0,0} Nat Nat";
+  rejects "def wrong := Prod.{1} Nat Bool";
+  rejects "def plain (x : Nat) := some x\ndef bad : Option Nat → Nat | plain x => x | none => 0";
+  rejects "@[match_pattern] def onlyNat := some 1\ndef bad : Option Bool → Nat | onlyNat => 1 | _ => 0";
+  rejects "@[match_pattern] def one (x : Nat) := some x\ndef bad : Option Nat → Nat | one => 1 | none => 0";
+  rejects "@[match_pattern] def copy (x : Nat) := (x,x)\ndef bad : Nat × Nat → Nat | copy x => x";
+  rejects "@[match_pattern] def drop (x : Nat) := true\ndef bad : Bool → Nat | drop x => 1 | false => 0";
+  rejects "@[match_pattern] def bump (x : Nat) := some (x+1)\ndef bad : Option Nat → Nat | bump x y => x | _ => 0";
   rejects "def ambiguous : Prop := ∀ x, x = x";
   rejects "def incompatible (p : Nat → Prop) (q : Bool → Prop) : Prop := ∃ x, p x ∧ q x";
   rejects "def shadowed (x : Nat) : Prop := ∀ x, x = x";

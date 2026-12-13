@@ -982,7 +982,7 @@ let layers base cmds =
        Tree, but it cannot be an invocation of a method named A.Tree.
        Only dotted source syntax needs the conservative method search. *)
     let reads_simp = ref false in
-    let rank = Parser.reference_rank ~simp:(fun () -> reads_simp := true) (fun id ->
+    let rank = Parser.reference_rank ~patterns:true ~simp:(fun () -> reads_simp := true) (fun id ->
       let lookup = if String.contains id '.' || String.starts_with ~prefix:"rec_" id
         then reference else
         fun name -> Option.value ~default:0 (Hashtbl.find_opt ranks name) in
@@ -1050,6 +1050,8 @@ let layers base cmds =
 
 let publish env (cmd:Parser.command) ds last =
   let env = { (extend env ds) with last_id = max last env.last_id } in
+  let env = if cmd.match_pattern then
+      Olean_extensions.publish env (MatchPattern cmd.name) else env in
   let env = if cmd.protected_ then {env with protected=Names.add cmd.name () env.protected}
     else env in
   let env = List.fold_left (fun (env:Env.t) (t:Parser.inductive) ->

@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-checker, mode = sys.argv[1:]
+checker, mode, *comparators = sys.argv[1:]
 examples = Path("../examples")
 
 
@@ -170,6 +170,27 @@ theorem extra {p : Prop} (a b : Nat) (u v : p)
         names.extend(f"{family}.{ctor}.noConfusion" for ctor in data.split())
     assert len(names) == 107
     run("lean", "--run", "Stock.lean", out / "Families.olean", ref, "--bodies", *names)
+    # Compile the library in each direction and use its exported pattern
+    # tags in a separate client. A private tag must stay private.
+    tagged = source / "Tagged.lean"
+    tagged.write_text("module\npublic import Init\n@[match_pattern] private def hidden : Nat := 3\n"
+                      "@[expose] public section\n" + Path("../proofs/MatchPatterns.lean").read_text())
+    run(checker, "build", "--oracle", "--no-axioms", "-R", source, "-o", out, tagged)
+    client.write_text("""import Tagged
+def pickTagged (x : Option (List Nat)) : Nat :=
+  match x with
+  | Tagged.wrapped n => n
+  | _ => 0
+theorem pickTagged_ok : pickTagged (some [42]) = 42 := rfl
+""")
+    run("lean", client, env=env)
+    run("lean", "-R", source, "-o", root / "Tagged.olean", tagged)
+    compare, = comparators
+    run(compare, "--names", out / "Tagged.olean", root / "Tagged.olean")
+    run(checker, "native", "--oracle", "-I", root, "-I", lib, client)
+    tagged.write_text("module\npublic import Init\n@[match_pattern] public def hidden : Nat := 3\n")
+    run(checker, "native", tagged, error="match_pattern requires an exposed definition")
+
     # Compare the inferred domains, binder kinds and dictionary terms.
     # Addition and reversed order use different, convertible constants.
     quantified = source / "Quantified.lean"
