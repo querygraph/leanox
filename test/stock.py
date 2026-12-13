@@ -18,6 +18,13 @@ def construction_names(owner):
                  ("ctorIdx", "noConfusionType", "noConfusion", "mk.noConfusion"))
 
 
+def map_iterators(owner, iterator):
+    for namespace in ("Raw.", ""):
+        for method in ("toList", "toListRev", "toArray"):
+            suffix = "_eq_toList_map_snd" if (method, iterator) == ("toList", "valuesIter") else ""
+            yield f"Std.{owner}.{namespace}{method}_{iterator}{suffix}"
+
+
 files = [
     ("Init/Data/Fin/Log2", "Fin.log2"),
     ("Init/Data/Fin/MinMax", "--defeq", "Fin.instMin", "Fin.instMax", "--signatures",
@@ -35,6 +42,15 @@ files = [
      "String.Slice.toList_copy_take", "String.Slice.takeEnd_eq_sliceFrom",
      "String.drop_toSlice", "String.toList_copy_drop", "String.dropEnd_toSlice",
      "String.take_toSlice", "String.toList_copy_take", "String.takeEnd_toSlice"),
+    ("Std/Data/DHashMap/IteratorLemmas", "--convert",
+     "Std.DHashMap.Internal.AssocList.step_iter_nil",
+     "Std.DHashMap.Internal.AssocList.step_iter_cons",
+     *map_iterators("DHashMap", "valuesIter"), "--signatures",
+     *map_iterators("DHashMap", "keysIter"), "--levels",
+     "Std.DHashMap.Internal.AssocList.toList_iter", *map_iterators("DHashMap", "iter")),
+    ("Std/Data/HashMap/IteratorLemmas",
+     *map_iterators("HashMap", "keysIter"), *map_iterators("HashMap", "valuesIter"),
+     "--levels", *map_iterators("HashMap", "iter")),
     ("Std/Data/HashSet/IteratorLemmas", "Std.HashSet.Raw.toList_iter",
      "Std.HashSet.Raw.toListRev_iter", "Std.HashSet.Raw.toArray_iter",
      "Std.HashSet.toList_iter", "Std.HashSet.toListRev_iter", "Std.HashSet.toArray_iter"),
@@ -514,7 +530,7 @@ def option(name, default):
     return int(options[options.index(name) + 1]) if name in options else default
 
 
-selected = files if "--full" in options else files[:22]
+selected = files if "--full" in options else files[:24]
 workers = option("--workers", 1)
 jobs = option("--jobs", os.cpu_count() or 1)
 if jobs < 1 or workers < 1:

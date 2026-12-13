@@ -355,7 +355,16 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
             expose_head c (fun n -> if id=n then Some () else None) ty
         | _ -> None in
       Option.iter (fun (_,t) -> collect s dom t) intermediate;
-      if need () then collect s dom (whnf c ty)
+      if need () then begin
+        let exposed = whnf c ty in
+        (* A dependent projection such as Sigma.snd can become
+           nondependent after specializing its family. Reduce beta
+           redexes under the Pi before inferring a map result type. *)
+        let exposed = match dom.node,exposed.node with
+          | Pi _,Pi _ -> Equation.reduce_type c exposed
+          | _ -> exposed in
+        collect s dom exposed
+      end
     end in
   List.iter (function x,dom,Given v -> learn x dom v | _ -> ()) slots;
   (* Learn hidden parameters of a single-constructor family from

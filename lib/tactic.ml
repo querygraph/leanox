@@ -425,15 +425,50 @@ type simplification =
   | Unfold of Term.t * Term.t
   | Rewrite of (Term.t * Term.t * Level.t * Term.t * Term.t * Term.t)
 
-let try_rule c ctx ~root_only ~backward ~perm rule goal =
+let try_rule c ctx ~context ~root_only ~backward ~perm rule goal =
   try
     let accept target lhs rhs =
       not (same target rhs) && (not perm || decreasing c lhs rhs) in
     let target,p,u,a,x,y = specialize_rule ~root_only ~conditions:ctx ~accept c ~backward rule goal in
     let x,y = if backward then y,x else x,y in
     let p = if backward then Recursor.app c "Eq.symm" [u] [a;y;x;p] else p in
-    Some (Rewrite (target,p,u,a,x,y))
+    (* Replacing an index can invalidate a later dependent argument.
+       Check the proposed transport before committing to this rewrite.
+       A definitional step needs no propositional transport. *)
+    (try
+       if target!=context then
+         ignore (infer c true (replace c target (fresh c.a a) context));
+       Some (Rewrite (target,p,u,a,x,y))
+     with Failure _ when c.fuel>0 ->
+       if defeq c target y then Some (Unfold (target,y)) else None)
   with Failure _ when c.fuel>0 -> None
+
+(* Open a lambda only for a rule on its entire body. Close both the
+   result and its proof before transport so no fresh local can escape. *)
+let pointwise c ctx erased goal t =
+  match t.node with
+  | Lam (dom,body) when t.loose=0 && body.loose<>0 ->
+      let x = fresh c.a dom in
+      let term = inst c.a body x in
+      let f,args = spine term in
+      let lift (extra,(_,name,kind)) = match kind with
+        | Env.SimpTheorem k when extra=0 && not (List.mem k.origin erased) ->
+            let lemma = Lemma (lookup c name,[]) in
+            (match try_rule c ctx ~context:term ~root_only:true ~backward:false ~perm:k.perm lemma term with
+             | Some (Rewrite (_,p,v,ty,_,rhs)) ->
+                 (try
+                    let lam = close c.a ~lambda:true [x] in
+                    let g = lam rhs in
+                    let u = sort c (infer c true dom) in
+                    let proof = Recursor.app c "funext" [u;v] [dom;lam ty;t;g;lam p] in
+                    let w,a,_,_ = equality c (infer c true proof) in
+                    ignore (infer c true (replace c t (fresh c.a a) goal));
+                    Some (Rewrite (t,proof,w,a,t,g))
+                  with Failure _ when c.fuel>0 -> None)
+             | _ -> None)
+        | _ -> None in
+      List.find_map lift (Simp_index.candidates c f args)
+  | _ -> None
 
 (* Search only the buckets of heads actually present. Try post-rules
    after the children and before unfolding the definition. Do not open
@@ -457,7 +492,7 @@ let indexed c ctx erased goal =
                 | App (fn,_) when count>0 -> prefix fn (count-1)
                 | _ -> x in
               let target = prefix t extra in
-              try_rule c ctx ~root_only:true ~backward:false ~perm:k.perm (Lemma (d,[])) target
+              try_rule c ctx ~context:goal ~root_only:true ~backward:false ~perm:k.perm (Lemma (d,[])) target
           | SimpUnfold when post && not (List.mem id erased) ->
               (match Equation.head c (lookup c id) t with
                | Some v when not (same v t) -> Some (Unfold (t,v))
@@ -476,7 +511,10 @@ let indexed c ctx erased goal =
           | None ->
               match if t.loose=0 then Equation.reduce_step c f args else None with
               | Some v -> Some (Unfold (t,v))
-              | None -> phase true
+              | None ->
+                  match phase true with
+                  | Some _ as step -> step
+                  | None -> pointwise c ctx erased goal t
     end in
   visit goal
 
@@ -518,11 +556,12 @@ let simplify c ctx ~only ~resolve ~synth ids hyp goal finish =
     if not (List.mem id !erased) then Option.iter (global false) (Env.find c.env id))
     ["Nat.zero_max";"Nat.max_self";"Nat.add_zero";"Nat.zero_add";"ite_self"];
   let rules = List.rev !lemmas in
-  let goal = List.fold_right (fun d t -> equation c d ~all:true t) !defs goal in
   let rec simplify depth hyp goal =
     if depth>256 then fail "simp exceeded rewrite limit";
+    (* Rewrites may expose fresh calls to a listed definition. *)
+    let goal = List.fold_right (fun d t -> equation c d ~all:true t) !defs goal in
     let attempt (backward,perm,rule) =
-      try_rule c ctx ~root_only:false ~backward ~perm rule goal in
+      try_rule c ctx ~context:goal ~root_only:false ~backward ~perm rule goal in
     let step = match List.find_map attempt rules with
       | None when not only -> indexed c ctx !erased goal
       | other -> other in

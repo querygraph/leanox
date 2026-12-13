@@ -114,7 +114,49 @@ let parameters a env line (cmd:Parser.command) vs =
       | _ -> () in
     if List.length levels>1 then
       ignore (Parser.reference_rank (fun n -> method_ n; 0) body) in
+  (* A later argument can determine implicit parameters used by earlier
+     fields. For cons k v l with l : AssocList α β, recover α and β from
+     the type of l, then instantiate the domains α and β k in order.
+     Only reconstruct applications of variables. The normal elaborator
+     still checks the resulting binders and the complete application. *)
+  let dependent = ref [] in
+  let infer_domains (d:decl) args =
+    let values = Array.of_list (List.rev args) in
+    let rec collect i ty acc = match ty.node with
+      | Pi (dom,rest) when i<Array.length values ->
+          (match values.(i) with
+           | Some (Parser.Ref (x,[])) ->
+               (match List.assoc_opt x !functions with
+                | Some t ->
+                    (match spine dom,flatten [] t with
+                     | ({node=Const (n,_);_},ps),(Parser.Ref (m,_),xs)
+                         when resolve m=Some n && List.length ps=List.length xs ->
+                         List.iter2 (fun p x -> match p.node,x with
+                           | Bound j,Parser.Ref (_,[]) when j<i && values.(i-1-j)=None ->
+                               values.(i-1-j) <- Some x
+                           | _ -> ()) ps xs
+                     | _ -> ())
+                | None -> ())
+           | _ -> ());
+          collect (i+1) rest ((i,dom)::acc)
+      | _ -> acc in
+    List.iter (fun (i,dom) ->
+      let rec syntax t = match t.node with
+        | Bound j when j<i -> values.(i-1-j)
+        | App (f,x) -> Option.bind (syntax f) (fun f ->
+            Option.map (fun x -> Parser.Apply (f,x)) (syntax x))
+        | _ -> None in
+      match values.(i),syntax dom with
+      | Some (Parser.Ref (x,[])),Some ty when List.mem x !omitted ->
+          dependent := (x,ty)::!dependent
+      | _ -> ()) (collect 0 d.ty []) in
   let rec scan ?receiver ctx expected = function
+    | Parser.Equality (x,y) when !omitted<>[] ->
+        let rec inspect = function
+          | Parser.Field (x,_) -> inspect x
+          | Apply _ as t -> scan ctx AnySort t
+          | _ -> () in
+        inspect x; inspect y
     | Parser.Ref (id,[]) -> bind ctx id expected
     | Optional (ty,_) -> Option.iter (scan ctx AnySort) ty
     | Forall (_,id,t,b) ->
@@ -189,7 +231,8 @@ let parameters a env line (cmd:Parser.command) vs =
                            | _ -> ());
                           earlier := Some arg::!earlier; next rest)
                     | _ -> () in
-                  visit d.binders d.ty d.labels named args)
+                  visit d.binders d.ty d.labels named args;
+                  if !omitted<>[] then infer_domains d !earlier)
          | _ -> ())
     | _ -> () in
   let ctx = List.map (fun (name,_,_) -> name) vs in
@@ -202,9 +245,9 @@ let parameters a env line (cmd:Parser.command) vs =
          | _ -> () in
        domains ctx value
    | _ -> ());
-  List.iter (fun id -> if not (List.mem_assoc id !inferred) then
+  List.iter (fun id -> if not (List.mem_assoc id !inferred || List.mem_assoc id !dependent) then
     failwith ("cannot infer type of implicit binder " ^ id)) !omitted;
-  if !inferred=[] then cmd,vs else
+  if !inferred=[] && !dependent=[] then cmd,vs else
   let us = ref cmd.scope.universes and counter = ref 0 in
   let rec fresh_level () =
     incr counter;
@@ -218,7 +261,7 @@ let parameters a env line (cmd:Parser.command) vs =
       | Unknown -> let u = fresh_level () in r := Known u; u
       | Link _ -> assert false in
     make a (Sort (Succ u)) in
-  let explicit = ref [] in
+  let explicit = ref !dependent in
   let vs = List.fold_left (fun vs (id,k) ->
     let dom = match !k with
       | AnySort -> make a (Sort (fresh_level ()))

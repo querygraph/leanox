@@ -141,6 +141,31 @@ let projection c f args =
       (match (lookup c s).kind with Definition (_,v) -> body v args | _ -> None)
   | _ -> None
 
+(* Lean compiles matches to match_N helpers and casesOn wrappers.
+   Only commit to unfolding the wrappers if their recursor can
+   actually select a branch. Leave a neutral match intact for simp. *)
+let matcher_step c d us args =
+  let wrapper name =
+    String.ends_with ~suffix:".casesOn" name ||
+    match String.rindex_opt name '.' with
+    | Some i when String.length name>i+7 && name.[i+1]='m' ->
+        let last = String.sub name (i+1) (String.length name-i-1) in
+        String.starts_with ~prefix:"match_" last &&
+        String.for_all (function '0'..'9' | '_' -> true | _ -> false)
+          (String.sub last 6 (String.length last-6))
+    | _ -> false in
+  let rec step (d:Env.decl) us args =
+    match d.kind with
+    | Recursor _ -> constructor_step c d.name us args
+    | Definition (_,v) when wrapper d.name ->
+        tick c;
+        let f,args = spine (beta c.a (apply_levels c d us v) args) in
+        (match f.node with
+         | Const (name,levels) -> step (lookup c name) levels args
+         | _ -> None)
+    | _ -> None in
+  step d us args
+
 (* Definitional reductions for simp. Preserve the head of a branch
    result so library rules can still distinguish it. *)
 let reduce_step c f args =
@@ -148,7 +173,7 @@ let reduce_step c f args =
   | Lam _,_::_ -> Some (beta c.a f args)
   | Let (_,v,b),_ -> Some (apps c.a (inst c.a b v) args)
   | Const (id,us),_::_ ->
-      (match (lookup c id).kind with
-       | Recursor _ -> constructor_step c id us args
-       | _ -> projection c f args)
+      (match matcher_step c (lookup c id) us args with
+       | Some _ as step -> step
+       | None -> projection c f args)
   | _ -> projection c f args

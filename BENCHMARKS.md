@@ -93,15 +93,28 @@ The medians include process startup and, for the batch, JSON parsing and seriali
 
 ## Simplification across declarations
 
-On the 10-core arm64 Mac, `make bench-simp JOBS=8` generated [a single source file](tools/bench_simp.py) with 1,024 definitions, 1,024 registered equality rules and 1,024 proofs. Each proof applies the corresponding rule to two nested calls. Independent declarations run in parallel within each of the three layers. Rewriting within a proof is sequential.
+On the 10-core arm64 Mac, `make bench-simp JOBS=8` generated [two sources](tools/bench_simp.py) with 1,024 registered equality rules and 1,024 proofs each. In the first, each proof applies the corresponding rule to two nested calls with its own head. In the second, every left side has the form `tagged (marker i) x`. The tag contributes to the sum, so each proof needs the rule with the matching literal. Independent declarations run in parallel within each layer. Rewriting within a proof is sequential.
 
-| Workload | 1 domain | 8 domains | Parallel speedup |
+| Parse, elaborate and check, including the prelude | 1 domain | 8 domains | Parallel speedup |
 | --- | ---: | ---: | ---: |
-| Parse, elaborate and check 3,773 declarations including the prelude | 0.3383 s | 0.0892 s | 3.79× |
+| Separate heads, 4,267 declarations | 0.5185 s | 0.1299 s | 3.99× |
+| Shared head, 3,245 declarations | 0.2832 s | 0.0856 s | 3.31× |
 
-The medians include process startup, with three runs per setting in order 1, 8, 8, 1, 1, 8. The driver compares the SHA-256 digests of serial and parallel exports before timing. In a separate run, `_build/default/bin/main.exe native --oracle --no-axioms -j 8 _build/bench/Simp.lean` checked the source with standard Lean and replayed the export. Both kernels accepted it with zero axioms.
+The medians include process startup, with three runs per setting in order 1, 8, 8, 1, 1, 8. The driver compares the SHA-256 digests of serial and parallel exports before timing. Separate `native --oracle --no-axioms -j 8` runs checked both sources with standard Lean and replayed the exports. Both kernels accepted them with zero axioms.
 
 The matcher checks heads, arities and natural literal arguments before attempting conversion. For example, looking for `0 + n` in `(x + 1024) + 1024` used to trigger reduction of the inner symbolic sum. A [regression test](test/test.ml) checks the nested proof with 4,096 as the offset under a 10,000-step budget per declaration. The original search exhausted that budget. This workload exercises the lookup filter and parallelism across proofs. It does not measure arbitrary tactic scripts.
+
+## Concurrent module checks
+
+We measured [the stock runner](test/stock.py) on `Init/Data/Nat/Package` using four domains per process. Each concurrent build used a separate temporary directory, built the unmodified module against installed dependencies, replayed it with Lean and checked the selected signatures. The table reports the median of three batches at each setting. Timing begins after source synchronization and the checker build.
+
+| Host | Concurrent modules | Total domain budget | Batch times in seconds | Checks per minute |
+| --- | ---: | ---: | --- | ---: |
+| 10-core arm64 Mac | 2 | 8 | 6.69, 7.01, 7.01 | 17.1 |
+| 18-core Intel Mac | 3 | 12 | 15.37, 19.40, 15.85 | 11.4 |
+| 18-core Intel Mac | 4 | 16 | 16.41, 34.70, 17.81 | 13.5 |
+
+The Intel host ran the batches at background priority in order 3, 4, 4, 3, 3, 4. Other work on that machine overlapped the slower samples. Four concurrent checks improved median throughput by 19% in this trial. The hosts had different background loads and priorities. Repeating one module can benefit from warm file caches, so these timings do not predict the duration of a full suite.
 
 ## Boolean equality and proofs
 

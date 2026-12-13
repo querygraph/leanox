@@ -56,6 +56,14 @@ let rec collect s pattern actual =
   | Sort u,Sort v -> collect_level s u v
   | Const (n,us),Const (m,vs) when n = m && List.length us = List.length vs ->
       List.iter2 (collect_level s) us vs
+  | App (({node=Local _;_} as f),{node=Bound i;_}),App (fn,{node=Bound j;_})
+      when i=j && List.exists ((==) f) s.vars ->
+      collect s f fn
+  | App (({node=Local _;_} as f),{node=Bound _;_}),_
+      when List.exists ((==) f) s.vars ->
+      (* f x against g (h x) cannot fix f to g. Wait for a direct
+         occurrence of f elsewhere in this application. *)
+      ()
   | App (p,q),App (x,y) ->
       (* Reduce a head beta redex before matching. Its last argument
          need not be the argument of the resulting application. *)
