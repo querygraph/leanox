@@ -40,12 +40,12 @@ let name_expr c id =
           Recursor.app c "Lean.Name.num" [] [p;v])
       (const c "Lean.Name.anonymous") parts
 
-let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root ?call ?(hints=[]) scope c ctx expected syntax =
-  let elaborate = elab ?lift ~macro in
+let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root ?call ?(hints=[]) scope c ctx expected syntax =
+  let elaborate ?(fixed=fixed) = elab ?lift ~macro ~fixed in
   let recursive_call ?receiver c info check args =
     if macro then fail "macro_inline does not support recursive definitions";
     Matcher.recursive_call ?receiver c info check args in
-  let elab ?binders ?monad ?root ?call ?hints ?residual = elaborate ?binders ?monad ?residual ?pending ?root ?call ?hints scope in
+  let elab ?fixed ?binders ?monad ?root ?call ?hints ?residual = elaborate ?fixed ?binders ?monad ?residual ?pending ?root ?call ?hints scope in
   let exists n = match Env.find c.env n with
     | Some d -> d.line <= c.decl.line
     | None -> false in
@@ -351,7 +351,7 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
            Recursor.app c "OfNat.ofNat" [l] [ty;n;inst]
        | _ -> n)
   | Universe u -> mk c (Sort u)
-  | Match (xs,alts) ->
+  | Match (generalizing,xs,alts) ->
       let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
       let root = Option.map (fun (args,ty) -> List.rev args,ty) root in
       let values = List.map synth xs in
@@ -361,7 +361,7 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
             let synth ctx = elab ?call c ctx None in
             Matcher.result_type ~scope c ~synth ctx values alts
       in
-      Matcher.compile ~scope c ~leaf ~ctx ~root ~call ~expected values alts
+      Matcher.compile ~scope ~fixed ~generalizing c ~leaf ~ctx ~root ~call ~expected values alts
   | CaseGoals (induction,x,goals) ->
       let major = synth x in
       let _,parent,_,ctors,_ = Matcher.family c major in
@@ -515,7 +515,8 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
         Ids.replace state.Local_rec.kinds x.id (if is_instance then Instance else kind)) lift;
       let root = Option.map (fun (xs,t) -> x::xs,t) root in
       let ctx = add_instance c ctx is_instance dom x in
-      let body = elab ~binders ?root ?call ?residual ~hints:(List.drop 1 hints) c ((s,x)::ctx) want body in
+      let fixed = if is_instance then x::fixed else fixed in
+      let body = elab ~fixed ~binders ?root ?call ?residual ~hints:(List.drop 1 hints) c ((s,x)::ctx) want body in
       mk c (Lam (dom,abstract c.a x body))
   | Forall (is_instance,s,ty,body) ->
       let dom = match ty with
@@ -559,7 +560,7 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
       let dom = match ty with None -> infer c true v | Some t -> t in
       let x = fresh c.a dom in
       let ctx = add_instance c ctx false dom x in
-      let b = elab ?call c ((s,x)::ctx) expected body in
+      let b = elab ~fixed:(x::fixed) ?call c ((s,x)::ctx) expected body in
       mk c (Let (dom,v,abstract c.a x b))
   | Equality (x,y) ->
       let x = synth x in

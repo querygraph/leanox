@@ -143,3 +143,7 @@ slean-env/src/resolve_name.rs and Lean 4.36.0's Lean.ResolveName,
 Lean.Elab.{Open,BuiltinCommand,DeclModifiers} and Lean.Meta.Constructions.RecOn.
 Interpolation references slean-parser/src/safe/str_interpolation.rs
 and Lean 4.36.0's Lean.Parser.StrInterpolation and Init.Meta.Defs.
+
+Dependent match generalization references slean-elab/src/match_elab.rs,
+slean-meta/src/generalize_vars.rs and Lean 4.36.0's Lean.Elab.Match,
+Lean.Meta.GeneralizeVars and Lean.Elab.BuiltinDo.Match.

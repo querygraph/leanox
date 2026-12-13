@@ -80,6 +80,12 @@ private partial def applyFields (env : Environment) (ctx : LocalContext) (ty e :
 
 private partial def compareCases (env : Environment) (family : Name)
     (ctx : LocalContext) (ty left right : Expr) (path : List Name) : IO Nat := do
+  -- Expose function aliases such as DecidableEq before enumerating
+  -- the inputs. Keep the result type intact after the first split.
+  let ty ← if path.isEmpty && !ty.isForall then do
+    let .ok t := Kernel.whnf env ctx ty | throw (IO.userError "cannot expose case arguments")
+    pure t
+  else pure ty
   match ty with
   | .forallE n dom rest _ =>
     if dom == mkConst family then
@@ -105,15 +111,37 @@ private partial def compareCases (env : Environment) (family : Name)
       throw (IO.userError s!"results not definitionally equal for {path.reverse}")
     return 1
 
+-- For case analysis on a newly defined datatype, identify only the
+-- same closed inductive block in both modules. Compare the entire
+-- recursor, including its computation rules, before using the reference
+-- environment to reduce either side. A local alias must still expand.
+private def sharedFamily (env : Environment) (m : ModuleData) (family : Name) : IO (List Name) := do
+  unless m.constNames.contains family do return []
+  let some (.inductInfo ind) := env.find? family | throw (IO.userError s!"missing family {family}")
+  unless ind.all == [family] && !ind.isNested && !ind.isUnsafe do
+    throw (IO.userError s!"unsupported local family {family}")
+  let names := (family ++ `rec) :: family :: ind.ctors
+  for name in names do
+    let some c := m.constants.find? (·.name == name) | throw (IO.userError s!"missing {name}")
+    unless env.find? name == some c do throw (IO.userError s!"inductive block differs at {name}")
+    let rules := match c with
+      | .recInfo r => r.rules.map (·.rhs)
+      | _ => []
+    for e in c.type :: rules do
+      for dep in e.getUsedConstants do
+        if m.constNames.contains dep && !names.contains dep then
+          throw (IO.userError s!"local dependency {dep} of {name}")
+  return names
+
 -- A matcher helper and a recursor can give definitionally equal terms.
 -- Compare in the installed module so the kernel can unfold its helpers.
 -- Expand local definitions on the generated side before using Lean's
 -- environment. In particular divCore must never silently resolve to the
 -- installed implementation while comparing the generated division.
-private partial def expandLocal (m : ModuleData) (e : Expr) (seen : List Name := []) : IO Expr := do
+private partial def expandLocal (m : ModuleData) (shared : List Name) (e : Expr) (seen : List Name := []) : IO Expr := do
   let mut result := e
   for id in e.getUsedConstants do
-    if !m.constNames.contains id then continue
+    if !m.constNames.contains id || shared.contains id then continue
     if seen.contains id then throw (IO.userError s!"cyclic dependency on {id}")
     let some d := m.constants.find? (·.name == id)
       | throw (IO.userError s!"missing local dependency on {id}")
@@ -121,7 +149,7 @@ private partial def expandLocal (m : ModuleData) (e : Expr) (seen : List Name :=
       | .defnInfo info => pure info.value
       | .thmInfo info => pure info.value
       | _ => throw (IO.userError s!"unsupported local dependency on {id}")
-    let body ← expandLocal m rhs (id :: seen)
+    let body ← expandLocal m shared rhs (id :: seen)
     result := result.replace fun
       | .const k us => if k == id then some (body.instantiateLevelParams d.levelParams us) else none
       | _ => none
@@ -160,14 +188,18 @@ private def compareDefEq (out original mod : String) (names : List String) (case
     throw (IO.userError s!"unexpected reference module for {mod}")
   let env ← importModules #[{module := mod.toName}] {}
   let x ← full out
+  let shared ← match cases with
+    | some family => sharedFamily env x family
+    | none => pure []
   for name in names do
     let some c := x.constants.find? (·.name == name.toName)
       | throw (IO.userError s!"missing {name}")
     let some d := env.find? c.name | throw (IO.userError s!"missing reference {name}")
     let some w := d.value? | throw (IO.userError s!"missing reference body of {name}")
-    let v ← expandLocal x (← value x c.name)
+    let v ← expandLocal x shared (← value x c.name)
     let .ok actual := Kernel.check env {} v | throw (IO.userError s!"invalid expanded body of {name}")
-    unless Kernel.isDefEqGuarded env {} actual c.type do
+    let expected ← if shared.isEmpty then pure c.type else expandLocal x shared c.type
+    unless Kernel.isDefEqGuarded env {} actual expected do
       throw (IO.userError s!"expanded type mismatch for {name}")
     let w := w.instantiateLevelParams d.levelParams (c.levelParams.map mkLevelParam)
     if callback then

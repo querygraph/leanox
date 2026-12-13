@@ -121,7 +121,7 @@ let infer_equations c ctx ~synth (h:Parser.helper) body expected =
     | _ -> None in
   let rec equations = function
     | Parser.Lambda (_,_,None,t) -> equations t
-    | Match (_,alts) -> Some alts
+    | Match (_,_,alts) -> Some alts
     | _ -> None in
   match expected,arguments [] body,h.implementation with
   | Some result,Some args,(Parser.Lambda (_,_,None,_) as impl) ->

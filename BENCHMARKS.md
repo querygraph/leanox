@@ -133,6 +133,15 @@ For `Init.Data.Fin.MinMax`, `Init.Data.Fin.Log2` and `Init.Data.OfScientific.Bas
 
 On the 18-core Intel Mac, the same 123 modules at `05470ea` passed in 581.36 seconds (12.7 modules/minute). Both shards ran sequentially on that host with three concurrent builds, four domains each and groups of up to eight sources. The 65-module shard took 332.88 seconds and the 58-module shard took 248.47 seconds. The times include Lean replay and comparison and exclude the 20.03-second release build. Lean replayed 123 modules, and comparisons passed for 793 signatures, 363 structural bodies, eight definitions by kernel conversion, 616 constructor combinations and one proof by function extensionality.
 
+At `86273d9` the 128-module suite ran on both hosts with batches of up to eight sources. The first shard started 17 seconds after the second. Elapsed time from the first start to the last finish was 444 seconds (17.3 modules/minute), excluding setup and compilation.
+
+| Host | Shard | Concurrent builds × domains | Modules | Signatures | Structural bodies | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10-core arm64 Mac | 1/2 | 1 × 4 | 66 | 802 | 450 | 426.45 |
+| 18-core Intel Mac | 2/2 | 3 × 4 | 62 | 450 | 208 | 254.22 |
+
+Both shards reported plan `c13df0f2b2c49a30cee189e5cc0a86b12a0c5e67cd44748fb396513883256eda`. Together they also passed eight comparisons by conversion, 616 constructor combinations and one proof by function extensionality. The arm64 host overlapped other checks. The earlier single-host run used a different suite and revision, so these timings cannot isolate the effect of adding a host.
+
 An earlier ungrouped 118-module run took 30 minutes of wall time including a pause for another benchmark. The source sets, background load and interruptions differed, so those runs do not establish a batching speedup.
 
 ## Boolean equality and proofs

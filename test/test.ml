@@ -417,6 +417,9 @@ theorem selected (x : Nat) : tagged (marker 1) x = x + 1 := by simp
   rejects "@[simp, simp] theorem duplicate (n : Nat) : n + 0 = n := rfl";
   rejects "def bad : Bool → Except String Nat := .ok";
   rejects "def bad : Nat → Nat × Bool := .mk 1";
+  rejects "def bad (n : Nat) : Nat := match (generalizing := n) n with | _ => n";
+  rejects "def bad (n : Nat) : Option Nat := do match (generalizing := true) n with | _ => return n";
+  rejects "def F : Bool → Type | true => Nat | false => Bool\ndef bad (b : Bool) (x : F b) : Nat := match (generalizing := false) b with | true => Nat.succ x | false => 0";
   rejects "def escape (x : Option Nat) : Nat := if let some y := x then y else y";
   rejects "def badFallback (x : Option Nat) : Nat := if let some y := x then y else true";
   rejects "def noElse (x : Option Nat) : Nat := if let some y := x then y";

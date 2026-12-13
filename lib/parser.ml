@@ -37,7 +37,7 @@ type term =
   | DoJoin of string * string list * term * term
   | DoJump of string * string list
   | Equality of term * term
-  | Match of term list * (pattern list * term) list
+  | Match of bool * term list * (pattern list * term) list
   | Dot of string
   | ListLit of term list
   | Cons of term * term
@@ -314,7 +314,7 @@ let with_lifts syntax finish =
          | Some x -> visit x (fun x -> fields' (Some x) [] fields))
     | ListLit xs -> many xs (fun xs -> k (ListLit xs))
     | Anonymous xs -> many xs (fun xs -> k (Anonymous xs))
-    | Match (xs,alts) -> many xs (fun xs -> k (Match (xs,alts)))
+    | Match (gen,xs,alts) -> many xs (fun xs -> k (Match (gen,xs,alts)))
     | Conditional (p,c,a,b) -> visit c (fun c -> k (Conditional (p,c,a,b)))
     | _ -> k t
   and many xs k = match xs with
@@ -335,14 +335,14 @@ type statement =
   | Let of string * bool * pattern * term option * bool * term * statement list option
   | Rec of helper list
   | Guard of string * string option * term * statement list * statement list
-  | Switch of string * term list * (pattern list * statement list) list
+  | Switch of string * bool * term list * (pattern list * statement list) list
   | Loop of string * string option * pattern * term * statement list
 
 let rec effects select statements =
   List.exists (fun s -> select s || match s with
     | Loop (_,_,_,_,body) | Let (_,_,_,_,_,_,Some body) -> effects select body
     | Guard (_,_,_,a,b) -> effects select a || effects select b
-    | Switch (_,_,alts) -> List.exists (fun (_,body) -> effects select body) alts
+    | Switch (_,_,_,alts) -> List.exists (fun (_,body) -> effects select body) alts
     | _ -> false) statements
 
 let writes vars stmts =
@@ -352,7 +352,7 @@ let rec falls_through = function
   | [] -> true
   | (Return _ | Stop _)::_ -> false
   | Guard (_,_,_,a,b)::rest -> (falls_through a || falls_through b) && falls_through rest
-  | Switch (_,_,alts)::rest ->
+  | Switch (_,_,_,alts)::rest ->
       List.exists (fun (_,xs) -> falls_through xs) alts && falls_through rest
   | _::rest -> falls_through rest
 
@@ -410,10 +410,10 @@ let expand_do statements =
                     let tail = match fallback with
                       | Some f -> [[Pattern ("_",[])],branch finish f]
                       | None -> [] in
-                    key,Match ([Ref (key,[])],([pat],go rest)::tail) in
+                    key,Match (true,[Ref (key,[])],([pat],go rest)::tail) in
               with_lifts v (fun v ->
                 match bind,ty,body with
-                | false,None,Match ([Ref (source,[])],alts) when source=key -> Match ([v],alts)
+                | false,None,Match (gen,[Ref (source,[])],alts) when source=key -> Match (gen,[v],alts)
                 | true,_,_ -> DoBind (Some x,ty,v,body)
                 | _ -> LetIn (x,ty,v,body))
           | Guard (key,proof,cond,yes,no) ->
@@ -428,9 +428,9 @@ let expand_do statements =
                         not (effects (function Return _ | Stop _ -> true | _ -> false) [stmt]) then
                   DoBind (None,None,choose (branch None yes) (branch None no),go rest)
                 else fork key (fun more -> choose (branch more yes) (branch more no)))
-          | Switch (key,xs,alts) ->
+          | Switch (key,gen,xs,alts) ->
               let rec lift acc = function
-                | [] -> fork key (fun more -> Match (List.rev acc,List.map (fun (ps,body) ->
+                | [] -> fork key (fun more -> Match (gen,List.rev acc,List.map (fun (ps,body) ->
                     List.iter check_pattern ps;
                     ps,branch more body) alts))
                 | x::xs -> with_lifts x (fun x -> lift (x::acc) xs) in
@@ -445,7 +445,7 @@ let expand_do statements =
               let step = sequence vars (Some (ids,early)) (Some yield) body in
               let item,step = match pat with
                 | Pattern (id,[]) when ident id && not (String.contains id '.') -> id,step
-                | _ -> key,Match ([Ref (key,[])],[[pat],step]) in
+                | _ -> key,Match (true,[Ref (key,[])],[[pat],step]) in
               with_lifts source (fun source -> DoFor {item;proof;source;ids;step;exit;rest=go rest})
     in go statements
   in sequence [] None None statements
@@ -474,10 +474,20 @@ let parse_alts st arity rhs =
    their continuations, loop exits and mutable variables. *)
 let if_let_rows p yes no = [[p],yes; [Pattern ("_",[])],no]
 
+(* Only commit to the flag after recognizing its non-reserved name.
+   An ordinary parenthesized discriminant may start with any other term. *)
+let match_flag st key default =
+  if peek st="(" && st.pos+1<st.stop && (Iarray.get st.tokens (st.pos+1)).text=key then begin
+    st.pos <- st.pos+2;
+    need st ":=";
+    let value = if eat st "true" then true else (need st "false"; false) in
+    need st ")"; value
+  end else default
+
 let rec term st =
   match peek st with
   | "return" -> ignore (pop st); do_return st
-  | "nomatch" -> ignore (pop st); Match ([term st],[])
+  | "nomatch" -> ignore (pop st); Match (true,[term st],[])
   | "do" -> ignore (pop st); expand_do (do_statements st)
   | "←" | "<-" ->
       let id = "$lift" ^ string_of_int st.pos in
@@ -490,7 +500,7 @@ let rec term st =
       let p = pattern st in need st ":=";
       let value = term st in need st "then";
       let yes = term st in need st "else";
-      Match ([value],if_let_rows p yes (term st))
+      Match (true,[value],if_let_rows p yes (term st))
   | "if" ->
       ignore (pop st);
       let proof =
@@ -524,7 +534,7 @@ let rec term st =
         | Pattern (x,[]) when ident x && not (String.contains x '.') -> LetIn (x,ty,v,body)
         | _ ->
             let v = match ty with None -> v | Some ty -> Typed (v,ty) in
-            Match ([v],[[p],body])
+            Match (true,[v],[[p],body])
       end
   | "by" ->
       ignore (pop st);
@@ -533,9 +543,10 @@ let rec term st =
       ProofBlock (id,tactic st)
   | "match" ->
       ignore (pop st);
+      let gen = match_flag st "generalizing" true in
       let xs = comma_sep st term in
       need st "with";
-      Match (xs,alternatives st (List.length xs))
+      Match (gen,xs,alternatives st (List.length xs))
   | _ ->
       let x = binary st 0 in
       if eat st "→" || eat st "->" then Forall (false,"_",x,term st) else x
@@ -625,7 +636,7 @@ and do_statements st =
         need sub "then";
         let yes = do_statements sub in
         let no = if eat sub "else" then do_statements sub else [] in
-        next (Switch (key,[value],if_let_rows p yes no))
+        next (Switch (key,false,[value],if_let_rows p yes no))
     | "if" | "unless" ->
         let unless = pop sub = "unless" in
         let h = proof () in
@@ -636,9 +647,11 @@ and do_statements st =
         next (if unless then Guard (key,h,cond,no,yes) else Guard (key,h,cond,yes,no))
     | "match" ->
         ignore (pop sub);
+        let dep = match_flag sub "dependent" false in
+        let gen = dep && match_flag sub "generalizing" true in
         let xs = comma_sep sub term in
         need sub "with";
-        next (Switch (key,xs,parse_alts sub (List.length xs) do_statements))
+        next (Switch (key,gen,xs,parse_alts sub (List.length xs) do_statements))
     | id when ident id && List.mem (ahead ()) [":=";"←";"<-"] ->
         let id = name sub in
         let bind = pop sub<>":=" in
@@ -1132,7 +1145,7 @@ and fun_binders st =
         need st "=>";
         let body = term st in
         let body = List.fold_left (fun b (id,p) ->
-          Match ([Ref (id,[])],[[p],b])) body patterns in
+          Match (true,[Ref (id,[])],[[p],b])) body patterns in
         List.fold_left (fun b (id,ty,inst) ->
           let ty = if ty=None then common else ty in
           Lambda (inst,id,ty,b)) body bs
@@ -1166,7 +1179,7 @@ and equation_body st =
     error st "inconsistent equation arity";
   let vs = List.init n (fun i -> "$eq" ^ string_of_int i) in
   lambdas (List.map (fun v -> v,None) vs)
-    (Match (List.map (fun v -> Ref (v,[])) vs,alts))
+    (Match (true,List.map (fun v -> Ref (v,[])) vs,alts))
 
 and helper st =
   let short = name st in
@@ -1356,7 +1369,7 @@ let reference_rank ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ign
     | Anonymous xs | ListLit xs -> List.fold_left (fun k x -> max k (rank x)) 0 xs
     | Cases (_,x,alts) ->
         List.fold_left (fun k (ps,rhs) -> max k (branch ps rhs)) (rank x) alts
-    | Match (xs,alts) ->
+    | Match (_,xs,alts) ->
         let k = List.fold_left (fun k x -> max k (rank x)) 0 xs in
         List.fold_left (fun k (ps,rhs) ->
           List.fold_left (fun k p -> max k (pattern p)) (max k (branch ps rhs)) ps) k alts

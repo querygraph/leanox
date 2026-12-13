@@ -215,7 +215,22 @@ let result_type ~scope c ~synth ctx values alternatives =
         | exception Failure _ when c.fuel > 0 -> try_branch rest
   in try_branch alternatives
 
-let compile ~scope ?(induction=false) ?branches c ~leaf ~ctx ~root ~call ~expected values alternatives =
+(* Lean.Elab.Match.generalize and Lean.Meta.GeneralizeVars. A match
+   on d must also abstract x : F d and the locals whose types depend
+   on x, in telescope order. The minor premises then reintroduce them
+   at the constructor-specific types. *)
+let generalize ~fixed ~targets xs =
+  let rec loop acc = function
+    | [] -> List.rev acc
+    | x::rest ->
+        let depends y = y.top < x.top && occurs y (local_type x) in
+        if (match x.node with Local _ -> true | _ -> false) &&
+           not (member x targets || member x acc || member x fixed) &&
+           (List.exists depends targets || List.exists depends acc)
+        then loop (x::acc) rest else loop acc rest
+  in loop [] xs
+
+let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches c ~leaf ~ctx ~root ~call ~expected values alternatives =
   let rows = List.map (fun (patterns,rhs) ->
     {patterns;rhs;bindings=[];used=ref false}) alternatives in
   let rec solve induction ctx root call expected values rows =
@@ -292,31 +307,39 @@ let compile ~scope ?(induction=false) ?branches c ~leaf ~ctx ~root ~call ~expect
           Some (formals,signature)
       | _ -> None
     in
+    let dependents xs =
+      if generalizing then generalize ~fixed ~targets:(local::indices) xs else [] in
     let changing = match recursive with
-      | None when induction || Option.is_some branches ->
-          (* Revert dependent hypotheses into the motive in telescope order.
-             This makes them available at each recursive index as well. *)
-          List.fold_left (fun acc (_,x) ->
-            if is_local x && x != major && not (member x indices || member x acc) &&
-               List.exists (fun v -> occurs v (local_type x)) (major::indices @ acc)
-            then x::acc else acc) [] (List.rev ctx) |> List.rev
       | None ->
+          (* Later columns may be constructor fields which depend on
+             the current column, before any row has bound their names.
+             Local creation order gives one telescope even when earlier
+             splits have replaced variables in the context. *)
+          let locals = List.rev_map snd ctx in
+          let locals = match tail with
+            | [] -> locals
+            | _ -> List.sort_uniq (fun x y -> Int.compare x.top y.top)
+                     (List.filter is_local (tail @ locals)) in
+          let dependents = dependents locals in
           (* A more specific row, e.g. [x] before x::xs, can force a
              second split on the recursive field xs. Generalize its
              hypothesis over that split so its type follows the field
              when a later row binds the reconstructed constructor. *)
-          (match call with
+          dependents @ (match call with
            | Some info when info.dependent && info.history=None ->
                List.filter_map (fun (field,ih) ->
                  if occurs local field then Some ih else None) info.hypotheses
            | _ -> [])
       | Some (formals,_) ->
+          let dependents = dependents formals in
           let rec select kinds = function
             | [] -> []
             | x::xs ->
                 let k,ks = Env.next_binder kinds in
                 let rest = select ks xs in
-                if k = Explicit && x != major && not (occurs x ty) then x::rest else rest
+                if ((k = Explicit && (generalizing || not (occurs major (local_type x)))) ||
+                    member x dependents) && x != major && not (occurs x ty)
+                then x::rest else rest
           in select c.decl.binders formals
     in
     let goal = close c.a ~lambda:false changing expected in
