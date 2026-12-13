@@ -2,9 +2,15 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
-## 2026-12-13 · d998deb · Capitola
+## 2026-12-13 · 1712500 · Capitola
 
 **Usage guard for Astra** — Run `python3 .git/leanox-quota.py` at the start of each goal continuation, before expensive work and before finishing. This local helper queries Codex account/rateLimits/read. Exit 99 means weekly remaining is at or below 1%. At that point stop work and pause the goal per user request. Recheck API failures before continuing. No separate Astra bucket was reported. This is polling, with no background daemon. Keep routine quota reports quiet until about 5% remaining per user request.
+
+Section structures now select dependencies from a field telescope probe. Implicit fields and equality transport (▸) supported for the tested cases. Section type reconstruction is partial and transport currently abstracts structurally matching occurrences. Release dune runtest passed, 115 SectionUniverses declarations replayed axiom-free and identical on one/four domains. Parser 485/2419, 258 with declarations. Stock suite now lists 146. GetLsbD passed separately with six signatures and one matching definition body before the transport addition. Last combined run was 144. No live jobs.
+
+Next, Append.lean passes standard Lean replay of all 17 declarations, but the strict shared-family comparison fails at AppendTarget.rec. Do not count it yet. See _build/resume/append-stock.log and saved _build/resume/packed-MKrskoA7/append-candidate.py with Stock.lean. Check recursor universe order, binders and rules before retrying body conversion. Logs and exports for transport tests also in packed-MKrskoA7. Why-LeanOx.md now covers control over native versus delegated code paths.
+
+## 2026-12-13 · d998deb · Capitola
 
 e0ccba6 supports a pending proof premise across successive rw steps. Standard Lean trace in _build/resume/rw-HtLmb2Tx/Trace.lean. Index proofs can be inferred when the rewritten equality closes. The implementation handles one remaining side proof with a continuation. Multiple unresolved premises and arbitrary main-goal scripts still need work. Regression tests passed including rejection of a missing premise. Full distributed stock verification at e0ccba6 includes BVDecide Operations/Eq, checked by kernel conversion for mkEq. Verified 144 distinct passes, 1429 signatures, 713 structural bodies and 21 by conversion in _build/resume/rewrite-cGWHkqtX. Capitola 73 in 213 s and Morrobay 71 in 183 s plus 17 s build.
 
