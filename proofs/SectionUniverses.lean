@@ -111,4 +111,33 @@ def acceptFamily (β : Nat → Type) (f : (i : Nat) → β i → Nat) := f
 
 def sizedFamily (n : Nat) := acceptFamily (fun i => Fin (i + n)) sized
 
+structure PackedFin where
+  {width : Nat}
+  index : Fin width
+
+def packIndex {n : Nat} (i : Fin n) : PackedFin := ⟨i⟩
+
+def unpackIndex (p : PackedFin) : Nat :=
+  let ⟨i⟩ := p
+  i.val
+
+theorem packIndex_val {n : Nat} (i : Fin n) : unpackIndex (packIndex i) = i.val := rfl
+
+section
+variable {α : Type} (unused : Nat)
+
+structure Tagged where
+  {size : Nat}
+  key : Fin size
+  data : α
+
+def tag {n : Nat} (i : Fin n) (x : α) : Tagged (α := α) := ⟨i, x⟩
+end
+
+def castIndex {n m : Nat} (h : n = m) (i : Fin n) : Fin m := h ▸ i
+def castBack {n m : Nat} (h : n = m) (i : Fin m) : Fin n := h ▸ i
+def inferredCast {n m : Nat} (h : n = m) (i : Fin n) := h ▸ i
+
+theorem castIndex_id {n : Nat} (i : Fin n) : castIndex (m := n) rfl i = i := rfl
+
 end SectionUniverses

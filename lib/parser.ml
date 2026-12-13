@@ -46,6 +46,7 @@ and term =
   | DoJoin of string * string list * term * term
   | DoJump of string * string list
   | Equality of term * term
+  | Transport of term * term
   | Match of bool * term list * (pattern list * term) list
   | Dot of string
   | ListLit of term list
@@ -320,6 +321,7 @@ let with_lifts syntax finish =
     | Field (x,name) -> visit x (fun x -> k (Field (x,name)))
     | Named (name,x) -> visit x (fun x -> k (Named (name,x)))
     | Typed (x,ty) -> visit x (fun x -> k (Typed (x,ty)))
+    | Transport (a,b) -> visit a (fun a -> visit b (fun b -> k (Transport (a,b))))
     | Equality (a,b) -> visit a (fun a -> visit b (fun b -> k (Equality (a,b))))
     | Cons (a,b) -> visit a (fun a -> visit b (fun b -> k (Cons (a,b))))
     | Record (source,fields) ->
@@ -998,6 +1000,7 @@ and binary ?first st min_prec =
       | "+" -> "Add.add",65,false | "-" -> "Sub.sub",65,false
       | "++" -> "HAppend.hAppend",65,false | "::" -> "::",67,true
       | "*" -> "Mul.mul",70,false | "/" -> "HDiv.hDiv",70,false | "%" -> "Mod.mod",70,false
+      | "▸" -> "▸",75,true
       | "<<<" -> "HShiftLeft.hShiftLeft",75,false | ">>>" -> "HShiftRight.hShiftRight",75,false
       | "^" -> "HPow.hPow",80,true | "∘" -> "Function.comp",90,true
       | "<$>" -> "Functor.map",100,true
@@ -1022,6 +1025,7 @@ and binary ?first st min_prec =
             f op lhs (Lambda (false,"_",Some (Ref ("_root_.Unit",[])),rhs))
         | "∈" -> f "Membership.mem" rhs lhs
         | "∉" -> Apply (Ref ("_root_.Not",[]),f "Membership.mem" rhs lhs)
+        | "▸" -> Transport (lhs,rhs)
         | "=" -> Equality (lhs,rhs) | "::" -> Cons (lhs,rhs)
         | "Prod" ->
             (match lhs with
@@ -1062,7 +1066,7 @@ and binary ?first st min_prec =
     | "do" | "fun" | "λ" -> Apply (f,term st)
     | "·" when st.dots<>None -> app (Apply (f,argument ()))
     | "∈" | "∉" | "∣" | "∘" | "←" | "<-" | "×" | "×'" | "⊕" | "⊕'" | "→" | "->" | "with" | "in" | "where" | "inductive" | "end"
-    | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "⦄" | "·" | "then" | "else" -> f
+    | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "⦄" | "▸" | "·" | "then" | "else" -> f
     | s when s = "(" || s = "{" || s = "[" || s = "#[" || s = "." || s = "@" || s = "?_" || literal s || ident s || number s -> app (Apply (f,argument ()))
     | _ -> f
   in more (match first with Some lhs -> lhs | None -> app (argument ()))
@@ -1350,8 +1354,15 @@ let field_block ?field_kinds st parse =
   let rec fields acc =
     if peek st = "" then List.rev acc else
     let start = current st in
-    let instance = Option.is_some field_kinds && eat st "[" in
-    Option.iter (fun ks -> ks := (if instance then Env.Instance else Env.Explicit)::!ks) field_kinds;
+    let close = match field_kinds with
+      | None -> None
+      | Some ks ->
+          let kind,close =
+            if eat st "[" then Env.Instance,Some "]"
+            else if eat st "{" then Env.Implicit,Some "}"
+            else Env.Explicit,None in
+          ks := kind :: !ks;
+          close in
     let x = name st in
     let rec ending i =
       if i = st.stop then i else
@@ -1361,7 +1372,7 @@ let field_block ?field_kinds st parse =
     let stop = ending st.pos in
     let sub = {st with stop} in
     let v = parse sub in
-    if instance then need sub "]";
+    Option.iter (need sub) close;
     if sub.pos <> stop then error sub "unexpected token in field";
     st.pos <- stop;
     ignore (eat st ";");
@@ -1528,7 +1539,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
     | Apply (x,y) ->
         (match argument with None -> () | Some f -> f x y);
         let k = rank x in max k (rank y)
-    | Change (x,y) | Cons (x,y) | Equality (x,y) ->
+    | Transport (x,y) | Change (x,y) | Cons (x,y) | Equality (x,y) ->
         let k = rank x in max k (rank y)
     | Forall (_,id,x,y) -> let k = rank x in max k (under (Some id) y)
     | Lambda (_,id,ty,b) -> let k = optional ty in max k (under (Some id) b)

@@ -668,6 +668,28 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let ctx = add_instance c ctx false dom x in
       let b = elab ~fixed:(x::fixed) ?call c ((s,x)::ctx) expected body in
       mk c (Let (dom,v,abstract c.a x b))
+  | Transport (eq,value) ->
+      let proof = synth eq in
+      let u,ty,l,r = Tactic.equality c (infer c true proof) in
+      let z = fresh c.a ty in
+      (* With an expected type abstract the destination. Otherwise the
+         supplied term gives the source and determines the motive. *)
+      let target,base = match expected with
+        | Some t -> t,None
+        | None -> let v = synth value in infer c true v,Some v in
+      let pattern x = Tactic.replace c x z target in
+      let family = pattern (if base=None then r else l) in
+      let x,y,h,family = if Unify.occurs z family then l,r,proof,family else
+        let family = pattern (if base=None then l else r) in
+        if not (Unify.occurs z family) then fail "neither endpoint occurs in the transport type";
+        r,l,Recursor.app c "Eq.symm" [u] [ty;l;r;proof],family in
+      let dom = Tactic.replace c z x family in
+      let v = match base with Some v -> v | None -> check dom value in
+      expect c v dom;
+      let e = fresh c.a (Recursor.app c "Eq" [u] [ty;x;z]) in
+      let motive = close c.a ~lambda:true [z;e] family in
+      let level = sort c (infer c true family) in
+      Recursor.app c "Eq.rec" [level;u] [ty;x;motive;v;y;h]
   | Equality (x,y) ->
       let x = synth x in
       let ty = infer c true x in
@@ -1383,10 +1405,58 @@ let label_declarations (cmd:Parser.command) ds =
     if cmd.inductives<>[] && String.ends_with ~suffix:"._default" d.name then d
     else {d with labels=fill d.ty (names cmd d)}) ds
 
+(* Determine which section locals a structure actually uses before
+   generating its recursor. Probe the field telescope without the
+   not-yet-declared result, then close over its transitive dependencies. *)
+let section_structure a env line fuel vs (cmd:Parser.command) =
+  let open Parser in
+  match vs,cmd.inductives with
+  | _::_,[({constructors=[ctor,syntax];_} as t)] when cmd.kind="structure" || cmd.kind="class" ->
+      let rec result f = function
+        | Forall (k,n,ty,b) -> Forall (k,n,ty,result f b)
+        | body -> f body in
+      let probe = result (fun _ -> Universe Level.Zero) syntax in
+      let rec select fuel params vs =
+        let header = {name=t.type_name;params;labels=[];domains=[];body_binders=[];
+          synth_order=[];binders=[];ty=make a (Sort Zero);kind=Axiom;line} in
+        let c = {(checker ~fuel env header) with a} in
+        try
+          let ty = elab cmd.scope c (Section.context vs) None probe in
+          Section.select ~theorem:false ~included:[] ~omitted:[] vs [ty]
+        with Constraints.Fix_levels (ps,us,remaining) ->
+          let params = List.filter_map (fun (p,u) ->
+            if u=Level.Param p then Some p else None) (List.combine ps us) in
+          select remaining params (Section.instantiate a ps us vs) in
+      let used = select fuel (cmd.params @ cmd.scope.universes) vs in
+      if used=[] then cmd else
+      let rec reify bound t = match t.node with
+        | Sort u -> Universe u
+        | Const (n,us) -> Explicit ("_root_." ^ n,us)
+        | Local _ ->
+            let n,_,_ = List.find (fun (_,_,v) -> v==t) used in Ref (n,[])
+        | Bound i -> Ref (List.nth bound i,[])
+        | App (f,x) -> Apply (reify bound f,reify bound x)
+        | Pi (dom,b) ->
+            let x = "$sectionArg" ^ string_of_int (List.length bound) in
+            Forall (Env.Explicit,x,reify bound dom,reify (x::bound) b)
+        | _ -> fail "unsupported section parameter type %s" (show t) in
+      let wrap body = List.fold_left (fun b (n,k,x) ->
+        Forall (k,n,reify [] (local_type x),b)) body used in
+      let specialize body =
+        let head,args = unapply [] body in
+        let head = List.fold_right (fun (n,_,_) f -> Apply (f,Ref (n,[]))) used head in
+        List.fold_left (fun f x -> Apply (f,x)) head args in
+      let parameters = List.fold_left (fun ks (_,k,_) -> Env.cons k ks) t.parameters used in
+      let t = {t with signature=wrap t.signature;arity=t.arity+List.length used;
+                      parameters;constructors=[ctor,wrap (result specialize syntax)]} in
+      {cmd with inductives=[t]}
+  | _ -> cmd
+
 let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs index line old_type =
   let a = { (arena ~shared:true) with next=base+index;step=count } in
   (match vs with (_,_,x)::_ -> a.locals <- x.top | [] -> ());
   let cmd = Auto_bound.fields env line {cmd with scope=Auto_bound.levels vs cmd} in
+  let cmd = section_structure a env line fuel vs cmd in
   let declarations,context = match cmd.inductives with
     | [] when Parser.derived cmd.kind ->
         let owner = match cmd.ty with
