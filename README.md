@@ -4,6 +4,10 @@ Leanox is an experimental OxCaml port of parts of [slean](https://github.com/vje
 [Why implement Lean in OxCaml?](Why-LeanOx.md)
 
 
+## Current milestone
+
+The priority is **0.1.0-alpha.1**, a parallel checker preview for Lean 4.36.0. The release candidates must build from identical source archives on Apple Silicon and Intel macOS. Both unpacked binaries must pass the documented acceptance, rejection and parallel export checks. The native frontend is experimental. Complete Mathlib checking and full source compatibility remain later milestones.
+
 ## Checker preview
 
 See [PREVIEW.md](PREVIEW.md) for the local `0.1.0-alpha.1` distribution, requirements, negative test and limitations. The experimental source frontend does not yet rebuild Lean, Lake or Mathlib. `make preview JOBS=8` creates a source archive and a macOS archive for the current CPU in `_build/preview`, tests a fresh extraction and writes SHA-256 checksums. Set `LEANOX_MAX_DOMAINS` to limit each Leanox process and generated program. Dune's build-job limit is separate.
@@ -549,4 +553,7 @@ To run the optional bugs, corner cases, other and tutorial suites, use the pinne
 git clone https://github.com/leanprover/lean-kernel-arena _ref/arena
 (cd _ref/arena && git checkout b26c629ba938b3b664b6efdbd772785ed0fe93b6 && uv run lka.py build-test 'bugs/*' 'corner-cases/*' 'other/*' tutorial)
 make arena
+# Optional larger exports, with the timeouts from the pinned Arena tests
+(cd _ref/arena && uv run lka.py build-test init-prelude init std)
+python3 tools/arena.py _ref/arena _build/default/bin/main.exe --suite core -j 6
 ```

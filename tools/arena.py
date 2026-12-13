@@ -1,4 +1,6 @@
-"""Check the four small correctness suites at the pinned Lean Kernel Arena revision."""
+"""Check pinned Lean Kernel Arena suites and standalone exports."""
+import argparse
+import time
 from collections import Counter
 from pathlib import Path
 import re
@@ -6,7 +8,7 @@ import subprocess
 import sys
 
 
-def fixtures(root):
+def small_fixtures(root):
     built = root / "_build" / "tests"
     for group in ("bugs", "corner-cases", "other"):
         specs = sorted((root / "tests" / group).glob("*.yaml"))
@@ -47,24 +49,63 @@ def verdict(result):
     return "error"
 
 
+CORE = ("init-prelude", "init", "std")
+
+
+def fixtures(root, selected):
+    tests = root / "tests"
+    built = root / "_build" / "tests"
+    if "small" in selected:
+        for path, outcome in small_fixtures(root):
+            yield path, outcome, 30
+    specs = []
+    if "perf" in selected:
+        specs = sorted((tests / "perf").glob("*.yaml"))
+        if not specs:
+            sys.exit(f"missing performance tests in {tests}")
+    for name in selected:
+        if name not in ("small", "perf"):
+            specs.extend(tests / (item + ".yaml") for item in (CORE if name == "core" else [name]))
+    for spec in dict.fromkeys(specs):
+        text = spec.read_text()
+        outcome = re.search(r"^outcome: (accept|reject|either)$", text, re.MULTILINE)
+        timeout = re.search(r"^timeout: ([0-9]+)$", text, re.MULTILINE)
+        if not outcome or not timeout:
+            sys.exit(f"unknown outcome or timeout in {spec}")
+        yield built / spec.relative_to(tests).with_suffix(".ndjson"), outcome.group(1), int(timeout.group(1))
+
+
 def main():
-    root, checker = map(Path, sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("checker", type=Path)
+    parser.add_argument("-j", "--jobs", type=int, default=4)
+    parser.add_argument("--suite", action="append", choices=[
+        "small", "core", "perf", *CORE, "mathlib", "cedar", "con-leche",
+        "cslib", "navier-stokes-euler", "reachability"])
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("jobs must be positive")
+    root, checker = args.root, args.checker
     counts = Counter()
     failed = 0
-    for path, expected in fixtures(root):
+    for path, expected, timeout in fixtures(root, args.suite or ["small"]):
         name = path.relative_to(root / "_build" / "tests")
         if not path.is_file():
             print(f"MISSING {name}")
             failed += 1
             continue
+        start = time.monotonic()
         try:
-            result = subprocess.run([checker, "check", "-j", "4", path],
-                                    capture_output=True, text=True, timeout=30)
+            result = subprocess.run([checker, "check", "-j", str(args.jobs), path],
+                                    capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             print(f"TIMEOUT {name}")
             failed += 1
             continue
         actual = verdict(result)
+        if args.suite:
+            print(f"{name}: {actual} in {time.monotonic() - start:.2f}s", flush=True)
         counts[expected, actual] += 1
         if actual == "error" or expected not in ("either", actual):
             print(f"FAIL {name} expected {expected}, got {actual}\n{result.stderr[:480]}")

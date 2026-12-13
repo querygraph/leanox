@@ -31,7 +31,7 @@ def archive(out, stem, files):
 
 
 def source_files():
-    top = ("LICENSE NOTICE PREVIEW.md README.md ARCHITECTURE.md BENCHMARKS.md VERSION "
+    top = ("LICENSE NOTICE PREVIEW.md README.md Why-LeanOx.md ARCHITECTURE.md BENCHMARKS.md VERSION "
            "Makefile dune-project lean-toolchain .gitignore")
     files = {name: Path(name) for name in top.split()}
     extensions = {".ml", ".mli", ".mll", ".sh", ".py", ".lean", ".ndjson", ".binders"}
