@@ -487,3 +487,26 @@ After adding full comparison of generated eliminator types and rule terms, an ei
 ## Independent regression tests
 
 At [Lean Kernel Arena b26c629](https://github.com/leanprover/lean-kernel-arena/tree/b26c629ba938b3b664b6efdbd772785ed0fe93b6), the local runner checked 223 exports with four domains per check. The `bugs` and `corner-cases` suites supplied 72, `other` supplied 10 and `tutorial` supplied 141. All 103 required accepts and 90 required rejects matched. The remaining 30 cases permit either outcome, with 13 accepted and 17 rejected. No run timed out or exhausted the step limit. The runner counts specific structural validation failures and disallowed unsafe or partial declarations as rejections. These four suites exclude the Arena performance tests and the large module benchmarks.
+
+## Nested beta reduction
+
+The pinned Lean Kernel Arena fixture `perf/beta-ladder` applies 2,000 nested lambdas to zero. The innermost sum reads all 2,000 arguments. Opening each binder separately used to copy most of the remaining term. The checker now opens a consecutive run together, checking each lambda body under arbitrary fresh variables and using actual arguments during reduction.
+
+On an Apple Silicon Mac, these are three single-domain samples per release build. Other tests and fixture generation were running during some samples. The baseline executable was saved before editing the kernel. Maximum resident size is from macOS `/usr/bin/time -l`.
+
+| Checker | Kernel seconds | Median total seconds including loading | Median peak resident bytes |
+| --- | --- | ---: | ---: |
+| Before | 12.8965, 13.2189, 13.2195 | 13.2276 | 1,832,812,544 |
+| Batched substitution | 0.0078, 0.0074, 0.0079 | 0.0167 | 25,690,112 |
+
+Every run accepted the same 21 declarations with zero axioms. This synthetic case isolates repeated substitution. It gives no estimate for ordinary library replay. The [model proof](proofs/OpenSubstitution.lean) establishes evaluation equivalence for binding expressions, leaving the connection to the executable open.
+
+With the [Arena checkout](README.md#lean-kernel-arena) prepared, run
+
+```sh
+(cd _ref/arena && uv run lka.py build-test perf/beta-ladder)
+make build
+/usr/bin/time -l _build/default/bin/main.exe check -j 1 _ref/arena/_build/tests/perf/beta-ladder.ndjson
+```
+
+Input SHA-256 was `9a6bca5f9ece4c413b2b7b8b47d190029bcd4cda6f268b4a47cc1ae90c762741`.

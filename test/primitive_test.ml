@@ -98,6 +98,27 @@ let () =
   failure (fun () -> Natural.power (Z.of_int 2) (Z.of_int 10000000));
   let c = Type_checker.checker ~fuel reference {d with line=max_int} in
   failure (fun () -> Type_checker.infer c true (make c.a (Str "\xc0\x80")));
+  (* Nested redexes must be checked under arbitrary fresh variables.
+     (fun A : Type => (fun a : A => a) 0) Nat is ill typed even though
+     substituting Nat first would make the inner application well typed. *)
+  let mk = make c.a in
+  let nat = mk (Const ("Nat",[])) and zero = mk (Nat Z.zero) in
+  let typ = mk (Sort (Succ Zero)) and var i = mk (Bound i) in
+  let redex d b v = mk (App (mk (Lam (d,b)),v)) in
+  let infer = Type_checker.infer c true in
+  failure (fun () -> infer (redex typ (redex (var 0) (var 0) zero) nat));
+  let check_result e ty value =
+    require (same (infer e) ty) "dependent redex result type";
+    require (same (Type_checker.whnf c e) value) "dependent redex value" in
+  (* Arguments can only refer to earlier binders. *)
+  failure (fun () -> infer (redex nat (redex nat (var 0) (var 1)) zero));
+  (* Preserve outer references under a residual lambda, including when
+     the result is immediately applied to another argument. *)
+  let nested = redex nat (redex typ (redex nat (mk (Lam (var 1,var 1))) (var 1)) nat) zero in
+  check_result nested (mk (Pi (nat,nat))) (mk (Lam (nat,zero)));
+  check_result (mk (App (nested,zero))) nat zero;
+  let dep = redex typ (redex typ (mk (Lam (var 0,var 0))) (var 0)) nat in
+  check_result dep (mk (Pi (nat,nat))) (mk (Lam (nat,var 0)));
   print_endline "Primitive signatures, helpers and literal checks passed"
 
 let () =

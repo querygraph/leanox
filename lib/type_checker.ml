@@ -93,6 +93,31 @@ let string_view c s =
 let rec has_args n t =
   n=0 || match t.node with App (f,_) -> has_args (n-1) f | _ -> false
 
+(* Consecutive (fun x => body) arg nodes form a telescope even when
+   applications alternate with binders. Leave the shared tail untouched
+   until all binders have been collected. *)
+let rec redex_count n t = match t.node with
+  | App ({node=Lam (_,b);_},_) -> redex_count (n+1) b
+  | _ -> n
+
+let fold_redexes c e bind =
+  let xs = Array.make (redex_count 0 e) e in
+  let rec loop i t = match t.node with
+    | App ({node=Lam (d,b);_},v) ->
+        if i>0 then tick c;
+        let open_term = instantiate_prefix c.a xs 0 i in
+        xs.(i) <- bind open_term d v;
+        loop (i+1) b
+    | _ -> instantiate_prefix c.a xs 0 i t in
+  loop 0 e
+
+let reduce_beta c h args = match h.node,args with
+  | Lam (_, {node=App ({node=Lam _;_},_);_}),v::rest ->
+      let body = fold_redexes c (mk c (App (h,v)))
+          (fun open_term _ x -> open_term x) in
+      beta c.a body rest
+  | _ -> beta c.a h args
+
 let rec whnf c e =
   match e.node with
   | Pi _ | Lam _ | Sort _ | Nat _ | Str _ | Bound _ -> e
@@ -107,7 +132,7 @@ let rec whnf c e =
            | Some value -> resume value args
            | None -> e)
       | Let (_,v,b),_ -> resume (inst c.a b v) args
-      | Lam _,_::_ -> resume h args
+      | Lam _,_::_ -> whnf c (reduce_beta c h args)
       | Proj (s,i,x),_ ->
           let v = whnf c x in
           let v = match v.node with Str s -> whnf c (string_view c s) | _ -> v in
@@ -241,6 +266,21 @@ and infer c check e =
     | Str s ->
         if check && not (String.is_valid_utf_8 s) then fail "invalid UTF-8 in string literal";
         ignore (lookup c "String"); const c "String"
+    | App ({node=Lam (_, {node=App ({node=Lam _;_},_);_});_},_) ->
+        (* A lambda must type-check for an arbitrary input. Open with
+           fresh locals, never the actual arguments, then discharge
+           dependencies in the inferred result from inside out. *)
+        let bindings = ref [] in
+        let body = fold_redexes c e (fun open_term d v ->
+          tick c;
+          let d = open_term d and v = open_term v in
+          if check then (ignore (sort c (visit d)); expect c v d);
+          let x = fresh c.a d in
+          bindings := (x,v)::!bindings;
+          x) in
+        List.fold_left (fun ty (x,v) ->
+          if ty.top < x.top then ty else inst c.a (abstract c.a x ty) v)
+          (visit body) !bindings
     | App (f,x) when has_args 3 f && not (Ids.mem (if check then c.checked else c.types) f.id) ->
         (* A large recursor can have hundreds of minor premises.
            Check arguments in order but instantiate only the next
@@ -350,7 +390,7 @@ and defeq c a b =
     let rec step t =
       let h,args = spine t in
       match h.node with
-      | Lam _ when args <> [] -> Some (max_int,fun () -> beta c.a h args)
+      | Lam _ when args <> [] -> Some (max_int,fun () -> reduce_beta c h args)
       | Let (_,x,b) -> Some (max_int,fun () -> beta c.a (inst c.a b x) args)
       | Proj (s,i,x) ->
           let ctor,fields = spine x in

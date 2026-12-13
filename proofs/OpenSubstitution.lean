@@ -107,4 +107,32 @@ theorem beta (body arg : Expr) (env : Nat → Nat) :
     | succ j => rfl
   exact substEval body arg 0 env (push env (eval arg env)) h
 
+/- An application of a lambda to an argument has the same binding
+   semantics as bind. Later arguments may mention earlier binders.
+   Compare syntactic substitution with accumulating the arguments in
+   an environment before evaluating the final body. -/
+inductive Ladder where
+  | done (body : Expr)
+  | step (arg : Expr) (rest : Ladder)
+
+def collapse : Ladder → Expr
+  | .done body => body
+  | .step arg rest => subst (collapse rest) 0 arg
+
+def run : Ladder → (Nat → Nat) → Nat
+  | .done body, env => eval body env
+  | .step arg rest, env => run rest (push env (eval arg env))
+
+theorem ladderBeta (xs : Ladder) :
+    ∀ env : Nat → Nat, eval (collapse xs) env = run xs env := by
+  induction xs with
+  | done body =>
+    intro env
+    rfl
+  | step arg rest ih =>
+    intro env
+    change eval (subst (collapse rest) 0 arg) env = run rest (push env (eval arg env))
+    rw [beta]
+    exact ih (push env (eval arg env))
+
 end OpenSubstitution
