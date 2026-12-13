@@ -75,7 +75,30 @@ def map_iterators(owner, iterator):
             yield f"Std.{owner}.{namespace}{method}_{iterator}{suffix}"
 
 
+def array_arithmetic(kind):
+    # Nat and Int share all eight bounds. Int powers already have
+    # Lean's HPow head, while Nat powers take the primitive path.
+    convert = """sum_replicate sum_append sum_eq_foldl prod_append prod_eq_foldl
+        min_mul_length_le_sum mul_length_le_sum_of_min?_eq_some
+        min_le_sum_div_length le_sum_div_length_of_min?_eq_some
+        sum_le_max_mul_length sum_le_max_mul_length_of_max?_eq_some
+        sum_div_length_le_max sum_div_length_le_max_of_max?_eq_some""".split()
+    structural = ["sum_reverse", "prod_reverse"]
+    if kind == "Nat":
+        convert.append("prod_replicate")
+        structural.extend(["sum_pos_iff_exists_pos", "sum_eq_zero_iff_forall_eq",
+                           "prod_pos_iff_forall_pos", "prod_eq_zero_iff_exists_zero"])
+    else:
+        structural.append("prod_replicate")
+    def names(methods):
+        return [f"Array.{name}_{kind.lower()}" for name in methods]
+    return (f"Init/Data/Array/{kind}", "--names", "--convert", *names(convert),
+            "--signatures", *names(structural))
+
+
 files = [
+    array_arithmetic("Nat"),
+    array_arithmetic("Int"),
     ("Init/Data/Fin/Log2", "Fin.log2"),
     ("Init/Data/Fin/MinMax", "--defeq", "Fin.instMin", "Fin.instMax", "--signatures",
      "Fin.val_min", "Fin.val_max"),
@@ -717,7 +740,7 @@ def option(name, default):
     return int(options[options.index(name) + 1]) if name in options else default
 
 
-selected = files if "--full" in options else files[:29]
+selected = files if "--full" in options else files[:31]
 workers = option("--workers", 1)
 jobs = option("--jobs", os.cpu_count() or 1)
 if jobs < 1 or workers < 1:

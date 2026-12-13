@@ -152,6 +152,7 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
               (match head,name with
                | ("HAdd.hAdd" | "Add.add" | "Nat.add"),("HAdd.hAdd" | "Add.add" | "Nat.add")
                | ("HMul.hMul" | "Mul.mul" | "Nat.mul"),("HMul.hMul" | "Mul.mul" | "Nat.mul")
+               | ("HPow.hPow" | "Pow.pow" | "Nat.pow"),("HPow.hPow" | "Pow.pow" | "Nat.pow")
                | ("Max.max" | "Nat.max"),("Max.max" | "Nat.max") -> len>=2
                | _ -> false) in
               possible && List.for_all (fun (i,n) ->
@@ -192,6 +193,8 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
               let s = Application.start c d [] in
               s.vars <- vars;
               Application.collect s pattern candidate;
+              if List.exists (fun x -> Unify.find s.values x=None) vars then
+                Synth_instance.constrain s pattern candidate;
               if List.exists (fun x -> Unify.find s.values x=None) vars then
                 collect_predicates c s pattern candidate;
               List.iter (fun (i,v) ->
@@ -756,18 +759,53 @@ let finish_simp c ctx goal =
     try split c ~branch:(fun _ h -> close_goal (("",h)::ctx)) None goal
     with Failure _ when c.fuel>0 -> fail "simp left an unsolved goal: %s" (show ~depth:8 goal)
 
-let rcases c ~leaf p alts goal =
+(* Lean.Meta.subst. Revert the locals depending on the eliminated
+   variable or equality. The motive binds the equality itself, so the
+   reintroduced hypotheses can mention its reflexive instance. *)
+let substitute c ctx proof ty goal continue =
+  let u,a,x,y = equality c ty in
+  let local t = match t.node with Local _ -> true | _ -> false in
+  let locals = List.filter_map (fun (_,t) -> if local t then Some t else None) ctx
+    |> List.sort_uniq (fun x y -> Int.compare x.top y.top) in
+  let choose v rhs reverse =
+    if not (local v) then None else
+    let targets = if local proof then [v;proof] else [v] in
+    let deps = Matcher.generalize ~fixed:[] ~targets locals in
+    if List.exists (fun z -> Matcher.occurs z rhs) (targets @ deps) then None
+    else Some (v,rhs,reverse,deps) in
+  let v,rhs,reverse,deps = match choose x y true with
+    | Some result -> result
+    | None -> match choose y x false with
+      | Some result -> result
+      | None -> fail "rcases rfl requires a variable independent of its replacement" in
+  let symm x y p = Recursor.app c "Eq.symm" [u] [a;x;y;p] in
+  let z = fresh c.a a in
+  let e = fresh c.a (Recursor.app c "Eq" [u] [a;rhs;z]) in
+  let old_proof = if reverse then symm rhs z e else e in
+  let target = close c.a ~lambda:false deps goal in
+  let motive = close c.a ~lambda:true [z;e]
+      (Matcher.replace c [v,z;proof,old_proof] target) in
+  let refl = Recursor.app c "Eq.refl" [u] [a;rhs] in
+  let fields,goal = Inductive.bind c (List.length deps) (beta c.a motive [rhs;refl]) in
+  let subst = (v,rhs)::(proof,refl)::List.combine deps fields in
+  let ctx = List.filter_map (fun (name,t) ->
+    if t==proof || t==v then None else Some (name,Matcher.replace c subst t)) ctx in
+  let base = close c.a ~lambda:true fields (continue ctx goal) in
+  let eq = if reverse then symm x y proof else proof in
+  let level = sort c (infer c true target) in
+  let recursor = Recursor.app c "Eq.rec" [level;u] [a;rhs;motive;base;v;eq] in
+  apps c.a recursor deps
+
+let rcases c ctx ~leaf ~tuple p alts goal =
   let rec branch p alts =
     let ty = infer c true p in
     match alts with
     | [] -> fail "rcases missing alternatives"
-    | ["rfl",body] ->
-        let u,a,x,y = equality c ty in
-        let backward = match x.node,y.node with
-          | Local _,_ -> false | _,Local _ -> true | _ -> fail "rcases expected a variable" in
-        let target = if backward then y else x in
-        transport c ~backward (target,p,u,a,x,y) goal (leaf None body)
-    | [id,body] -> leaf (Some (id,p)) body goal
+    | [Parser.Pattern ("rfl",[]),body] ->
+        substitute c ctx p ty goal (fun ctx goal -> leaf ctx body goal)
+    | [Parser.Pattern ("_",[]),body] -> leaf ctx body goal
+    | [Parser.Pattern (id,[]),body] when id<>"$rcases" -> leaf ((id,p)::ctx) body goal
+    | [pat,body] -> tuple p pat body goal
     | alt::rest ->
         match spine (whnf c ty) with
         | {node=Const ("Or",_);_},[a;b] ->

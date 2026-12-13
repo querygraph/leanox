@@ -15,7 +15,7 @@ let domain c ctx ~resolve ~elab id expression =
     else fail "escaping quantified binder type" in
   let target = function Ref (s,[]) -> s=id | _ -> false in
   let trial f = try f () with Failure _ when c.fuel>0 -> () in
-  let rec visit blocked t =
+  let rec visit ?expected blocked t =
     let under name body =
       if name<>id then visit (name::blocked) body in
     (* Do not resolve a later binder as a same-named global, or an
@@ -29,7 +29,11 @@ let domain c ctx ~resolve ~elab id expression =
     let synth hints t = independent t; elab hints None t in
     match t with
     | Equality (x,y) ->
-        let side a b = if target a then trial (fun () -> accept (infer c true (synth [] b))) in
+        let side a b = match a with
+          | _ when target a -> trial (fun () -> accept (infer c true (synth [] b)))
+          | Apply _ when reference_rank ~free:true (fun n -> if n=id then 1 else 0) a>0 ->
+              trial (fun () -> visit ~expected:(infer c true (synth [] b)) blocked a)
+          | _ -> () in
         side x y; side y x; visit blocked x; visit blocked y
     | Typed (x,ty) ->
         if target x then trial (fun () -> accept (synth [] ty));
@@ -53,7 +57,7 @@ let domain c ctx ~resolve ~elab id expression =
               (match resolve name with
                | Some n ->
                    let explicit = match head with Explicit _ -> true | _ -> false in
-                   ignore (Application.elaborate c ctx ~synth ~check ~expected:None
+                   ignore (Application.elaborate c ctx ~synth ~check ~expected
                      ~explicit (lookup c n) us args)
                | None -> ())
           | _ -> ignore (Application.apply c ctx check (synth [] head) args));

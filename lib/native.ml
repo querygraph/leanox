@@ -625,10 +625,27 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       if not !used && (names<>[] || next<>None) then fail "injection closed the goal";
       value
   | Rcases (p,alts) ->
-      let leaf binding body goal =
-        let ctx = match binding with Some pair -> pair::ctx | None -> ctx in
-        elab ?call c ctx (Some goal) body in
-      Tactic.rcases c ~leaf (synth p) alts (expected_type ())
+      let leaf ctx body goal = elab ?call c ctx (Some goal) body in
+      let tuple value pat body goal =
+        (* Unlike match patterns, rcases names always bind, even if
+           they coincide with a constructor. Run rfl substitutions
+           once the dependent fields are available in the branch. *)
+        let eqs = ref [] in
+        let rec lower = function
+          | Parser.Pattern ("$rcases",ps) -> Parser.Pattern ("$rcases",List.map lower ps)
+          | Parser.Pattern (id,[]) ->
+              let id = if id<>"rfl" then id else
+                let id = "$rcases" ^ string_of_int (List.length !eqs) in
+                eqs := id::!eqs; id in
+              Parser.Alias (id,Parser.Pattern ("_",[]))
+          | _ -> fail "invalid rcases pattern" in
+        let pat = lower pat in
+        let body = List.fold_left (fun body id ->
+          Parser.Rcases (Ref (id,[]),[Pattern ("rfl",[]),body])) body !eqs in
+        let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
+        Matcher.compile ~scope ~fixed c ~leaf ~ctx ~root:None ~call ~expected:goal
+          [value] [[pat],body] in
+      Tactic.rcases c ctx ~leaf ~tuple (synth p) alts (expected_type ())
   | Simpa (only,ids,proof) ->
       let simplify = Tactic.simplify c ctx ~only ~resolve:required ~synth ids in
       simplify None (expected_type ()) (fun _ goal ->
@@ -713,7 +730,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
        | None -> fail "no matching assumption")
 
 let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
-  let cmd,vs = Auto_bound.parameters a env line cmd vs in
+  let cmd,vs,equations = Auto_bound.parameters a env line cmd vs in
   let name = cmd.name and params = cmd.params @ cmd.scope.universes in
   if Names.mem name env.names then fail "duplicate declaration %s" name;
   if List.length params <> List.length (List.sort_uniq String.compare params)
@@ -721,6 +738,21 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
   let labels = Option.fold ~none:[] ~some:Parser.labels cmd.ty in
   let header = { name; params; labels; synth_order=[]; binders=cmd.binders; ty = make a (Sort Zero); kind = Axiom; line } in
   let c = { (checker ~fuel env header) with a } in
+  let vs = List.fold_left (fun vs (id,domains,eq) ->
+    if List.exists (fun (n,_,_) -> n=id) vs then vs else
+    let outer = a.locals in
+    let resolve n = Scope.resolve ~env cmd.scope (fun name ->
+      match Env.find env name with Some d -> d.line<line | None -> false) n in
+    try
+      let ctx = List.fold_right (fun (n,syntax) ctx ->
+        let ty = elab cmd.scope c ctx None syntax in
+        let x = fresh a (Recursor.domain ty) in
+        (n,x)::add_instance c ctx false ty x) domains (Section.context vs) in
+      let probe hints = elab ~hints cmd.scope c ctx in
+      let ty = Quantifier.domain c ctx ~resolve ~elab:probe id eq in
+      (* An auto-bound parameter precedes the explicit telescope. *)
+      if ty.top>outer then vs else (id,Implicit,fresh a ty)::vs
+    with Failure _ when c.fuel>0 -> vs) vs equations in
   let ctx = Section.context vs in
   let ty = Option.map (elab cmd.scope c ctx None) cmd.ty in
   (* A proof-only edit with the same closed statement may retain the

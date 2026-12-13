@@ -48,7 +48,7 @@ type term =
   | Simp of bool * simp_arg list * string option * term
   | Simpa of bool * simp_arg list * term option
   | SimpAll of bool * simp_arg list * term
-  | Rcases of term * (string * term) list
+  | Rcases of term * (pattern * term) list
   | Change of term * term
   | Rewrite of (bool * term) list * term
   | Anonymous of term list
@@ -769,9 +769,16 @@ and tactic st =
       let start = current st in
       ignore (pop st);
       let p = term st in need st "with";
+      let rec destruct st =
+        if eat st "⟨" then begin
+          let fields = if peek st="⟩" then [] else comma_sep st destruct in
+          need st "⟩"; Pattern ("$rcases",fields)
+        end else if eat st "(" then begin
+          let p = destruct st in need st ")"; p
+        end else Pattern ((if eat st "-" then "_" else name st),[]) in
       let rec names () =
-        let id = name st in
-        id :: (if eat st "|" then names () else []) in
+        let p = destruct st in
+        p :: (if eat st "|" then names () else []) in
       let ids = names () in
       let proofs = match subgoals st start with
         | Each script -> List.map (fun _ -> script) ids
@@ -910,7 +917,7 @@ and binary ?first st min_prec =
       | "++" -> "HAppend.hAppend",65,false | "::" -> "::",67,true
       | "*" -> "Mul.mul",70,false | "/" -> "Div.div",70,false | "%" -> "Mod.mod",70,false
       | "<<<" -> "HShiftLeft.hShiftLeft",75,false | ">>>" -> "HShiftRight.hShiftRight",75,false
-      | "^" -> "Nat.pow",80,true | "∘" -> "Function.comp",90,true
+      | "^" -> "HPow.hPow",80,true | "∘" -> "Function.comp",90,true
       | "<$>" -> "Functor.map",100,true
       | _ -> "",-1,false
     in
@@ -1403,7 +1410,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
         let saved = !bound in
         if free then bound := ids @ !bound;
         let k = optional next in bound := saved; max h k
-    | Rcases (x,xs) -> List.fold_left (fun n (id,y) -> max n (under (Some id) y)) (rank x) xs
+    | Rcases (x,xs) -> List.fold_left (fun n (p,y) -> max n (branch [p] y)) (rank x) xs
     | Rewrite (rules,next) ->
         List.fold_left (fun k (_,x) -> max k (rank x)) (rank next) rules
     | Anonymous xs | ListLit xs -> List.fold_left (fun k x -> max k (rank x)) 0 xs

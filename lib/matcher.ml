@@ -132,11 +132,14 @@ let rec inspect ~scope ?(induction=false) c ty parent names = function
             | Explicit,[] -> fail "too few fields for %s" name
             | Explicit,(Parser.Rest::_) | (Implicit|Strict|Instance),_ ->
                 Parser.Pattern ("_",[]) :: fill (n-1) kinds ps
+            | Explicit,(_::_::_ as rest) when s="$rcases" && n=1 && k.fields>1 ->
+                (* Surplus names destructure the final field recursively. *)
+                [Parser.Pattern ("$rcases",rest)]
             | Explicit,p::ps -> p :: fill (n-1) kinds ps in
         Split (name,fill k.fields (List.drop k.params d.binders) ps)
     | _ -> fail "expected a constructor, found %s" name
   in
-  if s="⟨⟩" then (match names with
+  if s="⟨⟩" || s="$rcases" then (match names with
     | [id] -> ctor id ps
     | _ -> fail "expected a single constructor for %s" parent)
   else if Parser.number s then begin

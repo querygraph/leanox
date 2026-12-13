@@ -111,7 +111,7 @@ let bucket = function
   | Arrow -> Some "$forall"
   | _ -> None
 
-let publish env d kind =
+let register env d kind =
   let path = match kind with
     | SimpUnfold ->
         (match d.kind with Definition _ -> Some (d.name,[]) | _ -> None)
@@ -132,6 +132,21 @@ let publish env d kind =
               {node with children=Discr.update key child node.children} in
         Some {serial=b.serial+1;tree=add b.tree keys} in
       {env with simp=Names.update head update env.simp}
+
+(* Lean may store a path after reducing the left side. In particular
+   ne_eq is keyed under Not (Eq ...), while its type still says Ne.
+   Keep a path for the written head too. The original proof and its
+   direction are checked at the actual occurrence. *)
+let publish env d kind =
+  let env = register env d kind in
+  match kind with
+  | SimpTheorem ({keys=key::_;inv=false;_} as k) ->
+      (match pattern d with
+       | Some (name,args) when bucket key<>Some name ->
+           let keys = ConstKey (name,List.length args)::List.map (fun _ -> Star) args in
+           register env d (SimpTheorem {k with keys})
+       | _ -> env)
+  | _ -> env
 
 (* Lean.Meta.DiscrTree.getMatch. A star consumes a complete argument.
    Only inspect a subtree when a non-wildcard edge can distinguish it.

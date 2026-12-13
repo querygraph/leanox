@@ -203,7 +203,7 @@ let () =
       let env = native jobs file in
       let results = Kernel.run ~jobs ~fuel:500000 env in
       require (Iarray.for_all Option.is_none results) file)
-      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../proofs/Quantifiers.lean";"../proofs/MatchPatterns.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
+      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../proofs/Destructuring.lean";"../proofs/Quantifiers.lean";"../proofs/MatchPatterns.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
        "../proofs/Tactics.lean";"../examples/Implicit.lean";"../examples/Demo.lean";"../examples/Inductive.lean";"../examples/Equations.lean";"../proofs/Equations.lean"];
     let env = native jobs "../examples/Native.lean" in
     require (Kernel.evaluate ~fuel:500000 env "sumSquares" ["7";"24"] = "625") "native eval")
@@ -380,6 +380,12 @@ let () =
   rejects "structure R where x : Nat\ndef bad : R := {x := Bool.true}";
   rejects "class C where val : Nat\ndef bad := C.val\ninstance late : C := .mk 1";
   rejects "class C where val : Nat\ninstance cycle [c : C] : C := c\ndef bad := C.val";
+  rejects "theorem bad (p : Nat × Nat) : False := by rcases p with ⟨x, y⟩; rfl";
+  rejects "theorem bad (p : Nat × Nat) : True := by rcases p with ⟨x, x⟩; exact True.intro";
+  rejects "theorem bad (p : Nat × Nat) : True := by rcases p with ⟨x, rfl⟩; exact True.intro";
+  rejects "theorem bad (x : Nat) (h : x = x + 1) : True := by rcases h with rfl; exact True.intro";
+  rejects "theorem bad (v : Option Nat) (h : v = some x) : x = Bool.true := rfl";
+  rejects "theorem bad (α : Type) (v : Option α) (h : v = some x) : False := by assumption";
   rejects "theorem falseEquality : 1 = 2 := by rfl";
   rejects "theorem bad (P Q : Prop) (p : P) : Q := p";
   rejects "def loop : Nat := loop";

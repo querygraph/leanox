@@ -65,9 +65,8 @@ let constrain r u = join r (ref (Known u))
 
 let parameters a env line (cmd:Parser.command) vs =
   let inferred = ref [] and omitted = ref [] and functions = ref [] in
-  let resolve name =
-    let find n = match Env.find env n with Some d -> d.line < line | _ -> false in
-    Scope.resolve ~env cmd.scope find name in
+  let exists n = match Env.find env n with Some d -> d.line < line | _ -> false in
+  let resolve = Scope.resolve ~env cmd.scope exists in
   let ascription = ref false in
   let bind ctx id dom =
     if id<>"_" && not (String.contains id '.') && not (List.mem id ctx) &&
@@ -124,7 +123,7 @@ let parameters a env line (cmd:Parser.command) vs =
      the type of l, then instantiate the domains α and β k in order.
      Only reconstruct applications of variables. The normal elaborator
      still checks the resulting binders and the complete application. *)
-  let dependent = ref [] in
+  let dependent = ref [] and equations = ref [] in
   let infer_domains (d:decl) args =
     let values = Array.of_list (List.rev args) in
     let rec collect i ty acc = match ty.node with
@@ -156,12 +155,23 @@ let parameters a env line (cmd:Parser.command) vs =
           dependent := (x,ty)::!dependent
       | _ -> ()) (collect 0 d.ty []) in
   let rec scan ?receiver ctx expected = function
-    | Parser.Equality (x,y) when !omitted<>[] ->
+    | Parser.Equality (x,y) as eq when !omitted<>[] || (cmd.scope.auto && not !ascription) ->
+        (* A constructor argument can acquire its domain from the
+           other side of an equality, e.g. xs.min? = some x. Delay
+           these constraints until the preceding binders are known. *)
+        if cmd.scope.auto && not !ascription then begin
+          let record id =
+            if id<>"_" && not (String.contains id '.') && not (List.mem id ctx)
+               && Scope.alternatives ~env cmd.scope exists id=[] then
+              equations := (id,!functions,eq)::!equations;
+            0 in
+          ignore (Parser.reference_rank ~free:true record eq)
+        end;
         let rec inspect = function
           | Parser.Field (x,_) -> inspect x
           | Apply _ as t -> scan ctx AnySort t
           | _ -> () in
-        inspect x; inspect y
+        if !omitted<>[] then (inspect x; inspect y)
     | Parser.Ref (id,[]) -> bind ctx id expected
     | Optional (ty,_) -> Option.iter (scan ctx AnySort) ty
     | Forall (_,id,t,b) ->
@@ -263,7 +273,8 @@ let parameters a env line (cmd:Parser.command) vs =
    | _ -> ());
   List.iter (fun id -> if not (List.mem_assoc id !inferred || List.mem_assoc id !dependent) then
     failwith ("cannot infer type of implicit binder " ^ id)) !omitted;
-  if !inferred=[] && !dependent=[] then cmd,vs else
+  let equations = List.rev !equations in
+  if !inferred=[] && !dependent=[] then cmd,vs,equations else
   let us = ref cmd.scope.universes and counter = ref 0 in
   let rec fresh_level () =
     incr counter;
@@ -309,7 +320,7 @@ let parameters a env line (cmd:Parser.command) vs =
     | t -> t in
   let cmd = if !explicit=[] then cmd else
     {cmd with ty=Option.map fill cmd.ty;value=Option.map fill cmd.value} in
-  {cmd with scope={cmd.scope with universes= !us}},vs
+  {cmd with scope={cmd.scope with universes= !us}},vs,equations
 
 (* A type constructor parameter such as m : Type u → Type v determines
    the domain of an undeclared α in m α. Generalize inside each field,

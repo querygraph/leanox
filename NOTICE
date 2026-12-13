@@ -48,7 +48,9 @@ Meta.Tactic.Injection, Elab.Tactic.Injection and Meta.AppBuilder.
 
 The native tactic and application elaborators follow the approach of
 slean-tactic/src/{elab/tactic/elab_term,meta/tactic/apply}.rs and Lean
-4.36.0's Elab.Tactic and Meta.Tactic.Rewrite modules.
+4.36.0's Elab.Tactic and Meta.Tactic.Rewrite modules. Tuple patterns and
+equality substitution reference slean-tactic/src/elab/tactic/rcases.rs
+and Lean's Elab.Tactic.RCases and Meta.Tactic.Subst.
 
 The DecidableEq generator in lib/derive.ml uses slean-tactic's
 src/elab/deriving/dec_eq.rs and Lean 4.36.0's Elab.Deriving.DecEq
