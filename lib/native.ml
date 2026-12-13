@@ -1035,11 +1035,13 @@ let layers base cmds =
         Option.iter (fun s -> register (cmd.name ^ s)) (Parser.derived_aux cmd.kind)
     | ts -> List.iter (fun (t:Parser.inductive) ->
         register t.type_name; register (t.type_name ^ ".rec");
-        List.iter (fun suffix -> register (t.type_name ^ "." ^ suffix)) Parser.inductive_helpers;
+        List.iter (fun suffix -> register (t.type_name ^ "." ^ suffix)) (Parser.inductive_helpers cmd.scope);
         if t.projections <> [] then register (t.type_name ^ ".mk._flat_ctor");
         List.iter (fun field -> register (t.type_name ^ "." ^ field)) t.projections;
         List.iter (fun (field,_) -> register (Structure_fields.default_name t.type_name field)) t.defaults;
-        List.iter (fun (name,_) -> register name; register (name ^ ".elim"); register (name ^ ".noConfusion")) t.constructors) ts) cmds;
+        List.iter (fun (name,_) ->
+          register name;
+          List.iter (fun id -> register (name ^ "." ^ id)) (Parser.constructor_helpers cmd.scope)) t.constructors) ts) cmds;
   buckets
 
 let publish env (cmd:Parser.command) ds last =
@@ -1286,7 +1288,10 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
           position := !position + 1 + List.length cmd.auxiliaries;
           Dynarray.add_last lines !position;
           List.iter (fun (d:Parser.inductive) ->
-            position := !position + List.length Parser.inductive_helpers + 2 * List.length d.constructors;
+            (* Scope settings are resolved later. Reserve the maximum even
+               when the source disables constructor indexes. *)
+            position := !position + List.length (Parser.inductive_helpers Scope.empty) +
+              List.length (Parser.constructor_helpers Scope.empty) * List.length d.constructors;
             if d.projections <> [] then position := !position + 1 + List.length d.projections + List.length d.defaults) cmd.inductives
       | _ -> ()) src.items;
     ends.(i) <- !position;
@@ -1360,7 +1365,7 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
               let view = match states.(i).exported with
                 | Some iface when cmd.scope.public -> iface
                 | _ -> env in
-              Some (No_confusion.support ~mutual:(rest<>[]) view) in
+              Some (No_confusion.support ~gen_ctor_idx:cmd.scope.gen_ctor_idx ~mutual:(rest<>[]) view) in
         let run env = run_command ~support ~origin ~fuel ~base:base.last_id ~count env cmd vs index line in
         let output,saved =
           try match cache with

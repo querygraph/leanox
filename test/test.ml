@@ -233,6 +233,10 @@ let () =
   rejects "inductive A where | a\nopen A\ndef bad := @recOn";
   rejects "inductive A where | a\nopen A\ndef bad := @ctorIdx";
   rejects "inductive A where | a (n : Nat)\nopen A\ndef bad := @noConfusion";
+  rejects "set_option genCtorIdx false in\ninductive A where | a | b\ntheorem bad (h : A.a = A.b) : False := by injection h";
+  rejects "set_option genCtorIdx false in\ninductive A where | a | b\ntheorem bad (h : A.a = A.b) : False := by contradiction";
+  rejects "set_option genCtorIdx false in\ninductive A where | a | b\ndef bad := A.ctorIdx";
+  rejects "set_option genCtorIdx false\ninductive A where | a | b\ndef bad := @A.a.elim.{1}";
   rejects "inductive A : Prop where | a\ndef bad := @A.ctorIdx";
   rejects "theorem bad (x y : Nat) (h : x = y) : x = y := by injection h";
   rejects "theorem bad (x y : Nat) (h : Nat.succ x = Nat.succ y) : False := by injection h";

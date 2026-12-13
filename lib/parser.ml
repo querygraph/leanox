@@ -97,7 +97,13 @@ let rec labels = function
   | Forall (_,s,_,b) | Lambda (_,s,_,b) -> s :: labels b
   | _ -> []
 
-let inductive_helpers = ["casesOn";"recOn";"ctorIdx";"ctorElimType";"ctorElim";"noConfusionType";"noConfusion"]
+let inductive_helpers (scope:Scope.t) =
+  if scope.gen_ctor_idx then
+    ["casesOn";"recOn";"ctorIdx";"ctorElimType";"ctorElim";"noConfusionType";"noConfusion"]
+  else ["casesOn";"recOn";"noConfusionType";"noConfusion"]
+
+let constructor_helpers (scope:Scope.t) =
+  if scope.gen_ctor_idx then ["elim";"noConfusion"] else ["noConfusion"]
 
 type inductive = {
   type_name : string;
@@ -1339,7 +1345,11 @@ let reference_rank ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ign
     | Field (x,part) -> max (rank x) (reference ("." ^ part))
     | Universe u -> level u; 0
     | ResolvedName id -> if free then 0 else reference id
-    | NameLit _ | DeclName | Character _ | Bounds | Contradiction | Text _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
+    (* Lean.Meta.mkNoConfusion looks up a ctorIdx by receiver type.
+       With genCtorIdx disabled this can be an ordinary definition in
+       a later layer than the inductive. *)
+    | Contradiction -> reference ".ctorIdx"
+    | NameLit _ | DeclName | Character _ | Bounds | Text _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
     | Conditional (name,x,y,z) -> let k = rank x in let j = under name y in max k (max j (under name z))
     | SplitIf (p,x,y) ->
         max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (if x==y then rank x else max (rank x) (rank y))
@@ -1359,7 +1369,7 @@ let reference_rank ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ign
           | Erase id -> max k (reference id)
           | Use (_,proof) -> max k (rank proof)) k ids
     | Injection (id,ids,next) ->
-        let h = lookup id in
+        let h = max (lookup id) (reference ".ctorIdx") in
         let saved = !bound in
         if free then bound := ids @ !bound;
         let k = optional next in bound := saved; max h k
@@ -1665,7 +1675,7 @@ let body ?pool ~jobs source =
       | "set_option" ->
           ignore (pop st);
           let key = name st in
-          if key<>"autoImplicit" && key<>"doc.verso" && not (String.starts_with ~prefix:"linter." key)
+          if key<>"autoImplicit" && key<>"genCtorIdx" && key<>"doc.verso" && not (String.starts_with ~prefix:"linter." key)
           then error st "unsupported option";
           let on = if eat st "true" then true else (need st "false"; false) in
           Setting (key,on)
@@ -1815,6 +1825,7 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
         scope := {!scope with included=update add !scope.included;
                               omitted=update (not add) !scope.omitted}
     | Setting ("autoImplicit",auto) -> scope := {!scope with auto}
+    | Setting ("genCtorIdx",gen_ctor_idx) -> scope := {!scope with gen_ctor_idx}
     | Setting _ -> ()
     | Derive (line,classes) ->
         let last = Dynarray.length commands - 1 in
@@ -1883,9 +1894,12 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
           let type_name = qualify t.type_name in
           record type_name;
           List.iter (fun id -> record (type_name ^ "." ^ id))
-            ("rec" :: inductive_helpers @ t.projections);
+            ("rec" :: inductive_helpers context @ t.projections);
           let constructors = List.map (fun (n,ty) ->
-            let n = qualify n in record n; record (n ^ ".elim"); record (n ^ ".noConfusion"); n,ty) t.constructors in
+            let n = qualify n in
+            record n;
+            List.iter (fun id -> record (n ^ "." ^ id)) (constructor_helpers context);
+            n,ty) t.constructors in
           {t with type_name;constructors}) cmd.inductives in
         (* A dotted declaration elaborates in the namespace of its
            unqualified last component. Keep the surrounding scope intact. *)

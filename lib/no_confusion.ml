@@ -67,15 +67,16 @@ type support = {
   sparse : bool;
 }
 
-let support ~mutual env =
+let support ~gen_ctor_idx ~mutual env =
   let has name = Names.mem name env.names in
   let all = List.for_all has in
+  let ctor_idx = gen_ctor_idx && has "Nat" in
   { cases_on = has "PUnit" && (not mutual || has "PUnit.unit");
-    ctor_idx = has "Nat";
-    ctor_elim = all ["Nat";"Nat.ble";"cond";"Eq";"Eq.symm";"Eq.ndrec";
+    ctor_idx;
+    ctor_elim = ctor_idx && all ["Nat.ble";"cond";"Eq";"Eq.symm";"Eq.ndrec";
                      "PULift";"PULift.up";"PULift.down"];
     confusion = all ["PUnit";"Eq";"HEq";"Eq.ndrec";"eq_of_heq";"heq_of_eq";"id"];
-    enum = all ["Nat";"noConfusionEnum";"noConfusionTypeEnum"];
+    enum = ctor_idx && all ["noConfusionEnum";"noConfusionTypeEnum"];
     sparse = all ["dite";"Nat.decEq";"Not"] }
 
 let generate support c add params (f:Recursor.family) (cases:Recursor.case list) =

@@ -351,6 +351,10 @@ let discriminate c p =
   let d,us,args = Inductive.ind_head c ty in
   match Env.find c.env (d.name ^ ".ctorIdx"),Env.find c.env "noConfusion_of_Nat" with
   | Some tag,Some _ -> tag_contradiction c tag us args u ty x y p
+  | None,Some _ when Option.is_some (Env.find c.env (d.name ^ ".noConfusion")) ->
+      (* genCtorIdx can disable the tag on a fully elaborated family.
+         Lean.Meta.mkNoConfusion requires it for distinct constructors. *)
+      raise Unify.Mismatch
   | _ ->
   (match d.kind with
    | Inductive {indices=0;ctors;all=[_];_} when left<>right &&

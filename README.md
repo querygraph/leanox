@@ -394,6 +394,8 @@ Use a result type for recursive helpers. For some equation helpers the expected 
 
 For data families that support elimination into arbitrary sorts, Leanox generates `ctorIdx` and `noConfusion` definitions when the prelude supplies their dependencies. Families with several constructors also get `ctorElimType`, `ctorElim` and a specialized `elim` for each constructor. Leanox uses the checked definition of `ctorIdx`. It omits Lean’s unsafe `ctorIdx._impl` runtime replacement.
 
+Use `set_option genCtorIdx false in` before an inductive declaration to suppress its constructor index and the eliminators that require it. The name `ctorIdx` is then available for a custom definition. Both `injection` and `contradiction` need a constructor index to distinguish constructors of these families. [NoConfusion.lean](proofs/NoConfusion.lean) demonstrates custom indices for an enum and an indexed family, and checks that the next type gets its usual index.
+
 The tactic `injection h` closes a goal when `h` equates different constructors. For equal constructors, `injection h with h₁ h₂` introduces field equalities and tries to solve the goal by assumption. It skips proof fields. See [NoConfusion.lean](proofs/NoConfusion.lean) for examples with dependent types, polymorphic data and nested applications.
 
 A term `match` can specialize later arguments whose types depend on the scrutinee, including implicit arguments and proofs. Use `match (generalizing := false)` to keep them fixed. In a `do` block use `match (dependent := true)` for dependent matching. See [Branches.lean](proofs/Branches.lean).

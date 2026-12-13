@@ -2,6 +2,24 @@
    eliminators and equality transport in the axiom-free environment. -/
 namespace ConstructorProofs
 
+-- A disabled index leaves the name free and discrimination still works.
+set_option genCtorIdx false in
+inductive Priority where
+  | low
+  | medium
+  | high
+
+def Priority.ctorIdx : Priority → Nat
+  | .low => 2
+  | .medium => 1
+  | .high => 0
+
+theorem customIndex : Priority.ctorIdx .low = 2 := rfl
+
+theorem separatePriorities (h : Priority.low = Priority.high) : False := by
+  injection h
+
+-- The option was local to Priority.
 inductive Color where
   | red
   | green
@@ -11,6 +29,27 @@ theorem colorIndex : Color.ctorIdx Color.blue = 2 := rfl
 
 theorem separate (h : Color.red = Color.green) : False := by
   injection h
+
+section
+set_option genCtorIdx false
+
+inductive Indexed (α : Type u) : Nat → Type u where
+  | empty : Indexed α 0
+  | item (x : α) : Indexed α 0
+
+def Indexed.ctorIdx {α : Type u} {n : Nat} (x : Indexed α n) : Nat :=
+  match x with
+  | .empty => 1
+  | .item _ => 0
+
+theorem distinct {α : Type u} (x : α)
+    (h : Indexed.item x = Indexed.empty) : False := by
+  injection h
+
+theorem impossible {α : Type u} (x : α)
+    (e : Indexed.item x = Indexed.empty) : False := by
+  contradiction
+end
 
 inductive Packet (α : Type u) where
   | empty
