@@ -1,6 +1,6 @@
-(* Lean.Meta.SimpTheorems indexes a theorem by its left side. Keep a
-   persistent first level of that index. The matcher always checks the
-   actual declaration type, including the universes and every argument. *)
+(* Lean.Meta.SimpTheorems, Lean.Meta.DiscrTree and slean-sym/simp.
+   Discrimination only selects candidates. Each proof still has to
+   specialize, type-check and justify the actual rewrite. *)
 open Term
 open Env
 
@@ -36,7 +36,52 @@ let perm lhs rhs =
      | _ -> Node_key.equal x.node y.node) in
   go 0 lhs rhs
 
-let source ~theorem priority d =
+(* Record rigid data arguments. Leave proofs, class parameters, offsets
+   and unknown or reducible heads as wildcards. Over-approximating a
+   path costs another checked candidate, never an unchecked rewrite. *)
+let source_keys env head args =
+  let rec data ty = match ty.node with
+    | Pi (_,body) -> data body
+    | _ ->
+        match spine ty with
+        | {node=Const (name,_);_},_ ->
+            (match find env name with
+             | Some {kind=Inductive _;ty;_} ->
+                 let rec sort t = match t.node with
+                   | Pi (_,body) -> sort body
+                   | Sort Level.Zero -> false
+                   | Sort _ -> true
+                   | _ -> false in
+                 sort ty
+             | _ -> false)
+        | _ -> false in
+  let rec argument t acc =
+    match spine t with
+    | {node=Nat n;_},[] -> LitNat n::acc
+    | {node=Str s;_},[] -> LitStr s::acc
+    | {node=Const ("Nat.zero",_);_},[] -> LitNat Z.zero::acc
+    | {node=Const ("OfNat.ofNat",_);_},[{node=Const ("Nat",_);_};{node=Nat n;_};_] ->
+        LitNat n::acc
+    | {node=Const (("Nat.succ"|"Nat.add"|"HAdd.hAdd"|"Add.add"),_);_},_ -> Star::acc
+    | {node=Const (name,_);_},xs ->
+        (match find env name with
+         | Some {kind=Definition (rank,_);_} when rank=max_int -> Star::acc
+         | Some d when data d.ty -> application name d.binders xs acc
+         | _ -> Star::acc)
+    | _ -> Star::acc
+  and application name kinds xs acc =
+    let rec loop kinds = function
+      | [] -> acc
+      | t::ts ->
+          let k,ks = next_binder kinds in
+          let tail = loop ks ts in
+          if k=Explicit then argument t tail else Star::tail in
+    ConstKey (name,List.length xs)::loop kinds xs in
+  match find env head with
+  | Some d -> application head d.binders args []
+  | None -> ConstKey (head,List.length args) :: List.map (fun _ -> Star) args
+
+let source env ~theorem priority d =
   if theorem then
     (* Source export currently writes the theorem itself, whereas Lean
        stores a separate equality lemma for a simp equivalence. *)
@@ -45,8 +90,9 @@ let source ~theorem priority d =
       | _ -> match (fst (spine ty)).node with Const ("Eq",_) -> true | _ -> false in
     if not (equality d.ty) then failwith ("expected a simp equality: " ^ d.name) else
     match equation d.ty,pattern d with
-    | Some (x,y),Some _ ->
-        SimpTheorem {origin=d.name;priority;post=true;inv=false;perm=perm x y}
+    | Some (x,y),Some (head,args) ->
+        let keys = source_keys env head args in
+        SimpTheorem {origin=d.name;priority;post=true;inv=false;perm=perm x y;keys}
     | _ -> failwith ("expected a simp equality with a constant head: " ^ d.name)
   else match d.kind with
     | Definition _ -> SimpUnfold
@@ -54,16 +100,88 @@ let source ~theorem priority d =
 
 let priority = function SimpUnfold -> -1 | SimpTheorem k -> k.priority
 
+let empty = {rules=[];star=None;children=Discr.empty}
+
+(* Paths share immutable prefixes within each head. Readers keep the
+   whole head bucket as their incremental witness, including misses.
+   Serial numbers preserve registration order across wildcard paths. *)
+let bucket = function
+  | ConstKey (name,_) -> Some name
+  | ProjKey (name,i,_) -> Some ("$proj." ^ name ^ "." ^ string_of_int i)
+  | Arrow -> Some "$forall"
+  | _ -> None
+
 let publish env d kind =
-  let head = match kind with
-    | SimpUnfold -> (match d.kind with Definition _ -> Some d.name | _ -> None)
-    | SimpTheorem _ -> Option.map fst (pattern d) in
-  match head with
+  let path = match kind with
+    | SimpUnfold ->
+        (match d.kind with Definition _ -> Some (d.name,[]) | _ -> None)
+    | SimpTheorem k ->
+        (match k.keys with
+         | key::_ -> Option.map (fun head -> head,k.keys) (bucket key)
+         | [] -> None) in
+  match path with
   | None -> env
-  | Some head ->
-      let rec insert = function
-        (* Lean scans equal-priority candidates in insertion order. *)
-        | (n,k)::tail when priority k >= priority kind -> (n,k)::insert tail
-        | rest -> (d.name,kind)::rest in
-      let update old = Some (insert (Option.value ~default:[] old)) in
+  | Some (head,keys) ->
+      let update old =
+        let b = Option.value ~default:{serial=0;tree=empty} old in
+        let rec add node = function
+          | [] -> {node with rules=(b.serial,d.name,kind)::node.rules}
+          | Star::rest -> {node with star=Some (add (Option.value ~default:empty node.star) rest)}
+          | key::rest ->
+              let child prev = Some (add (Option.value ~default:empty prev) rest) in
+              {node with children=Discr.update key child node.children} in
+        Some {serial=b.serial+1;tree=add b.tree keys} in
       {env with simp=Names.update head update env.simp}
+
+(* Lean.Meta.DiscrTree.getMatch. A star consumes a complete argument.
+   Only inspect a subtree when a non-wildcard edge can distinguish it.
+   Avoid delta-reducing ordinary definitions: two iterators may be
+   convertible, yet require different simplification rules. *)
+let candidates (c:Type_checker.checker) f args =
+  let rec classify f args =
+    let arity = List.length args in
+    match f.node,args with
+    | Lam _,_::_ -> Type_checker.tick c; inspect (beta c.a f args)
+    | Let (_,v,b),_ -> Type_checker.tick c; inspect (apps c.a (inst c.a b v) args)
+    | Lam (_,{node=App (fn,{node=Bound 0;_});_}),[] when fn.loose=0 -> inspect fn
+    | Const ("Nat.zero",_),[] -> LitNat Z.zero,[]
+    | Const ("OfNat.ofNat",_),[{node=Const ("Nat",_);_};{node=Nat n;_};_] -> LitNat n,[]
+    | Const (name,_),_ -> ConstKey (name,arity),args
+    | Nat n,[] -> LitNat n,[]
+    | Str v,[] -> LitStr v,[]
+    | Pi (dom,_),[] -> Arrow,[dom]
+    | Proj (id,i,target),_ -> ProjKey (id,i,arity),target::args
+    | _ -> Other,[]
+  and inspect x =
+    let f,args = spine x in
+    classify f args in
+  let rec visit node todo acc =
+    Type_checker.tick c;
+    match todo with
+    | [] -> List.rev_append node.rules acc
+    | x::rest ->
+        let acc = match node.star with None -> acc | Some child -> visit child rest acc in
+        if Discr.is_empty node.children then acc else
+        let rec exact x =
+          let key,args = inspect x in
+          match Discr.find_opt key node.children with
+          | Some child -> visit child (args @ rest) acc
+          | None ->
+              match Synth_instance.unfold c x with
+              | Some y -> exact y
+              | None -> acc in
+        exact x in
+  let root = match f.node with
+    | Const (id,_) -> ConstKey (id,List.length args),args
+    | Proj (id,i,target) -> ProjKey (id,i,List.length args),target::args
+    | Pi (dom,_) -> Arrow,[dom]
+    | _ -> Other,[] in
+  match Option.bind (bucket (fst root)) (simp_rules c.env) with
+  | None -> []
+  | Some b ->
+      let matches = match Discr.find_opt (fst root) b.tree.children with
+        | None -> b.tree.rules
+        | Some node -> visit node (snd root) b.tree.rules in
+      List.sort (fun (i,_,k) (j,_,l) ->
+        let ord = Int.compare (priority l) (priority k) in
+        if ord<>0 then ord else Int.compare i j) matches

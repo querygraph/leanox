@@ -97,9 +97,20 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
           let i = match int_of_string_opt part with
             | Some i when i > 0 -> i-1
             | _ -> fail "invalid projection index %s" part in
-          let d,_,_ = Inductive.ind_head c ty in
-          let p = mk c (Proj (d.name,i,v)) in
-          ignore (infer c true p);
+          let d,us,params = Inductive.ind_head c ty in
+          let raw = mk c (Proj (d.name,i,v)) in
+          let expected = infer c true raw in
+          (* Lean uses a named projection for e.1 on a structure. Keep
+             raw projections for single-constructor inductives without
+             metadata. A registration alone cannot choose the field. *)
+          let named = match Env.fields c.env d.name with
+            | Some names -> List.nth_opt names i
+            | None -> None in
+          let p = match named with
+            | Some field when exists (d.name ^ "." ^ field) ->
+                let p = Recursor.app c (d.name ^ "." ^ field) us (params @ [v]) in
+                if defeq c (infer c true p) expected && defeq c p raw then p else raw
+            | _ -> raw in
           fields p rest args
         end else
         (* Direct fields and namespace methods precede parent fields.
@@ -674,7 +685,7 @@ let rec elab ?lift ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root 
             match rule with
             | Lemma (({kind=Definition _;_} as d),[]) when not backward ->
                 rewrite ps (Tactic.equation c d ~all:false goal)
-            | _ -> Tactic.rewrite c ~backward rule goal (rewrite ps)
+            | _ -> Tactic.rewrite ~instances:ctx c ~backward rule goal (rewrite ps)
       in rewrite rules (expected_type ())
   | Refl ->
       let h,args = spine (whnf c (expected_type ())) in
@@ -743,6 +754,7 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
     | None,Some v,"def" -> infer c true v,value
     | _ -> fail "declaration needs a type"
   in
+  let ty = if cmd.ty=None then Equation.reduce_type c ty else ty in
   let ds,ty,value = match lift with
     | None -> [],ty,value
     | Some state ->
@@ -1041,7 +1053,7 @@ let publish env (cmd:Parser.command) ds last =
     | None -> env
     | Some priority ->
         let d = List.find (fun d -> d.name=cmd.name) ds in
-        Simp_index.publish env d (Simp_index.source ~theorem:(cmd.kind="theorem") priority d) in
+        Simp_index.publish env d (Simp_index.source env ~theorem:(cmd.kind="theorem") priority d) in
   match cmd.kind with
   | kind when Parser.instance_command kind ->
       Application.register env 1000 (List.find (fun d -> d.name=cmd.name) ds)
@@ -1382,7 +1394,7 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
     done in
   Parallel.with_pool process;
   Option.iter (fun save ->
-    Array.iteri (fun i state -> save i state.commands state.added state.aliases state.public_aliases) states) capture;
+    Array.iteri (fun i state -> save i state.env state.exported state.commands state.added state.aliases state.public_aliases) states) capture;
   let added = Dynarray.create () in
   Array.iter (fun state -> Array.iter (fun (ds,_,_) ->
     List.iter (Dynarray.add_last added) ds) state.added) states;

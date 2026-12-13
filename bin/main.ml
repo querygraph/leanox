@@ -124,10 +124,10 @@ let main () =
       let inputs = ref [] in
       let units = Array.make (Iarray.length project.sources) None in
       let interfaces = Array.make (Iarray.length project.sources) None in
-      let capture i cmds ds aliases public_aliases =
+      let capture i env exported cmds ds aliases public_aliases =
         let src = Iarray.get project.sources i in
-        if src.modular then interfaces.(i) <- Some (Olean_write.capture ~public:true ~aliases:public_aliases src cmds ds);
-        units.(i) <- Some (Olean_write.capture ~aliases src cmds ds) in
+        if src.modular then interfaces.(i) <- Some (Olean_write.capture ~env:(Option.get exported) ~public:true ~aliases:public_aliases src cmds ds);
+        units.(i) <- Some (Olean_write.capture ~env ~aliases src cmds ds) in
       let abi = ref None in
       let on_binary = if !ir=[] then None else
         Some (fun graph -> abi := Some (Lean_abi.collect ~jobs graph)) in

@@ -496,6 +496,54 @@ let () =
   print_endline "Quotient tests passed"
 
 let () =
+  (* An equality bucket can have thousands of indexed lemmas. Probe a
+     nested literal, a whole-subtree wildcard and a failed lookup. *)
+  let open Term in
+  let open Env in
+  let base = Export.prelude () in
+  let d = Names.find "Nat.succ" base.names in
+  let add env name priority suffix =
+    let keys = ConstKey ("Eq",3)::Star::suffix in
+    let rule = SimpTheorem {origin=name;priority;post=true;inv=false;perm=false;keys} in
+    Simp_index.publish env {d with name} rule in
+  let exact n = [ConstKey ("Nat.succ",1);LitNat (Z.of_int n);Star] in
+  let indexed = List.fold_left (fun env i -> add env (string_of_int i) 1000 (exact i))
+    (add base "general" 1000 [Star;Star]) (List.init 4096 Fun.id) in
+  let extended = add indexed "preferred" 1100 (exact 73) in
+  let find env i =
+    let c = Type_checker.checker ~fuel:32 env {d with line=max_int} in
+    let mk = make c.a in
+    let n = mk (Nat (Z.of_int i)) in
+    let x = mk (App (mk (Const ("Nat.succ",[])),n)) in
+    Simp_index.candidates c (mk (Const ("Eq",[Level.Succ Level.Zero])))
+      [mk (Const ("Nat",[]));x;n] |> List.map (fun (_,name,_) -> name) in
+  require (find extended 73=["preferred";"general";"73"]) "simp priority or registration order";
+  require (find extended 4096=["general"]) "simp wildcard consumed the wrong number of arguments";
+  require (find indexed 73=["general";"73"]) "later registration changed a previous snapshot";
+  require (find base 73=[]) "base environment mutated by simp registration";
+  print_endline "Simplification discrimination tests passed";
+  (* An open replacement includes both its own binder and two free
+     indices. At every depth, preserve the former and shift the latter. *)
+  let a = arena ~shared:false in
+  let nat = make a (Const ("Nat",[])) in
+  let bound i = make a (Bound i) in
+  let lam t = make a (Lam (nat,t)) in
+  let nested depth expr =
+    let rec loop n x = if n=0 then x else loop (n-1) (lam x) in
+    loop depth expr in
+  let replacement offset =
+    lam (apps a (bound 0) [bound (1+offset);bound (3+offset)]) in
+  for depth=0 to 32 do
+    for i=0 to 40 do
+      let expect = if i<depth then bound i else if i=depth then replacement depth else bound (i-1) in
+      let body = nested depth (bound i) in
+      let result = Equation.instantiate_open a body (replacement 0) in
+      require (same result (nested depth expect)) "open substitution captured an index"
+    done
+  done;
+  print_endline "Open substitution tests passed"
+
+let () =
   (* Replace the Nat.succ rule by a direct self call on the same major.
      This is well typed but is not the constructor's computation rule. *)
   let open Term in

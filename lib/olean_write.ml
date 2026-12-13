@@ -20,7 +20,7 @@ type unit_ = {
   aliases : (string * string) list;
 }
 
-let capture ?(public=false) ~aliases src cmds added =
+let capture ?(public=false) ~env ~aliases src cmds added =
   let sparse = ref [] and protected = ref [] and confusion = ref [] in
   let simp_rules = ref [] in
   let inlining = ref [] and abbrevs = ref [] in
@@ -46,7 +46,7 @@ let capture ?(public=false) ~aliases src cmds added =
           if List.exists (fun d -> d.name=s) ds then auxiliary := s :: !auxiliary)
           [".casesOn";".recOn"]) cmd.inductives;
       Option.iter (fun priority ->
-        let kind = Simp_index.source ~theorem:(cmd.kind="theorem") priority (List.find (fun d -> d.name=cmd.name) ds) in
+        let kind = Simp_index.source env ~theorem:(cmd.kind="theorem") priority (List.find (fun d -> d.name=cmd.name) ds) in
         simp_rules := (cmd.name,kind)::!simp_rules) cmd.simp_attr;
       Option.iter (fun k -> inlining := (cmd.name,k)::!inlining) cmd.inline_attr;
       if cmd.protected_ then protected := cmd.name :: !protected;
@@ -109,18 +109,20 @@ let entries ~declarations ~ir ~program e m =
     let value = fst (expr (create h) term) in
     let data = obj 0 [arr keys;value;box 1000;obj 1 [n d.name];arr order] ~extra:"\000" in
     obj 0 [data] in
-  (* The root key and one wildcard per argument give a conservative
-     discrimination-tree path. Lean rechecks the entire pattern after
-     retrieving the candidate. A constant proof gets its universe
-     parameters from its declaration (SimpTheorem.getValue). *)
+  (* Keep the same discrimination path in memory and in both module
+     parts. Lean rechecks the complete pattern after retrieval. *)
+  let discr_key = function
+    | Star -> box 0 | Other -> box 1 | Arrow -> box 5
+    | LitNat z -> obj 2 [obj 0 [nat h z]]
+    | LitStr s -> obj 2 [obj 1 [Compact_write.string h s]]
+    | FVarKey (id,a) -> obj 3 [n id;box a]
+    | ConstKey (id,a) -> obj 4 [n id;box a]
+    | ProjKey (id,i,a) -> obj 6 [n id;box i;box a] in
   let simp (id,kind) =
     let entry = match kind with
       | SimpUnfold -> obj 1 [n id]
       | SimpTheorem k ->
-          let d = Names.find id declarations in
-          let head,args = Option.get (Simp_index.pattern d) in
-          let key = obj 4 [n head;box (List.length args)] in
-          let keys = arr (key :: List.map (fun _ -> 1L) args) in
+          let keys = arr (List.map discr_key k.keys) in
           let term = Term.make (Term.arena ~shared:false) (Const (id,[])) in
           let proof = fst (expr (create h) term) in
           let b = Bool.to_int in

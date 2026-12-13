@@ -15,7 +15,7 @@ type rule = Proof of Term.t | Lemma of Env.decl * Term.t list
    such as f a = some b. Infer b when one side reduces to a constructor,
    then require an actual proof of every remaining premise. The final
    application is type-checked, even when all side conditions reduce. *)
-let discharge c ctx (s:Constraints.constraints) =
+let discharge ~premises c ctx (s:Constraints.constraints) =
   let resolve t = try Some (Synth_instance.resolve s t) with Not_found -> None in
   let infer_value p v =
     let p = Matcher.replace c s.values (apply_levels c s.d (Application.levels s) p) in
@@ -55,14 +55,14 @@ let discharge c ctx (s:Constraints.constraints) =
                 let dict = Synth_instance.require (Lazy.force search) goal in
                 s.values <- (x,dict)::s.values
             | None -> ()
-          else solve x
+          else if premises then solve x
         end;
         fill rest xs in
   fill s.d.binders s.vars
 
 (* A bare polymorphic theorem such as List.all_append may determine
    every implicit argument only after a rewrite occurrence is chosen. *)
-let specialize_rule ?(root_only=false) ?conditions ?accept c ~backward proof goal =
+let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backward proof goal =
   let ty = match proof with Proof p -> infer c true p | Lemma (d,_) -> d.ty in
   let vars,body = Recursor.binders c ~reduce:true ty in
   let iff,x,y = match spine body with
@@ -106,6 +106,10 @@ let specialize_rule ?(root_only=false) ?conditions ?accept c ~backward proof goa
                   (literal (List.nth args (len-1-i)))) keys
           | _ -> false)
     | _ -> (fun _ -> true) in
+  let complete s = match conditions,instances with
+    | Some ctx,_ -> discharge ~premises:true c ctx s
+    | None,Some ctx -> discharge ~premises:false c ctx s
+    | _ -> () in
   let seen = Hashtbl.create 32 in
   let rec search candidate =
     if Hashtbl.mem seen candidate.id then None else begin
@@ -123,7 +127,7 @@ let specialize_rule ?(root_only=false) ?conditions ?accept c ~backward proof goa
               let s = Application.start c d [] in
               s.vars <- vars;
               s.values <- Unify.solve c vars [] pattern candidate;
-              Option.iter (fun ctx -> discharge c ctx s) conditions;
+              complete s;
               apps c.a (const c d.name) (List.map (Unify.get s.values) vars)
           | Lemma (d,supplied) ->
               let h,args = spine pattern and f,xs = spine candidate in
@@ -145,7 +149,7 @@ let specialize_rule ?(root_only=false) ?conditions ?accept c ~backward proof goa
                       supply ks xs vs
                     end in
               supply d.binders vars supplied;
-              Option.iter (fun ctx -> discharge c ctx s) conditions;
+              complete s;
               let args = List.map (Unify.get s.values) vars in
               let us = Application.levels s in
               apps c.a (mk c (Const (d.name,us))) args in
@@ -206,8 +210,8 @@ let transport c ~backward (target,p,u,a,x,y) goal continue =
     let identity = mk c (Lam (goal,mk c (Bound 0))) in
     mk c (App (transport (mk c (Pi (left,goal))) identity,result))
 
-let rewrite c ~backward proof goal continue =
-  transport c ~backward (specialize_rule c ~backward proof goal) goal continue
+let rewrite ?instances c ~backward proof goal continue =
+  transport c ~backward (specialize_rule ?instances c ~backward proof goal) goal continue
 
 (* Unfold one layer. Recurse into the original arguments, never the
    inserted body. Beta substitution here requires a closed spine. *)
@@ -465,11 +469,9 @@ let indexed c ctx erased goal =
       Ids.add seen t.id ();
       tick c;
       let f,args = spine t in
-      let rules = match f.node with
-        | Const (s,_) when t.loose=0 -> Env.simp_rules c.env s
-        | _ -> [] in
+      let rules = if t.loose=0 then Simp_index.candidates c f args else [] in
       let phase post =
-        List.find_map (fun (id,kind) ->
+        List.find_map (fun (_,id,kind) ->
           match kind with
           | Env.SimpTheorem k when k.post=post && not (List.mem k.origin erased) ->
               let d = lookup c id in
@@ -527,6 +529,8 @@ let simplify c ctx ~only ~resolve ~synth ids hyp goal finish =
     | Use (backward,t) ->
         let h = synth t in
         ignore (infer c true h);
+        if backward then Option.iter (fun name -> erased := name :: !erased)
+          (Application.head_name h);
         local backward h) ids;
   if not only then List.iter (fun id ->
     if not (List.mem id !erased) then Option.iter (global false) (Env.find c.env id))

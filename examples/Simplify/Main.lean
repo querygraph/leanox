@@ -16,4 +16,7 @@ theorem erased (x : Nat) : shift x = 1 + x := by simp [-shift_eq]
 
 theorem permuted (x y : Nat) : combine x y = combine y x := by simp
 
+theorem largeKey (x : Nat) : tagged (marker 18446744073709551617) x = x + 1 := by simp
+theorem smallKey (x : Nat) : tagged (marker 42) x = 1 + x := by simp
+
 end Shift

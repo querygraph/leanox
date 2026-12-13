@@ -53,15 +53,27 @@ let inline_attr = function
   | 0 -> Inline | 1 -> NoInline | 2 -> MacroInline | 3 -> InlineIfReduce | 4 -> AlwaysInline
   | _ -> failwith "invalid Lean.Compiler.InlineAttributeKind"
 
+(* Lean.Meta.DiscrTree.Key in prefix order. A star covers one entire
+   argument, regardless of the size of its application spine. *)
+type discr_key =
+  | Star | Other | Arrow | LitNat of Z.t | LitStr of string
+  | FVarKey of string * int | ConstKey of string * int
+  | ProjKey of string * int * int
+
 type simp_kind =
   | SimpUnfold
-  | SimpTheorem of {origin:string;priority:int;post:bool;perm:bool;inv:bool}
+  | SimpTheorem of {origin:string;priority:int;post:bool;perm:bool;inv:bool;keys:discr_key list}
+
+module Discr = Map.Make(struct type t = discr_key let compare = Stdlib.compare end)
+type simp_rule = int * string * simp_kind
+type simp_trie = { rules : simp_rule list; star : simp_trie option; children : simp_trie Discr.t }
+type simp_bucket = { serial : int; tree : simp_trie }
 
 type parent = { structure_name : string; projection : string; subobject : bool }
 type record_info = { fields : string list; parents : parent list }
 
 type t = {
-  simp : (string * simp_kind) list Names.t;
+  simp : simp_bucket Names.t;
   inline_attrs : inline_attr Names.t;
   dispatch : dispatch Names.t;
   reads : reads option;
@@ -88,7 +100,7 @@ let find env name =
 
 let simp_rules env head =
   (match env.reads with None -> () | Some r -> Hashtbl.replace r.simp_read head ());
-  Option.value ~default:[] (Names.find_opt head env.simp)
+  Names.find_opt head env.simp
 
 let is_protected env name =
   (match env.reads with None -> () | Some r -> Hashtbl.replace r.protected_read name ());

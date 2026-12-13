@@ -33,6 +33,11 @@ files = [
      "String.Slice.toList_copy_take", "String.Slice.takeEnd_eq_sliceFrom",
      "String.drop_toSlice", "String.toList_copy_drop", "String.dropEnd_toSlice",
      "String.take_toSlice", "String.toList_copy_take", "String.takeEnd_toSlice"),
+    ("Std/Data/HashSet/IteratorLemmas", "Std.HashSet.Raw.toList_iter",
+     "Std.HashSet.Raw.toListRev_iter", "Std.HashSet.Raw.toArray_iter",
+     "Std.HashSet.toList_iter", "Std.HashSet.toListRev_iter", "Std.HashSet.toArray_iter"),
+    ("Std/Data/TreeSet/Iterator", "Std.TreeSet.toList_iter", "--bodies", "Std.TreeSet.iter"),
+    ("Std/Data/TreeSet/Raw/Iterator", "Std.TreeSet.Raw.toList_iter", "--bodies", "Std.TreeSet.Raw.iter"),
     ("Init/Data/OfScientific/Basic", "OfScientific"),
     ("Init/Grind/ToInt", "Lean.Grind.ToInt"),
     ("Init/Data/Option/Coe", "optionCoe"),
@@ -465,7 +470,7 @@ if "--coverage" in options:
     report(options[options.index("--coverage") + 1])
     sys.exit(0)
 
-for path, *names in files if "--full" in options else files[:19]:
+for path, *names in files if "--full" in options else files[:22]:
     with tempfile.TemporaryDirectory() as directory:
         # Keep the installed module name, including the project prefix
         # used for generated names. Isolate the source so dependencies

@@ -7,7 +7,7 @@ type t = {
   position : int;
   constants : (string * decl option) list;
   quote_only : (string * unit option) list;
-  simp : (string * (string * simp_kind) list option) list;
+  simp : (string * simp_bucket option) list;
   instances : (string * ranked list option) list;
   classes : (string * unit option) list;
   protected : (string * unit option) list;

@@ -23,4 +23,14 @@ def hidden (x : Nat) := 1 + x
 def combine (x y : Nat) := x + y
 @[simp] theorem swap (x y : Nat) : combine x y = combine y x := Nat.add_comm x y
 
+-- This path includes a nested application and an unboxed or boxed
+-- natural, depending on the argument. The definitions stay hidden.
+def marker (n : Nat) := n
+def tagged (_tag x : Nat) := 1 + x
+
+@[simp] theorem taggedBig (x : Nat) :
+    tagged (marker 18446744073709551617) x = x + 1 := Nat.add_comm 1 x
+@[simp] theorem taggedSmall (x : Nat) :
+    tagged (marker 42) x = 1 + x := Eq.refl (1 + x)
+
 end Shift

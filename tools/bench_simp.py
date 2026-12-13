@@ -21,11 +21,27 @@ def generate(count=1024):
     return source
 
 
+def shared_head(count=1024):
+    """Force discrimination below a single head and a nested application."""
+    source = Path("_build/bench/SimpShared.lean")
+    source.parent.mkdir(exist_ok=True, parents=True)
+    with source.open("w", encoding="utf-8") as out:
+        out.write("def marker (n : Nat) := n\n")
+        out.write("def tagged (_tag x : Nat) := 1 + x\n")
+        for i in range(count):
+            out.write(f"@[simp] theorem rule{i} (x : Nat) : tagged (marker {i}) x = "
+                      "x + 1 := Nat.add_comm 1 x\n")
+        for i in range(count):
+            out.write(f"theorem use{i} (x : Nat) : tagged (marker {i}) x = x + 1 := by simp\n")
+    return source
+
+
 if __name__ == "__main__":
     jobs = int(sys.argv[1])
     if jobs < 2:
         sys.exit("choose at least two domains")
-    path = generate()
-    if digest(path, 1) != digest(path, jobs):
-        sys.exit("parallel and serial simp exports differ")
-    measure(path, jobs)
+    for path in (generate(), shared_head()):
+        print(path.name, flush=True)
+        if digest(path, 1) != digest(path, jobs):
+            sys.exit("parallel and serial simp exports differ")
+        measure(path, jobs)

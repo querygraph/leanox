@@ -1,6 +1,48 @@
 open Term
 open Type_checker
 
+(* Instantiating a higher-order argument in an inferred result type can
+   leave beta redexes under lambdas. The ordinary kernel instantiation
+   path uses closed arguments. Here an argument can mention the outer
+   binders, so shift its free indices under each intervening binder. *)
+let instantiate_open a body arg =
+  if arg.loose=0 then inst a body arg else
+  let shifted = Hashtbl.create 4 in
+  let shift depth =
+    if depth=0 then arg else memo shifted depth (fun () ->
+      rewrite a arg ~skip:(fun n t -> t.loose<=n)
+        ~leaf:(fun n t -> match t.node with
+          | Bound i when i>=n -> make a (Bound (i+depth))
+          | _ -> t)) in
+  rewrite a body ~skip:(fun n t -> t.loose<=n)
+    ~leaf:(fun n t -> match t.node with
+      | Bound i when i=n -> shift n
+      | Bound i when i>n -> make a (Bound (i-1))
+      | _ -> t)
+
+let reduce_type c ty =
+  let cache = Hashtbl.create 32 in
+  let rec go t = memo cache t.id (fun () ->
+    tick c;
+    let pair ctor x y =
+      let u = go x and v = go y in
+      if x==u && y==v then t else mk c (ctor u v) in
+    match t.node with
+    | App (f,arg) ->
+        let f' = go f and arg' = go arg in
+        (match f'.node with
+         | Lam (_,body) -> go (instantiate_open c.a body arg')
+         | _ -> if f==f' && arg==arg' then t else mk c (App (f',arg')))
+    | Lam (a,b) -> pair (fun x y -> Lam (x,y)) a b
+    | Pi (a,b) -> pair (fun x y -> Pi (x,y)) a b
+    | Let (dom,v,b) ->
+        let dom' = go dom and v' = go v and b' = go b in
+        if dom==dom' && v==v' && b==b' then t else mk c (Let (dom',v',b'))
+    | Proj (owner,i,v) ->
+        let w = go v in if w==v then t else mk c (Proj (owner,i,w))
+    | _ -> t) in
+  go ty
+
 (* Reduce one recursor on a visible constructor. The inliner stops
    after one step, even on large natural literals. *)
 let constructor_step c s us args =

@@ -2,6 +2,7 @@ include Leanox_core
 module Application = Application
 module Codegen = Codegen
 module Emit = Emit
+module Equation = Equation
 module Export = Export
 module Inductive = Inductive
 module Incremental = Incremental
@@ -17,6 +18,7 @@ module Primitive = Primitive
 module Project = Project
 module Quotient = Quotient
 module Recursor = Recursor
+module Simp_index = Simp_index
 module Specialize = Specialize
 module Tactic = Tactic
 module Type_checker = Type_checker

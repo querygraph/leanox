@@ -45,6 +45,23 @@ let read (src:source) = at src.path (fun () ->
           add (Instance (n,small data 2,positions (field data 4)))
         end
     | _ -> fail "invalid scoped entry" in
+  (* slean-olean/src/ext.rs, discr_key. Preserve the entire prefix
+     path, including stars for instance dictionaries and proofs. *)
+  let discr_key = function
+    | 1 -> Env.Star | 3 -> Other | 11 -> Arrow
+    | p ->
+        let k = locate img p in
+        match k.tag,k.fields with
+        | 2,1 ->
+            let l = locate img (field k 0) in
+            (match l.tag,l.fields with
+             | 0,1 -> LitNat (literal_nat img l)
+             | 1,1 -> LitStr (string img (field l 0))
+             | _ -> fail "invalid discrimination literal")
+        | 3,2 -> FVarKey (name (field k 0),small k 1)
+        | 4,2 -> ConstKey (name (field k 0),small k 1)
+        | 6,3 -> ProjKey (name (field k 0),small k 1,small k 2)
+        | _ -> fail "invalid discrimination key at 0x%x" p in
   (* slean-olean/src/ext.rs, ScopedEnvExtension.Entry SimpEntry.
      Only global constant proofs are usable without running callbacks.
      Recompute the local index from their actual telescope. *)
@@ -65,7 +82,8 @@ let read (src:source) = at src.path (fun () ->
                let post = bool t 0 in
                if post<>bool origin 0 then fail "simp phase mismatch";
                let kind = Env.SimpTheorem {origin=name (field origin 0);inv=bool origin 1;
-                 priority=small t 3;post;perm=bool t 1} in
+                 priority=small t 3;post;perm=bool t 1;
+                 keys=Iarray.to_list (Iarray.map discr_key (array img (field t 0)))} in
                add (Simp (name (field proof 0),kind))
              end
          | 1 -> check e 1 1; add (Simp (name (field e 0),Env.SimpUnfold))

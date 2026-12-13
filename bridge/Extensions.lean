@@ -7,6 +7,16 @@ partial def parts (n : Name) (acc : List Json := []) : List Json :=
   | .str p s => parts p (Json.str s :: acc)
   | .num p i => parts p (toJson i :: acc)
 
+private def discrKey : Meta.DiscrTree.Key → Json
+  | .star => toJson "star"
+  | .other => toJson "other"
+  | .arrow => toJson "arrow"
+  | .lit (.natVal v) => Json.arr #[toJson "nat", toJson (toString v)]
+  | .lit (.strVal v) => Json.arr #[toJson "str", toJson v]
+  | .fvar id a => Json.arr #[toJson "fvar", toJson (parts id.name), toJson a]
+  | .const n a => Json.arr #[toJson "const", toJson (parts n), toJson a]
+  | .proj n i a => Json.arr #[toJson "proj", toJson (parts n), toJson i, toJson a]
+
 unsafe def main (args : List String) : IO Unit := do
   let [mod] := args | throw (IO.userError "expected module")
   initSearchPath (← findSysroot)
@@ -21,7 +31,7 @@ unsafe def main (args : List String) : IO Unit := do
       | .global (.thm t) =>
         let .decl origin _ inv := t.origin | continue
         let .const n _ := t.proof | continue
-        let data := Json.arr #[toJson (parts origin), toJson t.priority, toJson t.post, toJson t.perm, toJson inv]
+        let data := Json.arr #[toJson (parts origin), toJson t.priority, toJson t.post, toJson t.perm, toJson inv, Json.arr (t.keys.map discrKey)]
         IO.println (Json.arr #[toJson "simp", toJson (parts n), data]).compress
       | .global (.toUnfold n) =>
         IO.println (Json.arr #[toJson "unfold", toJson (parts n), Json.null]).compress

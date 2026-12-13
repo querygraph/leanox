@@ -7,12 +7,14 @@
 
 (rule
  (alias oracle)
- (deps (source_tree ../examples/Modules) ../proofs/Branches.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+ (deps (source_tree ../examples/Modules) ../proofs/OpenSubstitution.lean ../proofs/Branches.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
        ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean
        data/demo.ndjson data/ctor-type-names-own-ctor.ndjson)
  (action
   (progn
    (run lean ../proofs/Kernel.lean)
+   (run lean ../proofs/OpenSubstitution.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/OpenSubstitution.lean)
    (run lean ../proofs/Branches.lean)
    (run %{bin:leanox} native --oracle --no-axioms ../proofs/Branches.lean)
    (run %{bin:leanox} native --no-axioms --oracle ../examples/Patterns.lean)

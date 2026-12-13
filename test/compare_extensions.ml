@@ -12,10 +12,21 @@ let positions = function
   | `List xs -> List.map (function `Int i -> i | _ -> failwith "expected index") xs
   | _ -> failwith "expected positions"
 
+let discr_key = function
+  | `String "star" -> Env.Star
+  | `String "other" -> Env.Other
+  | `String "arrow" -> Env.Arrow
+  | `List [`String "nat";`String n] -> Env.LitNat (Z.of_string n)
+  | `List [`String "str";`String s] -> Env.LitStr s
+  | `List [`String "fvar";n;`Int a] -> Env.FVarKey (name n,a)
+  | `List [`String "const";n;`Int a] -> Env.ConstKey (name n,a)
+  | `List [`String "proj";n;`Int i;`Int a] -> Env.ProjKey (name n,i,a)
+  | _ -> failwith "invalid discrimination key"
+
 let read s = match Yojson.Basic.from_string s with
   | `List [`String "unfold";n;`Null] -> Simp (name n,Env.SimpUnfold)
-  | `List [`String "simp";n;`List [origin;`Int priority;`Bool post;`Bool perm;`Bool inv]] ->
-      Simp (name n,Env.SimpTheorem {origin=name origin;priority;post;perm;inv})
+  | `List [`String "simp";n;`List [origin;`Int priority;`Bool post;`Bool perm;`Bool inv;`List keys]] ->
+      Simp (name n,Env.SimpTheorem {origin=name origin;priority;post;perm;inv;keys=List.map discr_key keys})
   | `List [`String "inline";n;`Int k] -> Inlining (name n,Env.inline_attr k)
   | `List [`String "protected";n;`Null] -> Protected (name n)
   | `List [`String "alias";n;target] -> Alias (name n,name target)
