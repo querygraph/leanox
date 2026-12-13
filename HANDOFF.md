@@ -2,6 +2,20 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
+## 2026-12-13 · 416378e · Alpha priority
+
+The user updated the active goal to prioritize the parallel checker alpha. The private candidate is 416378eb7663a906c92644ca3324fee990d8b7a0. Keep the repo private and do not publish without authorization. Both Macs rebuilt from git archive with identical 263-file source packages. The local _build/preview directory holds the combined checksums, per-platform manifests and three archives. Previous packages saved under _build/resume/alpha-kQZkkLJN/previous. No live jobs.
+
+Both packaged binaries passed isolated positive/negative checks, serial/parallel export identity, roundtrip, domain cap, evaluation, compilation and standard Lean oracle on Loops.lean. The Lean.olean closure had 175539 declarations, 2985 inductives/quotients, 4 axioms and 0 errors on both machines (arm64 6 domains 32.19 s, Intel 12 background domains 38.92 s, single runs). Packaged arm64 passed 226 Arena exports including init-prelude, init and std. Run python3 tools/arena.py _ref/arena CHECKER --suite small --suite core -j 6. Perf generation intentionally interrupted when alpha became priority. No full Arena or Mathlib claim.
+
+Next prioritize independent install and distribution checks. No Developer ID signing or notarization. Source and binary hashes from SHA256SUMS follow.
+
+```
+7e340811ddd45a553438c9c39447966a368f682bdc3e041d3630bc6daa2b3618  leanox-0.1.0-alpha.1.tar.gz
+9fb3fc323b66b53b2b50b86d4aab22c7db1efb9fcf9414d7d89a37e3daf02f44  leanox-0.1.0-alpha.1-macos-arm64.tar.gz
+c393d651960afa502ebd2c43df6a4578c2d1694b71aec302e5805237f750c887  leanox-0.1.0-alpha.1-macos-x86_64.tar.gz
+```
+
 ## 2026-12-13 · 54fc96b · Capitola
 
 Verified b7881f6 on both hosts with matching source hashes and plan 3f11b6f37e11e57beaecc5a7a65ecdf9f4f1698893a0afdc16e03f829472f78d in _build/resume/append-7jaF768t. All 147 distinct modules passed, 1446 signatures, 714 structural bodies, 23 by conversion. Capitola 76 in 169 s and Morrobay 71 in 206 s after 22 s build.
