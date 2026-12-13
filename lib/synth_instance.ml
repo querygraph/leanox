@@ -99,7 +99,12 @@ let subgoal ?(allow_inputs=false) s dom =
   | exception Not_found ->
       let cls,us,args = split dom in
       let us = List.map (fun u -> try Some (Level.subst s.levels u) with Not_found -> None) us in
-      let rec inputs ty = function
+      let decl = lookup s.c cls in
+      (* Class.checkOutParam also marks instance binders depending on
+         earlier outputs. For [Input ι elem idx] the choice of ι fixes
+         idx and the associated [DecidableEq idx] in the same step. *)
+      let outputs = lazy (fst (Class_info.outputs decl)) in
+      let rec inputs i ty = function
         | [] -> []
         | a::rest ->
             match ty.node with
@@ -109,11 +114,11 @@ let subgoal ?(allow_inputs=false) s dom =
                   | exception Not_found ->
                       match head_name domain with
                       | Some ("outParam"|"semiOutParam") -> None
-                      | _ when allow_inputs -> None
+                      | _ when allow_inputs || List.mem i (Lazy.force outputs) -> None
                       | _ -> raise Not_found in
-                v::inputs b rest
+                v::inputs (i+1) b rest
             | _ -> raise Mismatch in
-      {cls;us;args=inputs (lookup s.c cls).ty args;exact=None}
+      {cls;us;args=inputs 0 decl.ty args;exact=None}
 
 let candidate c solve q d accept =
   if d.line >= c.decl.line then raise Mismatch;

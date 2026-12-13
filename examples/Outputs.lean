@@ -39,6 +39,38 @@ theorem mapped : direct [true, false] = [3, 1] := rfl
 
 end Outputs
 
+namespace DependentOutputs
+
+class Key (α : Type) where
+  count : α → Nat
+
+class ReadKey (α : Type) (β : outParam Type) [Key β] where
+  read : α → β
+
+instance natKey : Key Nat where
+  count x := x
+
+instance boolRead : ReadKey Bool Nat where
+  read x := if x then 9 else 4
+
+def size {α β : Type} [Key β] [ReadKey α β] (x : α) : Nat :=
+  Key.count (ReadKey.read x)
+
+def run (x : Bool) := size x
+
+theorem hit : run true = 9 := rfl
+theorem miss : run false = 4 := rfl
+
+class Score (α : Type) where
+  score : α → Nat
+
+instance viaRead {α β : Type} [Key β] [ReadKey α β] : Score α where
+  score x := size x
+
+theorem nested : Score.score true = 9 := rfl
+
+end DependentOutputs
+
 namespace Choices
 
 class Pick (α : Type) (β : semiOutParam Type) where

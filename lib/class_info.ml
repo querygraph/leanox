@@ -73,13 +73,18 @@ let order env d =
         (match Env.find env cls with
          | None -> variables count t
          | Some cls ->
-             let rec loop acc ty args = match ty.node,args with
+             (* A dictionary depending on an output is itself an
+                output. Requiring it here can make a solvable instance
+                look cyclic, e.g. [Key β] before [ReadKey α β]. *)
+             let out,_ = outputs cls in
+             let rec loop i acc ty args = match ty.node,args with
                | Pi (dom,b),arg::rest ->
-                   let acc = if mode dom=`Input then Positions.union acc (variables count arg) else acc in
-                   loop acc b rest
+                   let acc = if mode dom=`Semi || List.mem i out then acc
+                     else Positions.union acc (variables count arg) in
+                   loop (i+1) acc b rest
                | _,[] -> acc
                | _ -> variables count t in
-             loop Positions.empty cls.ty args)
+             loop 0 Positions.empty cls.ty args)
     | _ -> variables count t in
   Positions.iter assign (needs n result);
   let todo = List.filter_map (fun i ->

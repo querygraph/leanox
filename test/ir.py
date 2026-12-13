@@ -129,7 +129,7 @@ open Actions
 #eval liftedIf 3
 #eval liftedIf 0
 """),
-        (examples / "Outputs.lean", "Outputs.run Outputs.direct Choices.backtrack Methods.run", """
+        (examples / "Outputs.lean", "Outputs.run Outputs.direct Choices.backtrack Methods.run DependentOutputs.run", """
 import Lean
 open Outputs Lean
 run_meta do
@@ -138,13 +138,24 @@ run_meta do
   let some e := (Meta.instanceExtension.getState env).instanceNames.find? ``costByDecoding
     | throwError "missing cost instance"
   logInfo m!"{e.synthOrder}"
+  logInfo m!"{getOutParamPositions? env ``DependentOutputs.ReadKey}"
+  let some via := (Meta.instanceExtension.getState env).instanceNames.find? ``DependentOutputs.viaRead
+    | throwError "missing dependent output instance"
+  logInfo m!"{via.synthOrder}"
   logInfo m!"{getReducibilityStatusCore env ``Flags == .reducible}"
+  let readKey := ``DependentOutputs.ReadKey.mk
+  logInfo m!"{hash (← Compiler.LCNF.getOtherDeclMonoType readKey)}"
+  for f in (← Compiler.LCNF.getCtorLayout readKey).fieldInfo do
+    let .object i t := f | throwError "expected a dependent dictionary field"
+    logInfo m!"{i} {t}"
   let ctor := ``Methods.Transform.mk
   logInfo m!"{hash (← Compiler.LCNF.getOtherDeclMonoType ctor)}"
   for f in (← Compiler.LCNF.getCtorLayout ctor).fieldInfo do
     let .object i t := f | throwError "expected an object field"
     logInfo m!"{i} {t}"
 #synth Cost Flags
+#synth DependentOutputs.Score Bool
+example : DependentOutputs.Score.score true = 9 := rfl
 noncomputable def inferList (xs : List Bool) := Decode.decode xs
 example : inferList [false,true] = [1,3] := rfl
 example (xs : Flags) : Cost.cost xs = Measure.measure (Decode.decode xs) := rfl
@@ -153,6 +164,8 @@ example : Choices.Total.total 8 = 9 := rfl
 #eval direct [true,false,true]
 example : Methods.Transform.preserve (α := Bool) [true] = [true] := rfl
 #eval Choices.backtrack 132
+#eval DependentOutputs.run true
+#eval DependentOutputs.run false
 #eval Methods.run [3,4,7]
 """),
         (examples / "Arguments.lean",
@@ -380,6 +393,9 @@ def viaRecord (n : Nat) := (square n).value + (Triangles.triangle n).value
             ("axiom bad : Nat\ndef batch := bad\n", "unsupported Lean IR reference"),
             ("def batch := Nat\n", "erased Lean IR entry"),
             ("def batch (x : Nat) := x.0\n", "invalid projection"),
+            ("class Flag (α : Type) where\n  b : Bool\n"
+             "class Uses (α : Type) [Flag α] where\n  n : Nat\n"
+             "def batch {α : Type} [Flag α] (x : Uses α) := x\n", "unsupported Lean IR layout"),
             ("structure Packed where\n  b : Bool\ndef batch (x : Packed) := x\n", "unsupported Lean IR layout"),
         ]:
             wide.write_text(text)

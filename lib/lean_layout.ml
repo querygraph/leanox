@@ -29,6 +29,28 @@ let compute env local id =
   let inhabited t = match (Recursor.domain t).node with
     | App ({node=Const ("Inhabited",_);_},arg) -> Some arg
     | _ -> None in
+  (* A local one-field class applied to type variables is represented
+     by its field. All those variables map to lcAny, so the constructor
+     field type needs no substitution before mono. Keep concrete type
+     arguments and dependent class parameters outside this case. *)
+  let dictionary t =
+    match spine (Recursor.domain t) with
+    | {node=Const (name,_);_},args when Names.mem name local && Names.mem name env.classes &&
+        List.for_all (fun x -> match x.node with Bound _ -> true | _ -> false) args ->
+        (match (lookup name).kind with
+         | Inductive {ctors=[ctor];params;indices=0;recursive=false;nested=0;_}
+             when args<>[] && List.length args=params ->
+             let rec field n ty = match ty.node with
+               | Pi (d,b) when n>0 && type_parameter d -> field (n-1) b
+               | Pi (d,{node=App _;_}) when n=0 -> Some d
+               | _ -> None in
+             let rec data ty = match ty.node with
+               | Pi (_,b) -> data b
+               | Sort u -> u<>Level.Zero
+               | _ -> false in
+             if data (lookup name).ty then field params (lookup ctor).ty else None
+         | _ -> None)
+    | _ -> None in
   let spec name =
     (* The runtime Array is a primitive object. The single field in its
        logical constructor never licenses an unwrapped list layout. *)
@@ -38,7 +60,8 @@ let compute env local id =
         k.ctors<>[] && List.length k.ctors <= 244 ->
         let rec parameters n ty = match ty.node with
           | Sort u when n=0 && u <> Level.Zero -> ()
-          | Pi (d,b) when n>0 && (type_parameter d || nat_parameter d || Option.is_some (inhabited d)) -> parameters (n-1) b
+          | Pi (d,b) when n>0 && (type_parameter d || nat_parameter d || Option.is_some (inhabited d) ||
+                                    Option.is_some (dictionary d)) -> parameters (n-1) b
           | Pi ({node=Const ("Nat",[]);_},b) when n=0 -> parameters 0 b
           | _ -> raise Unsupported in
         parameters k.params (lookup name).ty;
@@ -98,7 +121,12 @@ let compute env local id =
         | Pi (d,b) when n>0 ->
             let t = if type_parameter d then const "lcErased"
               else if nat_parameter d then const "Nat"
-              else match inhabited d with Some arg -> mono 0 arg | None -> raise Unsupported in
+              else match inhabited d, dictionary d with
+                | Some arg,_ -> mono 0 arg
+                | _,Some field when field.loose<=params ->
+                    let t = mono 0 field in
+                    ignore (slot t); t
+                | _ -> raise Unsupported in
             let rest,ty = parameters (n-1) b in t::rest,ty
         | _ when n=0 -> [],ty
         | _ -> raise Unsupported in

@@ -31,6 +31,43 @@ def eliminators(owner, ctors, with_fields):
         yield ctor + ".noConfusion"
 
 
+def modifier_checks():
+    # Pin names independently of both binaries. Only the classifiers
+    # listed in bodies have structurally identical implementations.
+    letters = "G u y D M L d Q q Y w W E e c F a b B h K k H m s S A n N V z v O X x Z"
+    families = [
+        ("Text", "short full narrow twoLetterShort", ""),
+        ("Number", "mk", "mk"),
+        ("Fraction", "nano truncated", "truncated"),
+        ("Year", "any twoDigit fourDigit extended", "extended"),
+        ("ZoneId", "unknown short full", ""),
+        ("ZoneName", "short full", ""),
+        ("OffsetX", "hour hourMinute hourMinuteColon hourMinuteSecond hourMinuteSecondColon", ""),
+        ("OffsetO", "short full", ""),
+        ("OffsetZ", "hourMinute full hourMinuteSecondColon", ""),
+        ("DayPeriod", "am pm noon midnight", ""),
+        ("ExtendedDayPeriod", "midnight night morning noon afternoon evening", ""),
+        ("Modifier", letters, letters),
+    ]
+    yield from members("Std.Time", "classifyNumberText Year.classify OffsetO.classify OffsetZ.classify")
+    for name, ctors, _ in families:
+        owner = "Std.Time." + name
+        yield owner
+        yield from members(owner, ctors + " rec")
+        yield "Std.Time.instRepr" + name + ".repr"
+    yield "--bodies"
+    yield from members("Std.Time", "Text.classify Fraction.classify ZoneId.classify ZoneName.classify "
+                       "OffsetX.classify parseModifier")
+    for name, ctors, fields in families:
+        owner = "Std.Time." + name
+        if name == "Number":
+            yield from construction_names(owner)
+            yield from members(owner, "recOn casesOn padding mk._flat_ctor")
+        else:
+            yield from eliminators(owner, ctors, fields)
+        yield from members("Std.Time", f"instRepr{name} instInhabited{name}.default instInhabited{name}")
+
+
 def map_iterators(owner, iterator):
     for namespace in ("Raw.", ""):
         for method in ("toList", "toListRev", "toArray"):
@@ -103,6 +140,7 @@ files = [
     ("Lean/Meta/Tactic/Grind/ReflCmp", "Lean.Meta.Grind.getReflCmpThm?", "Lean.Meta.Grind.propagateReflCmp"),
     ("Lean/Meta/Tactic/Grind/LawfulEqCmp", "Lean.Meta.Grind.getLawfulEqCmpThm?",
      "Lean.Meta.Grind.propagateLawfulEqCmp"),
+    ("Std/Time/Format/Modifier", *modifier_checks()),
     ("Std/Http/Data/Body/Length", "Std.Http.Body.Length",
      *members("Std.Http.Body.Length", "chunked fixed rec isChunked isFixed"),
      "Std.Http.Body.instReprLength.repr", "Std.Http.Body.instBEqLength.beq", "--bodies",
