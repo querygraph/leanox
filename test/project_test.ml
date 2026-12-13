@@ -58,7 +58,7 @@ let () =
     reject "universe u u" "duplicate universe";
     reject "universe u\ndef dup.{u} (A : Type u) := A" "duplicate universe";
     reject "variable (a : Nat) (a : Nat)" "duplicate variable";
-    reject "variable (a : Unbound)" "unknown constant Unbound";
+    reject "set_option autoImplicit false\nvariable (a : Unbound)" "unknown constant Unbound";
     reject "namespace A\ndef n := 1\nend A\nnamespace B\ndef n := 2\nend B\nopen A B\ndef bad := n" "ambiguous identifier";
     let sections = checked 4 "../examples/Sections.lean" in
     require (Kernel.evaluate ~fuel sections "Sections.demo" ["7"] = "22") "section variables";

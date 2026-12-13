@@ -152,6 +152,11 @@ let instance c ctx goal = Synth_instance.require (Synth_instance.create ~candida
    CoeDep, CoeHead, CoeOut, Coe, and CoeTail. A small custom prelude
    can also expose the individual classes without the graph. *)
 let coerce c ctx target v =
+  (* A concrete type argument can fix a section universe before
+     record construction needs the specialized constructor telescope. *)
+  (match target.node,v.node with
+   | Sort _,Local (_,ty) when ty.poly -> constrain_section c ty target
+   | _ -> ());
   (* A delayed higher-kinded argument such as Id is checked against a
      telescope with unresolved output universes. Its inferred type is
      an input to constraint collection, not a target for coercion. *)

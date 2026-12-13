@@ -296,7 +296,11 @@ let parameters a env line (cmd:Parser.command) vs =
   let us = ref cmd.scope.universes and counter = ref 0 in
   let rec fresh_level () =
     incr counter;
-    let p = "u_" ^ string_of_int !counter in
+    (* Each declaration can specialize an inferred section universe
+       independently, e.g. a later AIG argument requires Type 0. *)
+    let p = if cmd.kind="variable" then
+        Printf.sprintf "$section_auto_%d_%d" line !counter
+      else "u_" ^ string_of_int !counter in
     if List.mem p cmd.params || List.mem p !us then fresh_level ()
     else (us := !us @ [p]; Level.Param p) in
   let type_at r =

@@ -1328,10 +1328,12 @@ let where_decls st body =
 
 (* A field ends at the next line at the same indentation, or at a
    semicolon. A deeper line continues its type or implementation. *)
-let field_block st parse =
+let field_block ?field_kinds st parse =
   let rec fields acc =
     if peek st = "" then List.rev acc else
     let start = current st in
+    let instance = Option.is_some field_kinds && eat st "[" in
+    Option.iter (fun ks -> ks := (if instance then Env.Instance else Env.Explicit)::!ks) field_kinds;
     let x = name st in
     let rec ending i =
       if i = st.stop then i else
@@ -1341,6 +1343,7 @@ let field_block st parse =
     let stop = ending st.pos in
     let sub = {st with stop} in
     let v = parse sub in
+    if instance then need sub "]";
     if sub.pos <> stop then error sub "unexpected token in field";
     st.pos <- stop;
     ignore (eat st ";");
@@ -1377,7 +1380,8 @@ let inductive st kind =
     let constructors,ctor_binders = constructors [] in
     {type_name;universes;arity;parameters;infer_result;signature;constructors;ctor_binders;projections=[];field_binders=[];defaults=[]}
   else
-    let fields = if not marked then [] else field_block st (fun st ->
+    let field_kinds = ref [] in
+    let fields = if not marked then [] else field_block ~field_kinds st (fun st ->
       let kinds = ref [] in
       let args = binders ~kinds st false in
       let kinds = List.fold_left (fun ks k -> Env.cons k ks) [] !kinds in
@@ -1394,8 +1398,9 @@ let inductive st kind =
     then error st "duplicate structure field";
     let defaults = List.filter_map (fun (n,(_,v,_)) -> Option.map (fun x -> n,x) v) fields in
     let args = List.map (fun (n,(ty,_,_)) -> n,Some ty) fields in
-    let ctor = type_name ^ ".mk",pis ~kinds:parameters (bs @ args) own_type in
-    {type_name;universes;arity;parameters;infer_result;signature;constructors=[ctor];ctor_binders=[[]];projections;field_binders;defaults}
+    let kinds = List.fold_left (fun ks k -> Env.cons k ks) [] !field_kinds in
+    let ctor = type_name ^ ".mk",pis ~kinds:parameters bs (pis ~kinds args own_type) in
+    {type_name;universes;arity;parameters;infer_result;signature;constructors=[ctor];ctor_binders=[kinds];projections;field_binders;defaults}
 
 (* Conservative for shadowed references. Sequence traversal explicitly
    since the level callback discovers universe parameters in source order. *)

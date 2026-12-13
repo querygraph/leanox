@@ -266,10 +266,16 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       (match syntax with
        | Select _ -> global ~complete:true expected name us []
        | Anonymous xs ->
+           (* Anonymous constructor syntax supplies explicit fields only.
+              Instance fields can depend on any earlier supplied field. *)
+           let kinds = List.drop n (lookup c name).binders in
+           let hidden = List.fold_left (fun n k -> if k=Explicit then n else n+1) 0 kinds in
+           let count = count - hidden in
            let xs = if count >= 2 && List.length xs > count then
                List.take (count-1) xs @ [Parser.Anonymous (List.drop (count-1) xs)]
              else xs in
            if List.length xs <> count then fail "wrong number of fields of %s" name;
+           if hidden>0 then global expected name us xs else
            let fn = apps c.a (mk c (Const (name,us))) (List.take n params) in
            Application.apply c ctx check fn xs
        | _ -> assert false)
@@ -373,10 +379,15 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
                | Some proj -> insert (List.drop (List.length params+1) proj.binders) v
                | None -> v)
           | _ -> v in
-        let given i name dom = match List.assoc_opt name fields with
+        let given _ name dom = match List.assoc_opt name fields with
           | Some v -> Some (check dom (method_body name v))
-          | None -> Option.map (fun x -> mk c (Proj (d.name,i,x))) base in
-        let missing name _ = fail "missing field %s of %s" name d.name in
+          | None -> Option.map (fun x ->
+              Recursor.app c (d.name ^ "." ^ name) us (params @ [x])) base in
+        let missing name dom =
+          let ctor = lookup c (d.name ^ ".mk") in
+          let i = List.length params + Option.get (List.find_index ((=) name) names) in
+          if List.nth_opt ctor.binders i = Some Instance then Application.instance c ctx dom
+          else fail "missing field %s of %s" name d.name in
         Structure_fields.fill c d.name us params names ~given ~missing in
       (match collection with
        | None -> literal ()
@@ -1002,16 +1013,23 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
   let env = extend env block in
   let owner = List.hd types in
   let levels = List.map (fun p -> Level.Param p) params in
+  (* Walk the constructor once. Lean uses named projections for earlier
+     fields in dependent result types. Kernel inference checks their
+     equivalence to primitive projections when validating the block. *)
+  let prior = ref env in
+  let ps,_ = Inductive.bind c num_params owner.ty in
+  let self = fresh a (apps a (mk c (Const (owner.name,levels))) ps) in
+  let remaining = ref (Recursor.specialize_params c (List.hd ctors) levels ps) in
   let projections = List.mapi (fun index field ->
     let name = owner.name ^ "." ^ field in
     let header = {owner with name;kind=Axiom;line=line+index+1} in
-    let c = { (checker ~fuel env header) with a } in
-    let ps,_ = Inductive.bind c num_params owner.ty in
-    let self = fresh a (apps a (mk c (Const (owner.name,levels))) ps) in
+    let c = { (checker ~fuel !prior header) with a } in
     let value = close a ~lambda:true (ps @ [self]) (mk c (Proj (owner.name,index,self))) in
-    (* Inferring the projection substitutes earlier fields into dependent
-       field types and enforces the elimination restriction on Prop. *)
-    let ty = infer c true value in
+    ignore (infer c true value);
+    let dom,b = pi c !remaining in
+    remaining := (if b.loose=0 then b else
+      inst a b (Recursor.app c name levels (ps @ [self])));
+    let ty = close a ~lambda:false (ps @ [self]) dom in
     let tail = List.nth first.field_binders index in
     let receiver = if cmd.kind = "class" then Instance else Explicit in
     (* Lean.Expr.inferImplicit with considerRange. A class receiver
@@ -1039,7 +1057,9 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
           parameters hidden (determining,receiver::tail) in
         ks in
     let kind = if is_prop c ty then Theorem value else Definition (1,value) in
-    {header with ty;kind;binders}) first.projections in
+    let projection = {header with ty;kind;binders} in
+    prior := extend !prior [projection];
+    projection) first.projections in
   (* Lean's record elaborator uses a flattened constructor even for
      structures without parent fields. Give it the same kernel checks
      as a user definition. *)
@@ -1332,6 +1352,9 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
           | kind -> Derive_beq.generate ~fuel ~line ~name ~kind a env owner in
         ds,[]
     | [] when cmd.kind = "variable" ->
+        (* Auto-bound parameters of a variable command are shared by
+           all later declarations in the same section. *)
+        let cmd,vs,_ = Auto_bound.parameters a env line cmd vs in
         let header = {name="$variable";params=cmd.scope.universes;labels=[];body_binders=[];synth_order=[];binders=[];
                       ty=make a (Sort Zero);kind=Axiom;line} in
         let outer = a.locals in

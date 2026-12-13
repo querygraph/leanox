@@ -61,4 +61,24 @@ theorem mixedLocals (implicitFn : ∀ {α : Type}, α → α)
     implicitFn n = explicitFn Nat n → implicitFn (α := Nat) n = explicitFn Nat n :=
   fun h => h
 
+class Sample.{u} (α : Type u) where
+  value : α
+
+structure Pack (α : Type) where
+  elem : α
+  [sample : Sample α]
+
+section
+variable [s : Sample α]
+
+def packed (a : α) : Pack α := ⟨a⟩
+def packedRecord (a : α) : Pack α := { elem := a }
+
+theorem samePack (a : α) : packed a = packedRecord a := rfl
+
+def readSample : α := s.value
+
+theorem readSample_eq : readSample = s.value := rfl
+end
+
 end SectionUniverses

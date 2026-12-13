@@ -103,4 +103,7 @@ let helpers ~fuel ~line ~elab a env (t:Parser.inductive) (ctor:decl) =
     let labels = pnames @ List.map (fun (n,_,_) -> n) deps in
     let ty = close a ~lambda:false args dom in
     let body = close a ~lambda:true args (Recursor.app c "id" [u] [dom;value]) in
-    {ctor with name;labels;ty;line=line+i;kind=Definition (1,body)}) t.defaults
+    (* Field defaults have their own dependency telescope. Constructor
+       instance fields outside it must not annotate the helper. *)
+    let binders = List.take t.arity ctor.binders in
+    {ctor with name;labels;binders;ty;line=line+i;kind=Definition (1,body)}) t.defaults
