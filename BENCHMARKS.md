@@ -131,6 +131,10 @@ For the 123-source stock suite at commit `05470ea`, we counted the transitive im
 
 For `Init.Data.Fin.MinMax`, `Init.Data.Fin.Log2` and `Init.Data.OfScientific.Basic`, separate checks processed 9,366, 8,202 and 2,144 declarations respectively. A shared build processed 9,386 declarations. Both runs replayed the individual modules with standard Lean and checked the same signatures. Counts measure duplicated work. Elapsed time also depends on the size of each dependency, Lean’s per-module replay time and the available memory.
 
+On the 18-core Intel Mac, the same 123 modules at `05470ea` passed in 581.36 seconds (12.7 modules/minute). Both shards ran sequentially on that host with three concurrent builds, four domains each and groups of up to eight sources. The 65-module shard took 332.88 seconds and the 58-module shard took 248.47 seconds. The times include Lean replay and comparison and exclude the 20.03-second release build. Lean replayed 123 modules, and comparisons passed for 793 signatures, 363 structural bodies, eight definitions by kernel conversion, 616 constructor combinations and one proof by function extensionality.
+
+An earlier ungrouped 118-module run took 30 minutes of wall time including a pause for another benchmark. The source sets, background load and interruptions differed, so those runs do not establish a batching speedup.
+
 ## Boolean equality and proofs
 
 On the 10-core arm64 Mac, `make bench-beq JOBS=8` generated [256 independent recursive tree families](tools/bench_beq.py) in separate namespaces in a single source file. Each derives `BEq`, `ReflBEq` and `LawfulBEq`. The exports on one and eight domains had identical SHA-256 digests. Leanox and standard Lean accepted the 3,508 declarations with zero axioms.
