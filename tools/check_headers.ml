@@ -14,6 +14,7 @@ let () =
   let inputs = ["Init";"Std";"Lean"] |> List.fold_left (fun acc p -> collect p (p::acc)) []
     |> List.sort String.compare |> Iarray.of_list in
   let coverage = Array.length Sys.argv > 3 && Sys.argv.(3)="--coverage" in
+  let graph = Array.length Sys.argv > 3 && Sys.argv.(3)="--imports" in
   if coverage then begin
     let parse i =
       let path = Iarray.get inputs i in
@@ -43,13 +44,20 @@ let () =
         let header = (if initial then Module_header.implicit else []) @ List.map snd imports in
         let expected = Olean.module_header (Filename.concat lib (path ^ ".olean")) in
         if (modular,header)<>expected then failwith "different module header";
-        Ok (List.length header)
+        Ok header
       with Failure msg | Sys_error msg -> Error (path,msg)) in
     let count = ref 0 and errors = ref 0 in
-    Iarray.iter (function
-      | Ok n -> count := !count+n
+    Iarray.iteri (fun i -> function
+      | Ok header ->
+          count := !count + List.length header;
+          if graph then begin
+            let id = String.map (function '.' -> '/' | c -> c) in
+            print_string (Iarray.get inputs i);
+            List.iter (fun spec -> Printf.printf "\t%s" (id spec.Module_header.id)) header;
+            print_newline ()
+          end
       | Error (p,msg) -> Printf.eprintf "%s: %s\n" p msg; incr errors) results;
-    Printf.printf "%d headers, %d imports matched, %d failures, %.4fs\n%!"
+    if not graph then Printf.printf "%d headers, %d imports matched, %d failures, %.4fs\n%!"
       (Iarray.length inputs) !count !errors (Unix.gettimeofday () -. start);
     if !errors<>0 then exit 1
   end

@@ -473,17 +473,25 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
           | exception Not_found -> None in
         (match input with None -> [] | Some t -> t::hints body)
     | _ -> [] in
-  List.iter (function
-    | x,dom,Syntax (Parser.Lambda _ as arg) when need () ->
-        learn x dom (synth (hints dom) arg)
-    | _ -> ()) slots;
   let search = lazy (Synth_instance.create ~candidates c ctx) in
-  if need () then begin
-    let dicts = List.filter_map (function x,dom,Dictionary -> Some (x,dom) | _ -> None) slots in
+  let outputs () =
+    let dicts = List.filter_map (function
+      | x,dom,Dictionary when Unify.find s.values x=None -> Some (x,dom)
+      | _ -> None) slots in
     if dicts<>[] then
       try Synth_instance.infer_outputs (Lazy.force search) s !cached dicts
-      with Unify.Mismatch -> fail "cannot infer instance arguments of %s" d.name
-  end;
+      with Unify.Mismatch -> fail "cannot infer instance arguments of %s" d.name in
+  List.iter (function
+    | x,dom,Syntax (Parser.Lambda (_,_,ty,_) as arg) when need () ->
+        (* The callback input of modify comes from MonadState's
+           output parameter. Resolve ready dictionaries before opening
+           an unannotated lambda with an unknown input type. *)
+        let inputs = match hints dom with
+          | [] when ty=None -> outputs (); hints dom
+          | inputs -> inputs in
+        if need () then learn x dom (synth inputs arg)
+    | _ -> ()) slots;
+  if need () then outputs ();
   let us = levels s in
   let rec build gaps fn ty slots = match slots with
     | [] -> close c.a ~lambda:true (List.rev gaps) (apply c ctx check fn extra)

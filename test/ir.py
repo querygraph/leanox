@@ -93,7 +93,8 @@ def client (x : Nat) := sumSquares x (square x)
 """),
         (examples / "Actions.lean",
          "Actions.run Actions.recovered Actions.identity Actions.lazyDefault Actions.sequence "
-         "Actions.typed Actions.select Actions.onMatch Actions.double Actions.unpack Actions.requireHead Actions.headOr", """
+         "Actions.typed Actions.select Actions.onMatch Actions.double Actions.unpack Actions.requireHead Actions.headOr "
+         "Actions.ifPair Actions.bindHead Actions.updateIf Actions.liftedIf", """
 open Actions
 #eval run 0 5
 #eval run 4 0
@@ -118,6 +119,15 @@ open Actions
 #eval requireHead 5
 #eval headOr []
 #eval headOr [9, 2]
+#eval ifPair (some (3, 6))
+#eval ifPair none
+#eval bindHead (some [4, 7])
+#eval bindHead (some [])
+#eval bindHead none
+#eval updateIf 0
+#eval updateIf 5
+#eval liftedIf 3
+#eval liftedIf 0
 """),
         (examples / "Outputs.lean", "Outputs.run Outputs.direct Choices.backtrack Methods.run", """
 import Lean

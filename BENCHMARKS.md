@@ -116,6 +116,21 @@ We measured [the stock runner](test/stock.py) on `Init/Data/Nat/Package` using f
 
 The Intel host ran the batches at background priority in order 3, 4, 4, 3, 3, 4. Other work on that machine overlapped the slower samples. Four concurrent checks improved median throughput by 19% in this trial. The hosts had different background loads and priorities. Repeating one module can benefit from warm file caches, so these timings do not predict the duration of a full suite.
 
+The driver copies the source tree once per snapshot. Compilation, replay and comparisons run on the worker host without further transfers per module. In one trial over SSH, a fresh rsync of 252 files (9,546,661 bytes) took 1.36 s and an unchanged sync took 0.36 s. These times exclude toolchain setup and compilation.
+
+### Sharing imported declarations
+
+For the 123-source stock suite, we counted the transitive imports of each build using `tools/check_headers.exe --imports`. An import contributes once per build regardless of the number of paths to it. We verified that every source occurs in exactly one group and that no group contains both a source and one of its transitive dependencies.
+
+| Maximum sources per build | Builds | Total imported modules across builds |
+| ---: | ---: | ---: |
+| 1 | 123 | 48,575 |
+| 4 | 32 | 15,480 |
+| 8 | 17 | 10,391 |
+| 12 | 14 | 9,078 |
+
+For `Init.Data.Fin.MinMax`, `Init.Data.Fin.Log2` and `Init.Data.OfScientific.Basic`, separate checks processed 9,366, 8,202 and 2,144 declarations respectively. A shared build processed 9,386 declarations. Both runs replayed the individual modules with standard Lean and checked the same signatures. Counts measure duplicated work. Elapsed time also depends on the size of each dependency, Lean’s per-module replay time and the available memory.
+
 ## Boolean equality and proofs
 
 On the 10-core arm64 Mac, `make bench-beq JOBS=8` generated [256 independent recursive tree families](tools/bench_beq.py) in separate namespaces in a single source file. Each derives `BEq`, `ReflBEq` and `LawfulBEq`. The exports on one and eight domains had identical SHA-256 digests. Leanox and standard Lean accepted the 3,508 declarations with zero axioms.

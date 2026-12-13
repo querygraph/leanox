@@ -215,6 +215,10 @@ instance totalPick {β : Type} [Pick β] [Score β] : Total where
   entry "axiom unchecked : Nat"; reject (fun () -> Incremental.check session);
   entry "def result := 1"; check ~value:"1" ();
   entry "def result := 2";
+  reject (fun () -> Incremental.check ~validate_source:(fun ~inputs:_ _ ->
+    failwith "source validation failed") session);
+  entry "def result := 1"; check ~parsed:0 ~checked:0 ~value:"1" ();
+  entry "def result := 2";
   reject (fun () -> Incremental.check ~validate:(fun _ _ -> failwith "oracle failure") session);
   entry "def result := 1"; check ~parsed:0 ~checked:0 ~value:"1" ();
   Incremental.reset session; check ~parsed:1 ~elaborated:1 ~checked:(base_count+1) ();

@@ -83,6 +83,35 @@ def headOr (xs : List Nat) : Option Nat := do
   let x :: _ := xs | return 42
   return x
 
+def ifPair (p : Option (Nat × Nat)) : Nat :=
+  if let some (x, y) := p then x + y else 17
+
+def bindHead (xs : Option (List Nat)) : Option Nat := do
+  if let h :: _ ← xs then return h
+  return 42
+
+def updateIf (n : Nat) : Option Nat := do
+  let mut result := 1
+  if let some x := positive n then
+    result := x + 2
+  else
+    result := 8
+  return result + 1
+
+def liftedIf (n : Nat) : Option Nat := do
+  let x := if let some v := (← some (positive n)) then v else 9
+  return x + 1
+
+theorem ifPairHit : ifPair (some (3, 6)) = 9 := rfl
+theorem ifPairMiss : ifPair none = 17 := rfl
+theorem headHit : bindHead (some [4, 7]) = some 4 := rfl
+theorem headMiss : bindHead (some []) = some 42 := rfl
+theorem headFailure : bindHead none = none := rfl
+theorem updateHit : updateIf 5 = some 8 := rfl
+theorem updateMiss : updateIf 0 = some 9 := rfl
+theorem liftedHit : liftedIf 3 = some 4 := rfl
+theorem liftedMiss : liftedIf 0 = some 10 := rfl
+
 def requireHead (x : Nat) : Option Nat := do
   let some a ← some (positive x) | return 43
   return a + 2

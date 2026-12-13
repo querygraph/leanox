@@ -98,11 +98,14 @@ let main () =
         if Iarray.exists (fun (src:Project.source) -> src.path = out) project.sources then
           failwith "refusing to overwrite a source module"
       end) !output;
-    let protect path = Option.iter (fun output ->
-      if Sys.file_exists output && Unix.realpath output = Unix.realpath path then
-        failwith "refusing to overwrite an input module") !output in
+    let inputs = ref [] in
+    let protect path =
+      if !oracle then inputs := Unix.realpath path :: !inputs;
+      Option.iter (fun output ->
+        if Sys.file_exists output && Unix.realpath output = Unix.realpath path then
+          failwith "refusing to overwrite an input module") !output in
     let env = Native.elaborate ~jobs ~fuel ?prelude:!prelude ~includes ~roots:prelude_roots ~protect project in
-    if !oracle then Frontend.compare_source ~jobs project;
+    if !oracle then Frontend.compare_source ~jobs ~inputs:!inputs project;
     run file "environment position" env;
     emit ~export env;
     action env
@@ -134,7 +137,7 @@ let main () =
       let env = Native.elaborate ~jobs ~fuel ~includes ~capture ?on_binary
         ~protect:(fun p -> inputs := Unix.realpath p :: !inputs) project in
       run file "environment position" env;
-      if !oracle then Frontend.compare_source ~jobs project;
+      if !oracle then Frontend.compare_source ~jobs ~inputs:!inputs project;
       let units = Iarray.init (Array.length units) (fun i -> Option.get units.(i)) in
       Modules.publish ~interfaces:(Iarray.of_array interfaces) ~jobs ~fuel ~env ~abi:!abi ~roots:(List.rev !ir) ~oracle:!oracle ~inputs:!inputs ~output project units
   | _ when !ir <> [] -> failwith "--ir requires build"

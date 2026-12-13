@@ -16,5 +16,6 @@ type result = { env : Env.t; project : Project.t; stats : stats }
 
 val create : jobs:int -> fuel:int -> ?root:string -> ?prelude:string ->
   ?includes:string list -> ?roots:string list -> ?no_axioms:bool -> string -> t
-val check : ?validate:(Project.t -> Env.t -> unit) -> t -> result
+val check : ?validate_source:(inputs:string list -> Project.t -> unit) ->
+  ?validate:(Project.t -> Env.t -> unit) -> t -> result
 val reset : t -> unit

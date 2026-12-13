@@ -417,6 +417,10 @@ theorem selected (x : Nat) : tagged (marker 1) x = x + 1 := by simp
   rejects "@[simp, simp] theorem duplicate (n : Nat) : n + 0 = n := rfl";
   rejects "def bad : Bool → Except String Nat := .ok";
   rejects "def bad : Nat → Nat × Bool := .mk 1";
+  rejects "def escape (x : Option Nat) : Nat := if let some y := x then y else y";
+  rejects "def badFallback (x : Option Nat) : Nat := if let some y := x then y else true";
+  rejects "def noElse (x : Option Nat) : Nat := if let some y := x then y";
+  rejects "def unbound (x : Option Nat) : Option Nat := do if let some y := x then return y else return y";
   rejects "def missing {α} (x : Nat) := x";
   rejects "def bad (b : Bool) : Nat := nomatch b";
   rejects "instance : Nat := 4";

@@ -219,7 +219,8 @@
 (rule
  (alias oracle)
  (deps stock.py Stock.lean ../bridge/Replay.lean)
- (action (run python3 stock.py %{bin:leanox} --extensions %{exe:compare_extensions.exe})))
+ (action (run python3 stock.py %{bin:leanox} --extensions %{exe:compare_extensions.exe}
+              --headers %{exe:../tools/check_headers.exe} --batch-size 4)))
 
 (rule
  (alias oracle)
@@ -236,3 +237,8 @@
    (run lean ../proofs/Operators.lean)
    (run %{bin:leanox} native --oracle --no-axioms ../proofs/Operators.lean)
    (run python3 operators.py %{bin:leanox}))))
+
+(rule
+ (alias oracle)
+ (deps stock.py stock_plan.py)
+ (action (run python3 stock_plan.py %{bin:leanox} %{exe:../tools/check_headers.exe})))

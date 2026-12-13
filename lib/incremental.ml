@@ -83,7 +83,7 @@ let rebuild s project prelude_bytes decode previous =
                checked;axioms} in
   {result={env;project;stats};prelude_bytes;base;entries=cache.current;certificates}
 
-let check ?(validate=fun _ _ -> ()) s =
+let check ?validate_source ?(validate=fun _ _ -> ()) s =
   let files = match s.previous with None -> Names.empty | Some p -> p.result.project.files in
   let project = Project.load ~jobs:s.jobs ?root:s.root ~includes:s.includes ~previous:files s.path in
   let previous = Option.map (fun p -> p.prelude_bytes,p.base) s.previous in
@@ -100,6 +100,7 @@ let check ?(validate=fun _ _ -> ()) s =
         let stats = {p.result.stats with parsed=0;elaborated=0;checked=0} in
         {p with result={p.result with project;stats}}
     | _ -> rebuild s project prelude_bytes decode previous in
+  Option.iter (fun check -> check ~inputs:(List.map fst prelude_bytes.files) project) validate_source;
   validate project snapshot.result.env;
   s.previous <- Some snapshot;
   snapshot.result

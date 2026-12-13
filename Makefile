@@ -111,8 +111,10 @@ bench-derive: build
 
 .PHONY: check-stock
 STOCK_WORKERS ?= 1
+STOCK_BATCH ?= 1
+STOCK_SHARD ?= 1/1
 check-stock: build
-	python3 -B test/stock.py _build/default/bin/main.exe --full --jobs $(JOBS) --workers $(STOCK_WORKERS)
+	python3 -B test/stock.py _build/default/bin/main.exe --full --jobs $(JOBS) --workers $(STOCK_WORKERS) --batch-size $(STOCK_BATCH) --shard $(STOCK_SHARD)
 
 .PHONY: check-headers
 check-headers: build

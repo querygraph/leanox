@@ -314,6 +314,7 @@ let with_lifts syntax finish =
          | Some x -> visit x (fun x -> fields' (Some x) [] fields))
     | ListLit xs -> many xs (fun xs -> k (ListLit xs))
     | Anonymous xs -> many xs (fun xs -> k (Anonymous xs))
+    | Match (xs,alts) -> many xs (fun xs -> k (Match (xs,alts)))
     | Conditional (p,c,a,b) -> visit c (fun c -> k (Conditional (p,c,a,b)))
     | _ -> k t
   and many xs k = match xs with
@@ -468,6 +469,11 @@ let parse_alts st arity rhs =
     end
   in loop []
 
+(* Init.Notation.termIfLet expands to an ordered match. In a do
+   block the same rows carry statements until expand_do has assigned
+   their continuations, loop exits and mutable variables. *)
+let if_let_rows p yes no = [[p],yes; [Pattern ("_",[])],no]
+
 let rec term st =
   match peek st with
   | "return" -> ignore (pop st); do_return st
@@ -479,6 +485,12 @@ let rec term st =
   | "fun" | "λ" ->
       ignore (pop st);
       if peek st="|" then equation_body st else fun_binders st
+  | "if" when st.pos+1 < st.stop && (Iarray.get st.tokens (st.pos+1)).text="let" ->
+      st.pos <- st.pos+2;
+      let p = pattern st in need st ":=";
+      let value = term st in need st "then";
+      let yes = term st in need st "else";
+      Match ([value],if_let_rows p yes (term st))
   | "if" ->
       ignore (pop st);
       let proof =
@@ -603,6 +615,17 @@ and do_statements st =
     | "return" ->
         ignore (pop sub);
         next (Return (return_value sub))
+    | "if" when ahead ()="let" ->
+        sub.pos <- sub.pos+2;
+        let p = pattern sub in
+        let value =
+          if eat sub ":=" then term sub
+          else if peek sub="←" || peek sub="<-" then term sub
+          else error sub "expected := or ←" in
+        need sub "then";
+        let yes = do_statements sub in
+        let no = if eat sub "else" then do_statements sub else [] in
+        next (Switch (key,[value],if_let_rows p yes no))
     | "if" | "unless" ->
         let unless = pop sub = "unless" in
         let h = proof () in

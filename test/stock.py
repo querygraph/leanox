@@ -1,5 +1,6 @@
 """Check unmodified source files installed with the pinned Lean toolchain."""
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from hashlib import sha256
 from pathlib import Path
 import os
 from subprocess import CalledProcessError, STDOUT, check_output, run
@@ -83,6 +84,13 @@ files = [
     ("Init/Data/Iterators/Consumers/Monadic/Total", "--names", "Std.IterM.Total", "Std.IterM.Total.mk",
      "Std.IterM.Total.it", "Std.IterM.Total.rec", "Std.IterM.Total.recOn",
      "Std.IterM.Total.casesOn", "--bodies", *construction_names("Std.IterM.Total"), "Std.IterM.ensureTermination"),
+    ("Lean/Util/LakePath", "--option-callback", "Lean.determineLakePath"),
+    ("Lean/Elab/Tactic/VCGen/RuleCache", "Lean.Elab.Tactic.VCGen.mkBackwardRuleFromSpecCached",
+     "Lean.Elab.Tactic.VCGen.mkBackwardRuleForSplitCached", "Lean.Elab.Tactic.VCGen.mkLatticeOpRuleCached",
+     "Lean.Elab.Tactic.VCGen.mkFrameBackwardRuleCached"),
+    ("Lean/Meta/Tactic/Grind/ReflCmp", "Lean.Meta.Grind.getReflCmpThm?", "Lean.Meta.Grind.propagateReflCmp"),
+    ("Lean/Meta/Tactic/Grind/LawfulEqCmp", "Lean.Meta.Grind.getLawfulEqCmpThm?",
+     "Lean.Meta.Grind.propagateLawfulEqCmp"),
     ("Init/Data/Int/Repr", "--names", "Int.repr", "--bodies", "Int.instRepr"),
     ("Lean/Meta/Tactic/Grind/SynthInstance", "--names"),
     ("Lean/Meta/CheckTactic", "Lean.Meta.CheckTactic.matchCheckGoalType", "--bodies",
@@ -488,49 +496,104 @@ if "--coverage" in options:
     report(options[options.index("--coverage") + 1])
     sys.exit(0)
 
-def check_module(entry, env):
-    path, *names = entry
-    # Buffer one module at a time so parallel workers never interleave
-    # command diagnostics. Each stage has the same share of the budget.
-    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as log:
+
+def batches(entries, size, jobs):
+    if size == 1:
+        return [[entry] for entry in entries]
+
+    # Only siblings may share a build. If A transitively imports B, then
+    # adding B's source would shadow the installed dependency of A.
+    headers = (options[options.index("--headers") + 1] if "--headers" in options else
+               Path(checker).parent.parent / "tools/check_headers.exe")
+    graph = {}
+    for line in check_output([headers, str(jobs), root, "--imports"], text=True).splitlines():
+        name, *parents = line.split("\t")
+        graph[name] = parents
+
+    def closure(name):
+        seen = set()
+        todo = [name]
+        while todo:
+            path = todo.pop()
+            if path not in seen:
+                seen.add(path)
+                todo.extend(graph[path])
+        return seen
+
+    # Start with the largest dependency trees. Prefer candidates that
+    # reuse many imports and add few new ones to the current build.
+    pending = {entry[0]: entry for entry in entries}
+    if len(pending) != len(entries):
+        sys.exit("duplicate stock module")
+    deps = {name: closure(name) for name in pending}
+    result = []
+    while pending:
+        name = max(pending, key=lambda n: len(deps[n]))
+        group = [pending.pop(name)]
+        imports = set(deps[name])
+        while len(group) < size:
+            choices = (n for n in pending if n not in imports and
+                       all(item[0] not in deps[n] for item in group))
+            best = max(choices, key=lambda n: (len(imports & deps[n]), -len(deps[n])), default=None)
+            if best is None or not imports.intersection(deps[best]):
+                break
+            group.append(pending.pop(best))
+            imports.update(deps[best])
+        result.append(group)
+    return result
+
+
+def check_batch(group, env):
+    # Keep diagnostics together across parallel builds. A failed build
+    # invalidates the entire group. Report comparison errors individually.
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as log, tempfile.TemporaryDirectory() as temp:
         def execute(args):
             run(args, check=True, env=env, stdout=log, stderr=STDOUT)
 
-        error = None
+        base, out = Path(temp) / "src", Path(temp) / "out"
+        for path, *_ in group:
+            source = base / (path + ".lean")
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_bytes((root / "src/lean" / (path + ".lean")).read_bytes())
+        if len(group) > 1:
+            # The empty root drives discovery. The oracle still replays
+            # each named module in a fresh environment of its own imports.
+            source = base / "StockBatch.lean"
+            imports = "".join("import " + item[0].replace("/", ".") + "\n" for item in group)
+            source.write_text("module\nprelude\n" + imports, encoding="utf-8")
+
+        errors = {}
         try:
-            check_source(path, names, execute)
+            execute([checker, "build", "--oracle", "-R", base, "-I", lib, "-o", out, source])
         except CalledProcessError as exc:
-            error = str(exc)
+            print(exc, file=log, flush=True)
+            errors = {item[0]: "build failed" for item in group}
+        else:
+            for path, *names in group:
+                try:
+                    compare(path, names, out / (path + ".olean"), execute)
+                except CalledProcessError as exc:
+                    errors[path] = str(exc)
         log.seek(0)
-        return path, log.read(), error
+        return group, log.read(), errors
 
 
-def check_source(path, names, execute):
-    with tempfile.TemporaryDirectory() as directory:
-        # Keep the installed module name, including the project prefix
-        # used for generated names. Isolate the source so dependencies
-        # still resolve to the installed binary versions.
-        base = Path(directory) / "src"
-        source = base / (path + ".lean")
-        source.parent.mkdir(parents=True)
-        source.write_bytes((root / "src/lean" / (path + ".lean")).read_bytes())
-        out = Path(directory) / "out" / (path + ".olean")
-        execute([checker, "build", "--oracle", "-R", base, "-I", lib, "-o", Path(directory) / "out",
-             source])
-        if names[0] in ("--names", "--aliases"):
-            execute([extensions, names.pop(0), out, lib / (path + ".olean")])
-            if not names:
-                return
-        if names[0] in ("--defeq", "--helper", "--cases", "--convert"):
-            names.insert(1, path.replace("/", "."))
-        execute(["lean", "--run", Path(__file__).with_name("Stock.lean"),
+def compare(path, names, out, execute):
+    if names[0] in ("--names", "--aliases"):
+        execute([extensions, names.pop(0), out, lib / (path + ".olean")])
+        if not names:
+            return
+    if names[0] in ("--defeq", "--helper", "--cases", "--convert", "--option-callback"):
+        names.insert(1, path.replace("/", "."))
+    execute(["lean", "--run", Path(__file__).with_name("Stock.lean"),
              out, lib / (path + ".olean"), *names])
+
 
 def option(name, default):
     return int(options[options.index(name) + 1]) if name in options else default
 
 
-selected = files if "--full" in options else files[:24]
+selected = files if "--full" in options else files[:25]
 workers = option("--workers", 1)
 jobs = option("--jobs", os.cpu_count() or 1)
 if jobs < 1 or workers < 1:
@@ -540,18 +603,45 @@ for key in ("LEANOX_MAX_DOMAINS", "LEAN_NUM_THREADS"):
         jobs = min(jobs, int(os.environ[key]))
 if jobs < 1:
     sys.exit("domain and thread limits must be positive")
-workers = min(workers, jobs, len(selected))
+size = option("--batch-size", 1)
+if size < 1:
+    sys.exit("batch size must be positive")
+groups = batches(selected, size, jobs)
+if "--shard" in options:
+    # Partition *after* grouping so the hosts can have different budgets.
+    # Interleave the largest builds across hosts. Fingerprint the entire
+    # ordered plan so logs from incompatible splits are easy to spot.
+    try:
+        rank, count = map(int, options[options.index("--shard") + 1].split("/"))
+    except (IndexError, ValueError):
+        sys.exit("expected --shard INDEX/COUNT")
+    if not 1 <= rank <= count <= len(groups):
+        sys.exit(f"expected 1 <= shard index <= count <= {len(groups)} builds")
+    digest = sha256(repr(groups).encode()).hexdigest()
+    groups = groups[rank - 1::count]
+    selected = [entry for group in groups for entry in group]
+    print(f"Shard {rank}/{count}, {len(groups)} builds, {len(selected)} modules, plan {digest}",
+          file=sys.stderr, flush=True)
+if "--plan" in options:
+    for group in groups:
+        print("\t".join(entry[0] for entry in group))
+    sys.exit(0)
+
+workers = min(workers, jobs, len(groups))
 limit = str(jobs // workers)
 env = dict(os.environ, LEANOX_MAX_DOMAINS=limit, LEAN_NUM_THREADS=limit)
 failures = []
+index = 0
 with ThreadPoolExecutor(max_workers=workers) as pool:
-    results = [pool.submit(check_module, entry, env) for entry in selected]
-    for index, result in enumerate(as_completed(results), 1):
-        path, log, error = result.result()
+    results = [pool.submit(check_batch, group, env) for group in groups]
+    for result in as_completed(results):
+        group, log, errors = result.result()
         print(log, end="")
-        if error:
-            failures.append(path)
-            print(error)
-        print(f"[{index}/{len(selected)}] {path} {'FAILED' if error else 'passed'}", flush=True)
+        for path, *_ in group:
+            index += 1
+            if path in errors:
+                failures.append(path)
+                print(errors[path])
+            print(f"[{index}/{len(selected)}] {path} {'FAILED' if path in errors else 'passed'}", flush=True)
 if failures:
     sys.exit("Failed stock modules: " + ", ".join(sorted(failures)))

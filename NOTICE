@@ -94,7 +94,8 @@ Elab.Binders, Elab.BuiltinNotation and Init.Coe modules.
 
 The do elaborator references slean-elab-do/src/do_/basic.rs,
 slean-elab-do/src/builtin_do/{for_,if_,let_,match_}.rs and Lean 4.36.0's
-Elab.Do.Basic, Elab.BuiltinDo, Exception, Init.Data.Range.Basic and Init.Prelude. Instance
+Elab.Do.Basic, Elab.BuiltinDo, Parser.Do, Init.Notation, Exception,
+Init.Data.Range.Basic and Init.Prelude. Instance
 ordering, overload resolution and parent projections reference Lean's
 Meta.SynthInstance, Meta.DiscrTree, ResolveName and Structure modules.
 

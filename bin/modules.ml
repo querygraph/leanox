@@ -26,29 +26,6 @@ let rec remove path =
     Unix.rmdir path
   end else Sys.remove path
 
-(* Lean.findOLean resolves a whole package at once. When rebuilding a
-   module within an installed package, make its exact binary dependencies
-   visible under the staging root too. Only link individual input files,
-   never a writable shared directory. Cleanup uses lstat. *)
-let stage_dependencies (project:Project.t) inputs dir =
-  let roots = Iarray.fold_left (fun acc (src:Project.source) ->
-    Env.Names.add (Project.package src.module_name) () acc) Env.Names.empty project.sources in
-  let prefixes = List.filter_map (fun path ->
-    match Unix.realpath path with
-    | p -> Some (if p="/" then p else p ^ "/")
-    | exception Unix.Unix_error _ -> None) project.dirs in
-  List.iter (fun file ->
-    let rel = List.find_map (fun prefix ->
-      if not (String.starts_with ~prefix file) then None else
-      let n = String.length prefix in
-      let rel = String.sub file n (String.length file-n) in
-      let head = List.hd (String.split_on_char '/' rel) in
-      if Env.Names.mem (Project.package head) roots then Some rel else None) prefixes in
-    Option.iter (fun rel ->
-      let path = Filename.concat dir rel in
-      mkdir (Filename.dirname path);
-      if not (Sys.file_exists path) then Unix.symlink file path) rel) inputs
-
 let replay ~jobs (project:Project.t) dir =
   let env = Unix.environment () |> Array.to_list
     |> List.filter (fun s -> not (String.starts_with ~prefix:"LEAN_PATH=" s)) in
@@ -92,7 +69,7 @@ let publish ~interfaces ~jobs ~fuel ~env ~abi ~roots ~oracle ~output ~inputs (pr
     Olean_write.write ~interfaces ~jobs ~fuel ~env ~abi ~roots units paths;
     let elapsed = Unix.gettimeofday () -. start in
     if oracle then begin
-      stage_dependencies project inputs staging;
+      Frontend.stage_dependencies ~mkdir project inputs staging;
       replay ~jobs project staging
     end;
     let publish_start = Unix.gettimeofday () in

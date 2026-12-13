@@ -127,7 +127,34 @@ private partial def expandLocal (m : ModuleData) (e : Expr) (seen : List Name :=
       | _ => none
   return result
 
-private def compareDefEq (out original mod : String) (names : List String) (cases : Option Name := none) : IO Unit := do
+-- An if-let with a catch-all can compile to Lean's sparse matcher.
+-- For a final argument of type Option α → β, build a proof of
+-- equality for the full applications via congrArg and funext. The
+-- kernel checks both alternatives, with a symbolic payload for some.
+private def compareOptionCallback (env : Environment) (ty left right : Expr) : IO Unit := do
+  let .app f x := left | throw (IO.userError "expected an application")
+  let .app _ y := right | throw (IO.userError "expected an application")
+  let .ok arrow := Kernel.check env {} x | throw (IO.userError "invalid callback")
+  let .forallE _ opt result _ := arrow | throw (IO.userError "expected a function")
+  unless opt.isAppOfArity ``Option 1 && !result.hasLooseBVars do
+    throw (IO.userError "expected a nondependent Option callback")
+  let α := opt.appArg!
+  let one := Level.succ .zero
+  let lam := fun dom body => mkLambda `a .default dom body
+  let eq := fun t a b => mkApp3 (mkConst ``Eq [one]) t a b
+  let refl := fun a => mkApp2 (mkConst ``Eq.refl [one]) result (mkApp x a)
+  let motive := lam opt (eq result (mkApp x (mkBVar 0)) (mkApp y (mkBVar 0)))
+  let onNone := refl (mkApp (mkConst ``Option.none [.zero]) α)
+  let onSome := lam α (refl (mkApp2 (mkConst ``Option.some [.zero]) α (mkBVar 0)))
+  let cases := mkApp4 (mkConst ``Option.rec [.zero, .zero]) α motive onNone onSome
+  let ext := mkApp5 (mkConst ``funext [one, one]) opt (lam opt result) x y cases
+  let proof := mkApp6 (mkConst ``congrArg [one, one]) arrow ty x y f ext
+  let .ok actual := Kernel.check env {} proof | throw (IO.userError "invalid callback equality")
+  unless Kernel.isDefEqGuarded env {} actual (eq ty left right) do
+    throw (IO.userError "application equality does not match the two bodies")
+
+private def compareDefEq (out original mod : String) (names : List String) (cases : Option Name := none)
+    (callback := false) : IO Unit := do
   initSearchPath (← findSysroot)
   unless (← findOLean mod.toName) == (original : System.FilePath) do
     throw (IO.userError s!"unexpected reference module for {mod}")
@@ -143,7 +170,10 @@ private def compareDefEq (out original mod : String) (names : List String) (case
     unless Kernel.isDefEqGuarded env {} actual c.type do
       throw (IO.userError s!"expanded type mismatch for {name}")
     let w := w.instantiateLevelParams d.levelParams (c.levelParams.map mkLevelParam)
-    if let some family := cases then
+    if callback then
+      compareOptionCallback env c.type v w
+      IO.println s!"{name} equals the official definition by Option cases and funext"
+    else if let some family := cases then
       let count ← compareCases env family {} c.type v w []
       IO.println s!"{name} agrees in all {count} constructor combinations"
     else
@@ -200,7 +230,7 @@ def main (args : List String) : IO Unit := do
     | _ => pure args
   let args ← match args with
     | mode :: mod :: rest => do
-      if mode != "--defeq" && mode != "--cases" then pure args else
+      if !["--defeq", "--cases", "--option-callback"].contains mode then pure args else
         let (family, rest) ← if mode == "--cases" then do
           let id :: tail := rest | throw (IO.userError "expected an inductive name")
           pure (some id.toName, tail)
@@ -208,7 +238,7 @@ def main (args : List String) : IO Unit := do
         let names := rest.takeWhile (fun s => !s.startsWith "--")
         if names.isEmpty then throw (IO.userError "expected declaration names")
         for name in names do compareSignature out original name
-        compareDefEq out original mod names family
+        compareDefEq out original mod names family (mode == "--option-callback")
         match rest.drop names.length with
         | "--signatures" :: tail => pure tail
         | tail => pure tail

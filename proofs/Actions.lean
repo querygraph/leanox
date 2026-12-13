@@ -43,4 +43,23 @@ theorem continueSome (n y : Nat) :
 theorem continueNone (n : Nat) :
     choose false n none = none := rfl
 
+-- Distinguish an action that failed from a successful action whose
+-- result missed the pattern. Only the second case runs the fallback.
+def orElseSome {α : Type u} (action : Option (Option α)) (fallback : Option α) : Option α := do
+  if let some value ← action then return value
+  fallback
+
+theorem orElseSome_eq {α : Type u} (action : Option (Option α)) (fallback : Option α) :
+    orElseSome action fallback =
+      (match action with
+       | none => none
+       | some none => fallback
+       | some (some value) => some value) := by
+  cases action with
+  | none => rfl
+  | some result =>
+    cases result with
+    | none => rfl
+    | some value => rfl
+
 end ActionLaws

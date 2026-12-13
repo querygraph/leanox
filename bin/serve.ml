@@ -34,13 +34,13 @@ let run ~jobs ~fuel ~oracle ~no_axioms ~includes ~roots ?root ?prelude file =
     | Reset -> Incremental.reset session; ["ok",`Bool true]
     | (Check | Eval _ | Export) as op ->
         let emitted = ref [] in
-        let validate project env =
-          if oracle then Frontend.compare_source ~jobs project;
+        let validate_source = if oracle then Some (Frontend.compare_source ~jobs) else None in
+        let validate _project env =
           if oracle || op = Export then Frontend.temp ".ndjson" (fun path ->
             Out_channel.with_open_bin path (fun oc -> Emit.write ~jobs oc env);
             if oracle then Frontend.replay path;
             if op = Export then emitted := ["ndjson",`String (In_channel.with_open_bin path In_channel.input_all)]) in
-        let {Incremental.env;stats;_} = Incremental.check ~validate session in
+        let {Incremental.env;stats;_} = Incremental.check ?validate_source ~validate session in
         let result = match op with
           | Eval (name,args) -> ["value",`String (Kernel.evaluate ~fuel env name args)]
           | _ -> !emitted in
