@@ -235,6 +235,18 @@ instance totalPick {β : Type} [Pick β] [Score β] : Total where
   reject (fun () -> Incremental.check session);
   check_base "def result : Option Unit := do for x in [:3] do break" 2;
   check_base "def result := 0" 0;
+  (* Toggling a public import changes the helpers for Seal even though
+     the file's private environment still contains the same PUnit. *)
+  source "UnitBase" "module\nprelude\npublic inductive PUnit where | unit\n";
+  let visibility public =
+    entry ("module\nprelude\n" ^ (if public then "public " else "") ^
+           "import UnitBase\npublic inductive Seal where | mk\n");
+    check ();
+    let result = Incremental.check session in
+    require (result.stats.elaborated = 0) "unchanged module elaborated";
+    require (Env.Names.mem "Seal.casesOn" result.env.names = public)
+      "wrong casesOn visibility after import change" in
+  List.iter visibility [false;true;false];
   (* A user-supplied prelude can change without any source edits. *)
   let prelude = path "custom.ndjson" in
   let replace n =

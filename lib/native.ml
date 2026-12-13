@@ -793,7 +793,7 @@ let extend env ds =
     Names.add d.name d names) env.names ds in
   {env with names}
 
-let inductive ~fuel a env line (cmd : Parser.command) =
+let inductive ~support ~fuel a env line (cmd : Parser.command) =
   let open Parser in
   let group = cmd.inductives in
   let first = List.hd group in
@@ -868,7 +868,8 @@ let inductive ~fuel a env line (cmd : Parser.command) =
       (Recursor {params=num_params;indices=0;prefix=0;motives=0;minors=0;k=false;rules=[];all}) in
   let extras = ref [] and cursor = ref line in
   let auxiliary (d:Env.decl) = incr cursor; extras := {d with line= !cursor} :: !extras in
-  let (recursive,reflexive,nested),recs = Recursor.generate ~auxiliary ~construct:No_confusion.generate c all in
+  let (recursive,reflexive,nested),recs = Recursor.generate ~auxiliary
+      ~cases_on:support.No_confusion.cases_on ~construct:(No_confusion.generate support) c all in
   let types = List.map (fun (d:Env.decl) -> match d.kind with
     | Inductive k -> {d with kind=Inductive {k with recursive;reflexive;nested}}
     | _ -> assert false) types in
@@ -1144,6 +1145,7 @@ type output = {
 
 type entry = {
   syntax : Parser.command;
+  support : No_confusion.support option;
   locals : Section.t;
   reads : Reads.t;
   output : output;
@@ -1186,7 +1188,7 @@ let label_declarations (cmd:Parser.command) ds =
     if cmd.inductives<>[] && String.ends_with ~suffix:"._default" d.name then d
     else {d with labels=fill d.ty (names cmd d)}) ds
 
-let run_command ~origin ~fuel ~base ~count env (cmd:Parser.command) vs index line old_type =
+let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs index line old_type =
   let a = { (arena ~shared:true) with next=base+index;step=count } in
   (match vs with (_,_,x)::_ -> a.locals <- x.top | [] -> ());
   let cmd = Auto_bound.fields env line {cmd with scope=Auto_bound.levels vs cmd} in
@@ -1208,7 +1210,7 @@ let run_command ~origin ~fuel ~base ~count env (cmd:Parser.command) vs index lin
         let c = { (checker ~fuel env header) with a } in
         [],Section.add c (fun ctx -> elab cmd.scope c ctx None) vs cmd
     | [] -> declaration ~origin ~fuel ~old_type a env line vs cmd,[]
-    | _ -> inductive ~fuel a env line cmd,[] in
+    | _ -> inductive ~support:(Option.get support) ~fuel a env line cmd,[] in
   (* The final kernel sees a flattened environment. Check every generated
      edge here too, before a sibling can supply a missing constant. Record
      these lookups for reuse after edits to the source import graph. *)
@@ -1229,11 +1231,11 @@ let run_command ~origin ~fuel ~base ~count env (cmd:Parser.command) vs index lin
     | _ -> declarations in
   {declarations;context;allocation={start=base+index;stride=count;last=a.next}}
 
-let cached_command cache path j env (cmd:Parser.command) vs line run =
+let cached_command ~support cache path j env (cmd:Parser.command) vs line run =
   let key = path,cmd.name,(if cmd.kind = "variable" then j else -1) in
   let syntax = {cmd with line=0} in
   let prior = Hashtbl.find_opt cache.previous key in
-  let matches old = old.locals == vs && Reads.valid env line old.reads in
+  let matches old = old.locals == vs && old.support = support && Reads.valid env line old.reads in
   match prior with
   | Some old when syntax = old.syntax && matches old ->
       let output = old.output in
@@ -1255,7 +1257,7 @@ let cached_command cache path j env (cmd:Parser.command) vs line run =
           when Reads.same_output previous.allocation output.allocation d fresh ->
             {output with declarations=[{d with line}]}
         | _ -> output in
-      output,Some (key,{syntax;locals=vs;reads;output},false)
+      output,Some (key,{syntax;support;locals=vs;reads;output},false)
 
 let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
   let sources = project.sources in
@@ -1352,11 +1354,18 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
       let results = Parallel.init ~pool ~jobs ~grain:1 (Iarray.length tasks) (fun slot ->
         let i,j,env,(cmd:Parser.command),vs,index,line = Iarray.get tasks slot in
         let path = (Iarray.get sources i).path in
-        let run env = run_command ~origin ~fuel ~base:base.last_id ~count env cmd vs index line in
+        let support = match cmd.inductives with
+          | [] -> None
+          | _::rest ->
+              let view = match states.(i).exported with
+                | Some iface when cmd.scope.public -> iface
+                | _ -> env in
+              Some (No_confusion.support ~mutual:(rest<>[]) view) in
+        let run env = run_command ~support ~origin ~fuel ~base:base.last_id ~count env cmd vs index line in
         let output,saved =
           try match cache with
             | None -> run env None,None
-            | Some cache -> cached_command cache path j env cmd vs line run
+            | Some cache -> cached_command ~support cache path j env cmd vs line run
           with Failure msg -> fail "%s:%d: %s: %s" path cmd.line cmd.name msg
         in
         let cmd = if Parser.anonymous cmd then

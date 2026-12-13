@@ -206,7 +206,7 @@ let analyze c all =
   main,ps,Dynarray.to_array families,Dynarray.to_array cases,
     (!recursive,!reflexive,nested)
 
-let generate ?auxiliary ?construct c all =
+let generate ?auxiliary ?(cases_on=false) ?construct c all =
   let main,ps,fs,cases,flags = analyze c all in
   let universe = fs.(0).universe in
   let large =
@@ -274,7 +274,7 @@ let generate ?auxiliary ?construct c all =
         (app c f.rec_name rec_levels (prefix @ last));
       (* Other families of a mutual block have constant unit motives.
          No additional elimination principle is assumed. *)
-      if Array.length fs = 1 || (Names.mem "PUnit" c.env.names && Names.mem "PUnit.unit" c.env.names) then begin
+      if cases_on then begin
         let unit_ty = mk c (Const ("PUnit",[level])) in
         let dummy = mk c (Const ("PUnit.unit",[level])) in
         let motives' = Array.mapi (fun j (g:family) ->

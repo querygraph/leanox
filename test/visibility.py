@@ -138,6 +138,22 @@ public def sealedChoice (a : Switch) := aux a where aux (x : Switch) := x
     if mode == "native":
         return
 
+    # The private family can always use PUnit from the private view.
+    # Public families generate casesOn only when PUnit is exported.
+    lib = Path(run("lean", "--print-prefix")) / "lib" / "lean"
+    for visibility in ("", "public "):
+        for family in ("Seal", "Internal"):
+            reject = not visibility and family == "Seal"
+            probe.write_text(f"""module
+prelude
+{visibility}import Init.Prelude
+public inductive Seal where | mk
+private inductive Internal where | mk
+private noncomputable def probe := @{family}.casesOn.{{1}}
+""")
+            run(checker, "native", "-I", lib, probe, reject=reject)
+            run("lean", probe, reject=reject)
+
     client.write_text("""module
 public import Inspect
 public meta import Inspect

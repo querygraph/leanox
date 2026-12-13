@@ -54,8 +54,31 @@ let rec transport c v xs ys eqs target base =
 let prime = List.map (fun s -> s ^ "'")
 let eq_label n i = if n=1 then "eq" else "eq_" ^ string_of_int (i+1)
 
-let generate c add params (f:Recursor.family) (cases:Recursor.case list) =
-  let available name = Option.is_some (Env.find c.env name) in
+(* Lean.Elab.MutualInductive.mkAuxConstructions queries the exporting
+   environment for a public family. Retain just the decisions as cache
+   inputs, since an import can change visibility without changing the
+   environment used to elaborate the constructors. *)
+type support = {
+  cases_on : bool;
+  ctor_idx : bool;
+  ctor_elim : bool;
+  confusion : bool;
+  enum : bool;
+  sparse : bool;
+}
+
+let support ~mutual env =
+  let has name = Names.mem name env.names in
+  let all = List.for_all has in
+  { cases_on = has "PUnit" && (not mutual || has "PUnit.unit");
+    ctor_idx = has "Nat";
+    ctor_elim = all ["Nat";"Nat.ble";"cond";"Eq";"Eq.symm";"Eq.ndrec";
+                     "PULift";"PULift.up";"PULift.down"];
+    confusion = all ["PUnit";"Eq";"HEq";"Eq.ndrec";"eq_of_heq";"heq_of_eq";"id"];
+    enum = all ["Nat";"noConfusionEnum";"noConfusionTypeEnum"];
+    sparse = all ["dite";"Nat.decEq";"Not"] }
+
+let generate support c add params (f:Recursor.family) (cases:Recursor.case list) =
   let a = c.a and owner = f.owner and us = f.levels in
   let name = owner.name and ps = f.arguments in
   let n = List.length ps and m = List.length f.indices in
@@ -68,7 +91,7 @@ let generate c add params (f:Recursor.family) (cases:Recursor.case list) =
          line=owner.line;kind=Definition (rank,lam args rhs);synth_order=[]} in
   let index = name ^ ".ctorIdx" and elim = name ^ ".casesOn" in
   let one = Level.Succ Level.Zero in
-  if available "Nat" then begin
+  if support.ctor_idx then begin
     let ty = const c "Nat" in
     let rhs = match cases with
       | [_] -> nat c Z.zero
@@ -78,11 +101,9 @@ let generate c add params (f:Recursor.family) (cases:Recursor.case list) =
           app elim (one::us) (ps @ [lam last ty] @ last @ alts) in
     define index owner.params (owner.labels @ ["_"]) (hidden (n+m)) xs ty 1 rhs
   end;
-  let has_elim = List.length cases>1 &&
-    List.for_all available ["Nat";"Nat.ble";"cond";"Eq";"Eq.symm";"Eq.ndrec";
-                            "PULift";"PULift.up";"PULift.down"] in
+  let has_elim = List.length cases>1 && support.ctor_elim in
   if has_elim then Ctor_elim.generate c add params f cases;
-  if List.for_all available ["PUnit";"Eq";"HEq";"Eq.ndrec";"eq_of_heq";"heq_of_eq";"id"] then begin
+  if support.confusion then begin
     let v = Level.Param (List.hd params) in
     let levels = v::us and sort_v = mk c (Sort v) in
     let p = var sort_v in
@@ -92,7 +113,7 @@ let generate c add params (f:Recursor.family) (cases:Recursor.case list) =
     let enum = n=0 && m=0 && cases<>[] &&
       List.for_all (fun (k:Recursor.case) -> k.fields=[]) cases &&
       (match owner.kind with Inductive {all=[_];_} -> true | _ -> false) &&
-      available "Nat" && available "noConfusionEnum" && available "noConfusionTypeEnum" in
+      support.enum in
     if enum then begin
       let ty = local_type f.major in
       let x = f.major and y = var ty in
@@ -127,8 +148,7 @@ let generate c add params (f:Recursor.family) (cases:Recursor.case list) =
         let refls = List.map (fun (x,_,e) -> refl c e x) fields in
         k,zs,cont,refls) cases in
       let split ps last = app elim (Level.Succ v::us) (ps @ [lam last sort_v] @ last) in
-      let linear = has_elim && List.length rows>2 &&
-        List.for_all available ["dite";"Nat.decEq";"Not"] in
+      let linear = has_elim && List.length rows>2 && support.sparse in
       let inner = lazy (split qs right) in
       let defaults = lazy (List.map (fun (_,zs,_,_) -> lam zs p) rows) in
       let idx = app index us ys in

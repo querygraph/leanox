@@ -181,6 +181,9 @@ files = [
     ("Lean/Meta/CheckTactic", "Lean.Meta.CheckTactic.matchCheckGoalType", "--bodies",
      "Lean.Meta.CheckTactic.mkCheckGoalType"),
     # All 45 signatures, the four constructions, all 33 instances and the export.
+    ("Lean/Server/Test/Refs", "--names", *members("Lean.Server.Test.Refs", "Test6 Test6.mk Test6.rec"),
+     "--bodies", "LeanServerTestRefsTest0", "Lean.Server.Test.LeanServerTestRefsTest0'",
+     *members("Lean.Server.Test.Refs", "Test1 Test2 Test3 Test4 Test5 Test6.recOn test7 test8 test9 test10")),
     ("Lean/Server/FileSource", "--names", "Lean.Lsp.CompletionItem.getFileSource!",
      *("Lean.Lsp.FileSource" + suffix for suffix in
        ("", ".casesOn", ".fileSource", ".mk", ".mk._flat_ctor", ".rec", ".recOn")),

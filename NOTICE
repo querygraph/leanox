@@ -147,3 +147,5 @@ and Lean 4.36.0's Lean.Parser.StrInterpolation and Init.Meta.Defs.
 Dependent match generalization references slean-elab/src/match_elab.rs,
 slean-meta/src/generalize_vars.rs and Lean 4.36.0's Lean.Elab.Match,
 Lean.Meta.GeneralizeVars and Lean.Elab.BuiltinDo.Match.
+Inductive helper availability follows Lean.Elab.MutualInductive's
+mkAuxConstructions and Lean.Meta.Constructions.CtorIdx.
