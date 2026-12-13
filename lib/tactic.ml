@@ -9,7 +9,26 @@ let equality c ty =
   | Const ("Eq",[u]),[a;x;y] -> u,a,x,y
   | _ -> fail "rw expects an equality proof, found %s" (show ty)
 
-type rule = Proof of Term.t | Lemma of Env.decl * Term.t list
+type rule = Proof of Term.t | Lemma of Env.decl * (int * Term.t) list
+
+(* A partial application such as eq_comm (a := 0) leaves the other
+   implicit arguments for the rewrite site. Preserve binder positions,
+   even when the given arguments skip over implicit parameters. *)
+let partial_rule d synth args =
+  let named,args = Parser.arguments args in
+  let rec supply i kinds labels named args ty =
+    if named=[] && args=[] then [] else
+    match ty.node with
+    | Pi (_,body) ->
+        let kind,kinds = Env.next_binder kinds in
+        let given,labels,named = Parser.next_argument labels named in
+        let rest args = supply (i+1) kinds labels named args body in
+        (match given,kind,args with
+         | Some t,_,_ -> (i,synth t)::rest args
+         | None,Explicit,t::ts -> (i,synth t)::rest ts
+         | _ -> rest args)
+    | _ -> fail "invalid rewrite arguments of %s" d.Env.name in
+  Lemma (d,supply 0 d.binders d.labels named args d.ty)
 
 (* A conditional simp theorem may bind a value only through a premise
    such as f a = some b. Infer b when one side reduces to a constructor,
@@ -60,6 +79,39 @@ let discharge ~premises c ctx (s:Constraints.constraints) =
         fill rest xs in
   fill s.d.binders s.vars
 
+(* Solve higher-order patterns under binders, such as p x in
+   exists_eq_right. A solution may mention the local context outside
+   the pattern and only the distinct bound arguments supplied to p.
+   Recheck the entire instantiated theorem before accepting a rewrite. *)
+let collect_predicates c (s:Constraints.constraints) pattern actual =
+  let outer = c.a.locals in
+  let rec telescope = function
+    | [] -> true
+    | x::xs ->
+        not (List.exists (fun y -> x==y || Unify.occurs y (local_type x)) xs)
+        && telescope xs in
+  let rec visit bound pat value =
+    tick c;
+    match pat.node,value.node with
+    | Lam (_,p),Lam (dom,v) | Pi (_,p),Pi (dom,v) ->
+        let x = fresh c.a dom in
+        visit (x::bound) (inst c.a p x) (inst c.a v x)
+    | App (f,x),_ ->
+        let head,args = spine pat in
+        if bound<>[] && List.exists ((==) head) s.vars then begin
+          if Unify.find s.values head=None &&
+             List.for_all (fun t -> List.exists ((==) t) bound) args &&
+             telescope args
+          then begin
+            let fn = close c.a ~lambda:true args value in
+            if fn.top<=outer then Application.collect s head fn
+          end
+        end else (match value.node with
+          | App (g,y) -> visit bound f g; visit bound x y
+          | _ -> ())
+    | _ -> () in
+  visit [] pattern actual
+
 (* A bare polymorphic theorem such as List.all_append may determine
    every implicit argument only after a rewrite occurrence is chosen. *)
 let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backward proof goal =
@@ -99,6 +151,7 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
               let possible = if head=name then len=arity else
               (match head,name with
                | ("HAdd.hAdd" | "Add.add" | "Nat.add"),("HAdd.hAdd" | "Add.add" | "Nat.add")
+               | ("HMul.hMul" | "Mul.mul" | "Nat.mul"),("HMul.hMul" | "Mul.mul" | "Nat.mul")
                | ("Max.max" | "Nat.max"),("Max.max" | "Nat.max") -> len>=2
                | _ -> false) in
               possible && List.for_all (fun (i,n) ->
@@ -121,7 +174,8 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
           | Proof proof ->
               let assignments = Unify.solve c vars [] pattern candidate in
               apps c.a proof (List.map (Unify.get assignments) vars)
-          | Lemma (d,[]) when d.params=[] ->
+          | Lemma (d,[]) when d.params=[] &&
+              (match pattern.node with Pi _ | Lam _ -> false | _ -> true) ->
               (* Monomorphic rules can match a definitionally equal head,
                  such as Nat.add against a specialized HAdd.hAdd. *)
               let s = Application.start c d [] in
@@ -138,17 +192,12 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
               let s = Application.start c d [] in
               s.vars <- vars;
               Application.collect s pattern candidate;
-              let rec supply kinds xs args = match xs,args with
-                | _,[] -> ()
-                | [],_ -> raise Unify.Mismatch
-                | x::xs,v::vs ->
-                    let k,ks = Env.next_binder kinds in
-                    if k <> Env.Explicit then supply ks xs args else begin
-                      Application.collect s (local_type x) (infer c true v);
-                      s.values <- (x,v)::s.values;
-                      supply ks xs vs
-                    end in
-              supply d.binders vars supplied;
+              if List.exists (fun x -> Unify.find s.values x=None) vars then
+                collect_predicates c s pattern candidate;
+              List.iter (fun (i,v) ->
+                let x = match List.nth_opt vars i with Some x -> x | None -> raise Unify.Mismatch in
+                Application.collect s (local_type x) (infer c true v);
+                s.values <- (x,v)::s.values) supplied;
               complete s;
               let args = List.map (Unify.get s.values) vars in
               let us = Application.levels s in
@@ -166,7 +215,7 @@ let specialize_rule ?(root_only=false) ?instances ?conditions ?accept c ~backwar
           let lhs,rhs = if backward then y,x else x,y in
           if not (test candidate lhs rhs) then raise Unify.Mismatch) accept;
         Some (candidate,p,u,a,x,y)
-      with Unify.Mismatch | Failure _ when c.fuel>0 ->
+      with Unify.Mismatch | Failure _ when c.fuel >= 0 ->
         if root_only then None else
         let next x y = match search x with None -> search y | ok -> ok in
         match candidate.node with
@@ -447,44 +496,85 @@ let try_rule c ctx ~context ~root_only ~backward ~perm rule goal =
        if defeq c target y then Some (Unfold (target,y)) else None)
   with Failure _ when c.fuel>0 -> None
 
-(* Open a lambda only for a rule on its entire body. Close both the
-   result and its proof before transport so no fresh local can escape. *)
-let pointwise c ctx erased goal t =
+(* Simplify an open body with one fresh local. For a rewrite below
+   its root, congrArg first lifts the equality through the surrounding
+   expression. Close the proof over the local before transport in the
+   outer goal. Never use a nondependent congruence at a dependent type. *)
+let pointwise c ~search goal t =
   match t.node with
-  | Lam (dom,body) when t.loose=0 && body.loose<>0 ->
+  | (Lam (dom,body) | Pi (dom,body)) when t.loose=0 && body.loose<>0 ->
       let x = fresh c.a dom in
       let term = inst c.a body x in
-      let f,args = spine term in
-      let lift (extra,(_,name,kind)) = match kind with
-        | Env.SimpTheorem k when extra=0 && not (List.mem k.origin erased) ->
-            let lemma = Lemma (lookup c name,[]) in
-            (match try_rule c ctx ~context:term ~root_only:true ~backward:false ~perm:k.perm lemma term with
-             | Some (Rewrite (_,p,v,ty,_,rhs)) ->
-                 (try
-                    let lam = close c.a ~lambda:true [x] in
-                    let g = lam rhs in
-                    let u = sort c (infer c true dom) in
-                    let proof = Recursor.app c "funext" [u;v] [dom;lam ty;t;g;lam p] in
-                    let w,a,_,_ = equality c (infer c true proof) in
-                    ignore (infer c true (replace c t (fresh c.a a) goal));
-                    Some (Rewrite (t,proof,w,a,t,g))
-                  with Failure _ when c.fuel>0 -> None)
-             | _ -> None)
-        | _ -> None in
-      List.find_map lift (Simp_index.candidates c f args)
+      let lam b = close c.a ~lambda:true [x] b in
+      let rebuild rhs = match t.node with
+        | Pi _ -> close c.a ~lambda:false [x] rhs
+        | _ -> lam rhs in
+      (try match search term with
+       | None -> None
+       | Some (Unfold (target,rhs)) ->
+           Some (Unfold (t,rebuild (replace c target rhs term)))
+       | Some (Rewrite (target,p,u,a,l,r)) ->
+           let ty = infer c true term in
+           let v = sort c (infer c true ty) in
+           let p = if target==term then p else
+             let z = fresh c.a a in
+             let f = close c.a ~lambda:true [z] (replace c target z term) in
+             Recursor.app c "congrArg" [u;v] [a;ty;l;r;f;p] in
+           let rhs = replace c target r term in
+           let g = rebuild rhs in
+           let level = sort c (infer c true dom) in
+           let proof = match t.node with
+             | Pi _ -> Recursor.app c "forall_congr" [level] [dom;lam term;lam rhs;lam p]
+             | _ -> Recursor.app c "funext" [level;v] [dom;lam ty;t;g;lam p] in
+           let w,a,left,right = equality c (infer c true proof) in
+           if not (defeq c left t && defeq c right g) then None else begin
+             ignore (infer c true (replace c t (fresh c.a a) goal));
+             Some (Rewrite (t,proof,w,a,t,g))
+           end
+       with Failure _ when c.fuel>0 -> None)
+  | _ -> None
+
+(* Lean.Meta.Tactic.Simp.BuiltinSimprocs.Nat.reduceBinPred. Restrict
+   evaluation to literals. Use the actual decision procedure and require
+   its result to compute by reflexivity, including for custom instances. *)
+let numeric_predicate c ctx goal t f args =
+  let literal t = match spine t with
+    | {node=Nat _;_},[] | {node=Const ("Nat.zero",_);_},[] -> true
+    | {node=Const ("OfNat.ofNat",_);_},[_;{node=Nat _;_};_] -> true
+    | _ -> false in
+  match f.node,args with
+  | (Const (("Eq"|"Ne"),_),[{node=Const ("Nat",_);_};x;y]
+    | Const (("LT.lt"|"LE.le"|"GT.gt"|"GE.ge"),_),[{node=Const ("Nat",_);_};_;x;y])
+    when t.loose=0 && literal x && literal y ->
+      (try
+         let inst = Application.instance c ctx (mk c (App (const c "Decidable",t))) in
+         let decision = Recursor.app c "Decidable.decide" [] [t;inst] in
+         let b = whnf c decision in
+         let suffix = match b.node with
+           | Const ("Bool.true",_) -> "true"
+           | Const ("Bool.false",_) -> "false"
+           | _ -> fail "stuck decision" in
+         let refl = Recursor.app c "Eq.refl" [Level.Succ Zero] [const c "Bool";b] in
+         let h = Recursor.app c ("of_decide_eq_" ^ suffix) [] [t;inst;refl] in
+         let p = Recursor.app c ("eq_" ^ suffix) [] [t;h] in
+         try_rule c ctx ~context:goal ~root_only:true ~backward:false ~perm:false (Proof p) t
+       with Failure _ when c.fuel>0 -> None)
   | _ -> None
 
 (* Search only the buckets of heads actually present. Try post-rules
    after the children and before unfolding the definition. Do not open
    a binder and then use its local in a proof outside its scope. *)
-let indexed c ctx erased goal =
+let indexed c ctx ~only ~search erased goal =
+  (* An outer reduction can discard a large motive or continuation.
+     Open binders only once the closed terms have stopped changing. *)
+  let binders = ref [] in
   let seen = Ids.create 32 in
   let rec visit t =
     if Ids.mem seen t.id then None else begin
       Ids.add seen t.id ();
       tick c;
       let f,args = spine t in
-      let rules = if t.loose=0 then Simp_index.candidates c f args else [] in
+      let rules = if not only && t.loose=0 then Simp_index.candidates c f args else [] in
       let phase post =
         List.find_map (fun (extra,(_,id,kind)) ->
           match kind with
@@ -513,14 +603,30 @@ let indexed c ctx erased goal =
           match List.find_map visit children with
           | Some _ as step -> step
           | None ->
-              match if t.loose=0 then Equation.reduce_step c f args else None with
+              let reduction = if t.loose<>0 then None else
+                match f.node,args with
+                | Lam _,_::_ -> Some (beta c.a f args)
+                | Let (_,v,b),_ -> Some (apps c.a (inst c.a b v) args)
+                | _ when only -> None
+                | _ -> Equation.reduce_step c f args in
+              match reduction with
               | Some v -> Some (Unfold (t,v))
               | None ->
                   match phase true with
                   | Some _ as step -> step
-                  | None -> pointwise c ctx erased goal t
+                  | None ->
+                      match if only then None else numeric_predicate c ctx goal t f args with
+                      | Some _ as step -> step
+                      | None ->
+                          (match t.node with
+                           | (Lam (_,b) | Pi (_,b)) when t.loose=0 && b.loose<>0 ->
+                               binders := t::!binders
+                           | _ -> ());
+                          None
     end in
-  visit goal
+  match visit goal with
+  | Some _ as step -> step
+  | None -> List.find_map (pointwise c ~search goal) (List.rev !binders)
 
 (* For a hypothesis the proof flows forward, whereas a simplified
    target consumes the proof of the new goal on the way back. *)
@@ -551,25 +657,36 @@ let simplify c ctx ~only ~resolve ~synth ids hyp goal finish =
          | Some h -> local backward h
          | None -> global backward (lookup c (resolve id)))
     | Use (backward,t) ->
-        let h = synth t in
-        ignore (infer c true h);
-        if backward then Option.iter (fun name -> erased := name :: !erased)
-          (Application.head_name h);
-        local backward h) ids;
+        match synth t with
+        | h ->
+            ignore (infer c true h);
+            if backward then Option.iter (fun name -> erased := name :: !erased)
+              (Application.head_name h);
+            local backward h
+        | exception (Failure _ as ex) when c.fuel>0 ->
+            let rec head args = function
+              | Parser.Apply (f,x) -> head (x::args) f
+              | Ref (id,[]) when not (List.mem_assoc id ctx) && args<>[] ->
+                  let d = lookup c (resolve id) in
+                  if backward then erased := d.name :: !erased;
+                  add backward (partial_rule d synth args)
+              | _ -> raise ex in
+            head [] t) ids;
   if not only then List.iter (fun id ->
     if not (List.mem id !erased) then Option.iter (global false) (Env.find c.env id))
     ["Nat.zero_max";"Nat.max_self";"Nat.add_zero";"Nat.zero_add";"ite_self"];
   let rules = List.rev !lemmas in
+  let rec search goal =
+    let attempt (backward,perm,rule) =
+      try_rule c ctx ~context:goal ~root_only:false ~backward ~perm rule goal in
+    match List.find_map attempt rules with
+    | None when not only || rules<>[] -> indexed c ctx ~only ~search !erased goal
+    | other -> other in
   let rec simplify depth hyp goal =
     if depth>256 then fail "simp exceeded rewrite limit";
     (* Rewrites may expose fresh calls to a listed definition. *)
     let goal = List.fold_right (fun d t -> equation c d ~all:true t) !defs goal in
-    let attempt (backward,perm,rule) =
-      try_rule c ctx ~context:goal ~root_only:false ~backward ~perm rule goal in
-    let step = match List.find_map attempt rules with
-      | None when not only -> indexed c ctx !erased goal
-      | other -> other in
-    match step with
+    match search goal with
     | None -> finish hyp goal
     | Some (Unfold (target,v)) ->
         simplify (depth+1) hyp (replace c target v goal)

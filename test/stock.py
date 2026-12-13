@@ -81,6 +81,14 @@ files = [
      "Fin.val_min", "Fin.val_max"),
     ("Init/Data/Nat/Order", "Nat.instIsLinearOrder", "Nat.instLawfulOrderLT",
      "Nat.instLawfulOrderMin", "Nat.instLawfulOrderMax"),
+    ("Init/Data/List/Nat/Prod", "--names", "--convert",
+     *members("List", "prod_append_nat prod_replicate_nat prod_eq_foldl_nat"), "--signatures",
+     *members("List", "prod_eq_zero_iff_exists_zero_nat prod_pos_iff_forall_pos_nat prod_reverse_nat")),
+    ("Init/Data/Vector/Nat", "--names", "--convert",
+     *members("Vector", "sum_append_nat sum_replicate_nat sum_eq_foldl_nat "
+              "prod_append_nat prod_replicate_nat prod_eq_foldl_nat"), "--signatures",
+     *members("Vector", "sum_pos_iff_exists_pos_nat sum_eq_zero_iff_forall_eq_nat sum_reverse_nat "
+              "prod_pos_iff_forall_pos_nat prod_eq_zero_iff_exists_zero_nat prod_reverse_nat")),
     ("Init/Data/Nat/Package", "Nat.instLawfulOrderBEq"),
     ("Init/Data/String/Lemmas/Hashable", "String.hash_eq", "String.Slice.hash_eq",
      "String.Slice.instLawfulHashable"),
@@ -709,7 +717,7 @@ def option(name, default):
     return int(options[options.index(name) + 1]) if name in options else default
 
 
-selected = files if "--full" in options else files[:27]
+selected = files if "--full" in options else files[:29]
 workers = option("--workers", 1)
 jobs = option("--jobs", os.cpu_count() or 1)
 if jobs < 1 or workers < 1:

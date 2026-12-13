@@ -53,6 +53,22 @@ def test(root):
 
     lib = Path(run("lean", "--print-prefix")) / "lib/lean"
     env = dict(os.environ, LEAN_PATH=str(out))
+    binders = source / "BinderChecks.lean"
+    good = Path("data/BinderChecks.lean").read_text()
+    binders.write_text(good)
+    run("lean", binders)
+    build = [checker, "build", "-I", lib, "-o", root / "binders"]
+    run(*build, "--oracle", binders)
+    # Reject variable capture, an unlisted simp rule and a mismatched named argument.
+    for before, after, theorem in [
+        ("f (x + 1) (y + 1)", "f (y + 1) (x + 1)", "nested"),
+        ("simp only [slide]", "simp only [Nat.add_zero]", "nested"),
+        ("a := (0", "a := (1", "viaPartial"),
+    ]:
+        assert before in good
+        binders.write_text(good.replace(before, after, 1))
+        run(*build, binders, error=f"{theorem}: simp left an unsolved goal")
+
     sums = source / "Sums.lean"
     sums.write_text("""prelude
 import Init.Core

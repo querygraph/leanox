@@ -59,6 +59,9 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
     | Some t -> t
     | None -> fail "an expected type is required here"
   in
+  let restore = function
+    | Some r -> let previous = !r in (fun () -> r := previous)
+    | None -> fun () -> () in
   let global ?receiver ?(explicit=false) ?(complete=false) expected name us args =
     let d = lookup c name in
     let us = match c.decl.kind,d.kind with
@@ -66,13 +69,19 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
           List.map (fun p -> Level.Param p) d.params
       | _ -> us in
     let synth hints = elab ?call ~hints c ctx None in
-    Application.elaborate c ctx ~synth ~check ~expected ?monad ?residual ?receiver ~complete ~explicit d us args in
+    let apply d = Application.elaborate c ctx ~synth ~check ~expected ?monad ?residual
+        ?receiver ~complete ~explicit d us args in
+    if name<>"HAppend.hAppend" || explicit || us<>[] || receiver<>None || List.length args<>2
+    then apply d else
+    (* Try heterogeneous dispatch first. The default Append bridge
+       constrains both inputs to the result type. Retry with that
+       information for [] and coercions such as String to Format. *)
+    let goals = restore pending and labels = restore residual in
+    try apply d with Failure _ when c.fuel>0 ->
+      goals (); labels (); apply (lookup c "Append.append") in
   let overloaded id names args =
     (* Trial applications share the step budget, but each must see the
        same unconsumed goals and partial-application metadata. *)
-    let restore = function
-      | Some r -> let previous = !r in (fun () -> r := previous)
-      | None -> fun () -> () in
     let goals = restore pending and labels = restore residual in
     let accepts name =
       Fun.protect ~finally:(fun () -> goals (); labels ()) (fun () ->
@@ -685,7 +694,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
                   | exception (Failure _ as ex) when c.fuel>0 ->
                       match unapply [] p with
                       | Ref (s,[]),args when local ctx s=None && resolve s<>None ->
-                          Tactic.Lemma (lookup c (required s),List.map synth args)
+                          Tactic.partial_rule (lookup c (required s)) synth args
                       | _ -> raise ex in
             match rule with
             | Lemma (({kind=Definition _;_} as d),[]) when not backward ->

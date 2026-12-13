@@ -257,7 +257,19 @@ let default c dom =
 
 (* Keep the direct natural-number path after overload resolution.
    The shortcut is conditional on conversion, including the dictionary. *)
-let specialize_nat c name fn =
+let specialize_method c name fn =
+  (* Preserve heterogeneous dispatch for ++. The ordinary Append bridge
+     can be projected early, so lowering only needs the original method. *)
+  if name="HAppend.hAppend" then
+    (match spine fn with
+     | _,[a;_;_;dict] ->
+         (match spine dict with
+          | {node=Const ("instHAppendOfAppend",us);_},[_;inst] ->
+              let candidate = Recursor.app c "Append.append" us [a;inst] in
+              if Unify.compatible c fn candidate then candidate else fn
+          | _ -> fn)
+     | _ -> fn)
+  else
   let op = match name with
     | "Add.add" -> "Nat.add" | "Mul.mul" -> "Nat.mul" | "Sub.sub" -> "Nat.sub"
     | "Div.div" -> "Nat.div" | "Mod.mod" -> "Nat.mod" | _ -> "" in
@@ -529,7 +541,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
           | Syntax t ->
               (match Unify.find !cached x with Some v -> v | None -> check (Recursor.domain dom) t) in
         let fn = mk c (App (fn,v)) in
-        let fn = if arg = Dictionary then specialize_nat c d.name fn else fn in
+        let fn = if arg = Dictionary then specialize_method c d.name fn else fn in
         let gaps = if arg=Abstract then v::gaps else gaps in
         build gaps fn (inst c.a b v) rest in
   build [] (fn us) (apply_levels c d us d.ty) slots

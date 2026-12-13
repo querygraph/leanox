@@ -907,7 +907,7 @@ and binary ?first st min_prec =
       | "<*>" -> "Seq.seq",60,false | "<*" -> "SeqLeft.seqLeft",60,false
       | "*>" -> "SeqRight.seqRight",60,false
       | "+" -> "Add.add",65,false | "-" -> "Sub.sub",65,false
-      | "++" -> "Append.append",65,false | "::" -> "::",67,true
+      | "++" -> "HAppend.hAppend",65,false | "::" -> "::",67,true
       | "*" -> "Mul.mul",70,false | "/" -> "Div.div",70,false | "%" -> "Mod.mod",70,false
       | "<<<" -> "HShiftLeft.hShiftLeft",75,false | ">>>" -> "HShiftRight.hShiftRight",75,false
       | "^" -> "Nat.pow",80,true | "∘" -> "Function.comp",90,true

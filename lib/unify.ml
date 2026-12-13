@@ -34,6 +34,15 @@ let rec solve c vars assignments pattern actual =
   else if not (List.exists (fun x -> occurs x pattern) vars) then
     if compatible c pattern actual then assignments else raise Mismatch
   else match pattern.node,actual.node with
+    | App ({node=Const ("Nat.succ",_);_},x),App ({node=Const ("Nat.succ",_);_},y) ->
+        solve c vars assignments x y
+    | App ({node=Const ("Nat.succ",_);_},x),_ ->
+        (* Offset constraints such as Nat.succ ?n against k + 1.
+           Inspect one constructor after kernel reduction. *)
+        let v = whnf c actual in
+        (match (match v.node with Nat n -> nat_view c n | _ -> v).node with
+         | App ({node=Const ("Nat.succ",_);_},y) -> solve c vars assignments x y
+         | _ -> raise Mismatch)
     | App (f,x),App (g,y) ->
         let assignments = solve c vars assignments x y in
         solve c vars assignments f g

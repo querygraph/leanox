@@ -194,7 +194,7 @@
 
 (rule
  (alias oracle)
- (deps module_writer.py Stock.lean ../examples/Sections.lean ../proofs/Relocation.lean ../proofs/BooleanEquality.lean (source_tree ../examples/Modules) (source_tree ../examples/Mixed)
+ (deps module_writer.py Stock.lean data/BinderChecks.lean ../examples/Sections.lean ../proofs/Relocation.lean ../proofs/BooleanEquality.lean (source_tree ../examples/Modules) (source_tree ../examples/Mixed)
        ../examples/Classes.lean ../examples/Inductive.lean ../examples/Equations.lean ../proofs/Quantifiers.lean ../proofs/MatchPatterns.lean ../bridge/Replay.lean)
  (action (run python3 module_writer.py %{bin:leanox} oracle %{exe:compare_extensions.exe})))
 

@@ -111,8 +111,9 @@ and infix notation follow Lean's Parser.Command, Init.Notation and Init.Core.
 
 Indexed simplification and binary rule registrations reference
 slean-olean/src/ext.rs, slean-tactic/src/elab/tactic/simp.rs,
-slean-sym/src/simp/{discr_tree,main}.rs and Lean 4.36.0's
-Meta.DiscrTree.{Main,Types}, Meta.Tactic.Simp.{SimpTheorems,Attr,Main,Rewrite}
+slean-sym/src/simp/{discr_tree,main,lambda,forall}.rs and Lean 4.36.0's
+Meta.DiscrTree.{Main,Types}, Meta.Tactic.Simp.{SimpTheorems,Attr,Main,Rewrite},
+Meta.Tactic.Simp.BuiltinSimprocs.Nat, Init.SimpLemmas
 and ScopedEnvExtension modules. Coercions and parameter inference
 reference slean-elab/src/{app,auto_bound}.rs and Lean's Init.Coe,
 Elab.App and Elab.AutoBound modules.
