@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Nested beta reduction
+
+Commit 925242f batches consecutive lambda applications. See [the measurements](BENCHMARKS.md#nested-beta-reduction) and [ladderBeta](proofs/OpenSubstitution.lean). Both kernels checked the model without axioms. Release tests passed, including rejection of a lambda body that would type-check only after substituting a specific input. The optimized checker passed all 226 alpha Arena exports and the Lean.olean closure with 175,539 declarations and four axioms. The published alpha remains unchanged.
+
+All 46 Arena performance exports are built locally. A separate run of `python3 tools/arena.py _ref/arena CHECKER --suite perf -j 4` started at this checkpoint. Inspect its results before repeating. The app-lam fixture exercises alternating applications and lambdas under a constant head, which the beta optimization does not cover.
+
 ## 2026-12-13 · Parallel checker alpha
 
 The [GitHub prerelease](https://github.com/querygraph/leanox/releases/tag/v0.1.0-alpha.1) is public. Both Macs downloaded all six assets anonymously and compared them byte for byte with the staged artifacts. Both architectures passed the isolated installation test on the downloaded packages. A clean public clone at the tag reproduced the named source archive exactly and passed the demo check. Preserve the published tag and assets for reproducibility.
