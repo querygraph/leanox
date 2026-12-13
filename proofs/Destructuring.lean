@@ -135,4 +135,13 @@ theorem namedIntro (p q : Prop) : p → q → p := by
   intros hp hq
   exact hp
 
+theorem caseOrder (P : Bool → Bool → Prop)
+    (ff : P false false) (ft : P false true) (tf : P true false) (tt : P true true)
+    (a b : Bool) : P a b := by
+  cases a <;> cases b
+  · exact ff
+  · exact ft
+  · exact tf
+  · exact tt
+
 end Destructuring

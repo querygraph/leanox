@@ -400,20 +400,26 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
             mk c (Let (dom,v,abstract c.a x body))
         | _ -> elab ~fixed ?call c ctx (Some goal) next
       in introduce ctx (expected_type ())
-  | CaseGoals (induction,x,goals) ->
-      let major = synth x in
-      let _,parent,_,ctors,_ = Matcher.family c major in
-      let branches = match goals with
-        | Each script -> (fun _ -> script)
-        | Scripts scripts ->
-            if List.length ctors <> List.length scripts then
-              fail "expected %d case proofs for %s" (List.length ctors) parent;
-            let proofs = List.combine ctors scripts in
-            fun ctor -> List.assoc ctor proofs in
-      Matcher.cases ~scope ~induction c ~ctx ~call ~expected:(expected_type ()) major
-        (fun ctx call goal ctor columns ->
-          let ctx = List.fold_left (fun ctx x -> ("$case",x)::ctx) ctx columns in
-          elab ?call c ctx (Some goal) (branches ctor))
+  | CaseGoals (steps,goals) ->
+      (* Matcher.cases visits minor premises in constructor order. A chain
+         of splits shares one sequence of bullets across all its leaves. *)
+      let remaining = ref goals in
+      let rec split ctx call goal = function
+        | [] ->
+            let script = match !remaining with
+              | Each script -> script
+              | Scripts [] -> fail "missing case proof"
+              | Scripts (script::rest) -> remaining := Scripts rest; script in
+            elab ?call c ctx (Some goal) script
+        | (induction,x)::rest ->
+            let major = elab ?call c ctx None x in
+            Matcher.cases ~scope ~induction c ~ctx ~call ~expected:goal major
+              (fun ctx call goal _ columns ->
+                let ctx = List.fold_left (fun ctx x -> ("$case",x)::ctx) ctx columns in
+                split ctx call goal rest)
+      in
+      let proof = split ctx call (expected_type ()) steps in
+      (match !remaining with Scripts (_::_) -> fail "extra case proof" | _ -> proof)
   | Cases (induction,x,alts) ->
       let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
       let major = synth x in

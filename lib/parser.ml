@@ -64,7 +64,7 @@ and term =
   | ProofBlock of string * term
   | Refine of term * goals
   | Intros of term
-  | CaseGoals of bool * term * goals
+  | CaseGoals of (bool * term) list * goals
   | SplitIf of (string * term) option * term * term
   | Unfold of string * term
   | Rename of string * term
@@ -905,7 +905,13 @@ and tactic st =
       let sub = block st start in
       let major = term sub in
       st.pos <- sub.pos;
-      if not (eat st "with") then CaseGoals (induction,major,subgoals st start) else
+      if not (eat st "with") then begin
+        let first = induction,major in
+        match subgoals st start with
+        | Each (CaseGoals (rest,Scripts [])) ->
+            CaseGoals (first::rest,subgoals st start)
+        | goals -> CaseGoals ([first],goals)
+      end else
       let column = (current st).column in
       let rec loop acc =
         if peek st <> "|" || (current st).column < column then List.rev acc
@@ -1446,7 +1452,11 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
         max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (if x==y then rank x else max (rank x) (rank y))
     | Unfold (id,x) -> max (reference id) (rank x)
     | Intros x | ProofBlock (_,x) | Rename (_,x) | Complete x -> rank x
-    | Refine (x,goals) | CaseGoals (_,x,goals) ->
+    | CaseGoals (steps,goals) ->
+        let k = List.fold_left (fun n (_,x) -> max n (rank x)) 0 steps in
+        let xs = match goals with Each y -> [y] | Scripts xs -> xs in
+        List.fold_left (fun n y -> max n (rank y)) k xs
+    | Refine (x,goals) ->
         let xs = match goals with Each y -> [y] | Scripts xs -> xs in
         List.fold_left (fun n y -> max n (rank y)) (rank x) xs
     | (Simp (only,ids,_,_) | Simpa (only,ids,_) | SimpAll (only,ids,_)) as script ->
