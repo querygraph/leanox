@@ -60,9 +60,9 @@ let depth d = Int64.to_int (Int64.logand (bits d 32) 255L)
 let info = function Explicit -> 0 | Implicit -> 1 | Strict -> 2 | Instance -> 3
 
 (* Binder annotations are contextual. Use the id cache only for the
-   unannotated part of the DAG, including all binder domains. *)
-let rec expr e ?(binders=[]) ?(labels=[]) t =
-  let cache = binders = [] && labels = [] in
+   unannotated part of the DAG. *)
+let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
+  let cache = domains = [] && binders = [] && labels = [] in
   match if cache then Ids.find_opt e.terms t.id else None with
   | Some r -> r
   | None ->
@@ -91,8 +91,9 @@ let rec expr e ?(binders=[]) ?(labels=[]) t =
             let tag = match t.node with Lam _ -> 6 | _ -> 7 in
             let k,rest = next_binder binders in
             let label,labels = match labels with [] -> "_",[] | s::ss -> s,ss in
-            let p,d = child ty in
-            let q,g = expr e ~binders:rest ~labels b in
+            let kinds,domains = match domains with [] -> [],[] | ks::ds -> ks,ds in
+            let p,d = expr e ~binders:kinds ty in
+            let q,g = expr e ~domains ~binders:rest ~labels b in
             let dep = 1+max (depth d) (depth g) in
             build ~suffix:(flags [info k]) tag [name e label;p;q]
               (mix (word dep) (mix (low d) (low g))) dep (flag (d +| g) 43)
@@ -121,7 +122,7 @@ let declaration e (d:Env.decl) =
   let obj = ctor e.heap in
   let n = name e d.name in
   let term t = fst (expr e t) in
-  let annotated t = fst (expr e ~binders:d.binders ~labels:d.labels t) in
+  let annotated t = fst (expr e ~domains:d.domains ~binders:d.binders ~labels:d.labels t) in
   let cv = obj 0 [n;names e d.params;annotated d.ty] in
   let all () = list e.heap [n] in
   let value ?(bytes=[]) tag fields =
@@ -140,7 +141,7 @@ let declaration e (d:Env.decl) =
                 | Lam (_,b) ->
                     let k,ks = next_binder ks in k :: prefix ks b
                 | _ -> kinds in
-              fst (expr e ~binders:(prefix d.binders v) ~labels:d.labels v) in
+              fst (expr e ~domains:d.domains ~binders:(prefix d.binders v) ~labels:d.labels v) in
         value ~bytes:[1] 1 [body;hint;all ()]
     | Theorem v -> value 2 [annotated v;all ()]
     | Opaque v -> value ~bytes:[0] 3 [annotated v;all ()]

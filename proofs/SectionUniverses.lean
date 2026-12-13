@@ -81,4 +81,14 @@ def readSample : α := s.value
 theorem readSample_eq : readSample = s.value := rfl
 end
 
+def project {α : Type} {n : Nat} (a : α) (_f : Fin n → α) : α := a
+
+def consume (α : Type) (f : ∀ {n : Nat}, α → (Fin n → α) → α) (x : α) :=
+  f (n := 1) x (fun _ => x)
+
+def consumeArrow (α : Type) (f : {n : Nat} → α → (Fin n → α) → α) (x : α) :=
+  f (n := 1) x (fun _ => x)
+
+theorem callback (x : Nat) : consume Nat project x = consumeArrow Nat project x := rfl
+
 end SectionUniverses

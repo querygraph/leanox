@@ -141,7 +141,7 @@ let instance_order path =
   let json xs = Yojson.Safe.to_string (`List (List.map (fun i -> `Int i) xs)) in
   let sample ps =
     let indexed = List.mapi (fun i p ->
-      p,Env.{name=string_of_int i;params=[];binders=[];labels=[];body_binders=[];synth_order=[];ty;kind=Axiom;line=i+1}) ps in
+      p,Env.{name=string_of_int i;params=[];binders=[];labels=[];domains=[];body_binders=[];synth_order=[];ty;kind=Axiom;line=i+1}) ps in
     let env = List.fold_left (fun env (p,d) -> Application.register ~imported:true env p d)
       (Env.of_list ~last_id:1 []) indexed in
     let actual = Option.value ~default:[] (Env.candidates env "C")
@@ -167,7 +167,7 @@ let instance_order path =
   let dispatch entries =
     let entries = List.mapi (fun i (p,tag) ->
       let ty = match tag with 0 -> generic | 1 -> target | _ -> other in
-      p,tag,Env.{name=string_of_int (i*3+tag);params=[];binders=[];labels=[];body_binders=[];synth_order=[];ty;kind=Axiom;line=i+1}) entries in
+      p,tag,Env.{name=string_of_int (i*3+tag);params=[];binders=[];labels=[];domains=[];body_binders=[];synth_order=[];ty;kind=Axiom;line=i+1}) entries in
     let index = List.fold_left (fun e (p,_,d) -> Application.register ~imported:true e p d) env entries in
     let actual = Application.candidates index "Inhabited" target
       |> List.map (fun (_,d) -> int_of_string d.Env.name) in

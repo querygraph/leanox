@@ -501,8 +501,26 @@ let match_flag st key default =
     need st ")"; value
   end else default
 
+(* Distinguish implicit dependent arrows from record literals without
+   parsing the domain twice or consuming the following expression. *)
+let implicit_arrow st =
+  let rec scan i depth =
+    if i+1 >= st.stop then false else
+    match (Iarray.get st.tokens i).text with
+    | "{" | "⦃" -> scan (i+1) (depth+1)
+    | "}" | "⦄" when depth=1 ->
+        List.mem (Iarray.get st.tokens (i+1)).text ["→";"->"]
+    | "}" | "⦄" -> scan (i+1) (depth-1)
+    | _ -> scan (i+1) depth in
+  scan st.pos 0
+
 let rec term st =
   match peek st with
+  | ("{" | "⦃") when implicit_arrow st ->
+      let kinds = ref [] in
+      let bs = binders ~kinds st false in
+      if not (eat st "→") then need st "->";
+      pis ~kinds:(List.rev !kinds) bs (term st)
   | "return" -> ignore (pop st); do_return st
   | "nomatch" -> ignore (pop st); Match (true,[term st],[])
   | "do" -> ignore (pop st); expand_do (do_statements st)

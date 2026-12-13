@@ -301,7 +301,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
     | None -> mk c (Const (d.name,us)) in
   let kinds = if explicit then [] else d.binders in
   let special = function Parser.Named _ -> true | arg -> symbolic arg in
-  if not complete && List.compare_lengths us d.params = 0 && (explicit ||
+  if d.domains=[] && not complete && List.compare_lengths us d.params = 0 && (explicit ||
       (receiver = None && kinds = [] && not (has_default args d.ty))) && not (List.exists special args) then begin
     Option.iter (fun r ->
       let n = List.length args in
@@ -458,12 +458,28 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
              | v -> learn x dom v
              | exception Failure _ when c.fuel>0 -> ())
     | _ -> ()) slots;
+  (* Insert implicit lambdas when checking a bare function against a
+     polymorphic callback. Its own implicit arguments still have to be
+     inferred from the opened result, even if the arities coincide. *)
+  let check_arg x target arg =
+    let rec open_domain kinds ty = match kinds,ty.node with
+      | (Implicit|Strict)::rest,Pi (dom,b) ->
+          let v = fresh c.a dom in
+          let body = open_domain rest (inst c.a b v) in
+          mk c (Lam (dom,abstract c.a v body))
+      | _ -> check ty arg in
+    let rec find ds xs = match ds,xs with
+      | ks::ds,(y,_,_)::xs -> if x==y then ks else find ds xs
+      | _ -> [] in
+    match arg with
+    | Parser.Ref _ when d.domains<>[] -> open_domain (find d.domains slots) target
+    | _ -> check target arg in
   (* An argument such as Id cannot choose a universe by itself. Use
      the now-known input type to specialize it, then learn the output. *)
   List.iter (fun (x,dom,arg) ->
     let us = delayed_levels s x in
     let target = Matcher.replace c s.values (apply_levels c d us dom) in
-    learn x dom (check target arg)) (List.rev !delayed);
+    learn x dom (check_arg x target arg)) (List.rev !delayed);
   (* In a do bind the surrounding monad is known before the action
      result type. Use it only for a still-unknown result constructor.
      Concrete source monads must stay intact for MonadLiftT. *)
@@ -544,7 +560,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
                    check ty Parser.Bounds
                | _ -> default c dom)
           | Syntax t ->
-              (match Unify.find !cached x with Some v -> v | None -> check (Recursor.domain dom) t) in
+              (match Unify.find !cached x with Some v -> v | None -> check_arg x (Recursor.domain dom) t) in
         let fn = mk c (App (fn,v)) in
         let fn = if arg = Dictionary then specialize_method c d.name fn else fn in
         let gaps = if arg=Abstract then v::gaps else gaps in

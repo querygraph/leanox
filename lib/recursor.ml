@@ -256,7 +256,7 @@ let generate ?auxiliary ?(cases_on=false) ?construct c all =
     let kind = Recursor {params=List.length ps; indices=List.length f.indices;
       prefix=List.length prefix; k; all; motives=Array.length fs; minors=Array.length cases;
       rules=List.rev rules.(i)} in
-    {name=f.rec_name;params;labels=[];body_binders=[];synth_order=[];binders=hidden (List.length ps + Array.length fs);ty;kind;line=main.line}) fs in
+    {name=f.rec_name;params;labels=[];domains=[];body_binders=[];synth_order=[];binders=hidden (List.length ps + Array.length fs);ty;kind;line=main.line}) fs in
   (* Reuse the open constructor telescopes before closing the native
      declaration group. These auxiliary definitions are checked as
      ordinary definitions and never trusted as kernel recursors. *)
@@ -266,7 +266,7 @@ let generate ?auxiliary ?(cases_on=false) ?construct c all =
       let last = f.indices @ [f.major] in
       let result = motive i f.indices f.major in
       let define suffix implicit args rhs =
-        add {name=name ^ suffix;params;labels=[];body_binders=[];synth_order=[];binders=hidden implicit;
+        add {name=name ^ suffix;params;labels=[];domains=[];body_binders=[];synth_order=[];binders=hidden implicit;
              ty=pi args result;kind=Definition (max_int,lam args rhs);line=main.line} in
       let common = ps @ Array.to_list motives in
       define ".recOn" (List.length common + List.length f.indices)

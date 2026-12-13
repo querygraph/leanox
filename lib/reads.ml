@@ -34,7 +34,7 @@ let record (env:Env.t) position f =
 
 let same_decl a b =
   a == b || (a.ty == b.ty && a.kind == b.kind && a.name = b.name &&
-             a.params = b.params && a.binders = b.binders && a.labels = b.labels && a.body_binders = b.body_binders && a.synth_order = b.synth_order)
+             a.params = b.params && a.binders = b.binders && a.labels = b.labels && a.domains = b.domains && a.body_binders = b.body_binders && a.synth_order = b.synth_order)
 
 let valid (env:Env.t) position reads =
   let binding a b =
@@ -44,7 +44,7 @@ let valid (env:Env.t) position reads =
         its own successful check even when the interface is reused. *)
      match a.kind,b.kind with
      | Theorem _,Theorem _ ->
-         a.ty == b.ty && a.name = b.name && a.params = b.params && a.binders = b.binders && a.labels = b.labels && a.body_binders = b.body_binders && a.synth_order = b.synth_order
+         a.ty == b.ty && a.name = b.name && a.params = b.params && a.binders = b.binders && a.labels = b.labels && a.domains = b.domains && a.body_binders = b.body_binders && a.synth_order = b.synth_order
      | _ -> false) in
   let matches map eq = List.for_all (fun (key,previous) ->
     Option.equal eq previous (Names.find_opt key map)) in
@@ -84,7 +84,7 @@ let same_output old_range new_range a b =
          | Proj (s,i,x),Proj (t,j,y) -> s=t && i=j && same x y
          | Local _,_ -> false
          | _ -> Node_key.equal x.node y.node) in
-  a.name = b.name && a.params = b.params && a.binders = b.binders && a.labels = b.labels && a.body_binders = b.body_binders && a.synth_order = b.synth_order && same a.ty b.ty &&
+  a.name = b.name && a.params = b.params && a.binders = b.binders && a.labels = b.labels && a.domains = b.domains && a.body_binders = b.body_binders && a.synth_order = b.synth_order && same a.ty b.ty &&
   match a.kind,b.kind with
   | Definition (p,v),Definition (q,w) -> p=q && same v w
   | Opaque v,Opaque w -> same v w

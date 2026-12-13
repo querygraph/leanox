@@ -218,6 +218,8 @@ let () =
   rejects "theorem bad (p q : Prop) (h : p) : q := by simpa using h";
   rejects "theorem bad (x y : Nat) (h : x = y) : y = 0 := by simp_all";
   rejects "def bad (e : ∀ (α : Type), α → α) (i : ∀ {α : Type}, α → α) (n : Nat) := e n";
+  rejects "def pick {n : Nat} (x : Nat) := x\ndef use (f : ∀ {n : Nat}, Nat → Nat) := f (n := 1) 0\ndef bad := use pick";
+  rejects "def pick {n : Nat} (x : Fin n) := x\ndef use (f : ∀ (n : Nat), Fin n → Fin n) := 0\ndef bad := use pick";
   rejects "def bad (n : Nat) := n 3";
   rejects "def bad (n : Nat) := n >> n";
   rejects "def bad := some 2 <|> some true";

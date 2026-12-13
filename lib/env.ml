@@ -31,9 +31,17 @@ let body_binders binders = function
       peel body
   | _ -> []
 
+(* Nested binder kinds on function arguments. Omit the all-explicit
+   suffix, as for the declaration's own binder list. *)
+let domain_cons ks rest = match ks,rest with [],[] -> [] | _ -> ks::rest
+
+let rec domains binders ty = match ty.Term.node with
+  | Term.Pi (dom,b) -> domain_cons (binders dom) (domains binders b)
+  | _ -> []
+
 type decl = {
   name : string; params : string list; binders : binder list; labels : string list;
-  body_binders : binder list; synth_order : int list; ty : Term.t; kind : kind; line : int;
+  domains : binder list list; body_binders : binder list; synth_order : int list; ty : Term.t; kind : kind; line : int;
 }
 module Names = Map.Make(String)
 (* Only worker-local snapshots in the incremental builder record reads.

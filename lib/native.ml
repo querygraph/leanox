@@ -134,7 +134,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
     if binders=[] && not complete &&
        not (List.exists (function Parser.Ref ("_",[]) | Named _ -> true | _ -> false) args)
     then Application.apply c ctx check v args else
-    let d = {c.decl with name="$apply";params=[];binders;labels;body_binders=[];synth_order=[];ty} in
+    let d = {c.decl with name="$apply";params=[];binders;labels;domains=[];body_binders=[];synth_order=[];ty} in
     let synth hints = elab ?call ~hints c ctx None in
     Application.elaborate c ctx ~synth ~check ~expected ~head:v ~complete ~explicit d [] args in
   let rec fields v parts args = match parts with
@@ -817,7 +817,7 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
   if List.length params <> List.length (List.sort_uniq String.compare params)
   then fail "duplicate universe parameter";
   let labels = Option.fold ~none:[] ~some:Parser.labels cmd.ty in
-  let header = { name; params; labels; body_binders=[];synth_order=[]; binders=cmd.binders; ty = make a (Sort Zero); kind = Axiom; line } in
+  let header = { name; params; labels; domains=[];body_binders=[];synth_order=[]; binders=cmd.binders; ty = make a (Sort Zero); kind = Axiom; line } in
   let c = { (checker ~fuel env header) with a } in
   let vs = List.fold_left (fun vs (id,domains,eq) ->
     if List.exists (fun (n,_,_) -> n=id) vs then vs else
@@ -917,7 +917,16 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
   let body_binders = match kind,cmd.value with
     | Definition _,Some syntax -> result_kinds syntax
     | _ -> [] in
-  let d = {header with kind;ty;binders;params;labels;body_binders} in
+  let rec nested = function
+    | Parser.Forall (_,_,dom,b) | Lambda (_,_,Some dom,b) ->
+        Env.domain_cons (pi_kinds dom) (nested b)
+    | Lambda (_,_,None,b) -> Env.domain_cons [] (nested b)
+    | _ -> [] in
+  let domains = match cmd.ty,cmd.value with
+    | Some t,_ | None,Some t -> nested t
+    | _ -> [] in
+  let domains = List.fold_left (fun ds _ -> Env.domain_cons [] ds) domains vs in
+  let d = {header with kind;ty;binders;params;labels;body_binders;domains} in
   let rules = if theorem && cmd.simp_attr<>None then Simp_index.auxiliary c d else [] in
   ds @ (d::rules)
 
@@ -938,7 +947,7 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
   let num_params = first.arity in
   let make_decl name kind ty : Env.decl =
     let binders = match kind with Constructor _ -> Env.hidden num_params | _ -> [] in
-    {name;kind;params;binders;labels=[];body_binders=[];synth_order=[];ty;line} in
+    {name;kind;params;binders;labels=[];domains=[];body_binders=[];synth_order=[];ty;line} in
   let context env name kind =
     let header = make_decl name kind (make a (Sort Zero)) in
     { (checker ~fuel env header) with a }
@@ -1355,7 +1364,7 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
         (* Auto-bound parameters of a variable command are shared by
            all later declarations in the same section. *)
         let cmd,vs,_ = Auto_bound.parameters a env line cmd vs in
-        let header = {name="$variable";params=cmd.scope.universes;labels=[];body_binders=[];synth_order=[];binders=[];
+        let header = {name="$variable";params=cmd.scope.universes;labels=[];domains=[];body_binders=[];synth_order=[];binders=[];
                       ty=make a (Sort Zero);kind=Axiom;line} in
         let outer = a.locals in
         let rec bind header fuel =

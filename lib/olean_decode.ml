@@ -209,4 +209,4 @@ let constant d key h =
     else [] in
   let labels = if h.tag=1 && String.ends_with ~suffix:"._default" key
     then labels 6 (field v 1) else labels 7 (field cv 2) in
-  {decl={name=id;params;binders=binders d ty;labels;body_binders=Env.body_binders (binders d) kind;synth_order=[];ty;kind;line=0};all}
+  {decl={name=id;params;binders=binders d ty;labels;domains=Env.domains (binders d) ty;body_binders=Env.body_binders (binders d) kind;synth_order=[];ty;kind;line=0};all}
