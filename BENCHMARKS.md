@@ -166,6 +166,15 @@ At `ea64b43` both hosts ran the same 130-module plan with the prepared compariso
 
 Both hosts used batches of up to eight and plan `6ff019e41afeb9f0ccbedee3f31fb8194f42f652e185eef902e8c66f82ff8f43`. All 130 module names appeared exactly once among the successful checks and once among the replays. The suite also passed eight body comparisons by kernel conversion, 688 constructor combinations and one proof by function extensionality. We compared 2,171 lines of replay counts and comparison results as a multiset against the previous 130-module run with indexed interfaces. They agreed. That run took 377.55 seconds on the arm64 shard with one five-domain worker and 285.10 seconds on the Intel shard with three four-domain workers. Load, local concurrency and the comparison program changed between runs.
 
+The 131-module run with the compiler at `131a95f` used plan `d26781ef9b3fe62f928782c6f8967d3620081194cc83d00291a0b1d3a74240f8`. Each host ran nine batches independently. From the first suite start to the last finish took about 244 seconds (32.2 modules/minute). The Intel host built the compiler in 20.26 seconds at background priority, overlapping the start of the arm64 run. Its suite started about 16 seconds later and finished 22 seconds later. The hosts ran different modules, so the times measure the balance of the split under concurrent load.
+
+| Host | Shard | Concurrent builds × domains | Modules | Signatures | Structural bodies | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10-core arm64 Mac | 1/2 | 2 × 3 | 66 | 847 | 484 | 221.29 |
+| 18-core Intel Mac | 2/2 | 3 × 4 | 65 | 449 | 200 | 227.31 |
+
+All 131 modules passed and replayed exactly once. The comparison retained all 2,171 result lines from the 130-module run, including the eight body comparisons by kernel conversion, 688 constructor combinations and the proof by function extensionality. The nine new results cover replay of `Std.Data.TreeSet.AdditionalOperations` and the signatures and bodies of its four definitions.
+
 An earlier ungrouped 118-module run took 30 minutes of wall time including a pause for another benchmark. The source sets, background load and interruptions differed, so those runs do not establish a batching speedup.
 
 ## Boolean equality and proofs
