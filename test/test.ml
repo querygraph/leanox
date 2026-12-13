@@ -217,6 +217,7 @@ let () =
   rejects "theorem bad (x : Bool) : x = x := by cases x\n  · rfl";
   rejects "theorem bad (p q : Prop) (h : p) : q := by simpa using h";
   rejects "theorem bad (x y : Nat) (h : x = y) : y = 0 := by simp_all";
+  rejects "def bad (e : ∀ (α : Type), α → α) (i : ∀ {α : Type}, α → α) (n : Nat) := e n";
   rejects "def bad (n : Nat) := n 3";
   rejects "def bad (n : Nat) := n >> n";
   rejects "def bad := some 2 <|> some true";

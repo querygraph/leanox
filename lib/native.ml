@@ -11,6 +11,18 @@ let add_instance c ctx required dom x =
   else if required then fail "expected a class, found %s" (show dom)
   else ctx
 
+(* Binder kinds belong to the local, since distinct annotations may
+   elaborate to the same interned Pi type. Fresh local ids are unique
+   within the declaration and never cross worker boundaries. *)
+let rec pi_kinds = function
+  | Parser.Forall (k,_,_,b) -> Env.cons k (pi_kinds b)
+  | _ -> []
+
+let remember_binders c x = function
+  | Some (Parser.Forall _ as t) ->
+      c.local_binders <- (x.id,(Parser.labels t,pi_kinds t)) :: c.local_binders
+  | _ -> ()
+
 let rec unapply args = function
   | Parser.Apply (f,x) -> unapply (x::args) f
   | head -> head,args
@@ -109,6 +121,8 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
      their type to solve explicit underscores from subsequent arguments. *)
   let local_apply ?(explicit=false) ~complete v args =
     let ty = match v.node with Local (_,t) -> t | _ -> infer c true v in
+    let labels,local_kinds = match List.assoc_opt v.id c.local_binders with
+      | Some info -> info | None -> [],[] in
     let ty,binders = match spine ty with
       | {node=Const (name,us);_},params ->
           (match Env.find c.env name with
@@ -116,11 +130,11 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
                let t = beta c.a (apply_levels c d us body) params in
                (match t.node with Pi _ -> t,kinds | _ -> ty,[])
            | _ -> ty,[])
-      | _ -> ty,[] in
+      | _ -> ty,local_kinds in
     if binders=[] && not complete &&
-       not (List.exists (function Parser.Ref ("_",[]) -> true | _ -> false) args)
+       not (List.exists (function Parser.Ref ("_",[]) | Named _ -> true | _ -> false) args)
     then Application.apply c ctx check v args else
-    let d = {c.decl with name="$apply";params=[];binders;labels=[];body_binders=[];synth_order=[];ty} in
+    let d = {c.decl with name="$apply";params=[];binders;labels;body_binders=[];synth_order=[];ty} in
     let synth hints = elab ?call ~hints c ctx None in
     Application.elaborate c ctx ~synth ~check ~expected ~head:v ~complete ~explicit d [] args in
   let rec fields v parts args = match parts with
@@ -576,6 +590,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
         | _ -> (match hints with t::_ -> t | [] -> fail "missing type for %s" s)
       in
       let x = fresh c.a (Recursor.domain dom) in
+      remember_binders c x ty;
       let want = Option.map (fun (_,b) -> inst c.a b x) goal in
       (* The telescope also exists when the result type is inferred
          and no structural recursion root is available. *)
@@ -595,6 +610,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
             Structure_fields.infer_field c ~synth:(fun ctx -> elab c ctx None) ctx value body
         | _ -> as_type (synth ty) in
       let x = fresh c.a (Recursor.domain dom) in
+      remember_binders c x (Some ty);
       let ctx = add_instance c ctx is_instance dom x in
       let body = elab ?call c ((s,x)::ctx) None body in
       mk c (Pi (dom,abstract c.a x body))
@@ -625,11 +641,12 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
         (h.short,fn)::ctx in
       let ctx = List.fold_left add ctx (Local_rec.ordered helpers) in
       elab ~binders ?monad ?residual ?root ?call ~hints c ctx expected body
-  | LetIn (s,ty,value,body) ->
-      let ty = Option.map synth ty in
+  | LetIn (s,annotation,value,body) ->
+      let ty = Option.map synth annotation in
       let v = elab ?call c ctx ty value in
       let dom = match ty with None -> infer c true v | Some t -> t in
       let x = fresh c.a dom in
+      remember_binders c x annotation;
       let ctx = add_instance c ctx false dom x in
       let b = elab ~fixed:(x::fixed) ?call c ((s,x)::ctx) expected body in
       mk c (Let (dom,v,abstract c.a x b))
@@ -885,8 +902,7 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
   let labels = List.fold_left (fun acc (name,_,_) -> name::acc) labels vs in
   let rec result_kinds = function
     | Parser.Lambda (_,_,_,b) -> result_kinds b
-    | Parser.Forall (k,_,_,b) -> Env.cons k (result_kinds b)
-    | _ -> [] in
+    | t -> pi_kinds t in
   let body_binders = match kind,cmd.value with
     | Definition _,Some syntax -> result_kinds syntax
     | _ -> [] in

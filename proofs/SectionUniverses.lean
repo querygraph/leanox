@@ -45,12 +45,20 @@ theorem mapAtLevels.{u,v} {α : Type u} {β : Type v} (f : α → β) :
     Accept (Option.map f) := acceptsMap f
 
 def OneToOne {α β : Type} (f : α → β) : Prop :=
-  ∀ ⦃a b : α⦄, f a = f b → a = b
+  ∀ ⦃a b⦄, f a = f b → a = b
 
 theorem cancel {f : Nat → Nat} (hf : OneToOne f) (a b : Nat) (h : f a = f b) :
     a = b := hf h
 
 theorem explicitCancel {f : Nat → Nat} (hf : OneToOne f) (a b : Nat) (h : f a = f b) :
     a = b := @hf _ _ h
+
+theorem direct (f : Nat → Nat) (hf : ∀ ⦃a b : Nat⦄, f a = f b → a = b)
+    (a b : Nat) (h : f a = f b) : a = b := hf h
+
+theorem mixedLocals (implicitFn : ∀ {α : Type}, α → α)
+    (explicitFn : ∀ (α : Type), α → α) (n : Nat) :
+    implicitFn n = explicitFn Nat n → implicitFn (α := Nat) n = explicitFn Nat n :=
+  fun h => h
 
 end SectionUniverses
