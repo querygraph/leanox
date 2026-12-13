@@ -47,8 +47,8 @@ let capture ?(public=false) ~env ~aliases src cmds added =
           if List.exists (fun d -> d.name=s) ds then auxiliary := s :: !auxiliary)
           [".casesOn";".recOn"]) cmd.inductives;
       Option.iter (fun priority ->
-        let kind = Simp_index.source env ~theorem:(cmd.kind="theorem") priority (List.find (fun d -> d.name=cmd.name) ds) in
-        simp_rules := (cmd.name,kind)::!simp_rules) cmd.simp_attr;
+        let d,kind = Simp_index.source env ~theorem:(cmd.kind="theorem") priority cmd.name ds in
+        simp_rules := (d.name,kind)::!simp_rules) cmd.simp_attr;
       Option.iter (fun k -> inlining := (cmd.name,k)::!inlining) cmd.inline_attr;
       if cmd.match_pattern then match_patterns := cmd.name :: !match_patterns;
       if cmd.protected_ then protected := cmd.name :: !protected;

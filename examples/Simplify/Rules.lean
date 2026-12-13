@@ -33,4 +33,14 @@ def tagged (_tag x : Nat) := 1 + x
 @[simp] theorem taggedSmall (x : Nat) :
     tagged (marker 42) x = 1 + x := Eq.refl (1 + x)
 
+def Holds (x : Nat) : Prop := x = x
+@[simp] theorem holds (x : Nat) : Holds x := Eq.refl x
+
+def Blocked (_x : Nat) : Prop := False
+@[simp] theorem blocked (x : Nat) : ¬ Blocked x := fun h => h
+
+def Matches (x y : Nat) : Prop := x = y
+@[simp] theorem matches_iff (x y : Nat) : Matches x y ↔ x = y :=
+  Iff.intro (fun h => h) (fun h => h)
+
 end Shift

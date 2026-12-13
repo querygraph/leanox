@@ -830,7 +830,9 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
     | _ -> fail "invalid declaration"
   in
   let labels = List.fold_left (fun acc (name,_,_) -> name::acc) labels vs in
-  ds @ [{header with kind;ty;binders;params;labels}]
+  let d = {header with kind;ty;binders;params;labels} in
+  let rules = if theorem && cmd.simp_attr<>None then Simp_index.auxiliary c d else [] in
+  ds @ (d::rules)
 
 let extend env ds =
   let names = List.fold_left (fun names d ->
@@ -1103,8 +1105,8 @@ let publish env (cmd:Parser.command) ds last =
   let env = match cmd.simp_attr with
     | None -> env
     | Some priority ->
-        let d = List.find (fun d -> d.name=cmd.name) ds in
-        Simp_index.publish env d (Simp_index.source env ~theorem:(cmd.kind="theorem") priority d) in
+        let d,kind = Simp_index.source env ~theorem:(cmd.kind="theorem") priority cmd.name ds in
+        Simp_index.publish env d kind in
   match cmd.kind with
   | kind when Parser.instance_command kind ->
       Application.register env 1000 (List.find (fun d -> d.name=cmd.name) ds)
@@ -1256,9 +1258,26 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
     | [] when cmd.kind = "variable" ->
         let header = {name="$variable";params=cmd.scope.universes;labels=[];synth_order=[];binders=[];
                       ty=make a (Sort Zero);kind=Axiom;line} in
-        let c = { (checker ~fuel env header) with a } in
-        [],Section.add c (fun ctx -> elab cmd.scope c ctx None) vs cmd
-    | [] -> declaration ~origin ~fuel ~old_type a env line vs cmd,[]
+        let outer = a.locals in
+        let rec bind header fuel =
+          a.locals <- outer;
+          let c = { (checker ~fuel env header) with a } in
+          try Section.add c (fun ctx -> elab cmd.scope c ctx None) vs cmd with
+          | Constraints.Declare_levels ps ->
+              bind {header with params=ps @ header.params} c.fuel in
+        [],bind header fuel
+    | [] ->
+        let rec elaborate fuel vs (cmd:Parser.command) =
+          try declaration ~origin ~fuel ~old_type a env line vs cmd with
+          | Constraints.Fix_levels (params,us,remaining) ->
+              let levels = List.combine params us in
+              let universes = List.filter (fun p -> List.assoc p levels=Level.Param p)
+                  cmd.scope.universes in
+              if List.length universes >= List.length cmd.scope.universes then
+                fail "unable to specialize section universe";
+              let cmd = {cmd with scope={cmd.scope with universes}} in
+              elaborate remaining (Section.instantiate a params us vs) cmd in
+        elaborate fuel vs cmd,[]
     | _ -> inductive ~support:(Option.get support) ~fuel a env line cmd,[] in
   (* The final kernel sees a flattened environment. Check every generated
      edge here too, before a sibling can supply a missing constant. Record
@@ -1334,6 +1353,7 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
           incr count;
           position := !position + 1 + List.length cmd.auxiliaries;
           Dynarray.add_last lines !position;
+          if cmd.kind="theorem" && cmd.simp_attr<>None then incr position;
           List.iter (fun (d:Parser.inductive) ->
             (* Scope settings are resolved later. Reserve the maximum even
                when the source disables constructor indexes. *)

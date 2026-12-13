@@ -3,9 +3,13 @@
    Elaboration uses views whose public definitions can be signature-only. *)
 open Env
 
+let simp_proof (cmd:Parser.command) (d:decl) =
+  cmd.simp_attr<>None && cmd.kind="theorem" && d.name=cmd.name ^ "._simp_1"
+
 let expose ~fuel ~env (cmd:Parser.command) (d:decl) =
   if cmd.scope.owner=None then d else
   match d.kind with
+  | Theorem _ when simp_proof cmd d -> d
   | Theorem _ -> {d with kind=Axiom}
   | _ when cmd.inductives<>[] -> d
   | Definition _ when cmd.kind="instance" ->
@@ -23,7 +27,7 @@ let expose ~fuel ~env (cmd:Parser.command) (d:decl) =
 let exported ~fuel ~env (cmd:Parser.command) ds =
   if not cmd.scope.public then [] else
   let ds = if cmd.auxiliaries<>[] && Parser.helper_parent cmd <> cmd.name then
-      List.filter (fun d -> d.name=cmd.name) ds
+      List.filter (fun d -> d.name=cmd.name || simp_proof cmd d) ds
     else ds in
   List.map (fun d ->
     let visible = expose ~fuel ~env cmd d in

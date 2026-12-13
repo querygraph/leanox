@@ -19,4 +19,8 @@ theorem permuted (x y : Nat) : combine x y = combine y x := by simp
 theorem largeKey (x : Nat) : tagged (marker 18446744073709551617) x = x + 1 := by simp
 theorem smallKey (x : Nat) : tagged (marker 42) x = 1 + x := by simp
 
+theorem holdsTest (x : Nat) : Holds x := by simp
+theorem blockedTest (x : Nat) : Blocked x = False := by simp
+theorem matchesTest (x y : Nat) : Matches x y = (x = y) := by simp
+
 end Shift

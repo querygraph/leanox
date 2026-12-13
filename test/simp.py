@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as directory:
     for provider in [reference, generated]:
         for text, reject in [
             ((src / "Main.lean").read_text(), False),
+            ("module\nprelude\nimport Rules\nopen Shift\ntheorem test (x : Nat) : Holds x := by simp [-holds]\n", True),
             ("module\nprelude\nimport Rules\nopen Shift\ntheorem test (x : Nat) : tagged (marker 43) x = x + 1 := by simp\n", True),
             ("module\nprelude\nimport Rules\nopen Shift\ntheorem test (x : Nat) : hidden x = x + 1 := by simp\n", True),
             ("module\nprelude\nimport Rules\nopen Shift\ntheorem test (x : Nat) : shift x = x + 1 := by simp [-shift_eq]\n", True),

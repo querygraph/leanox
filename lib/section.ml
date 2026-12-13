@@ -11,6 +11,18 @@ let context vs =
   List.concat_map (fun (name,k,x) ->
     if k = Instance then [name,x;"$instance",x] else [name,x]) vs
 
+(* Rebuild the telescope in dependency order in this job's arena.
+   Other commands can still be using the original polymorphic locals. *)
+let instantiate a params us vs =
+  let subst = Ids.create 16 in
+  List.fold_right (fun (name,k,x) acc ->
+    let ty = specialize a params us (local_type x) in
+    let ty = rewrite a ty ~skip:(fun _ e -> e.top=0)
+      ~leaf:(fun _ e -> match e.node with Local _ -> Ids.find subst e.id | _ -> e) in
+    let y = fresh a ty in
+    Ids.add subst x.id y;
+    (name,k,y)::acc) vs []
+
 let add c elab vs (cmd:Parser.command) =
   let rec loop vs kinds syntax =
     match kinds,syntax with

@@ -128,6 +128,43 @@ let rec collect s pattern actual =
       collect s p x; collect s q y
   | _ -> ()
 
+(* An unannotated type constructor in a section binder may leave its
+   input universe open. Temporary slot numbers precede the new local,
+   so later variable commands cannot reuse those names. *)
+exception Declare_levels of string list
+exception Fix_levels of string list * Level.t list * int
+let flexible = String.starts_with ~prefix:"$section_"
+
+let delayed_levels s x =
+  let missing = ref [] in
+  let us = List.mapi (fun i p ->
+    match List.assoc_opt p s.levels with
+    | Some u -> u
+    | None when s.c.decl.name="$variable" ->
+        let name = Printf.sprintf "$section_%d_%d" x.top i in
+        if not (List.mem name s.c.decl.params) then missing := name::!missing;
+        Level.Param name
+    | None -> Level.Param ("$pending." ^ p)) s.d.params in
+  if !missing<>[] then raise (Declare_levels !missing);
+  us
+
+(* A candidate has to match the entire goal after substitution. Only
+   inferred section levels can change, and their solutions must be rigid.
+   Re-elaboration then checks all earlier uses with that same choice. *)
+let constrain_section c ty goal =
+  if ty.poly && List.exists flexible c.decl.params && c.decl.name<>"$variable" then begin
+    let params = List.filter flexible c.decl.params in
+    let s = start c {c.decl with params} [] in
+    collect s ty goal;
+    let rigid = List.filter (fun p -> not (flexible p)) c.decl.params in
+    let us = List.map (fun p -> match List.assoc_opt p s.levels with
+      | Some u -> (try Level.validate rigid u; u with Failure _ -> Level.Param p)
+      | None -> Level.Param p) c.decl.params in
+    if List.exists2 (fun p u -> u<>Level.Param p) c.decl.params us &&
+       defeq c (specialize c.a c.decl.params us ty) goal then
+      raise (Fix_levels (c.decl.params,us,c.fuel))
+  end
+
 let levels s =
   List.map (fun p -> match List.assoc_opt p s.levels with
     | Some u -> u | None -> fail "cannot infer universe %s of %s" p s.d.name) s.d.params

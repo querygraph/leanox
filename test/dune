@@ -2,12 +2,12 @@
  (name test)
  (modules test)
  (libraries leanox)
- (deps (glob_files data/*.ndjson) ../examples/Operators.lean ../proofs/Operators.lean ../proofs/Branches.lean ../proofs/Destructuring.lean ../proofs/Quantifiers.lean ../proofs/MatchPatterns.lean ../examples/Loops.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../proofs/NameParts.lean ../examples/Arrays.lean ../proofs/BooleanEquality.lean ../proofs/Representation.lean ../examples/Display.lean ../proofs/Simplification.lean ../proofs/Actions.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Logic.lean ../examples/Conditions.lean ../proofs/Arithmetic.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+ (deps (glob_files data/*.ndjson) ../examples/Operators.lean ../proofs/Operators.lean ../proofs/Branches.lean ../proofs/Destructuring.lean ../proofs/SectionUniverses.lean ../proofs/Quantifiers.lean ../proofs/MatchPatterns.lean ../examples/Loops.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Helpers.lean ../proofs/LocalRec.lean ../proofs/Resolution.lean ../examples/Names.lean ../proofs/NameParts.lean ../examples/Arrays.lean ../proofs/BooleanEquality.lean ../proofs/Representation.lean ../examples/Display.lean ../proofs/Simplification.lean ../proofs/Actions.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../examples/Derived.lean ../proofs/Logic.lean ../examples/Conditions.lean ../proofs/Arithmetic.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
        ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean))
 
 (rule
  (alias oracle)
- (deps (source_tree ../examples/Modules) ../proofs/OpenSubstitution.lean ../proofs/Branches.lean ../proofs/Destructuring.lean ../proofs/Quantifiers.lean ../proofs/MatchPatterns.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
+ (deps (source_tree ../examples/Modules) ../proofs/OpenSubstitution.lean ../proofs/Branches.lean ../proofs/Destructuring.lean ../proofs/SectionUniverses.lean ../proofs/Quantifiers.lean ../proofs/MatchPatterns.lean ../examples/Patterns.lean ../proofs/Bulk.lean ../proofs/NoConfusion.lean ../examples/Sections.lean ../proofs/Logic.lean ../proofs/Modules.lean ../proofs/Incremental.lean ../proofs/Arithmetic.lean ../proofs/Kernel.lean ../proofs/Native.lean ../proofs/Induction.lean ../proofs/Batches.lean ../proofs/Equations.lean ../proofs/Tactics.lean ../proofs/Fold.lean
        ../examples/Equations.lean ../examples/Universes.lean ../examples/Inductive.lean ../examples/Classes.lean ../examples/Implicit.lean ../examples/Native.lean ../examples/Demo.lean
        data/demo.ndjson data/ctor-type-names-own-ctor.ndjson)
  (action
@@ -17,6 +17,8 @@
    (run %{bin:leanox} native --oracle --no-axioms ../proofs/OpenSubstitution.lean)
    (run lean ../proofs/MatchPatterns.lean)
    (run %{bin:leanox} native --oracle --no-axioms ../proofs/MatchPatterns.lean)
+   (run lean ../proofs/SectionUniverses.lean)
+   (run %{bin:leanox} native --oracle --no-axioms ../proofs/SectionUniverses.lean)
    (run lean ../proofs/Destructuring.lean)
    (run %{bin:leanox} native --oracle --no-axioms ../proofs/Destructuring.lean)
    (run lean ../proofs/Quantifiers.lean)

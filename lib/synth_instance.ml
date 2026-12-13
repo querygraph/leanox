@@ -238,7 +238,8 @@ let create ~candidates c ctx =
       | ("$instance",x)::rest ->
           let ty = infer c true x in
           if agrees c q ty then (try accept x with Mismatch -> locals rest)
-          else (match ty.node,q.exact with
+          else (Option.iter (constrain_section c ty) q.exact;
+            match ty.node,q.exact with
             | Pi _,Some {node=Pi _;_} -> locals rest
             | Pi _,_ ->
                 (try accept (local_family c q x ty) with

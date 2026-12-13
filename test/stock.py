@@ -97,6 +97,10 @@ def array_arithmetic(kind):
 
 
 files = [
+    ("Init/Data/String/Lemmas/Search", "--names",
+     *members("String", "Slice.Pos.le_find Slice.Pos.le_find._simp_1 Pos.le_find Pos.le_find._simp_1 "
+              "front?_toSlice front?_eq_get? front?_eq front_toSlice front_eq "
+              "back?_toSlice back?_eq_get? back?_eq back_toSlice back_eq")),
     array_arithmetic("Nat"),
     array_arithmetic("Int"),
     ("Init/Data/Fin/Log2", "Fin.log2"),
@@ -740,7 +744,7 @@ def option(name, default):
     return int(options[options.index(name) + 1]) if name in options else default
 
 
-selected = files if "--full" in options else files[:31]
+selected = files if "--full" in options else files[:32]
 workers = option("--workers", 1)
 jobs = option("--jobs", os.cpu_count() or 1)
 if jobs < 1 or workers < 1:

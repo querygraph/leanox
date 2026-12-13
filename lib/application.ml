@@ -456,8 +456,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
   (* An argument such as Id cannot choose a universe by itself. Use
      the now-known input type to specialize it, then learn the output. *)
   List.iter (fun (x,dom,arg) ->
-    let us = List.map (fun p ->
-      Option.value ~default:(Level.Param ("$pending." ^ p)) (List.assoc_opt p s.levels)) d.params in
+    let us = delayed_levels s x in
     let target = Matcher.replace c s.values (apply_levels c d us dom) in
     learn x dom (check target arg)) (List.rev !delayed);
   (* In a do bind the surrounding monad is known before the action

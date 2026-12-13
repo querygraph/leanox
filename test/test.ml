@@ -203,7 +203,7 @@ let () =
       let env = native jobs file in
       let results = Kernel.run ~jobs ~fuel:500000 env in
       require (Iarray.for_all Option.is_none results) file)
-      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../proofs/Destructuring.lean";"../proofs/Quantifiers.lean";"../proofs/MatchPatterns.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
+      ["../examples/Anonymous.lean";"../examples/BooleanEquality.lean";"../proofs/BooleanEquality.lean";"../proofs/Simplification.lean";"../proofs/Representation.lean";"../examples/Display.lean";"../examples/Helpers.lean";"../proofs/LocalRec.lean";"../proofs/Resolution.lean";"../proofs/Bulk.lean";"../proofs/NoConfusion.lean";"../examples/Names.lean";"../proofs/NameParts.lean";"../examples/Arrays.lean";"../examples/Operators.lean";"../proofs/Operators.lean";"../proofs/Branches.lean";"../proofs/SectionUniverses.lean";"../proofs/Destructuring.lean";"../proofs/Quantifiers.lean";"../proofs/MatchPatterns.lean";"../examples/Patterns.lean";"../examples/Loops.lean";"../examples/Actions.lean";"../proofs/Actions.lean";"../examples/Outputs.lean";"../examples/Arguments.lean";"../examples/Inline.lean";"../examples/Defaults.lean";"../examples/Derived.lean";"../proofs/Logic.lean";"../examples/Conditions.lean";"../proofs/Native.lean";"../examples/Native.lean";"../proofs/Induction.lean";
        "../proofs/Tactics.lean";"../examples/Implicit.lean";"../examples/Demo.lean";"../examples/Inductive.lean";"../examples/Equations.lean";"../proofs/Equations.lean"];
     let env = native jobs "../examples/Native.lean" in
     require (Kernel.evaluate ~fuel:500000 env "sumSquares" ["7";"24"] = "625") "native eval")
@@ -436,6 +436,14 @@ theorem selected (x : Nat) : tagged (marker 1) x = x + 1 := by simp
       let deps = Env.dependencies (Env.Names.find "selected" env.names) in
       require (List.mem "nextTag" deps && not (List.mem "firstTag" deps))
         "simp ignored nested literal discrimination") [1;8]);
+  let bridge = {|
+class Bridge.{u, v} (F : Type u → Type v) where
+  run : F PUnit
+def atZero [b : Bridge Id.{0}] := b.run
+def atOne [b : Bridge Id.{1}] := b.run
+|} in
+  rejects (bridge ^ "universe w\nvariable [b : Bridge Id.{w}]\ndef bad := atZero");
+  rejects (bridge ^ "variable [b : Bridge Id]\ndef bad := Prod.mk atZero atOne");
   let simp_rule = "def f (x : Nat) := 1 + x\n" ^
     "@[simp] theorem move (x : Nat) : f x = x + 1 := Nat.add_comm 1 x\n" in
   rejects (simp_rule ^ "theorem bad (x : Nat) : f x = x + 1 := by simp only");

@@ -81,21 +81,39 @@ let source_keys env head args =
   | Some d -> application head d.binders args []
   | None -> ConstKey (head,List.length args) :: List.map (fun _ -> Star) args
 
-let source env ~theorem priority d =
+let rec equality ty = match ty.node with
+  | Pi (_,body) -> equality body
+  | _ -> match (fst (spine ty)).node with Const ("Eq",_) -> true | _ -> false
+
+(* Lean stores an equality proof in the simp extension, retaining the
+   original theorem as the name used for erasure and priorities. *)
+let auxiliary c d =
+  if equality d.ty then [] else
+  let a = c.Type_checker.a in
+  let xs,result = Recursor.binders c ~reduce:false d.ty in
+  let us = List.map (fun p -> Level.Param p) d.params in
+  let proof = Recursor.app c d.name us xs in
+  let lhs,rhs,body = match spine result with
+    | {node=Const ("Iff",_);_},[p;q] -> p,q,Recursor.app c "propext" [] [p;q;proof]
+    | {node=Const ("Not",_);_},[p] ->
+        p,make a (Const ("False",[])),Recursor.app c "eq_false" [] [p;proof]
+    | _ -> result,make a (Const ("True",[])),Recursor.app c "eq_true" [] [result;proof] in
+  let eq = Recursor.app c "Eq" [Succ Zero] [make a (Sort Zero);lhs;rhs] in
+  [{d with name=d.name ^ "._simp_1";line=d.line+1;ty=close a ~lambda:false xs eq;
+           kind=Theorem (close a ~lambda:true xs body)}]
+
+let source env ~theorem priority origin ds =
+  let find name = List.find (fun d -> d.name=name) ds in
+  let d = find origin in
   if theorem then
-    (* Source export currently writes the theorem itself, whereas Lean
-       stores a separate equality lemma for a simp equivalence. *)
-    let rec equality ty = match ty.node with
-      | Pi (_,body) -> equality body
-      | _ -> match (fst (spine ty)).node with Const ("Eq",_) -> true | _ -> false in
-    if not (equality d.ty) then failwith ("expected a simp equality: " ^ d.name) else
+    let d = if equality d.ty then d else find (origin ^ "._simp_1") in
     match equation d.ty,pattern d with
     | Some (x,y),Some (head,args) ->
         let keys = source_keys env head args in
-        SimpTheorem {origin=d.name;priority;post=true;inv=false;perm=perm x y;keys}
+        d,SimpTheorem {origin;priority;post=true;inv=false;perm=perm x y;keys}
     | _ -> failwith ("expected a simp equality with a constant head: " ^ d.name)
   else match d.kind with
-    | Definition _ -> SimpUnfold
+    | Definition _ -> d,SimpUnfold
     | _ -> failwith ("simp requires an exposed definition: " ^ d.name)
 
 let priority = function SimpUnfold -> -1 | SimpTheorem k -> k.priority

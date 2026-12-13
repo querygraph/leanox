@@ -294,14 +294,15 @@ let unfold c name goal =
   if not !found then fail "unfold found no occurrence of %s" name;
   result
 
-let conditional c goal =
+let conditional ?matching c goal =
   let seen = Ids.create 32 in
   let rec find t =
     if Ids.mem seen t.id then None else begin
       Ids.add seen t.id ();
       tick c;
       match spine t with
-      | {node=Const (("ite" | "dite") as op,us);_},[ty;p;inst;x;y] when t.loose=0 ->
+      | {node=Const (("ite" | "dite") as op,us);_},[ty;p;inst;x;y] when t.loose=0 &&
+          Option.fold ~none:true ~some:(same p) matching ->
           let rule positive h =
             let lemma = op ^ (if positive then "_eq_left" else "_eq_right") in
             apps c.a (mk c (Const (lemma,us))) [p;inst;h;ty;x;y] in
@@ -313,18 +314,26 @@ let conditional c goal =
           | Proj (_,_,x) -> find x
           | _ -> None
     end in
-  match find goal with Some item -> item | None -> fail "split needs a closed conditional in the goal"
+  find goal
 
 let split c ~branch condition goal =
   let p,inst,rule = match condition with
     | Some (p,inst) -> p,inst,None
-    | None -> let p,inst,rule = conditional c goal in p,inst,Some rule in
+    | None -> (match conditional c goal with
+        | Some (p,inst,rule) -> p,inst,Some rule
+        | None -> fail "split needs a closed conditional in the goal") in
   let side positive dom =
     let h = fresh c.a dom in
     let check = branch positive h in
     let proof = match rule with
       | None -> check goal
-      | Some r -> rewrite c ~backward:false (Proof (r positive h)) goal check in
+      | Some r ->
+          let rec reduce rule goal =
+            rewrite c ~backward:false (Proof (rule positive h)) goal (fun next ->
+              match conditional ~matching:p c next with
+              | Some (_,_,rule) -> reduce rule next
+              | None -> check next) in
+          reduce r goal in
     close c.a ~lambda:true [h] proof in
   let u = sort c (infer c true goal) in
   let yes = side true p in
@@ -564,6 +573,22 @@ let numeric_predicate c ctx goal t f args =
        with Failure _ when c.fuel>0 -> None)
   | _ -> None
 
+(* A condition also occurs in its decision procedure and in the types
+   of dependent branches. Rewrite the whole conditional using Lean's
+   congruence lemma, which transports the proofs passed to the branches. *)
+let conditional_step c ctx search goal t f args =
+  match f.node,args with
+  | Const ((("ite"|"dite") as op),us),[ty;p;inst;x;y] when t.loose=0 ->
+      (match search p with
+       | Some (Rewrite (target,h,_,_,_,q)) when same target p ->
+           (try
+              let dec = Application.instance c ctx (Recursor.app c "Decidable" [] [q]) in
+              let proof = Recursor.app c (op ^ "_cond_congr") us [ty;p;q;inst;dec;x;y;h] in
+              try_rule c ctx ~context:goal ~root_only:true ~backward:false ~perm:false (Proof proof) t
+            with Failure _ when c.fuel>0 -> None)
+       | _ -> None)
+  | _ -> None
+
 (* Search only the buckets of heads actually present. Try post-rules
    after the children and before unfolding the definition. Do not open
    a binder and then use its local in a proof outside its scope. *)
@@ -618,7 +643,11 @@ let indexed c ctx ~only ~search erased goal =
                   match phase true with
                   | Some _ as step -> step
                   | None ->
-                      match if only then None else numeric_predicate c ctx goal t f args with
+                      let special = match f.node with
+                        | Const (("ite"|"dite"),_) -> conditional_step c ctx search goal t f args
+                        | _ when only -> None
+                        | _ -> numeric_predicate c ctx goal t f args in
+                      match special with
                       | Some _ as step -> step
                       | None ->
                           (match t.node with
