@@ -32,7 +32,7 @@ and term =
   | Optional of term option * term
   | Apply of term * term
   | Lambda of bool * string * term option * term
-  | Forall of bool * string * term * term
+  | Forall of Env.binder * string * term * term
   | LetIn of string * term option * term * term
   | LetRec of helper list * term
   | Lift of string * term
@@ -242,7 +242,7 @@ let pis ?(kinds=[]) bs body =
     | [] -> body
     | (s,t)::rest ->
         let k,ks = Env.next_binder kinds in
-        Forall (k = Env.Instance,s,Option.get t,loop ks rest)
+        Forall (k,s,Option.get t,loop ks rest)
   in loop kinds bs
 
 let comma_sep st parse =
@@ -530,8 +530,10 @@ let rec term st =
       let exists = pop st = "∃" in
       (* Init.BinderPredicates expands a restricted existential with
          conjunction and a restricted universal with implication. *)
+      let kinds = ref [] in
       let bs,predicate =
-        if peek st="(" then binders st false,None
+        if peek st="(" || (not exists && List.mem (peek st) ["{";"⦃";"["]) then
+          binders ~kinds ~quantified:true st false,None
         else if st.pos+1 < st.stop && List.mem (Iarray.get st.tokens (st.pos+1)).text
             ["<";"≤";"<=";">";"≥";">=";"≠";"∈";"∉"] then begin
           let id = name st in
@@ -546,10 +548,10 @@ let rec term st =
       let body = match predicate with
         | None -> body
         | Some pred when exists -> Apply (Apply (Ref ("_root_.And",[]),pred),body)
-        | Some pred -> Forall (false,"_",pred,body) in
+        | Some pred -> Forall (Env.Explicit,"_",pred,body) in
       if exists then List.fold_right (fun (x,ty) b ->
         Apply (Ref ("_root_.Exists",[]),Lambda (false,x,ty,b))) bs body
-      else pis bs body
+      else pis ~kinds:(List.rev !kinds) bs body
   | "let" | "have" ->
       let start = current st in
       ignore (pop st);
@@ -588,8 +590,8 @@ let rec term st =
           | _ -> [] in
         match x with
         | Typed (ids,ty) when names [] ids <> [] ->
-            List.fold_right (fun id b -> Forall (false,id,ty,b)) (names [] ids) body
-        | _ -> Forall (false,"_",x,body)
+            List.fold_right (fun id b -> Forall (Env.Explicit,id,ty,b)) (names [] ids) body
+        | _ -> Forall (Env.Explicit,"_",x,body)
       end else x
 
 (* A newline at the original indentation can end a let value or
@@ -1042,7 +1044,7 @@ and binary ?first st min_prec =
     | "do" | "fun" | "λ" -> Apply (f,term st)
     | "·" when st.dots<>None -> app (Apply (f,argument ()))
     | "∈" | "∉" | "∣" | "∘" | "←" | "<-" | "×" | "×'" | "⊕" | "⊕'" | "→" | "->" | "with" | "in" | "where" | "inductive" | "end"
-    | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "·" | "then" | "else" -> f
+    | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "⦄" | "·" | "then" | "else" -> f
     | s when s = "(" || s = "{" || s = "[" || s = "#[" || s = "." || s = "@" || s = "?_" || literal s || ident s || number s -> app (Apply (f,argument ()))
     | _ -> f
   in more (match first with Some lhs -> lhs | None -> app (argument ()))
@@ -1190,7 +1192,7 @@ and annotation st = if eat st ":" then Some (term st) else None
 and typed_vars ?(defaults=false) ?(omitted=false) ?(quantified=false) st =
   let rec vars xs =
     if peek st = ":" || (defaults && peek st = ":=") || (omitted && peek st="}") ||
-       (quantified && peek st=",") then List.rev xs
+       (quantified && List.mem (peek st) [",";"}";"⦄";")"]) then List.rev xs
     else vars (name st::xs) in
   let xs = vars [name st] in
   let ty = annotation st in
@@ -1203,7 +1205,7 @@ and typed_vars ?(defaults=false) ?(omitted=false) ?(quantified=false) st =
     | None when omitted -> xs,Hole
     | None -> error st "expected binder type"
 
-and binders ?kinds ?(defaults=false) st bare =
+and binders ?kinds ?(defaults=false) ?(quantified=false) st bare =
   let remember kind = Option.iter (fun ks -> ks := kind :: !ks) kinds in
   let rec loop acc =
     if peek st = "[" && Option.is_some kinds then begin
@@ -1214,12 +1216,15 @@ and binders ?kinds ?(defaults=false) st bare =
       let ty = term st in need st "]";
       remember Env.Instance;
       loop ((x,Some ty)::acc)
-    end else if peek st = "(" || peek st = "{" then begin
-      let close = if pop st = "{" then "}" else ")" in
-      let xs,ty = typed_vars ~omitted:(defaults && close="}") ~defaults:(defaults && close=")") st in
+    end else if List.mem (peek st) ["(";"{";"⦃"] then begin
+      let close,kind = match pop st with
+        | "{" -> "}",Env.Implicit
+        | "⦃" -> "⦄",Env.Strict
+        | _ -> ")",Env.Explicit in
+      let xs,ty = typed_vars ~quantified ~omitted:(defaults && close="}") ~defaults:(defaults && close=")") st in
       need st close;
       loop (List.fold_left (fun acc x ->
-        remember (if close = "}" then Env.Implicit else Env.Explicit);
+        remember kind;
         (x,Some ty)::acc) acc xs)
     end else if bare && ident (peek st) then begin
       let x = name st in let t = annotation st in

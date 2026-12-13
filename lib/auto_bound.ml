@@ -323,7 +323,7 @@ let parameters a env line (cmd:Parser.command) vs =
     if List.mem id !omitted then begin
       let rec syntax t = match t.node with
         | Sort u -> Parser.Universe u
-        | Pi (a,b) when b.loose=0 -> Parser.Forall (false,"_",syntax a,syntax b)
+        | Pi (a,b) when b.loose=0 -> Parser.Forall (Env.Explicit,"_",syntax a,syntax b)
         | Const (s,us) -> Ref ("_root_." ^ s,us)
         | App (f,x) -> Apply (syntax f,syntax x)
         | _ -> failwith ("unsupported implicit binder type for " ^ id) in
@@ -373,7 +373,7 @@ let fields env line (cmd:Parser.command) =
           children t
       | _ -> () in
     scan ctx ty;
-    List.fold_left (fun (ty,ks) (n,dom) -> Forall (false,n,dom,ty),Implicit::ks)
+    List.fold_left (fun (ty,ks) (n,dom) -> Forall (Env.Explicit,n,dom,ty),Implicit::ks)
       (ty,kinds) !found in
   match cmd.inductives with
   | [{constructors=[ctor,signature];field_binders=_::_ as kinds;_} as t] ->

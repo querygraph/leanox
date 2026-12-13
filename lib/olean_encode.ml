@@ -133,7 +133,15 @@ let declaration e (d:Env.decl) =
         let hint = if rank = 0 then 1L else if rank = max_int then 3L
           else if rank < 0 || rank > 0xffffffff then fail "invalid definition height"
           else obj 2 [] ~extra:(scalar (word rank)) in
-        value ~bytes:[1] 1 [annotated v;hint;all ()]
+        let body = match d.body_binders with
+          | [] -> annotated v
+          | kinds ->
+              let rec prefix ks t = match t.node with
+                | Lam (_,b) ->
+                    let k,ks = next_binder ks in k :: prefix ks b
+                | _ -> kinds in
+              fst (expr e ~binders:(prefix d.binders v) ~labels:d.labels v) in
+        value ~bytes:[1] 1 [body;hint;all ()]
     | Theorem v -> value 2 [annotated v;all ()]
     | Opaque v -> value ~bytes:[0] 3 [annotated v;all ()]
     | Quotient ->

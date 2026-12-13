@@ -44,4 +44,13 @@ theorem acceptsMap (f : α → β) : Accept (Option.map f) := True.intro
 theorem mapAtLevels.{u,v} {α : Type u} {β : Type v} (f : α → β) :
     Accept (Option.map f) := acceptsMap f
 
+def OneToOne {α β : Type} (f : α → β) : Prop :=
+  ∀ ⦃a b : α⦄, f a = f b → a = b
+
+theorem cancel {f : Nat → Nat} (hf : OneToOne f) (a b : Nat) (h : f a = f b) :
+    a = b := hf h
+
+theorem explicitCancel {f : Nat → Nat} (hf : OneToOne f) (a b : Nat) (h : f a = f b) :
+    a = b := @hf _ _ h
+
 end SectionUniverses

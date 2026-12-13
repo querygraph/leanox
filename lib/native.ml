@@ -587,7 +587,8 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let fixed = if is_instance then x::fixed else fixed in
       let body = elab ~fixed ~binders ?root ?call ?residual ~hints:(List.drop 1 hints) c ((s,x)::ctx) want body in
       mk c (Lam (dom,abstract c.a x body))
-  | Forall (is_instance,s,ty,body) ->
+  | Forall (kind,s,ty,body) ->
+      let is_instance = kind=Instance in
       let dom = match ty with
         | BinderType -> infer_binder s body
         | Inferred value ->
@@ -882,7 +883,14 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
     | _ -> fail "invalid declaration"
   in
   let labels = List.fold_left (fun acc (name,_,_) -> name::acc) labels vs in
-  let d = {header with kind;ty;binders;params;labels} in
+  let rec result_kinds = function
+    | Parser.Lambda (_,_,_,b) -> result_kinds b
+    | Parser.Forall (k,_,_,b) -> Env.cons k (result_kinds b)
+    | _ -> [] in
+  let body_binders = match kind,cmd.value with
+    | Definition _,Some syntax -> result_kinds syntax
+    | _ -> [] in
+  let d = {header with kind;ty;binders;params;labels;body_binders} in
   let rules = if theorem && cmd.simp_attr<>None then Simp_index.auxiliary c d else [] in
   ds @ (d::rules)
 
