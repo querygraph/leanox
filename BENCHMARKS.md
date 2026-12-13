@@ -157,6 +157,15 @@ At `86273d9` the 128-module suite ran on both hosts with batches of up to eight 
 
 Both shards reported plan `c13df0f2b2c49a30cee189e5cc0a86b12a0c5e67cd44748fb396513883256eda`. Together they also passed eight comparisons by conversion, 616 constructor combinations and one proof by function extensionality. The arm64 host overlapped other checks. A subsequent single-host run at `eda1e0d` on the Intel Mac passed 129 modules in 613.09 seconds with three builds of four domains at background priority. It included 1,277 signatures, 668 structural bodies and 688 constructor combinations. Compilation took another 16.47 seconds. The single-host runs used different suites and revisions, so the timings cannot isolate the effect of adding a host.
 
+At `ea64b43` both hosts ran the same 130-module plan with the prepared comparison program. The arm64 host started at 12:54:51 and finished at 12:58:45. The Intel host started the suite at 12:55:06 after a 19.79-second release build and finished at 12:58:46. The combined run covered 130 modules in about 235 seconds (33.2 modules/minute) from the first suite start through the last finish. The two shards finished within one second of each other with these staggered starts. Other local tests and background work on the Intel host ran concurrently.
+
+| Host | Shard | Concurrent builds × domains | Modules | Signatures | Structural bodies | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10-core arm64 Mac | 1/2 | 2 × 3 | 66 | 809 | 463 | 234.01 |
+| 18-core Intel Mac | 2/2 | 3 × 4 | 64 | 483 | 217 | 220.15 |
+
+Both hosts used batches of up to eight and plan `6ff019e41afeb9f0ccbedee3f31fb8194f42f652e185eef902e8c66f82ff8f43`. All 130 module names appeared exactly once among the successful checks and once among the replays. The suite also passed eight body comparisons by kernel conversion, 688 constructor combinations and one proof by function extensionality. We compared 2,171 lines of replay counts and comparison results as a multiset against the previous 130-module run with indexed interfaces. They agreed. That run took 377.55 seconds on the arm64 shard with one five-domain worker and 285.10 seconds on the Intel shard with three four-domain workers. Load, local concurrency and the comparison program changed between runs.
+
 An earlier ungrouped 118-module run took 30 minutes of wall time including a pause for another benchmark. The source sets, background load and interruptions differed, so those runs do not establish a batching speedup.
 
 ## Boolean equality and proofs
