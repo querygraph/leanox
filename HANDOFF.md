@@ -2,6 +2,14 @@
 
 Keep this log current at each verified checkpoint. Put the newest entry first. Record the code commit, what actually ran, outstanding failures, and any live jobs. Keep machine-specific details in the local .git/LEANOX-RESUME.md history.
 
+## 2026-12-13 · 54fc96b · Capitola
+
+Verified b7881f6 on both hosts with matching source hashes and plan 3f11b6f37e11e57beaecc5a7a65ecdf9f4f1698893a0afdc16e03f829472f78d in _build/resume/append-7jaF768t. All 147 distinct modules passed, 1446 signatures, 714 structural bodies, 23 by conversion. Capitola 76 in 169 s and Morrobay 71 in 206 s after 22 s build.
+
+54fc96b adds implicit field inference for named records with supplied explicit fields. Updates and omitted defaults retain the existing path. SectionUniverses passed standard Lean and native oracle on one and four domains with zero axioms. Both rejected conflicting and unconstrained widths. Release dune runtest passed. Pinned four small Arena suites passed 223/223 including 30 either. Existing preview archives verify but predate these changes. No jobs active.
+
+For a checker milestone, repackage both Macs from the same verified revision and test clean installs. For slean K1 comparison, extend Arena beyond the four small groups, verify the Arena Mathlib export and run all 20 lean-bench exports. No publication authorized.
+
 ## 2026-12-13 · 3fa68e7 · Capitola
 
 Append passed on six domains. Lean replayed 17 declarations and checked nine signatures and the blastAppend body. The discrepancy in AppendTarget.rec was specialized Nat.add. Stock.lean now checks the precise closed dictionary application by kernel conversion before rewriting the reference and comparing the full block. A temporary negative test replacing a rule RHS with Nat.zero failed at AppendTarget.rec as expected. ToString.Basic passed again. Current selection totals 147 modules, 1,446 signatures, 714 structural bodies and 23 by conversion. These are cumulative targeted results since the last 144-module run. Rerun the distributed suite next. No jobs active.
