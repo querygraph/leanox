@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Hardware counters and mispredictions
+
+Instruments' CPU Counters template, calibrated on small C programs (columns: useful, processing, delivery, discarded), splits the Init checking thread: LeanOx 4.79s against slean's 2.79s, with useful work +0.93s, mispredicted branches +0.60s, backend stalls +0.47s. The gap is not mainly memory latency (FASTER.md corrected).
+
+Misprediction sampling from the command line: copy the template, change its embedded JSON to "countingMode":"discarded_sampling", record, export the pmi-sample table, and find the load offset as the one that puts sampled addresses on branch instructions (scripts were in the scratchpad: pmiagg.py). LeanOx mispredicts more than slean in evaluation (3,100 against 1,820 samples), applications (870 against 320), environments (900 against 390) and trim (370 against 145); less in inference.
+
+Kept:
+- 661f94c: eval drops an irrelevant substitution with a mask, not a branch (mispredictions -2%).
+- d63e36a: application nodes keep their spine length in the third word (store.ml, olean_store.ml decode and assemble); eval_node walks a spine once. Instructions -1.2%, mispredictions -2%.
+
+Remaining big sites are inherent tests (bound variable at the top of eval, env chain walk shared with slean, hash probe hit or miss). Wall-time checks were not conclusive: the desktop load average was 9.
+
 ## 2026-12-14 · Unboxed locals tested; scheduling and import discovery for many threads
 
 Unboxed locals: each Ints load is followed by two tagging instructions (about 10% of the static instructions in the hot functions; an Int64_u probe of an env walk is 10 instructions per iteration against 12). Compiling with -disable-poll-insertion removes 4% of instructions on Lean but only about 0.6% of cycles, so the extra instructions hide behind memory stalls and an unboxed rewrite would be worth about 1%. Not done; details in FASTER.md.
