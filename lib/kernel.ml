@@ -35,8 +35,9 @@ let slowest = Option.bind (Sys.getenv_opt "LEANOX_SLOWEST") int_of_string_opt
 
 (* Definitions, theorems, opaque constants and axioms go through the
    evaluation kernel. Each domain keeps one worker, and with it what it
-   learnt from the earlier declarations it checked. Inductive blocks and
-   quotients still use the substitution checker. LEANOX_KERNEL=subst
+   learnt from the earlier declarations it checked. Inductive types and
+   constructors go through it too; a block's recursors are regenerated
+   and quotients checked by the substitution checker. LEANOX_KERNEL=subst
    selects that checker for everything. *)
 let evaluating = Sys.getenv_opt "LEANOX_KERNEL" <> Some "subst"
 let worker : Nbe.worker option Domain.DLS.key = (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> None)
@@ -146,6 +147,9 @@ let run_store ~jobs ~fuel (store : Store.t) =
        | Rec _ ->
            check_decl ~rules:false ~positive:(d.safety <> Store.unsafe) ~required ~fuel (bridge_here ()).env (term_decl c);
            nbe Nbe.check_recursor c
+       | Induct _ | Ctor _ ->
+           if Names.mem d.name required then Primitive.check required (term_decl c);
+           nbe (Nbe.check_inductive ~positivity:(d.safety <> Store.unsafe)) c
        | _ -> check_decl ~positive:(d.safety <> Store.unsafe) ~required ~fuel (bridge_here ()).env (term_decl c));
       None
     with
@@ -201,3 +205,13 @@ let run_store ~jobs ~fuel (store : Store.t) =
       Printf.eprintf "of which inductive blocks and quotients: %.2fs\n" !old_path;
       List.iteri (fun i (t,name) -> if i < count then Printf.eprintf "%10.6fs  %s\n" t name) ranked;
       Iarray.map fst timed
+
+(* LEANOX_STORE=1 checks an export the way an .olean file is checked:
+   every kind of declaration through the flat store. *)
+let run ~jobs ~fuel env =
+  if Sys.getenv_opt "LEANOX_STORE" <> None && evaluating then begin
+    let store = Store.of_env env in
+    let results = run_store ~jobs ~fuel store in
+    Iarray.mapi (fun i r ->
+      Option.map (fun msg -> Iarray.get env.decls store.order.(i),msg) r) results
+  end else run ~jobs ~fuel env

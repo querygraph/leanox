@@ -1830,3 +1830,126 @@ let check_recursor w ~fuel i =
         close_all w fields) r.rules;
       close_all w prefix
   | _ -> invalid_arg "Nbe.check_recursor: not a recursor"
+
+(* Whether a value mentions a member of the inductive block declared at
+   [line]: through a constant, an argument, a projected structure, or a
+   closure's term and the values its environment gives that term. *)
+let mentions_block w line v =
+  let decls = w.store.decls in
+  let terms = Hashtbl.create 16 and values = Hashtbl.create 16 in
+  let rec term t =
+    match Hashtbl.find_opt terms t with
+    | Some r -> r
+    | None ->
+        let k = node w t 0 land 15 in
+        let r =
+          if k = S.const then (let c = node w t 1 in c >= 0 && decls.(c).line = line)
+          else if k = S.app || k = S.lam || k = S.pi then term (node w t 1) || term (node w t 2)
+          else if k = S.let_ then term (node w t 1) || term (node w t 2) || term (node w t 3)
+          else if k = S.proj then term (node w t 3)
+          else false in
+        Hashtbl.add terms t r; r
+  and value v =
+    match Hashtbl.find_opt values v with
+    | Some r -> r
+    | None ->
+        let t = tag w v in
+        let r =
+          if t = vconst then decls.(va w v).line = line
+          else if t = vapp then begin
+            value (va w v) || begin
+              let found = ref false and i = ref 0 in
+              while not !found && !i < vc w v do found := value (arg w v !i); incr i done;
+              !found
+            end
+          end
+          else if t = vproj then value (vc w v)
+          else if t = vlam || t = vpi || t = vpit then begin
+            let body = va w v and env = vb w v in
+            term body || begin
+              let range = node w body 0 lsr S.range_shift in
+              let found = ref false and i = ref 0 in
+              while not !found && !i < range do
+                let x = lookup w env !i in
+                if tag w x <> vdummy && value x then found := true;
+                incr i
+              done;
+              !found
+            end
+          end
+          else false in
+        Hashtbl.add values v r; r in
+  value v
+
+(* A constructor field's type mentions the block only positively: never
+   in a binder's domain, and in an application of a member only outside
+   its arguments. Lean src/kernel/inductive.cpp check_positivity. *)
+let rec positive w line ty =
+  if mentions_block w line ty then begin
+    let t = whnf w ty in
+    if tag w t = vpi || tag w t = vpit then begin
+      let dom = pi_dom w t in
+      if mentions_block w line dom then fail "negative inductive occurrence";
+      let x = open_local w dom in
+      positive w line (pi_apply w t x);
+      close_local w x
+    end else begin
+      let head = if tag w t = vapp then va w t else t in
+      let n = if tag w t = vapp then vc w t else 0 in
+      if tag w head = vconst && w.store.decls.(va w head).line = line then begin
+        for i = 0 to n - 1 do
+          if mentions_block w line (arg w t i) then fail "recursive occurrence in an index"
+        done
+      end else
+        for i = 0 to n - 1 do positive w line (arg w t i) done
+    end
+  end
+
+(* The universe parameters of a declaration, as a level list. *)
+let own_levels w (d : S.decl) =
+  let r = ref 0 in
+  for i = Array.length d.params - 1 downto 0 do r := cons w (lvl w S.param d.params.(i) 0) !r done;
+  !r
+
+(* An inductive type of a block, or one of its constructors: the type
+   is well formed and has the shape the metadata says. That the block
+   generates the recursors it declares is checked elsewhere. *)
+let check_inductive w ~fuel ~positivity i =
+  let decls = w.store.decls in
+  let d = decls.(i) in
+  start w ~fuel d;
+  (* The members of a block mention each other. *)
+  w.limit <- d.line + 1;
+  closed w d.ty;
+  ignore (ensure_sort w (infer w d.ty 0));
+  match d.kind with
+  | S.Induct k ->
+      let ps,rest = binders w (eval w d.ty 0 0) k.params in
+      let is,rest = binders w rest k.indices in
+      ignore (ensure_sort w rest);
+      close_all w is; close_all w ps;
+      Array.iter (fun c -> match decls.(c).kind with
+        | S.Ctor v when decls.(c).line = d.line && v.parent = i -> ()
+        | _ -> fail "missing constructor %s" decls.(c).name) k.ctors
+  | S.Ctor k ->
+      let parent = decls.(k.parent) in
+      (match parent.kind with
+       | S.Induct v when parent.line = d.line && k.params = v.params
+                         && Array.mem i v.ctors && parent.params = d.params ->
+           let ps,rest = binders w (eval w d.ty 0 0) k.params in
+           (* The parameters have the types the inductive type gives them. *)
+           let pty = ref (eval w parent.ty 0 0) in
+           Array.iter (fun x -> pty := applied w !pty x) ps;
+           let fs,result = binders w rest k.fields in
+           if positivity then Array.iter (fun x -> positive w d.line (type_of w x)) fs;
+           let result = whnf w result in
+           let head = if tag w result = vapp then va w result else result in
+           let n = if tag w result = vapp then vc w result else 0 in
+           if tag w head <> vconst || va w head <> k.parent
+              || not (list_eq w (vb w head) (own_levels w d))
+              || n <> k.params + v.indices
+              || not (Array.for_all Fun.id (Array.mapi (fun j x -> defeq w (arg w result j) x) ps))
+           then fail "invalid constructor result";
+           close_all w fs; close_all w ps
+       | _ -> fail "inconsistent constructor metadata")
+  | _ -> invalid_arg "Nbe.check_inductive: not an inductive type or constructor"
