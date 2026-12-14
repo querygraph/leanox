@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Evaluation cache size at one domain
+
+Nbe2, Std, one domain: evaluation cache 2^16, 2^17, 2^18 entries give 68.85G, 68.67G, 68.54G instructions, but 2^18 is slower in cycles (4 interleaved runs: 22.25-22.57G at 2^16, 22.96-24.41G at 2^18). Kept 2^16.
+
 ## 2026-12-14 · Nbe2 is the default store checker
 
 Kernel.run_store uses Nbe2 unless LEANOX_EVAL=1. Checked with Nbe2 as default: make test exit 0, make arena-store 223 exports 0 failures, Init, Std, Lean at eight domains 0 errors. One domain against Nbe: instructions about -5% on Init, Std and Lean, cycles about -3% on Init and Std. Against slean on Lean: 93.5G instructions against 76.5G (1.22x).
