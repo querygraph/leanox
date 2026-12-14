@@ -4,7 +4,7 @@
 
 Use 253520f including the follow-up to 739c6a6. Delayed substitution now keeps distinct caches per binder scope and returns to ordinary inference for dependent operands and at the end of a binder chain. The intermediate version passed Std but exhausted the step budget on fueled-chain. The corrected version passed that case repeatedly, all 226 alpha Arena exports, release tests and the 175,539-declaration Lean.olean closure. Tests include sibling scopes, dependent operands and a bound on scratch allocations. See [measurements](BENCHMARKS.md#delayed-substitution-under-binders).
 
-The 46-case Arena performance run at 925242f gave 29 expected verdicts and 17 exhausted budgets. Inspect the repeat at 253520f before counting any changes. Next investigate speculative congruence on discarded arguments and reduction of conditionals in conversion.
+The 46-case Arena performance run at 925242f gave 29 expected verdicts and 17 exhausted budgets. The repeat at 253520f matched the same 29 verdicts and exhausted the same 17 budgets. No jobs remain active. Next investigate speculative congruence on discarded arguments and reduction of conditionals in conversion.
 
 ## 2026-12-13 · Nested beta reduction
 
