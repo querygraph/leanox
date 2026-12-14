@@ -367,6 +367,26 @@ _build/default/tools/ir_nat.exe "$(lean --print-prefix)/lib/lean/Lean/Data/Json/
   _private.Lean.Data.Json.Basic.0.Lean.JsonNumber.countDigits 12345678901234567890
 ```
 
-This executes the installed partial function and returns 20. Connecting IR
-to source evaluation still needs a validated argument and result convention
-and a way to select the companion for each imported declaration.
+This executes the installed partial function and returns 20.
+
+The loader pairs each companion with the `.olean` of the same module and
+requires identical imports. An entry point must have a safe definition or
+opaque declaration in that module whose type takes and returns only `Nat`,
+with the same number of boxed IR parameters. Erased IR alone cannot make
+that distinction.
+
+Native `#eval` uses the interpreter through a hook in the renderer's own
+checker. When reduction reaches an opaque constant applied to natural
+literals, the hook finds the compiled import that declares it and runs the
+entry point from that module's companion. Interpreter steps are charged to
+the evaluation budget. A companion that cannot be used leaves the term stuck,
+and the diagnostic reports the reason. Declaration and proof checking build
+their checkers without the hook, so a theorem cannot observe executable code.
+[The oracle test](test/eval_command.py) compares three results with standard
+Lean on a module built by Lake and checks budget exhaustion, a non-`Nat`
+signature and a rejected `rfl` proof.
+
+Values other than natural numbers remain outside the interpreter. Evaluating
+`Lean.JsonNumber.normalize` needs integers, tuples, closures and the
+iterator loop behind `for`, whose logical body depends on a classical
+decision and has no kernel reduction.

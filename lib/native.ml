@@ -1630,6 +1630,14 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
   let sources = project.sources in
   let n = Iarray.length sources in
   let evaluations = ref [] in
+  (* Executable companions exist only for compiled imports. Each lookup
+     scans immutable data, so parallel evaluations share nothing. *)
+  let ir_path name =
+    Names.fold (fun path (b:Imports.block) found ->
+      if found<>None || not (Filename.check_suffix path ".olean") then found else
+      if List.exists (fun (d:Env.decl) -> d.name=name) b.own
+      then Some (Filename.chop_suffix path ".olean" ^ ".ir") else None)
+      base.by_path None in
   let states = Array.init n (fun i ->
     {env=Imports.empty;exported=None;private_imports=[];included=Modules.empty;binaries=Imports.Seen.empty;aliases=[];public_aliases=[];commands=[: :];contexts=[||];batches=Dynarray.create ();added=[||];
      waiting=List.length (Iarray.get sources i).imports;users=[]}) in
@@ -1787,7 +1795,7 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
                interface. Discard examples and evaluations only afterwards. *)
             if not temporary then output,public,None else
             let message = if cmd.kind="example" then None else
-              Some (Eval_command.run ~fuel local (Names.find cmd.name local.names)) in
+              Some (Eval_command.run ~fuel ~ir_path local (Names.find cmd.name local.names)) in
             {output with declarations=[]},[],message
           with Failure msg -> fail "%s:%d: %s: %s" path cmd.line
             (if temporary then cmd.kind else cmd.name) msg in

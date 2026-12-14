@@ -116,3 +116,47 @@ end
         result = invoke('native', '-j', jobs)
         assert result.returncode == 2 and not result.stdout
         assert 'opaque constants or axioms including hidden' in result.stderr
+
+    # Partial definitions are opaque to the kernel. With compiled imports,
+    # the evaluator runs scalar Nat functions from the module's IR companion.
+    if '--oracle' in sys.argv:
+        root = Path(__file__).resolve().parents[1]
+        package = Path(tmp) / 'package'
+        package.mkdir()
+        (package / 'lean-toolchain').write_text((root / 'lean-toolchain').read_text())
+        (package / 'lakefile.toml').write_text('name = "probe"\n[[lean_lib]]\nname = "Partial"\n')
+        (package / 'Partial.lean').write_text('''module
+public partial def collatz (n steps : Nat) : Nat :=
+  if n ≤ 1 then steps
+  else if n % 2 = 0 then collatz (n / 2) (steps + 1) else collatz (3 * n + 1) (steps + 1)
+public partial def spin (n : Nat) : Nat := spin (n + 1)
+public partial def label (n : Nat) : String := if n = 0 then "" else label (n - 1)
+''')
+        run(['lake', 'build', 'Partial'], cwd=package, capture_output=True, check=True)
+        built = package / '.lake/build/lib/lean'
+        installed = run(['lean', '--print-libdir'], text=True, capture_output=True,
+                        check=True).stdout.strip()
+
+        def imported(text, jobs='4'):
+            path.write_text('import Partial\n' + text)
+            return run([checker, 'native', '-j', jobs, '-I', built, '-I', installed, path],
+                       text=True, capture_output=True, timeout=600)
+
+        text = '#eval collatz 27 0\n#eval collatz 1 5\n#eval (collatz 97 0, collatz (10^30) 0)\n'
+        path.write_text('import Partial\n' + text)
+        expected = run(['lean', path], text=True, capture_output=True, check=True,
+                       env={**__import__('os').environ, 'LEAN_PATH': str(built)}).stdout
+        assert expected == '111\n5\n(118, 467)\n', expected
+        for jobs in ('1', '4'):
+            result = imported(text, jobs)
+            assert result.returncode == 0, result.stderr
+            assert result.stdout == expected, result.stdout
+        result = imported('#eval spin 0\n')
+        assert result.returncode == 2 and not result.stdout
+        assert 'IR step budget exhausted' in result.stderr, result.stderr
+        result = imported('#eval (label 3).length\n')
+        assert result.returncode == 2 and not result.stdout
+        assert 'expected Nat arguments and result for label' in result.stderr, result.stderr
+        # A theorem cannot observe executable code.
+        result = imported('theorem ran : collatz 1 5 = 5 := rfl\n')
+        assert result.returncode == 1 and 'ran: type mismatch' in result.stdout + result.stderr, result.stderr

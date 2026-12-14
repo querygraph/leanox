@@ -19,6 +19,9 @@ type checker = {
   mutable rules_visible : bool;
   mutable fuel : int;
   mutable speculation_limit : int;
+  (* Executable code for opaque constants. Only the #eval renderer sets
+     this. Declaration and proof checking must leave it empty. *)
+  ir : (string -> Z.t list -> Z.t option) option;
 }
 
 let fail fmt = Printf.ksprintf failwith fmt
@@ -250,8 +253,18 @@ and reduce_head c e finish =
                 | _ -> e))
       | Const (name,us),_ ->
           let d = lookup c name in
-          let unfold () = match d.kind with
-            | Definition (_,body) -> resume (apply_levels c d us body) args
+          let unfold () = match d.kind,c.ir with
+            | Definition (_,body),_ -> resume (apply_levels c d us body) args
+            | Opaque _,Some run when args<>[] ->
+                let rec numbers acc = function
+                  | [] -> Some (List.rev acc)
+                  | x::xs ->
+                      (match (whnf c x).node with
+                       | Nat n -> numbers (n::acc) xs
+                       | _ -> None) in
+                (match Option.bind (numbers [] args) (run name) with
+                 | Some n -> nat c n
+                 | None -> e)
             | _ -> e
           in
           (match d.kind with
@@ -836,6 +849,6 @@ and defeq c a b =
         | _ -> false)
 
 let checker ~fuel env decl =
-  { env; decl; list_prefix=None; local_defs=None; local_binders=[]; a = arena ~shared:false; fuel; rules_visible = false; speculation_limit = -1;
+  { env; decl; list_prefix=None; local_defs=None; local_binders=[]; a = arena ~shared:false; fuel; rules_visible = false; speculation_limit = -1; ir = None;
     types = Ids.create 32; checked = Ids.create 32; reduced = Ids.create 32;
     specialized = Ids.create 8; equalities = Pairs.create 32 }
