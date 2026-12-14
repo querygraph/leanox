@@ -132,25 +132,34 @@ let small o i =
 
 (* Scalar Nat can occupy all 63 payload bits, including those above
    max_int. Read that field before converting pointer words to int. *)
-let literal_nat img lit =
+let rec literal_nat img lit =
   let bits = String.get_int64_le lit.region.data (lit.pos+8) in
   if Int64.logand bits 1L = 1L then Z.of_int64 (Int64.shift_right_logical bits 1) else
   let ptr = field lit 0 in
+  let n = bignum img ptr in
+  if Z.sign n < 0 then fail "negative Nat literal at 0x%x" ptr;
+  n
+
+(* A big number object, in GMP's layout or Lean's own: a sign and a
+   magnitude in limbs. *)
+and bignum img ptr =
   let o = locate img ptr in
   let p = o.region in
   if o.tag <> 250 || o.size < 24 || o.size > p.limit-o.pos then fail "invalid bignum at 0x%x" ptr;
-  let off,len = if p.gmp then begin
+  let off,len,negative = if p.gmp then begin
       let n = Int32.to_int (String.get_int32_le p.data (o.pos+12)) in
-      if n <= 0 || n > (o.size-24)/8 || word p.data (o.pos+16) <> ptr+24 then
+      if n = 0 || abs n > (o.size-24)/8 || word p.data (o.pos+16) <> ptr+24 then
         fail "invalid GMP bignum at 0x%x" ptr;
-      24,8*n
+      24,8*abs n,n < 0
     end else begin
-      if o.size < 32 || p.data.[o.pos+8] <> '\000' then fail "invalid bignum at 0x%x" ptr;
+      let sign = p.data.[o.pos+8] in
+      if o.size < 32 || (sign <> '\000' && sign <> '\001') then fail "invalid bignum at 0x%x" ptr;
       let n = word p.data (o.pos+16) in
       if n > (o.size-32)/4 then fail "bignum overflow at 0x%x" ptr;
-      32,4*n
+      32,4*n,sign = '\001'
     end in
-  Z.of_bits (String.sub p.data (o.pos+off) len)
+  let m = Z.of_bits (String.sub p.data (o.pos+off) len) in
+  if negative then Z.neg m else m
 
 let open_module path =
   let main = part path in

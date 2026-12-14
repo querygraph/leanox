@@ -62,14 +62,16 @@ at sixteen on the Xeon. Charts: `bench/compare.png`, data
 so kernel speed is a regression guard now, not the focus.
 
 **Coverage: the main gap.**
-- Runtime: 212 runtime externs are still open (751 covered natively or by
-  family, 66 by exported Lean code); Lean's own front end reaches 25 of
-  them (`tools/ir_reach`). Apart from the SAT solver (10) and Windows time
-  zones (2), they are the bridge to Lean's front end: the kernel
-  (`addDeclCore`, `Kernel.check`), environment evaluation, `.olean`
-  regions and `mkCasesOn`. Module initializers, pointer identity and the
-  expression, level and metavariable operations are done; Lean's
-  `mkEmptyEnvironment` runs on LeanOx.
+- Runtime: 210 runtime externs are still open (753 covered natively or by
+  family, 66 by exported Lean code); Lean's own front end reaches 24 of
+  them (`tools/ir_reach`). Apart from the SAT solver (10), dynamic
+  libraries (3) and Windows time zones (2), they are the bridge to Lean's
+  front end: the kernel (`addDeclCore`, `Kernel.check`), environment
+  evaluation, module initialization from the environment (`runInit`),
+  `.olean` writing (`CompactedRegion.save`) and `mkCasesOn`. Module
+  initializers, `.olean` reading (in place, packed), pointer identity and
+  the expression, level and metavariable operations are done; Lean's
+  `mkEmptyEnvironment` and `readModuleData` run on LeanOx.
 - Speed of the IR evaluator: not yet measured on front-end work.
 
 ## Next milestone
@@ -77,7 +79,7 @@ so kernel speed is a regression guard now, not the focus.
 1. The kernel bridge: Lean's `Environment.addDecl` checked by LeanOx's
    kernel, one decoder for Lean's `Expr` shared by `.olean` regions and
    runtime values.
-2. Lean's `importModules` and `.olean` reading on the runtime.
+2. Lean's `importModules` on the runtime (`.olean` reading is done).
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
    equal to Lean's; then `Init` itself, in parallel, producing `.olean`
    files Lean accepts.

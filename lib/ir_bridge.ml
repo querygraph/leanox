@@ -254,7 +254,7 @@ and structural t c ty v =
               let off = List.hd !offsets in
               offsets := List.tl !offsets;
               (match scalars with
-               | Some o -> structural t c dom (Ir_eval.read_scalar o off ty),()
+               | Some o -> structural t c dom (Ir_eval.read_scalar o.scalars 0 (Bytes.length o.scalars) off ty),()
                | None -> unsupported "missing scalar field of %s" ctor)
           | Boxed ->
               (match !rest with

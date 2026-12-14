@@ -8,6 +8,7 @@ public import Lean.Util.PtrSet
 public import Lean.Util.FindExpr
 public import Lean.Util.ReplaceExpr
 public import Lean.MetavarContext
+public import Lean.Environment
 public import Std.Internal.UV
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
@@ -570,3 +571,13 @@ initialize registry.modify (·.push s!"second {seeded}")
 
 public def initialized (n : Nat) : IO String := do
   return s!"{seeded + n} {← registry.get} {← IO.initializing}"
+
+/-- Lean's own .olean reading: module data in compacted regions. -/
+public def oleans (n : Nat) : IO String := do
+  let root := ((← IO.Process.run { cmd := "lean", args := #["--print-prefix"] }).splitOn "\n").head!
+  let (mod, _) ← Lean.readModuleData s!"{root}/lib/lean/Init/Prelude.olean"
+  let k := n % mod.constNames.size
+  let c := mod.constants[k]!
+  let names := (mod.constNames.extract k (k + 3)).toList
+  let entries := mod.entries.foldl (fun s (_, es) => s + es.size) 0
+  return s!"{mod.isModule} {mod.imports.size} {mod.constNames.size} {mod.constants.size} {names} {c.name} {c.levelParams} {c.type.dbgToString} {c.type.hash} {c.type.approxDepth} {entries} {mod.extraConstNames.size}"

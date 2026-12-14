@@ -19,6 +19,13 @@ type value =
   | Cell of reference
   | Thunk of value Lazy.t
   | Foreign of foreign
+  (* An object of a compacted region (an .olean part), read where it
+     lies. The evaluator reads its tag, fields and scalars from the bytes;
+     runtime functions see it through [view]. *)
+  | Packed of packed
+and packed = { region : region; at : int }
+(* A loaded part, and the parts its pointers may also reach. *)
+and region = { part : Compact.part; deps : region list }
 (* Heap values that Lean may compare by address carry an identity, zero
    until ptrAddrUnsafe first asks for it. *)
 and obj = {
@@ -38,7 +45,12 @@ and target = Named of string | Host of (value list -> value)
    without reference counts. A machine never shares cells across domains. *)
 and varray = { cell : cell; length : int; mutable id : int [@atomic] }
 and cell = { mutable state : state }
-and state = Root of value array | Diff of int * value * cell
+and state =
+  | Root of value array
+  | Diff of int * value * cell
+  (* An array of a compacted region: its region and the byte offset of
+     its first element. The first update copies it into a buffer. *)
+  | Frozen of region * int
 and reference = { mutable contents : value; mutable id : int [@atomic] }
 
 (* What a runtime function may ask of the evaluator: apply a closure,
@@ -59,6 +71,56 @@ let kind = function
   | Int _ -> "scalar" | Float _ -> "float" | Str _ -> "string" | Array _ -> "array"
   | Bytes _ -> "byte array" | Obj _ -> "constructor" | Closure _ -> "closure"
   | Cell _ -> "reference" | Thunk _ -> "thunk" | Foreign _ -> "host object"
+  | Packed _ -> "compacted object"
+
+(* Reading compacted regions. A pointer word is a boxed scalar (odd) or
+   the address of an object in the region or one of its dependencies. *)
+module Region = struct
+  let max_ctor = 243
+
+  let rec child r at = pointer r (String.get_int64_le r.part.data at)
+  and pointer r bits =
+    if Int64.logand bits 1L = 1L then Int (Z.of_int64_unsigned (Int64.shift_right_logical bits 1))
+    else
+      let ptr = Int64.to_int bits in
+      let rec find r =
+        let i = ptr - r.part.base in
+        if i >= r.part.first && i < r.part.limit then
+          (if i land 7 <> 0 then fail "unaligned pointer 0x%x" ptr; Some (Packed {region=r;at=i}))
+        else List.find_map find r.deps in
+      match find r with
+      | Some v -> v
+      | None -> fail "pointer 0x%x outside its compacted regions" ptr
+
+  let tag p = String.get_uint8 p.region.part.data (p.at+7)
+  let address p = p.region.part.base + p.at
+
+  (* A constructor's field count and size in bytes, checked. *)
+  let shape p =
+    let d = p.region.part.data in
+    let n = String.get_uint8 d (p.at+6) and size = String.get_uint16_le d (p.at+4) in
+    if tag p > max_ctor || size < 8+8*n || size > p.region.part.limit - p.at then
+      fail "invalid compacted constructor at 0x%x" (address p);
+    n,size
+
+  let field p i =
+    let n,_ = shape p in
+    if i < 0 || i >= n then fail "field %d of a compacted constructor with %d" i n;
+    child p.region (p.at+8+8*i)
+
+  (* The scalar area: the bytes and the offset where it starts. *)
+  let scalars p =
+    let n,size = shape p in
+    Bytes.unsafe_of_string p.region.part.data,p.at+8+8*n,size-8-8*n
+
+  (* Length and capacity of an array, scalar array or string, checked. *)
+  let sized p width header =
+    let d = p.region.part.data in
+    let len = Compact.word d (p.at+8) and cap = Compact.word d (p.at+16) in
+    if len > cap || cap > (p.region.part.limit - p.at - header) / width then
+      fail "invalid compacted array at 0x%x" (address p);
+    len
+end
 
 let small what = function
   | Int n when Z.fits_int n -> Z.to_int n
@@ -73,6 +135,10 @@ module Varray = struct
   let buffer cell =
     let rec path acc c = match c.state with
       | Root buf -> buf,acc
+      | Frozen (r,at) ->
+          let n = Compact.word r.part.data (at-16) in
+          let buf = Array.init n (fun i -> Region.child r (at+8*i)) in
+          c.state <- Root buf; buf,acc
       | Diff (_,_,next) -> path (c::acc) next in
     let buf,older = path [] cell in
     List.iter (fun c ->
@@ -82,10 +148,12 @@ module Varray = struct
           buf.(i) <- v;
           next.state <- Diff (i,shadowed,c);
           c.state <- Root buf
-      | Root _ -> assert false) older;
+      | Root _ | Frozen _ -> assert false) older;
     buf
 
-  let get a i = (buffer a.cell).(i)
+  let get a i = match a.cell.state with
+    | Frozen (r,at) -> Region.child r (at+8*i)
+    | _ -> (buffer a.cell).(i)
   let to_array a = Array.sub (buffer a.cell) 0 a.length
 
   let store cell i v =
@@ -110,8 +178,74 @@ end
 
 (* Constructors with scalar or object fields. *)
 let obj tag fields = Obj {tag;fields;scalars=Bytes.empty;id=0}
+
+(* The same object: physically, or one compacted object read twice. *)
+let same a b = a == b || match a,b with
+  | Packed p,Packed q -> p.at = q.at && p.region == q.region
+  | _ -> false
+
+(* A compacted object as the value runtime functions expect, one level
+   deep: its fields stay compacted. It keeps the object's address as its
+   identity, so every view of one object is the same object to Lean. *)
+let view = function
+  | Packed p as v ->
+      let d = p.region.part.data and at = p.at in
+      let id = Region.address p in
+      (match Region.tag p with
+       | t when t <= Region.max_ctor ->
+           let n,_ = Region.shape p in
+           let b,off,len = Region.scalars p in
+           Obj {tag=t;fields=Array.init n (fun i -> Region.child p.region (at+8+8*i));
+                scalars=Bytes.sub b off len;id}
+       | 246 ->
+           let n = Region.sized p 8 24 in
+           Array {cell={state=Frozen (p.region,at+24)};length=n;id}
+       | 248 ->
+           let n = Region.sized p (String.get_uint8 d (at+6)) 24 in
+           (match String.get_uint8 d (at+6) with
+            | 1 -> Bytes (String.sub d (at+24) n)
+            | 8 -> Array (Varray.of_array (Array.init n (fun i ->
+                Float (Int64.float_of_bits (String.get_int64_le d (at+24+8*i))))))
+            | w -> fail "compacted scalar array of width %d" w)
+       | 249 ->
+           let n = Region.sized p 1 32 in
+           if n = 0 || d.[at+31+n] <> '\000' then fail "invalid compacted string at 0x%x" id;
+           Str (String.sub d (at+32) (n-1))
+       | 250 -> Int (Compact.bignum [p.region.part] id)
+       | 251 -> Thunk (Lazy.from_val (Region.child p.region (at+8)))
+       (* A view would copy a reference and lose its updates. *)
+       | t -> ignore v; fail "unsupported compacted object kind %d at 0x%x" t id)
+  | v -> v
 let with_scalars tag fields scalars = Obj {tag;fields;scalars;id=0}
 let closure fn arity args = Closure {fn;arity;args;id=0}
+
+(* Constructors read alike whether built here or compacted. A field that
+   is a leaf (a string, a big number, an array) comes decoded; a
+   constructor stays where it lies. *)
+let leaf = function Packed p as v when Region.tag p > Region.max_ctor -> view v | v -> v
+let tag_of = function
+  | Int n -> Z.to_int n
+  | Obj o -> o.tag
+  | Packed p -> Region.tag p
+  | v -> fail "expected a constructor, found a %s" (kind v)
+let field_of v i = match v with
+  | Obj o -> leaf o.fields.(i)
+  | Packed p -> leaf (Region.field p i)
+  | v -> fail "expected a constructor, found a %s" (kind v)
+(* The scalar area of a constructor: bytes, start and length. *)
+let scalars_of = function
+  | Obj o -> o.scalars,0,Bytes.length o.scalars
+  | Packed p -> Region.scalars p
+  | v -> fail "expected a constructor, found a %s" (kind v)
+let u64_of v off =
+  let b,start,len = scalars_of v in
+  if off < 0 || off+8 > len then fail "scalar field out of range";
+  Bytes.get_int64_le b (start+off)
+let u8_of v off =
+  let b,start,len = scalars_of v in
+  if off < 0 || off >= len then fail "scalar field out of range";
+  Bytes.get_uint8 b (start+off)
+let is_ctor = function Obj _ -> true | Packed p -> Region.tag p <= Region.max_ctor | _ -> false
 
 (* ptrAddrUnsafe. Lean compares addresses to decide that two values are
    the same object (ptrEq, PtrSet, its caches), so equal addresses must
@@ -124,8 +258,10 @@ let closure fn arity args = Closure {fn;arity;args;id=0}
    lives; later a copy may get a new one. Equal addresses therefore
    always mean the same or interchangeable values, and a changed address
    costs a cache miss only. *)
-let identities = Atomic.make 1
-let fresh_address () = 8 * Atomic.fetch_and_add identities 1
+let identities = Atomic.make 0
+(* Fresh addresses are 4 mod 8 and compacted objects, aligned in their
+   regions, 0 mod 8, so the two never meet. *)
+let fresh_address () = 8 * Atomic.fetch_and_add identities 1 + 4
 
 module Leaves = Ephemeron.K1.Make (struct
   type t = value
@@ -154,11 +290,13 @@ let address v =
         match Leaves.find_opt leaves v with
         | Some a -> a
         | None -> let a = fresh_address () in Leaves.add leaves v a; a)
+  | Packed p -> Region.address p
   | Thunk _ | Foreign _ -> fail "ptrAddrUnsafe of a %s" (kind v)
 let list_of what v =
   let rec loop acc = function
     | Int _ -> List.rev acc
     | Obj {tag=1;fields=[|x;rest|];_} -> loop (x::acc) rest
+    | Packed _ as v -> loop acc (view v)
     | v -> fail "%s: expected a list, found a %s" what (kind v) in
   loop [] v
 let to_list xs = List.fold_right (fun x rest -> obj 1 [|x;rest|]) xs unit

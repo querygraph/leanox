@@ -115,15 +115,17 @@ let bytes_of (t:Ir.ty) = match t with
   | UInt8 -> 1 | UInt16 -> 2 | UInt32 | Float32 -> 4 | UInt64 | USize | Float -> 8
   | _ -> fail "unsupported scalar field type"
 
-let read_scalar o off (t:Ir.ty) =
-  if off < 0 || off + bytes_of t > Bytes.length o.scalars then fail "scalar field out of range";
+(* A scalar field at OFF of the LEN scalar bytes starting at START of B. *)
+let read_scalar b start len off (t:Ir.ty) =
+  if off < 0 || off + bytes_of t > len then fail "scalar field out of range";
+  let off = start + off in
   match t with
-  | UInt8 -> of_int (Bytes.get_uint8 o.scalars off)
-  | UInt16 -> of_int (Bytes.get_uint16_le o.scalars off)
-  | UInt32 -> Int (Z.of_int32_unsigned (Bytes.get_int32_le o.scalars off))
-  | UInt64 | USize -> Int (Z.of_int64_unsigned (Bytes.get_int64_le o.scalars off))
-  | Float -> Float (Int64.float_of_bits (Bytes.get_int64_le o.scalars off))
-  | Float32 -> Float (Int32.float_of_bits (Bytes.get_int32_le o.scalars off))
+  | UInt8 -> of_int (Bytes.get_uint8 b off)
+  | UInt16 -> of_int (Bytes.get_uint16_le b off)
+  | UInt32 -> Int (Z.of_int32_unsigned (Bytes.get_int32_le b off))
+  | UInt64 | USize -> Int (Z.of_int64_unsigned (Bytes.get_int64_le b off))
+  | Float -> Float (Int64.float_of_bits (Bytes.get_int64_le b off))
+  | Float32 -> Float (Int32.float_of_bits (Bytes.get_int32_le b off))
   | _ -> fail "unsupported scalar field type"
 
 let write_scalar o off (t:Ir.ty) v =
@@ -216,7 +218,7 @@ let rec invoke m f (args:value list) =
              | [] -> if i = Array.length keep then [] else fail "IR arity mismatch for %s" f.name
              | v::rest ->
                  if i >= Array.length keep then fail "IR arity mismatch for %s" f.name
-                 else if keep.(i) then v :: strip (i+1) rest else strip (i+1) rest in
+                 else if keep.(i) then view v :: strip (i+1) rest else strip (i+1) rest in
            let native = Ir_runtime.resolve f.name and context = context m in
            (* Lean implements some externs itself and exports them. *)
            let exported = match Option.bind d.symbol (Hashtbl.find_opt m.program.exported) with
@@ -274,8 +276,17 @@ and run m f frame params code args =
     | Partial (g,arity,ys) -> closure (Named g.name) arity (values ys)
     | Apply (x,ys) -> apply m vars.(x) (values ys)
     | Make (c,ys) -> construct c (Array.map arg ys)
-    | Field (i,x) -> (the_obj x).fields.(i)
-    | Scalar (off,t,x) -> let o = the_obj x in read_scalar o (off - 8*Array.length o.fields) t
+    | Field (i,x) -> (match vars.(x) with
+        | Packed p -> Region.field p i
+        | _ -> (the_obj x).fields.(i))
+    | Scalar (off,t,x) -> (match vars.(x) with
+        | Packed p ->
+            let n,_ = Region.shape p in
+            let b,start,len = Region.scalars p in
+            read_scalar b start len (off - 8*n) t
+        | _ ->
+            let o = the_obj x in
+            read_scalar o.scalars 0 (Bytes.length o.scalars) (off - 8*Array.length o.fields) t)
     | Copy x -> vars.(x) in
   let rec body b =
     if m.fuel <= 0 then fail "IR step budget exhausted";
@@ -298,6 +309,7 @@ and run m f frame params code args =
         let tag = match vars.(x) with
           | Int n when Z.fits_int n -> Z.to_int n
           | Obj o -> o.tag
+          | Packed p -> Region.tag p
           | v -> fail "%s: case on a %s" f.name (kind v) in
         let rec choose i =
           if i = Array.length tags then

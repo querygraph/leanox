@@ -13,47 +13,44 @@
    C++ does by pointer. *)
 open Ir_value
 
-let rec name_eq a b = match a,b with
+(* Names compare by stored hash, then component by component. *)
+let rec name_eq a b = same a b || match a,b with
   | Int a,Int b -> Z.equal a b
-  | Obj a,Obj b ->
-      a == b || (a.tag = b.tag && Bytes.equal a.scalars b.scalars
-      && (match a.fields.(1),b.fields.(1) with
+  | (Obj _|Packed _),(Obj _|Packed _) ->
+      tag_of a = tag_of b && Int64.equal (u64_of a 0) (u64_of b 0)
+      && (match field_of a 1,field_of b 1 with
           | Str x,Str y -> String.equal x y
           | Int x,Int y -> Z.equal x y
           | _ -> false)
-      && name_eq a.fields.(0) b.fields.(0))
+      && name_eq (field_of a 0) (field_of b 0)
   | _ -> false
 
 (* Name order: component by component from the root, numbers before
    strings, then by value; a prefix comes first. *)
 let name_compare a b =
-  let rec limbs acc = function
-    | Obj {fields=[|prefix;_|];_} as n -> limbs (n :: acc) prefix
-    | _ -> acc in
+  let rec limbs acc n = if is_ctor n then limbs (n :: acc) (field_of n 0) else acc in
   let rec go = function
     | [],[] -> 0 | [],_ -> -1 | _,[] -> 1
-    | Obj x :: xs,Obj y :: ys ->
-        if x.tag <> y.tag then (if x.tag = 1 then 1 else -1) else
-        let c = match x.fields.(1),y.fields.(1) with
+    | x :: xs,y :: ys ->
+        if tag_of x <> tag_of y then (if tag_of x = 1 then 1 else -1) else
+        let c = match field_of x 1,field_of y 1 with
           | Str s,Str t -> String.compare s t
           | Int m,Int n -> Z.compare m n
           | _ -> 0 in
-        if c <> 0 then c else go (xs,ys)
-    | _ -> 0 in
+        if c <> 0 then c else go (xs,ys) in
   go (limbs [] a,limbs [] b)
 
 (* The object view. Every level and expression carries its cached data
    word as the first scalar. *)
 let fail_kind what v = fail "%s: expected a %s, found a %s" what what (kind v)
-let node what = function Obj o -> o | v -> fail_kind what v
-let tag = function Int n -> Z.to_int n | v -> (node "term" v).tag
-let field v i = (node "term" v).fields.(i)
+let tag = tag_of
+let field = field_of
 (* Level zero is a scalar: depth 0, and its hash is only compared with
    another zero's. *)
 let data = function
   | Int _ -> 0L
-  | v -> Bytes.get_int64_le (node "term" v).scalars 0
-let byte v i = Bytes.get_uint8 (node "term" v).scalars i
+  | v -> u64_of v 0
+let byte = u8_of
 let bits d lo n = Int64.to_int (Int64.shift_right_logical d lo) land (1 lsl n - 1)
 let hash v = bits (data v) 0 32
 let loose_range e = bits (data e) 44 20
@@ -96,7 +93,7 @@ let level_mk_data h depth has_mvar has_param =
 
 (* Levels: zero, succ, max, imax, param, mvar. *)
 let rec level_eq a b =
-  a == b ||
+  same a b ||
   (tag a = tag b && hash a = hash b &&
    match tag a with
    | 0 -> true
@@ -106,12 +103,12 @@ let rec level_eq a b =
           && level_eq (field a 1) (field b 1))
 
 let rec levels_eq a b = match a,b with
-  | Obj {fields=[|x;xs|];_},Obj {fields=[|y;ys|];_} -> level_eq x y && levels_eq xs ys
   | Int _,Int _ -> true
-  | _ -> false
+  | Int _,_ | _,Int _ -> false
+  | _ -> level_eq (field a 0) (field b 0) && levels_eq (field a 1) (field b 1)
 
 let rec level_lt ~use_hash a b =
-  if a == b then false else
+  if same a b then false else
   let da = level_depth a and db = level_depth b in
   if da <> db then da < db
   else if tag a <> tag b then tag a < tag b
@@ -142,36 +139,36 @@ let lit_lt a b =
 (* Metadata maps are lists of (name, value); values compare by Lean's
    own equality. *)
 let rec kvmap_eq (ctx:context) a b = match a,b with
-  | Obj {fields=[|x;xs|];_},Obj {fields=[|y;ys|];_} ->
-      a == b || (name_eq (field x 0) (field y 0)
-                 && (field x 1 == field y 1 || ctx.call "Lean.DataValue.beqExp" [field x 1;field y 1] <> unit)
-                 && kvmap_eq ctx xs ys)
   | Int _,Int _ -> true
-  | _ -> false
+  | Int _,_ | _,Int _ -> false
+  | _ ->
+      same a b ||
+      let x = field a 0 and y = field b 0 in
+      name_eq (field x 0) (field y 0)
+      && (same (field x 1) (field y 1) || ctx.call "Lean.DataValue.beqExp" [field x 1;field y 1] <> unit)
+      && kvmap_eq ctx (field a 1) (field b 1)
 
 (* Data values: ofString, ofBool, ofName, ofNat, then others unordered. *)
 let data_value_lt (ctx:context) a b =
   let get_bool d = ctx.call "Lean.DataValue.getBoolEx" [d] <> unit in
   if tag a <> tag b then tag a < tag b
   else if tag a = 1 then not (get_bool a) && get_bool b
-  else match a,b with
-    | Obj {fields=[|x|];_},Obj {fields=[|y|];_} ->
-        (match tag a,x,y with
-         | 0,Str x,Str y -> String.compare x y < 0
-         | 2,x,y -> name_compare x y < 0
-         | 3,Int x,Int y -> Z.lt x y
-         | _ -> false)
+  else match tag a,field a 0,field b 0 with
+    | 0,Str x,Str y -> String.compare x y < 0
+    | 2,x,y -> name_compare x y < 0
+    | 3,Int x,Int y -> Z.lt x y
     | _ -> false
 
 let rec kvmap_lt ctx a b = match a,b with
-  | Obj {fields=[|x;xs|];_},Obj {fields=[|y;ys|];_} ->
-      if a == b then false else
+  | _,Int _ -> false
+  | Int _,_ -> true
+  | _ ->
+      if same a b then false else
+      let x = field a 0 and y = field b 0 in
       let kv_lt x y =
         if not (name_eq (field x 0) (field y 0)) then name_compare (field x 0) (field y 0) < 0
         else data_value_lt ctx (field x 1) (field y 1) in
-      if kv_lt x y then true else if kv_lt y x then false else kvmap_lt ctx xs ys
-  | Int _,Obj _ -> true
-  | _ -> false
+      if kv_lt x y then true else if kv_lt y x then false else kvmap_lt ctx (field a 1) (field b 1)
 
 let nat_eq a b = match a,b with Int x,Int y -> Z.equal x y | _ -> false
 
@@ -181,7 +178,7 @@ let nat_eq a b = match a,b with Int x,Int y -> Z.equal x y | _ -> false
 let equal ctx ~binders a b =
   let seen = Hashtbl.create 16 in
   let rec eq ~root a b =
-    a == b ||
+    same a b ||
     (hash a = hash b && tag a = tag b &&
      match tag a with
      | 0 -> nat_eq (field a 0) (field b 0)
@@ -219,7 +216,7 @@ let equal ctx ~binders a b =
 let rec less ctx ~use_hash a b =
   let same x y = equal ctx ~binders:false x y in
   let lt = less ctx ~use_hash in
-  if a == b then false
+  if same a b then false
   else if tag a <> tag b then tag a < tag b
   else if use_hash && hash a <> hash b then hash a < hash b
   else if same a b then false
@@ -246,18 +243,18 @@ let rec less ctx ~use_hash a b =
 (* Rebuilding: a node whose children come back physically unchanged is
    kept, so sharing and pointer equality survive a traversal. *)
 let rebuild (ctx:context) e children =
-  let f = (node "expression" e).fields in
-  let changed = List.exists2 (fun i c -> f.(i) != c) in
+  let f i = field e i in
+  let changed = List.exists2 (fun i c -> not (same (f i) c)) in
   match tag e,children with
-  | 10,[x] -> if changed [1] children then ctx.call "Lean.mkMDataEx" [f.(0);x] else e
-  | 11,[x] -> if changed [2] children then ctx.call "Lean.mkProjEx" [f.(0);f.(1);x] else e
+  | 10,[x] -> if changed [1] children then ctx.call "Lean.mkMDataEx" [f 0;x] else e
+  | 11,[x] -> if changed [2] children then ctx.call "Lean.mkProjEx" [f 0;f 1;x] else e
   | 5,[g;x] -> if changed [0;1] children then ctx.call "Lean.mkAppEx" [g;x] else e
   | (6|7) as k,[d;b] ->
       if changed [1;2] children then
-        ctx.call (if k = lam then "Lean.mkLambdaEx" else "Lean.mkForallEx") [f.(0);d;b;of_int (byte e 8)]
+        ctx.call (if k = lam then "Lean.mkLambdaEx" else "Lean.mkForallEx") [f 0;d;b;of_int (byte e 8)]
       else e
   | 8,[t;v;b] ->
-      if changed [1;2;3] children then ctx.call "Lean.mkLetEx" [f.(0);t;v;b;of_int (byte e 8)] else e
+      if changed [1;2;3] children then ctx.call "Lean.mkLetEx" [f 0;t;v;b;of_int (byte e 8)] else e
   | _ -> e
 
 (* The children of a node with the binder depth each one sits under. *)
@@ -378,8 +375,8 @@ let find (ctx:context) ~ext p e =
 (* Expr.replaceImpl: a Lean function may answer for each subterm. *)
 let replace_with (ctx:context) f e =
   replace ctx (fun m _ -> match ctx.apply f [m] with
-    | Obj {fields=[|r|];_} -> Some r
-    | _ -> None) e
+    | Int _ -> None
+    | r -> Some (field r 0)) e
 
 (* Expr.dbgToString: the kernel's printer (Lean 4.36 print.cpp). Bound
    variables of binders are opened as free variables named after the
@@ -514,9 +511,7 @@ let to_string (ctx:context) e =
         go body
       end else (add (if lambda then " => " else ", "); print e) in
     go e [@nontail]
-  and list_iter f l = match l with
-    | Obj {fields=[|x;rest|];_} -> f x; list_iter f rest
-    | _ -> () in
+  and list_iter f l = if is_ctor l then (f (field l 0); list_iter f (field l 1)) in
   print e;
   Buffer.contents b
 

@@ -14,9 +14,11 @@ let rec show = function
   | Closure {fn=Named name;_} -> "<closure " ^ name ^ ">"
   | Closure _ -> "<closure>"
   | Cell _ -> "<ref>" | Thunk _ -> "<thunk>" | Foreign _ -> "<host object>"
+  | Packed _ as v -> show (Ir_value.view v)
 
-let render = function
-  | Ir_value.Str s | Obj {tag=0;fields=[|Str s|];_} -> s
+let render v = match Ir_value.view v with
+  | Ir_value.Str s -> s
+  | Obj {tag=0;fields=[|s|];_} as v -> (match Ir_value.view s with Str s -> s | _ -> show v)
   | v -> show v
 
 let invoke ~fuel program fn args =

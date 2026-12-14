@@ -15,15 +15,15 @@
 open Ir_value
 open Ir_expr
 
-let some_value = function Obj {fields=[|v|];_} -> Some v | _ -> None
+let some_value = function Int _ -> None | v -> Some (field v 0)
 
 (* Tables keyed by name, with Lean's name equality and stored hash. *)
 module Names = Hashtbl.Make (struct
   type t = value
   let equal = name_eq
   let hash = function
-    | Obj o when Bytes.length o.scalars >= 8 -> Int64.to_int (Bytes.get_int64_le o.scalars 0)
-    | _ -> 1723
+    | Int _ -> 1723
+    | v -> Int64.to_int (u64_of v 0)
 end)
 
 type state = { ctx : context; mutable mctx : value }
@@ -64,7 +64,7 @@ let level_visitor st =
       | Some a when not (level_has_mvar a) -> a
       | Some a ->
           let a' = visit a in
-          if a' != a then st.mctx <- call st "Lean.assignLevelMVarExp" [st.mctx;field l 0;a'];
+          if not (same a' a) then st.mctx <- call st "Lean.assignLevelMVarExp" [st.mctx;field l 0;a'];
           a'
     else match Hashtbl.find_opt cache (address l) with
       | Some r -> r
@@ -72,11 +72,11 @@ let level_visitor st =
           let r =
             if tag l = 1 then
               let a = visit (field l 0) in
-              if a == field l 0 then l else call st "Lean.mkLevelSuccEx" [a]
+              if same a (field l 0) then l else call st "Lean.mkLevelSuccEx" [a]
             else
               let a = visit (field l 0) in
               let b = visit (field l 1) in
-              if a == field l 0 && b == field l 1 then l
+              if same a (field l 0) && same b (field l 1) then l
               else if tag l = 2 then mk_max st a b else mk_imax st a b in
           Hashtbl.replace cache (address l) r;
           r in
@@ -86,13 +86,13 @@ let level_visitor st =
    suffix after the last change, mapping from the end as the C++ does. *)
 let map_reuse f l =
   let rec cells acc = function
-    | Obj {fields=[|h;t|];_} as c -> cells ((c,h,t) :: acc) t
-    | _ -> acc in
+    | Int _ -> acc
+    | c -> let t = field c 1 in cells ((c,field c 0,t) :: acc) t in
   let rec from_end = function
     | [] -> l
     | (_,h,t) :: earlier ->
         let h' = f h in
-        if h' == h then from_end earlier
+        if same h' h then from_end earlier
         else List.fold_left (fun r (_,h,_) -> obj 1 [|f h;r|]) (obj 1 [|h';t|]) earlier in
   from_end (cells [] l)
 
@@ -140,7 +140,7 @@ let direct st e =
   let normalized = Names.create 16 in
   let cache = Hashtbl.create 64 in
   let delayed = ref false in
-  let rebuild_app e f a = if f == field e 0 && a == field e 1 then e else call st "Lean.mkAppEx" [f;a] in
+  let rebuild_app e f a = if same f (field e 0) && same a (field e 1) then e else call st "Lean.mkAppEx" [f;a] in
   let rec visit e =
     if not (has_mvar e) then e
     else if tag e = mvar then begin
@@ -151,10 +151,10 @@ let direct st e =
       | Some r -> r
       | None ->
           let r = match tag e with
-            | 3 -> let l = level (field e 0) in if l == field e 0 then e else call st "Lean.mkSortEx" [l]
+            | 3 -> let l = level (field e 0) in if same l (field e 0) then e else call st "Lean.mkSortEx" [l]
             | 4 ->
                 let ls = map_reuse level (field e 1) in
-                if ls == field e 1 then e else call st "Lean.mkConstEx" [field e 0;ls]
+                if same ls (field e 1) then e else call st "Lean.mkConstEx" [field e 0;ls]
             | 5 ->
                 let f = app_fn e in
                 if tag f <> mvar then nonmvar e
@@ -176,7 +176,7 @@ let direct st e =
     | Some a ->
         Names.replace normalized mid ();
         let a' = visit a in
-        if a' != a then assign st mid a';
+        if not (same a' a) then assign st mid a';
         Some a'
   and check mid =
     match pending st mid with
@@ -200,7 +200,7 @@ let delayed st e =
   let resolvable_exprs = Hashtbl.create 64 in
   let resolvable_pending = Names.create 16 in
   let lifts = Hashtbl.create 16 in
-  let rebuild_app e f a = if f == field e 0 && a == field e 1 then e else call st "Lean.mkAppEx" [f;a] in
+  let rebuild_app e f a = if same f (field e 0) && same a (field e 1) then e else call st "Lean.mkAppEx" [f;a] in
   let lift v d =
     let key = (address v,d) in
     match Hashtbl.find_opt lifts key with
@@ -282,7 +282,7 @@ let delayed st e =
     | Some a ->
         Names.replace normalized mid ();
         let a' = visit a in
-        if a' != a then assign st mid a';
+        if not (same a' a) then assign st mid a';
         Some a'
   and substitute fvars p e =
     let args = rev_args visit e in
