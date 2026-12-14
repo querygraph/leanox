@@ -80,6 +80,8 @@ type worker = {
   equal : Int_table.t;
   counts : int array;           (* operations, for LEANOX_STATS *)
   collapsed : Int_table.t;      (* full runs that became frames *)
+  seen_in : Memo_cache.t;       (* open applications: the environment last checked in *)
+  seen_ty : Memo_cache.t;       (* and the type found there *)
   session : int;                (* values held before a new session starts *)
   masks : Int_table.t;          (* by constant and argument count, for every session *)
   mutable stack : int array;    (* argument spines being applied *)
@@ -108,7 +110,8 @@ let create ?(crowded=false) store = {
   strs = Dynarray.create (); str_ids = Hashtbl.create 16;
   evals = Memo_cache.create (if crowded then 14 else 16);
   infers = Memo_cache.create (if crowded then 13 else 15);
-  session = (if crowded then 1 lsl 16 else 1 lsl 17); equal = Int_table.create 11;
+  session = (if crowded then 1 lsl 16 else 1 lsl 17);
+  seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11;
   masks = Int_table.create 10; collapsed = Int_table.create 8; counts = Array.make 16 0;
   stack = Array.make 1024 0; sp = 0;
   fuel = 0; limit = 0; scope = 0; params = [||];
@@ -122,6 +125,7 @@ let reset w =
     [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed];
   Memo_cache.clear w.level_memo;
   Memo_cache.clear w.evals; Memo_cache.clear w.infers; Memo_cache.clear w.trims;
+  Memo_cache.clear w.seen_in; Memo_cache.clear w.seen_ty;
   Ints.fill w.vtab 0; Ints.fill w.etab 0;
   Dynarray.clear w.bigs; Hashtbl.reset w.big_ids;
   Dynarray.clear w.strs; Hashtbl.reset w.str_ids
@@ -595,6 +599,18 @@ let trim w env range support =
     end
   end
 
+
+(* Whether two environments hold the same value for every variable in
+   the support mask. *)
+let agree w a b support =
+  a = b || begin
+    let ok = ref true and m = ref support and i = ref 0 in
+    while !ok && !m <> 0 do
+      if !m land 1 <> 0 && lookup w a !i <> lookup w b !i then ok := false;
+      m := !m lsr 1; incr i
+    done;
+    !ok
+  end
 
 let closure w t term env sub = intern w t term env sub (Ints.get w.envs (env_width*env+3) land 1 <> 0)
 
@@ -1381,7 +1397,15 @@ let rec infer w t env =
   let key = if h land 16 <> 0 then w.scope else 0 in
   count w infers;
   let m = Memo_cache.find w.infers t env key in
-  if m >= 0 then m else begin
+  if m >= 0 then m else
+  (* An open application checked before in an environment that agrees
+     with this one on every variable it reads has the same type. *)
+  let support = if env <> 0 && k = S.app then node w t 4 else S.beyond in
+  let before = if support land S.beyond = 0 then Memo_cache.find w.seen_in t key 0 else -1 in
+  let known =
+    if before >= 0 && agree w before env support then Memo_cache.find w.seen_ty t key 0 else -1 in
+  if known >= 0 then begin Memo_cache.add w.infers t env key known; known end
+  else begin
     tick w; count w infer_misses;
     let r =
       if k = S.app then begin
@@ -1444,7 +1468,11 @@ let rec infer w t env =
           fail "invalid UTF-8 in string literal";
         mk_const w n 0
       end in
-    Memo_cache.add w.infers t env key r; r
+    Memo_cache.add w.infers t env key r;
+    if support land S.beyond = 0 then begin
+      Memo_cache.add w.seen_in t key 0 env; Memo_cache.add w.seen_ty t key 0 r
+    end;
+    r
   end
 
 (* Whether a term has the given type. *)
