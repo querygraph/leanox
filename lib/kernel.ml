@@ -3,16 +3,19 @@ open Env
 open Term
 open Type_checker
 
-let check_decl ~required ~fuel env d =
+let check_decl ?(rules=true) ~required ~fuel env d =
   Primitive.check required d;
   let c = checker ~fuel env d in
-  let u = sort c (infer c true d.ty) in
+  (* Without rules, the caller checks a recursor's type and rules. *)
+  let u = match d.kind with
+    | Recursor _ when not rules -> Level.Zero
+    | _ -> sort c (infer c true d.ty) in
   match d.kind with
   | Theorem v ->
       if not (Level.equal u Zero) then fail "theorem must have type Prop";
       expect c v d.ty
   | Definition (_,v) | Opaque v -> expect c v d.ty
-  | Inductive _ | Recursor _ | Constructor _ -> Inductive.check c d
+  | Inductive _ | Recursor _ | Constructor _ -> Inductive.check ~rules c d
   | Quotient -> Quotient.check c d
   | Axiom -> ()
 
@@ -124,6 +127,14 @@ let run_store ~jobs ~fuel (store : Store.t) =
     | Some d -> d
     | None -> fail "unusable declaration %s" store.decls.(c).name in
   let only = Sys.getenv_opt "LEANOX_ONLY" in
+  let worker_here () =
+    match (Domain.DLS.get [@alert "-unsafe_multidomain"]) worker with
+    | Some w when w.Nbe.store == store -> w
+    | _ ->
+        let w = Nbe.create ~crowded:(jobs > 2) store in
+        Mutex.protect workers_lock (fun () -> workers := w :: !workers);
+        (Domain.DLS.set [@alert "-unsafe_multidomain"]) worker (Some w); w in
+  let nbe f c = let w = worker_here () in try f w ~fuel:(40 * fuel) c with e -> Nbe.reset w; raise e in
   let check c =
     let d = store.decls.(c) in
     if only <> None && only <> Some d.name then None else
@@ -131,13 +142,10 @@ let run_store ~jobs ~fuel (store : Store.t) =
       (match d.kind with
        | Store.Axiom | Defn _ | Thm _ | Opaque _ ->
            if Names.mem d.name required then Primitive.check required (term_decl c);
-           let w = match (Domain.DLS.get [@alert "-unsafe_multidomain"]) worker with
-             | Some w when w.Nbe.store == store -> w
-             | _ ->
-                 let w = Nbe.create ~crowded:(jobs > 2) store in
-                 Mutex.protect workers_lock (fun () -> workers := w :: !workers);
-                 (Domain.DLS.set [@alert "-unsafe_multidomain"]) worker (Some w); w in
-           (try Nbe.check w ~fuel:(40 * fuel) c with e -> Nbe.reset w; raise e)
+           nbe Nbe.check c
+       | Rec _ ->
+           check_decl ~rules:false ~required ~fuel (bridge_here ()).env (term_decl c);
+           nbe Nbe.check_recursor c
        | _ -> check_decl ~required ~fuel (bridge_here ()).env (term_decl c));
       None
     with

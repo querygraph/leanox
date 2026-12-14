@@ -1580,16 +1580,23 @@ and validate w l =
   end
 
 
-let check w ~fuel i =
-  let d = w.store.decls.(i) in
+(* Start on a declaration: no locals in scope, and only what was
+   declared before it visible. Its type must be a type. *)
+let start w ~fuel (d : S.decl) =
   if w.nvals > w.session then reset w;
   while w.nlive > 0 do
     w.nlive <- w.nlive - 1;
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
   done;
   w.budget <- max_int;
-  w.sp <- 0; w.fuel <- fuel; w.limit <- d.line; w.scope <- d.scope; w.params <- d.params;
-  if node w d.ty 0 lsr S.range_shift <> 0 then fail "loose bound variable";
+  w.sp <- 0; w.fuel <- fuel; w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
+
+let closed w t = if node w t 0 lsr S.range_shift <> 0 then fail "loose bound variable"
+
+let check w ~fuel i =
+  let d = w.store.decls.(i) in
+  start w ~fuel d;
+  closed w d.ty;
   let u = ensure_sort w (infer w d.ty 0) in
   let expect v =
     if node w v 0 lsr S.range_shift <> 0 then fail "loose bound variable";
@@ -1601,3 +1608,75 @@ let check w ~fuel i =
   | Defn { value; _ } | Opaque value -> expect value
   | Axiom -> ()
   | _ -> invalid_arg "Nbe.check: inductive declarations are checked elsewhere"
+
+(* A function type applied to a value of its domain. *)
+let applied w ty x =
+  let p = ensure_pi w ty in
+  if not (defeq w (pi_dom w p) (type_of w x)) then fail "binder type mismatch";
+  pi_apply w p x
+
+(* Open n binders of a function type: the locals and what is left. *)
+let binders w ty n =
+  let ty = ref ty in
+  let xs = Array.init n (fun _ ->
+    let p = ensure_pi w !ty in
+    let x = open_local w (pi_dom w p) in
+    ty := pi_apply w p x; x) in
+  xs,!ty
+
+let close_all w xs = for i = Array.length xs - 1 downto 0 do close_local w xs.(i) done
+
+(* A recursor's type and its computation rules. Each rule's right-hand
+   side is checked, and applied to the parameters, motives, minor
+   premises and the constructor's fields it must have the type of the
+   recursor applied to that constructor. That the type and the rules
+   are the ones the inductive types generate is checked elsewhere. *)
+let check_recursor w ~fuel i =
+  let d = w.store.decls.(i) in
+  match d.kind with
+  | S.Rec r ->
+      start w ~fuel d;
+      (* The rules mention the recursors of their own block. *)
+      w.limit <- d.line + 1;
+      closed w d.ty;
+      ignore (ensure_sort w (infer w d.ty 0));
+      let prefix,rest = binders w (eval w d.ty 0 0) r.prefix in
+      let indices,motive = binders w rest r.indices in
+      let major = whnf w (pi_dom w (ensure_pi w motive)) in
+      close_all w indices;
+      let head = if tag w major = vapp then va w major else major in
+      if tag w head <> vconst then fail "recursor major is not inductive";
+      let levels = vb w head in
+      (* The type the major premise belongs to has its own parameters:
+         for a nested occurrence they are not the block's. *)
+      let np = match w.store.decls.(va w head).kind with
+        | S.Induct k when k.indices = r.indices -> k.params
+        | _ -> fail "recursor major is not inductive" in
+      if (if tag w major = vapp then vc w major else 0) <> np + r.indices then
+        fail "recursor major is not inductive";
+      let params = Array.init np (fun j -> arg w major j) in
+      Array.iter (fun (rule : S.rule) ->
+        closed w rule.rhs;
+        let ctor = const_type w rule.ctor levels in
+        let ctor = ref ctor in
+        Array.iter (fun x -> ctor := applied w !ctor x) params;
+        let fields,result = binders w !ctor rule.fields in
+        let result = whnf w result in
+        let n = if tag w result = vapp then vc w result else 0 in
+        if n <> np + r.indices then fail "bad constructor result for a rule";
+        let base = reserve w (np + rule.fields) in
+        Array.blit params 0 w.stack base np;
+        Array.blit fields 0 w.stack (base + np) rule.fields;
+        let intro = mk_apps w (mk_const w rule.ctor levels) base (base + np + rule.fields) in
+        w.sp <- base;
+        let expected = ref rest in
+        for j = 0 to r.indices - 1 do expected := applied w !expected (arg w result (np + j)) done;
+        let expected = applied w !expected intro in
+        let actual = ref (infer w rule.rhs 0) in
+        Array.iter (fun x -> actual := applied w !actual x) prefix;
+        Array.iter (fun x -> actual := applied w !actual x) fields;
+        if not (defeq w !actual expected) then
+          fail "wrong rule result for %s" w.store.decls.(rule.ctor).name;
+        close_all w fields) r.rules;
+      close_all w prefix
+  | _ -> invalid_arg "Nbe.check_recursor: not a recursor"

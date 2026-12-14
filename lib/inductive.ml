@@ -70,7 +70,7 @@ let check_rule c prefix params levels ind rule =
   let actual = apply_type c (infer c true rule.rhs) (prefix @ xs) in
   if not (defeq c actual expected) then fail "wrong rule result for %s" rule.ctor
 
-let check c d = match d.kind with
+let check ?(rules=true) c d = match d.kind with
   | Inductive k ->
       let _,ty = bind c k.params d.ty in
       let _,ty = bind c k.indices ty in
@@ -109,6 +109,6 @@ let check c d = match d.kind with
            then fail "invalid K reduction";
            c.rules_visible <- true;
            if d.name = List.hd r.all ^ ".rec" then Recursor.validate c r.all;
-           List.iter (check_rule c prefix (List.take k.params args) levels ind.name) r.rules
+           if rules then List.iter (check_rule c prefix (List.take k.params args) levels ind.name) r.rules
        | _ -> fail "recursor major is not inductive")
   | _ -> invalid_arg "expected inductive block member"
