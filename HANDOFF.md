@@ -6,7 +6,7 @@ Per declaration against slean on all of Lean, one domain (LEANOX_SLOWEST=300000,
 
 Line-level profile: `xcrun xctrace record --template 'Time Profiler' --launch -- main.exe ...`, export the time-profile table, take each backtrace's first frame, and symbolise with `atos -l` (slide = return address in _main at the stack bottom - 0x10 - nm _main). A quarter of samples are on Ints.get loads spread over eval, infer and the environment code: no single hotspot.
 
-Tried and dropped: immutable record fields (flambda2 then reuses the field load but still reloads the Bigarray data pointer), evaluation/inference caches at 2^14/2^13 and 2^18/2^17 (no clear change), flambda2 inlining limits.
+Tried and dropped: value memo words in an array apart from the value records (as slean keeps them; records 16 bytes instead of 32): no change in instructions or cycles. immutable record fields (flambda2 then reuses the field load but still reloads the Bigarray data pointer), evaluation/inference caches at 2^14/2^13 and 2^18/2^17 (no clear change), flambda2 inlining limits.
 
 ## 2026-12-14 · Same work as slean, more instructions per operation
 
