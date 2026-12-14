@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Open closures cached; instantiation cache not needed
+
+Commit "Cache the values of open closures too": slean's eval_open cache answers for every kind; ours skipped lambdas and Pis, which were trimmed and looked up each time. Lean.olean, one domain: kernel 9.08-9.36s to 8.86-8.94s. Tried, reverted: slean's instantiation cache, (closure, argument) to result in front of apply and pi_apply: same instructions and cycles (100.6G, 32.0-32.5G). Morrobay at 575ad07: test=0, 0 errors on 1 and 16 domains. Comparison rerun (b43ab7e): one checking domain Init 4.73s vs 3.35s, Std 7.56s vs 5.53s, Lean 9.77s vs 7.89s; eight: 1.11s vs 1.07s, 1.68s vs 1.86s, 2.43s vs 2.71s.
+
 ## 2026-12-14 · Line-level comparison with slean's hot paths
 
 Commit "Read whether an application or frame is open only when it is new": intern_app and frame_at read every argument's value record for its free-variable mark while hashing, though most lookups hit; slean's mk_spine reads the marks only in mk_spine_new. Lean.olean, one domain: kernel 9.14-9.18s to 8.85-9.14s.
