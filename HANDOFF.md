@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Native ordering proof
+
+bed14ed passed release tests and make native-ordering JOBS=4. Standard Lean accepted the generated proofs for Ordering.lean (1,298 declarations including propext) and Logic.lean (1,213 declarations without axioms). Decidable case tactics now use falseTrueCases for named and anonymous goals. Duplicate alternatives are rejected. The native frontend handles 39/42 proof files.
+
+The other three reduction files first failed at the named Nat.rec application in FunctionSquare, numeric scoped options in ListLookup and non-module private visibility in FiniteDecision. The six external Arena projects require separate builds. Only small, core and performance exports were present locally. No jobs remain active. The alpha tag is unchanged.
+
 ## 2026-12-13 · Performance suite complete
 
 68cf481 passed release tests, make -j 2 prove-reductions JOBS=4, 226 alpha exports, all [46 performance exports](BENCHMARKS.md#finite-decisions) and the 175,539-declaration Lean.olean closure. All 43 earlier performance verdicts were preserved. The three finite magma exports now pass. A modified seven-element countermodel was rejected. No jobs remain active. The alpha tag is unchanged.
