@@ -71,15 +71,18 @@ so kernel speed is a regression guard now, not the focus.
   `.olean` writing (`CompactedRegion.save`) and `mkCasesOn`. Module
   initializers, `.olean` reading (in place, packed), pointer identity and
   the expression, level and metavariable operations are done; Lean's
-  `mkEmptyEnvironment` and `readModuleData` run on LeanOx.
-- Speed of the IR evaluator: not yet measured on front-end work.
+  `mkEmptyEnvironment`, `readModuleData` and `importModules` run on
+  LeanOx: importing `Lean` gives the same 212,552 constants as Lean.
+- Speed of the IR evaluator on front-end work: importing `Lean` takes
+  9.4 s of evaluation (95 million steps, one domain), against about 1 s
+  in Lean. The evaluator is the speed target once coverage is there.
 
 ## Next milestone
 
 1. The kernel bridge: Lean's `Environment.addDecl` checked by LeanOx's
    kernel, one decoder for Lean's `Expr` shared by `.olean` regions and
    runtime values.
-2. Lean's `importModules` on the runtime (`.olean` reading is done).
+2. ~~Lean's `importModules` on the runtime.~~ Done.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
    equal to Lean's; then `Init` itself, in parallel, producing `.olean`
    files Lean accepts.

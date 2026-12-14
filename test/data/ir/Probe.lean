@@ -581,3 +581,13 @@ public def oleans (n : Nat) : IO String := do
   let names := (mod.constNames.extract k (k + 3)).toList
   let entries := mod.entries.foldl (fun s (_, es) => s + es.size) 0
   return s!"{mod.isModule} {mod.imports.size} {mod.constNames.size} {mod.constants.size} {names} {c.name} {c.levelParams} {c.type.dbgToString} {c.type.hash} {c.type.approxDepth} {entries} {mod.extraConstNames.size}"
+
+/-- Lean's importModules: an environment from .olean files. -/
+public def imported (n : Nat) : IO String := do
+  let root := ((← IO.Process.run { cmd := "lean", args := #["--print-prefix"] }).splitOn "\n").head!
+  Lean.initSearchPath root
+  let env ← Lean.importModules #[{ module := `Init.Prelude }] {}
+  let names := env.constants.toList.map (·.1) |>.toArray |>.qsort Lean.Name.lt
+  let name := names[n % names.size]!
+  let some c := env.find? name | return s!"missing {name}"
+  return s!"{names.size} {env.header.moduleNames} {name} {c.type.dbgToString} {(env.getModuleIdxFor? name).map (·.toNat)}"
