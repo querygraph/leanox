@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Batch probe with installed Lean imports
+
+ef7c879 passed release runtest and test/probe_batch.py against the release batch and main executables. The probe revalidated paths and exact bytes and reused imports 141 times across 452 slean files. Before and after caching the first binary view following Init, all statuses and first diagnostics agreed. Median time on reuse was 0.906s and 0.720s in overlapping runs, unsuitable for a speedup claim.
+
+With -I pointing to the Lean 4.36.0 library, 449 diagnostics and three accepts. Standard Lean accepted meta/monad_simp_have.lean independently. Both Verso files remain false accepts. The original no-import baseline is separate. See README for commands. Next tackle unsupported result rendering and expected-type propagation in MetaM. All jobs ended. Alpha unchanged.
+
 ## 2026-12-13 · Anonymous examples and trivial
 
 564211b passed release runtest and test/eval_command.py --oracle with the release executable. One and four domains produced the same export as an empty file for ten valid examples. False proofs and public signatures using a private type failed. Standard Lean imported the generated ModExamples module and its module tables contained no temporary example names.
