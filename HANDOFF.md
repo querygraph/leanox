@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Loader and counters
+
+Commits: "Read an .olean file in one read of its known size", "Find a declaration's constants without a table per declaration" (loading Lean.olean on one domain 26.5G to 23.7G instructions), "Count operations only under LEANOX_STATS, and meet past forms in lazy delta" (counters were 1.7% of instructions; met_past as in slean). Lean.olean on one domain: 112.3G to 108.4G instructions (slean 76.5G).
+
+Morrobay at 23c50c4 (x86, 16 domains): build, test=0; Init 1.63s, Std 2.32s, Lean 3.31s; 0 errors.
+
+Where the remaining one-thread gap is, by module closure against slean's counters: up to Init.Omega we make fewer values than slean. From Init.Data.UInt.Lemmas on (bitvector and omega-generated proofs) we unfold 60% more (845k vs 526k) and make a third more values. The heaviest of those, Array.extract_append._proof_1_1, takes 2.7x slean's time with comparable counts (111k values vs 97k, 31k unfolds vs 27k), so it is cost per operation: the time is spread over intern_app, eval, push and lookup. Per-declaration slean counters: a temporary SLEAN_ONLY=NAME filter in nbe/decl.rs `check` (reverted; target-stats binary has it).
+
+Tried and dropped: mapping the .olean files (decoding got slower: the reads move into decode), a per-domain decoder memo cleared by a list of written words (no gain), 64-byte environment records, -unsafe (1%).
+
 ## 2026-12-14 · Faster than slean on eight threads for Std and Lean
 
 Through commit "Compare closures as terms first, and reuse types across deep environments". tools/bench_compare.py (median of three interleaved runs, M1 Max): eight threads Init 1.18s vs slean 1.16s, Std 1.78s vs 1.86s, Lean 2.60s vs 2.69s; one thread 6.05s, 9.45s, 13.05s vs 3.53s, 5.67s, 7.84s; stock leanchecker 42s, 68s, 87s. The chart is bench/compare.png. vjeux's harness for his chart is not public; this one recreates it.
