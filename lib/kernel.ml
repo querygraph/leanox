@@ -159,36 +159,38 @@ let run_store ~jobs ~fuel (store : Store.t) =
     | Stack_overflow -> Some "kernel stack exhausted"
     | Not_found -> Some "invalid substitution" in
   let n = Array.length store.order in
-  (* A worker takes a run of neighbours. They come from the same module
-     and share most of what they mention, so its session stays warm. *)
+  (* A domain takes runs of neighbours, from its own share of the order
+     first. They come from the same module and share most of what they
+     mention, so its session stays warm. *)
   let grain = 64 in
   (* The few largest go first and one at a time, so that none of them
      is still running alone after everything else is done. The size of
-     a body is about the number of terms decoded for it. *)
-  let weights = Array.init n (fun i ->
-    let d = store.decls.(store.order.(i)) in
-    match d.kind with
-    | Store.Defn { value; _ } | Thm value | Opaque value -> abs (value - d.ty)
-    | _ -> 0) in
+     a body is about the number of terms decoded for it. A key packs
+     the size above the position, so one sort of integers ranks them,
+     ties in order. *)
   let spread : 'a. (int -> 'a) -> 'a iarray = fun f ->
-    let heavy = Array.init n Fun.id in
-    Array.stable_sort (fun a b -> compare weights.(b) weights.(a)) heavy;
-    let heavy = Array.sub heavy 0 (min n 512) in
-    let first = Bytes.make n '\000' in
-    Array.iter (fun i -> Bytes.set first i '\001') heavy;
-    let rest = Array.of_seq (Seq.filter (fun i -> Bytes.get first i = '\000') (Seq.init n Fun.id)) in
-    let singles = Array.length heavy and runs = Parallel.chunks ~grain (Array.length rest) in
-    (* One task is a heavy declaration or a run of the others. *)
-    let done_ = Parallel.init_near ~jobs ~singles (singles + runs) (fun k ->
-      if k < singles then [|f heavy.(k)|]
-      else begin
-        let start = (k - singles) * grain in
-        Array.init (min grain (Array.length rest - start)) (fun j -> f rest.(start + j))
-      end) in
-    let task = Array.make n 0 and slot = Array.make n 0 in
-    Array.iteri (fun k i -> task.(i) <- k) heavy;
-    Array.iteri (fun k i -> task.(i) <- singles + k / grain; slot.(i) <- k mod grain) rest;
-    Iarray.init n (fun i -> (Iarray.get done_ task.(i)).(slot.(i))) in
+    let bits = ref 1 in
+    while n lsr !bits > 0 do incr bits done;
+    let bits = !bits in
+    let keys = Array.init n (fun i ->
+      let d = store.decls.(store.order.(i)) in
+      let w = match d.kind with
+        | Store.Defn { value; _ } | Thm value | Opaque value -> abs (value - d.ty)
+        | _ -> 0 in
+      (w lsl bits) lor (n - 1 - i)) in
+    Array.sort (fun a b -> Int.compare b a) keys;
+    let singles = min n 512 in
+    let items = Array.make n 0 and first = Bytes.make n '\000' in
+    for k = 0 to singles - 1 do
+      let i = n - 1 - (keys.(k) land (1 lsl bits - 1)) in
+      items.(k) <- i; Bytes.set first i '\001'
+    done;
+    let k = ref singles in
+    for i = 0 to n - 1 do if Bytes.get first i = '\000' then begin items.(!k) <- i; incr k end done;
+    let done_ = Parallel.init_near ~jobs ~singles ~grain n (fun k -> f items.(k)) in
+    let place = Array.make n 0 in
+    Array.iteri (fun k i -> place.(i) <- k) items;
+    Iarray.init n (fun i -> Iarray.get done_ place.(i)) in
   match slowest with
   | None -> spread (fun i -> check store.order.(i))
   | Some count ->

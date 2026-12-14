@@ -102,14 +102,17 @@ let init ?pool ~jobs ~grain n f =
     Iarray.init n (fun i -> match slots.(i) with Ok x -> x | Error ex -> raise ex)
   end
 
-(* Like [init] with grain 1, for items whose neighbours share work. The
-   first [singles] items are claimed one at a time from a common
-   cursor. The rest are cut into one contiguous share per domain, which
-   its domain takes in order; a domain that finishes its share helps
-   with the others', from their cursors. So neighbours mostly stay on
-   one domain and nothing waits while work is left. *)
-let init_near ?pool ~jobs ~singles n f =
-  if jobs < 1 || singles < 0 || singles > n then invalid_arg "invalid parallelism";
+(* Like [init], for items whose neighbours share work. The first
+   [singles] items are claimed one at a time from a common cursor. The
+   rest are cut into one contiguous share per domain, which its domain
+   takes in order; a domain that finishes its share helps with the
+   others', from their cursors. So neighbours mostly stay on one
+   domain and nothing waits while work is left. A claim is [grain]
+   items while a share has plenty left and shrinks towards one item as
+   it runs out, so the end of a share is never one long claim running
+   on alone. *)
+let init_near ?pool ~jobs ~singles ~grain n f =
+  if jobs < 1 || grain < 1 || singles < 0 || singles > n then invalid_arg "invalid parallelism";
   let count = min n (min jobs capacity) in
   if count <= 1 then Iarray.init n f
   else begin
@@ -123,8 +126,13 @@ let init_near ?pool ~jobs ~singles n f =
       let i = Atomic.fetch_and_add single 1 in
       if i < singles then (run i; singles_ ()) in
     let rec share s =
-      let i = Atomic.fetch_and_add next.(s) 1 in
-      if i < lo (s+1) then (run i; share s) in
+      let c = Atomic.get next.(s) and stop = lo (s+1) in
+      if c < stop then begin
+        let k = max 1 (min grain ((stop - c) / (2 * count))) in
+        if Atomic.compare_and_set next.(s) c (c + k) then
+          for i = c to c + k - 1 do run i done;
+        share s
+      end in
     let work () =
       let me = Atomic.fetch_and_add ids 1 mod count in
       singles_ ();
