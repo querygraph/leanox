@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Expr.dbgToString
+
+`Ir_expr.to_string` ports the kernel printer (slean `slean-frontend/src/cpp/print.rs`): binders opened as fresh free variables named by `Lean.Name.appendIndexAfter` against names used in the body, numerical binder names become `x`, numerical mvar roots `M`, arrows for non-dependent explicit Pi, `Type.{l}`/`Sort.{l}`, explicit levels as numbers, `max`/`imax` chains flattened, `[mdata k:v ...]`, projections 1-based, `"` escaped. Level zero is a scalar in the IR: `Ir_expr.tag` and `data` accept scalars (data 0). OxCaml locality: a local closure in tail position needs `[@nontail]`, and a closure passed to `String.iter` cannot capture a local one. Probe `printed` (24 forms) equals Lean. Open 237 to 236; reached 46 to 45.
+
 ## 2026-12-14 · Expression and level operations
 
 New `lib/ir_expr.ml` (resolved after `resolve_object` in `Ir_runtime.resolve`): Expr.data/mkData/mkAppData, Level.mkData/beq, Expr.eqv/equal/lt/quickLt, instantiate/instantiate1/instantiateRev/instantiateRange/instantiateRevRange, abstract/abstractRange, hasLooseBVar, lift/lowerLooseBVars, findImpl?/findExtImpl?, replaceImpl. Semantics from slean's ports of Lean 4.36's C++ (`_ref/slean/crates/slean-leanobj/src/{expr,level,expr_eq,expr_lt,instantiate,abstract_,loose_bvars,for_each,replace}.rs`, entry conversions in `slean-frontend/src/cpp/`). Layout: tags bvar0 fvar1 mvar2 sort3 const4 app5 lam6 forallE7 letE8 lit9 mdata10 proj11; data word is scalar offset 0, binder info / nonDep byte at 8; levels zero0 succ1 max2 imax3 param4 mvar5 with data at 0. Constructors go through `ctx.call "Lean.mk*Ex"`, so Lean computes hashes. `name_eq` moved here from ir_runtime. Probe `expressions` (every operation, 196 order/equality pairs, hashes) equals Lean. Open 259 to 237; reached 68 to 46.
