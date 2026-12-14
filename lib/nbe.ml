@@ -25,18 +25,20 @@ let small_limit = 1 lsl 30
 (* Words in an environment record. *)
 let env_width = 5
 
-(* Beside each value: what it reduces to without unfolding, its weak
-   head normal form, its type and the unfolding of its head. *)
-let memo_width = 4
-let core_memo = 0 and whnf_memo = 1 and type_memo = 2 and unfold_memo = 3
+(* A value is eight words, half a cache line: its tag and three
+   operands, then what it reduces to without unfolding, its weak head
+   normal form, its type and the unfolding of its head, each -1 until
+   it is known. Reading a value's reduct or type touches the line that
+   holds the value. *)
+let val_width = 8
+let core_memo = 4 and whnf_memo = 5 and type_memo = 6 and unfold_memo = 7
 
 type worker = {
   store : S.t;
   nodes : Ints.t;
-  mutable vals : Ints.t;        (* four words: tag, a, b, c *)
+  mutable vals : Ints.t;        (* eight words a value, see val_width *)
   (* An application holds its head, where its arguments start in the
      spine pool, and how many there are. Its head is never an application. *)
-  mutable memo : Ints.t;        (* four words: core reduct, reduct, type, unfolding *)
   mutable nvals : int;
   mutable vtab : Ints.t;        (* value id + 1 by hash, 0 when free *)
   mutable spine : Ints.t;       (* the arguments of every application *)
@@ -93,7 +95,7 @@ type worker = {
    operations and save more than that in time. *)
 let create ?(crowded=false) store = {
   store; nodes = store.S.nodes;
-  vals = Ints.make (4 * 4096) 0; memo = Ints.make (memo_width * 4096) (-1); nvals = 0;
+  vals = Ints.make (val_width * 4096) 0; nvals = 0;
   vtab = Ints.make 8192 0; spine = Ints.make 8192 0; nspine = 0;
   envs = Ints.make (env_width * 1024) 0; slots = Ints.make 4096 0; nslots = 0; trims = Memo_cache.create 13; nenvs = 1; etab = Ints.make 2048 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
@@ -256,11 +258,11 @@ let sub_list w list sub =
 (* Values. *)
 (* The first word holds the tag in bits 0-3 and the free variable mark
    in bit 4. *)
-let[@inline] tag w v = Ints.get w.vals (4*v) land 15
-let[@inline] is_open w v = Ints.get w.vals (4*v) land 16 <> 0
-let[@inline] va w v = Ints.get w.vals (4*v+1)
-let[@inline] vb w v = Ints.get w.vals (4*v+2)
-let[@inline] vc w v = Ints.get w.vals (4*v+3)
+let[@inline] tag w v = Ints.get w.vals (val_width*v) land 15
+let[@inline] is_open w v = Ints.get w.vals (val_width*v) land 16 <> 0
+let[@inline] va w v = Ints.get w.vals (val_width*v+1)
+let[@inline] vb w v = Ints.get w.vals (val_width*v+2)
+let[@inline] vc w v = Ints.get w.vals (val_width*v+3)
 
 let[@inline] mix a b c =
   let h = (a * 0x9E3779B97F4A7C1) lxor (b * 0xC2B2AE3D27D4EB5) lxor (c * 0x165667B19E3779F) in
@@ -269,7 +271,7 @@ let[@inline] mix a b c =
 let[@inline] roll h x = (h lxor x) * 0x9E3779B97F4A7C1
 
 let hash_value w id =
-  let p = 4 * id in
+  let p = val_width * id in
   let t = Ints.get w.vals p land 15 and a = Ints.get w.vals (p+1) in
   if t <> 10 then mix (t lor (a lsl 4)) (Ints.get w.vals (p+2)) (Ints.get w.vals (p+3))
   else begin
@@ -281,14 +283,11 @@ let hash_value w id =
 
 let add_value w slot t a b c opened =
   let id = w.nvals in
-  if 4 * id + 4 > Ints.length w.vals then begin
-    w.vals <- Ints.grow w.vals 4 0; w.memo <- Ints.grow w.memo memo_width (-1)
-  end;
-  let p = 4 * id in
+  if val_width * id + val_width > Ints.length w.vals then w.vals <- Ints.grow w.vals val_width 0;
+  let p = val_width * id in
   Ints.set w.vals p (t lor (if opened then 16 else 0));
   Ints.set w.vals (p+1) a; Ints.set w.vals (p+2) b; Ints.set w.vals (p+3) c;
-  let q = memo_width * id in
-  for k = 0 to memo_width - 1 do Ints.set w.memo (q+k) (-1) done;
+  for k = 4 to val_width - 1 do Ints.set w.vals (p+k) (-1) done;
   w.nvals <- id + 1; count w values;
   Ints.set w.vtab slot (id + 1);
   if 2 * w.nvals > Ints.length w.vtab - 1 then begin
@@ -311,7 +310,7 @@ let intern w t a b c opened =
     let id = Ints.get tab !i - 1 in
     if id < 0 then false
     else begin
-      let p = 4 * id in
+      let p = val_width * id in
       if Ints.get vals p land 15 = t && Ints.get vals (p+1) = a
          && Ints.get vals (p+2) = b && Ints.get vals (p+3) = c
       then (found := id; false)
@@ -365,7 +364,7 @@ let intern_app w f first stop =
     let id = Ints.get tab !i - 1 in
     if id < 0 then false
     else begin
-      let p = 4 * id in
+      let p = val_width * id in
       if Ints.get vals p land 15 = vapp && Ints.get vals (p+1) = f && Ints.get vals (p+3) = n
          && begin
            let start = Ints.get vals (p+2) and same = ref true and j = ref 0 in
@@ -770,7 +769,7 @@ let pi_dom w p = eval w (node w (va w p) 1) (vb w p) (vc w p)
 let rec whnf_core w v0 =
   let t = tag w v0 in
   if t <> vapp && t <> vproj then v0 else
-  let m = Ints.get w.memo (memo_width*v0+core_memo) in
+  let m = Ints.get w.vals (val_width*v0+core_memo) in
   if m >= 0 then m else begin
     let v = ref v0 and more = ref true in
     while !more do
@@ -780,10 +779,10 @@ let rec whnf_core w v0 =
         v := r;
         let t = tag w r in
         if t <> vapp && t <> vproj then more := false
-        else if Ints.get w.memo (memo_width*r+core_memo) >= 0 then begin v := Ints.get w.memo (memo_width*r+core_memo); more := false end
+        else if Ints.get w.vals (val_width*r+core_memo) >= 0 then begin v := Ints.get w.vals (val_width*r+core_memo); more := false end
       end
     done;
-    Ints.set w.memo (memo_width*v0+core_memo) !v; !v
+    Ints.set w.vals (val_width*v0+core_memo) !v; !v
   end
 
 and reduce_proj w p =
@@ -890,7 +889,7 @@ and reduce_rec w v h params indices prefix k rules major_ind =
 and whnf w v0 =
   let t = tag w v0 in
   if t <> vapp && t <> vproj && t <> vconst then v0 else
-  let m = Ints.get w.memo (memo_width*v0+whnf_memo) in
+  let m = Ints.get w.vals (val_width*v0+whnf_memo) in
   if m >= 0 then m else begin
     count w reductions;
     let v = ref v0 and more = ref true in
@@ -898,14 +897,14 @@ and whnf w v0 =
       let c = whnf_core w !v in
       let t = tag w c in
       if t <> vapp && t <> vconst then begin v := c; more := false end
-      else if c <> !v && Ints.get w.memo (memo_width*c+whnf_memo) >= 0 then begin v := Ints.get w.memo (memo_width*c+whnf_memo); more := false end
+      else if c <> !v && Ints.get w.vals (val_width*c+whnf_memo) >= 0 then begin v := Ints.get w.vals (val_width*c+whnf_memo); more := false end
       else begin
         let r = reduce_nat w c in
         let r = if r >= 0 then r else unfold w c in
         if r < 0 then begin v := c; more := false end else v := r
       end
     done;
-    Ints.set w.memo (memo_width*v0+whnf_memo) !v; !v
+    Ints.set w.vals (val_width*v0+whnf_memo) !v; !v
   end
 
 (* Native arithmetic on literals. Primitive.check has compared the
@@ -952,12 +951,12 @@ and unfold w v =
     | S.Thm value -> value
     | _ -> -1 in
   if body < 0 then -1 else begin
-    let m = Ints.get w.memo (memo_width*v+unfold_memo) in
+    let m = Ints.get w.vals (val_width*v+unfold_memo) in
     if m >= 0 then m else begin
       tick w; count w unfoldings;
       let f = eval w body 0 (sub_of w n (vb w h)) in
       let r = if tag w v = vapp then apply_spine w f v else f in
-      Ints.set w.memo (memo_width*v+unfold_memo) r; r
+      Ints.set w.vals (val_width*v+unfold_memo) r; r
     end
   end
 
@@ -989,7 +988,7 @@ and pi_apply w p x =
 
 (* The type of a value that is already known to be well typed. *)
 and type_of w v =
-  let m = Ints.get w.memo (memo_width*v+type_memo) in
+  let m = Ints.get w.vals (val_width*v+type_memo) in
   if m >= 0 then m else begin
     let t = tag w v in
     let r =
@@ -1009,7 +1008,7 @@ and type_of w v =
         close_local w x;
         mk_sort w (limax w u l)
       end in
-    Ints.set w.memo (memo_width*v+type_memo) r; r
+    Ints.set w.vals (val_width*v+type_memo) r; r
   end
 
 (* The type of an application from the type of its head: walk the
