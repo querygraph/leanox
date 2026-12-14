@@ -570,3 +570,9 @@ For a natural function that adds k, squaring it n times adds k times 2ⁿ. The c
 At e401208 the three-domain performance suite recorded 34 expected accepts and six expected rejections. The only change from 04008e2 was `short-circuit-and-bad`. A four-domain rerun rejected the declaration with a type mismatch in 0.67 seconds. Four expected accepts and two expected rejections exhausted the step budget.
 
 `make prove-list-lookup JOBS=4` checks the [list equations and digit example](proofs/ListLookup.lean) in standard Lean, then replays 3,519 declarations with three axioms in LeanOx. The previous checker exhausted the budget on the final digit. Changing just the last digit of the exported input from 9 to 8 caused a type mismatch with the new checker. The full string countermodel still exhausts the budget.
+
+## Boolean guards and list updates
+
+At f110401, 34 valid and all eight invalid performance exports matched their expected verdicts. The only changes were `ite-taken-branch-bad` and `loop-unfolded-once-bad`, rejected in 0.67 and 0.17 seconds respectively with three domains. Single-domain checks confirmed type mismatches. The field cancellation and three magma pair exports still exhausted the 500,000-step budget.
+
+Comparing Boolean guards first can skip comparing suspended loop bodies when the guards differ. Ordinary reduction still handles distinct guards that select equal values. The checker also counts concrete list spines and reduces list updates one cell at a time. The [list proof](proofs/ListLookup.lean) now covers replacement after a prefix, out-of-range writes and length under append. Its combined replay checked 3,523 declarations with three axioms.

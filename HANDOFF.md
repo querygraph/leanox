@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · All performance negatives rejected
+
+f110401 passed release tests, make -j 2 prove-reductions JOBS=4, 226 alpha exports and the 175,539-declaration Lean.olean closure. [Performance coverage](BENCHMARKS.md#boolean-guards-and-list-updates) reached 42/46. All eight expected rejections now give rejections. Four expected accepts exhaust the unchanged step budget. No jobs remain active. The alpha tag is unchanged.
+
+Next investigate grind-field-kernel-cancel and the three magma pair examples. The field case generates 20 certificates. For quicker profiling, the first ends at export line 43128 (cancelInv_0). The preliminary profile points to Mon.mul.go, Bool decisions and Nat comparisons. Test the full export before claiming a verdict.
+
 ## 2026-12-13 · Finite and optional indexing
 
 e401208 passed release tests, make -j 2 prove-reductions JOBS=4, 226 alpha exports and the 175,539-declaration Lean.olean closure. [Performance coverage](BENCHMARKS.md#finite-and-optional-indexing) reached 40/46. All earlier verdicts were preserved. Six cases still exhaust the default budget. The published alpha is unchanged. No jobs remain active.
