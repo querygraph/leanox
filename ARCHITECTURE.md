@@ -482,8 +482,15 @@ thread does in Lean. Errors are Lean's own: [a small C stub](lib/ir_os_stubs.c)
 classifies an errno with the constructor and text Lean's runtime gives
 it, from a table read out of Lean's runtime and keyed by errno name, and
 supplies nanosecond `stat`, the clocks, `flock` and the target triple.
-Host objects such as handles extend `Ir_value.foreign`, an open type, so
-each module adds its own without touching the value type. Heartbeats are
+Child processes start with `posix_spawn`, which is safe while other
+domains run, unlike `fork`; a program that cannot run, or a directory
+that cannot be entered, gives a child that reports it and exits with 255,
+as Lean's does. Lean closes a child's taken standard input when its last
+reference goes; its own code takes the input only to write it and drop
+it before reading the child's output, so here the taken input closes when
+the parent first reads that output or waits for the child. Host objects
+such as handles extend `Ir_value.foreign`, an open type, so each module
+adds its own without touching the value type. Heartbeats are
 not counted: a domain's count changes only when set, so heartbeat limits
 never fire.
 
@@ -506,11 +513,11 @@ For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 666 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 297 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 90 of the open
-externs are reached, led by kernel expression operations, processes,
-sockets and the SAT solver.
+installed library, 672 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 291 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 86 of the open
+externs are reached, led by kernel expression operations, sockets and
+the SAT solver.
 
 ```sh
 dune build --profile release tools/ir_run.exe

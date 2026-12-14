@@ -277,3 +277,29 @@ public def tasks (n : Nat) : IO String := do
   let consumed ← IO.wait consumer
   return s!"{nested} {fib} {sum} {outcomes} {waiter.get} {first} {shown spun} " ++
     s!"{repr state} {total} {shown consumed}"
+
+/-- Child processes: captured output and exit codes, input fed to a child,
+a working directory, environment changes, an empty environment, a child
+killed while it runs, and a command that does not exist. -/
+public def processes (n : Nat) : IO String := do
+  let shown (o : IO.Process.Output) := s!"{o.exitCode}:{o.stdout.trimAscii}:{o.stderr.trimAscii}"
+  let echo ← IO.Process.output { cmd := "echo", args := #["hello", toString n] }
+  let shell ← IO.Process.output { cmd := "sh", args := #["-c", s!"echo out; echo err >&2; exit {n % 7}"] }
+  let fed ← IO.Process.output { cmd := "cat" } (some s!"fed {n}\nsecond line\n")
+  let dir ← IO.FS.createTempDir
+  let pwd ← IO.Process.output { cmd := "pwd", cwd := dir }
+  let here := pwd.stdout.trimAscii.toString == (← IO.FS.realPath dir).toString
+  IO.FS.removeDirAll dir
+  let changes := #[("LEANOX_A", some s!"a{n}"), ("HOME", none)]
+  let env ← IO.Process.output
+    { cmd := "sh", args := #["-c", "echo ${LEANOX_A:-unset}-${HOME:+home}"], env := changes }
+  let clean ← IO.Process.output
+    { cmd := "/bin/sh", args := #["-c", "echo ${PATH:-nopath}"], inheritEnv := false }
+  let sleeper ← IO.Process.spawn { cmd := "sleep", args := #["30"] }
+  let running := (← sleeper.tryWait).isNone
+  sleeper.kill
+  let killed ← sleeper.wait
+  let missing ← IO.Process.output { cmd := "leanox-no-such-command" }
+  let lost ← IO.Process.output { cmd := "echo", cwd := some "/leanox-no-such-directory" }
+  return s!"{shown echo} {shown shell} [{shown fed}] {here} {shown env} {shown clean} " ++
+    s!"{running} {killed} [{shown missing}] [{shown lost}]"

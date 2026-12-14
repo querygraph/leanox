@@ -19,6 +19,9 @@ external mono_nanos : unit -> int = "leanox_mono_nanos"
 external realtime : unit -> int * int = "leanox_realtime"
 external flock : Unix.file_descr -> int -> bool -> bool = "leanox_flock"
 external target : unit -> string = "leanox_target"
+external spawn : string -> string array -> string array -> string option -> Unix.file_descr array
+  -> bool -> int = "leanox_spawn_bytecode" "leanox_spawn"
+external waitpid : int -> bool -> int = "leanox_waitpid"
 
 let nat n = Int (Z.of_int n)
 let some v = obj 1 [|v|]
@@ -65,20 +68,34 @@ type handle = {
   buffer : Bytes.t;
   mutable start : int;
   mutable stop : int;
+  mutable closed : bool;
+  (* A child's taken standard input, closed before this handle reads. *)
+  mutable closes_first : t option;
 }
+and t = handle
 type foreign += Handle of handle
 
-let wrap fd = {fd;lock=Mutex.create ();buffer=Bytes.create 16384;start=0;stop=0}
+let wrap fd =
+  {fd;lock=Mutex.create ();buffer=Bytes.create 16384;start=0;stop=0;closed=false;closes_first=None}
+
+let close h =
+  if not h.closed then begin
+    h.closed <- true; try Unix.close h.fd with Unix.Unix_error _ -> ()
+  end
 
 (* An opened file closes when the collector finds it unreachable, as
-   Lean's handle closes when its last reference goes. *)
-let opened fd =
+   Lean's handle closes when its last reference goes, unless it was
+   closed already, since its descriptor may since name another file. *)
+let opened_handle fd =
   let h = wrap fd in
-  Gc.finalise (fun h -> try Unix.close h.fd with Unix.Unix_error _ -> ()) h;
-  Foreign (Handle h)
+  Gc.finalise (fun h -> Mutex.protect h.lock (fun () -> close h)) h;
+  h
+
+let opened fd = Foreign (Handle (opened_handle fd))
 
 let fill h =
   h.start < h.stop || begin
+    Option.iter (fun i -> h.closes_first <- None; Mutex.protect i.lock (fun () -> close i)) h.closes_first;
     let n = retry (fun () -> Unix.read h.fd h.buffer 0 (Bytes.length h.buffer)) in
     h.start <- 0; h.stop <- n; n > 0
   end
@@ -114,7 +131,9 @@ let get_line h =
 
 let write h s = discard h; ignore (Unix.write_substring h.fd s 0 (String.length s))
 
-let locked h f = Mutex.protect h.lock (fun () -> f h)
+let locked h f = Mutex.protect h.lock (fun () ->
+  if h.closed then raise (Unix.Unix_error (Unix.EBADF,"",""));
+  f h)
 
 (* The open flags of Lean's FS.Mode: read, write, writeNew, readWrite,
    append, as fopen's r, w, wx, r+ and a. *)
@@ -187,6 +206,70 @@ let on system =
   List.mem system (String.split_on_char '-' (target ()))
   || String.starts_with ~prefix:system (List.nth (String.split_on_char '-' (target ())) 2)
 
+(* A child process. Lean closes the parent's end of a child's piped
+   standard input when its last reference goes, which tells the child its
+   input ended. Lean's code takes a child's input (takeStdin) to drop it
+   apart from the child: it writes the input, drops it, then reads the
+   child's output. So a taken input closes when the parent first reads
+   the child's output or waits for the child. *)
+type process = {pid : int; input : handle option}
+type foreign += Process of process
+
+(* The child's environment: the parent's if inherited, changed in order
+   by each entry, which sets a variable or with none removes it. *)
+let environment inherited changes =
+  let without key env =
+    List.filter (fun kv -> not (String.starts_with ~prefix:(key ^ "=") kv)) env in
+  let change env = function
+    | Obj {fields=[|Str key; Obj {tag=1;fields=[|Str v|];_}|];_} -> without key env @ [key ^ "=" ^ v]
+    | Obj {fields=[|Str key; _|];_} -> without key env
+    | v -> fail "spawn: unexpected environment entry %s" (kind v) in
+  let base = if inherited then Array.to_list (Unix.environment ()) else [] in
+  Array.of_list (List.fold_left change base changes)
+
+let strings what a = Array.map (function Str s -> s | v -> fail "%s: expected a string, found a %s" what (kind v))
+  (Varray.to_array a)
+
+(* Lean's Stdio: piped 0, inherit 1, null 2. For each standard stream,
+   the descriptor the child gets and the handle the parent keeps. *)
+let stream_ends i mode =
+  match mode with
+  | 0 ->
+      let r,w = Unix.pipe ~cloexec:true () in
+      if i = 0 then r,Some (opened_handle w) else w,Some (opened_handle r)
+  | 1 -> [|Unix.stdin;Unix.stdout;Unix.stderr|].(i),None
+  | _ -> Unix.openfile "/dev/null" [O_RDWR;O_CLOEXEC] 0,None
+
+let spawn_child = function
+  | Obj {fields=[|Obj config;Str cmd;Array args;cwd;Array env|];scalars;_} ->
+      let ends = Array.init 3 (fun i -> stream_ends i (Bytes.get_uint8 config.scalars i)) in
+      let child_fds = Array.map fst ends in
+      let owned = List.filter (fun fd -> not (List.memq fd [Unix.stdin;Unix.stdout;Unix.stderr]))
+          (Array.to_list child_fds) in
+      let cwd = match cwd with Obj {tag=1;fields=[|Str d|];_} -> Some d | _ -> None in
+      let env = environment (Bytes.get_uint8 scalars 0 <> 0) (Array.to_list (Varray.to_array env)) in
+      let setsid = Bytes.get_uint8 scalars 1 <> 0 in
+      (* Lean's child reports a directory it cannot enter or a program it
+         cannot run on its standard error and exits with 255. *)
+      let failing message =
+        spawn "/bin/sh" [|"sh";"-c";"printf '%s\\n' \"$1\" >&2; exit 255";"sh";message|]
+          env None child_fds setsid in
+      let usable d = try Sys.is_directory d with Sys_error _ -> false in
+      let pid = Fun.protect ~finally:(fun () -> List.iter Unix.close owned) (fun () ->
+        match cwd with
+        | Some d when not (usable d) -> failing ("could not change directory to " ^ d)
+        | _ ->
+            try spawn cmd (Array.append [|cmd|] (strings "spawn" args)) env cwd child_fds setsid
+            with Unix.Unix_error _ ->
+              failing (Printf.sprintf "could not execute external process '%s'" cmd)) in
+      let parent i = match snd ends.(i) with Some h -> Foreign (Handle h) | None -> unit in
+      obj 0 [|parent 0; parent 1; parent 2; Foreign (Process {pid;input=snd ends.(0)})|]
+  | v -> fail "spawn: unexpected arguments %s" (kind v)
+
+let process = function
+  | Obj {fields=[|_;_;_;Foreign (Process p)|];_} -> p
+  | v -> fail "expected a child process, found a %s" (kind v)
+
 let version = Array.of_list (List.map int_of_string (String.split_on_char '.' Compact.version))
 
 let resolve name : (context -> value list -> value option) option =
@@ -258,6 +341,29 @@ let resolve name : (context -> value list -> value option) option =
   | "IO.appPath" -> Some (fun _ _ -> ok (result (fun () -> Str (Unix.realpath Sys.executable_name))))
   (* The process and its environment. *)
   | "IO.getEnv" -> Some (fun _ -> function [Str v] -> ok (option (Sys.getenv_opt v)) | _ -> None)
+  | "IO.Process.spawn" -> Some (fun _ -> function
+      | [args] -> ok (result (fun () -> spawn_child args)) | _ -> None)
+  | "IO.Process.Child.wait" -> Some (fun _ -> function
+      | [_;child] -> let p = process child in
+          Option.iter (fun h -> Mutex.protect h.lock (fun () -> close h)) p.input;
+          ok (result (fun () -> nat (waitpid p.pid true)))
+      | _ -> None)
+  | "IO.Process.Child.tryWait" -> Some (fun _ -> function
+      | [_;child] -> ok (result (fun () ->
+          match waitpid (process child).pid false with -1 -> none | n -> some (nat n)))
+      | _ -> None)
+  | "IO.Process.Child.kill" -> Some (fun _ -> function
+      | [_;child] -> ok (result (fun () -> Unix.kill (process child).pid Sys.sigkill; unit))
+      | _ -> None)
+  | "IO.Process.Child.pid" -> Some (fun _ -> function
+      | [_;child] -> ok (nat (process child).pid) | _ -> None)
+  | "IO.Process.Child.takeStdin" -> Some (fun _ -> function
+      | [_;Obj {fields=[|input;out;err;Foreign (Process proc) as p|];_}] ->
+          List.iter (function
+            | Foreign (Handle h) -> Mutex.protect h.lock (fun () -> h.closes_first <- proc.input)
+            | _ -> ()) [out;err];
+          ok (result (fun () -> obj 0 [|input; obj 0 [|unit;out;err;p|]|]))
+      | _ -> None)
   | "IO.Process.getPID" -> Some (fun _ _ -> ok (nat (Unix.getpid ())))
   | "IO.Process.exit" -> Some (fun _ -> function [Int c] -> exit (Z.to_int c) | _ -> None)
   | "IO.Process.forceExit" -> Some (fun _ -> function [Int c] -> Unix._exit (Z.to_int c) | _ -> None)

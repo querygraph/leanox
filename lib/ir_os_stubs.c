@@ -3,6 +3,10 @@
    clocks and flock. Each raises Unix_error on failure, like Unix does. */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdlib.h>
+#include <sys/wait.h>
 #include <sys/file.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -196,4 +200,64 @@ value leanox_target(value unit) {
   snprintf(buf, sizeof buf, "%s-unknown-%s", u.machine, u.sysname);
 #endif
   return caml_copy_string(buf);
+}
+
+/* Start a process with posix_spawnp, which is safe while other domains
+   run, unlike fork: the program searched in PATH, its arguments and
+   environment, its working directory if given, the descriptors for its
+   standard streams, and whether it starts a new session. */
+value leanox_spawn(value cmd, value argv, value env, value cwd, value fds, value setsid) {
+  CAMLparam5(cmd, argv, env, cwd, fds);
+  CAMLxparam1(setsid);
+  size_t na = Wosize_val(argv), ne = Wosize_val(env);
+  char **a = malloc((na + 1) * sizeof *a), **e = malloc((ne + 1) * sizeof *e);
+  for (size_t i = 0; i < na; i++) a[i] = (char *)String_val(Field(argv, i));
+  for (size_t i = 0; i < ne; i++) e[i] = (char *)String_val(Field(env, i));
+  a[na] = NULL; e[ne] = NULL;
+  posix_spawn_file_actions_t actions;
+  posix_spawnattr_t attr;
+  posix_spawn_file_actions_init(&actions);
+  for (int i = 0; i < 3; i++) posix_spawn_file_actions_adddup2(&actions, Int_val(Field(fds, i)), i);
+  /* The _np name is the one older systems have; newer ones also call it
+     posix_spawn_file_actions_addchdir. */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  if (Is_some(cwd)) posix_spawn_file_actions_addchdir_np(&actions, String_val(Some_val(cwd)));
+#pragma clang diagnostic pop
+  posix_spawnattr_init(&attr);
+  sigset_t none, all;
+  sigemptyset(&none);
+  sigfillset(&all);
+  posix_spawnattr_setsigmask(&attr, &none);
+  posix_spawnattr_setsigdefault(&attr, &all);
+  short flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
+  if (Bool_val(setsid)) flags |= POSIX_SPAWN_SETSID;
+  posix_spawnattr_setflags(&attr, flags);
+  pid_t pid;
+  int rc = posix_spawnp(&pid, String_val(cmd), &actions, &attr, a, e);
+  posix_spawn_file_actions_destroy(&actions);
+  posix_spawnattr_destroy(&attr);
+  free(a); free(e);
+  if (rc != 0) { errno = rc; caml_uerror("posix_spawnp", cmd); }
+  CAMLreturn(Val_int(pid));
+}
+
+value leanox_spawn_bytecode(value *argv, int argn) {
+  return leanox_spawn(argv[0], argv[1], argv[2], argv[3], argv[4], argv[5]);
+}
+
+/* Wait for a child: its exit code, or 128 plus the signal that ended
+   it as shells report it, or -1 if it is still running and the caller
+   would not block. */
+value leanox_waitpid(value pid, value block) {
+  int status, e;
+  pid_t r;
+  caml_enter_blocking_section();
+  do r = waitpid(Int_val(pid), &status, Bool_val(block) ? 0 : WNOHANG); while (r < 0 && errno == EINTR);
+  e = errno;
+  caml_leave_blocking_section();
+  if (r < 0) { errno = e; caml_uerror("waitpid", Nothing); }
+  if (r == 0) return Val_int(-1);
+  if (WIFSIGNALED(status)) return Val_int(128 + WTERMSIG(status));
+  return Val_int(WEXITSTATUS(status));
 }
