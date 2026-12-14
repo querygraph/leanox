@@ -163,6 +163,26 @@ let () =
   require (eq (length (cons u tail)) (add (length tail) (lit 1))) "open list length";
   let bool = mk (Const ("Bool",[])) in
   let guard = fresh c.a bool and other = fresh c.a bool in
+  let constant name = mk (Const (name,[])) in
+  let lt = constant "Ordering.lt" and gt = constant "Ordering.gt" in
+  let same_order = constant "Ordering.eq" and order = constant "Ordering" in
+  let compare_with inst a b =
+    apps c.a (mk (Const ("Ord.compare",[Zero]))) [nat;inst;a;b] in
+  let compare_nat = compare_with (constant "instOrdNat") in
+  check_result (compare_nat (lit 1) (lit 2)) order lt;
+  check_result (compare_nat (lit 2) (lit 1)) order gt;
+  check_result (compare_nat (lit 2) (add (lit 1) (lit 1))) order same_order;
+  let always_gt = mk (Lam (nat,mk (Lam (nat,gt)))) in
+  let custom = apps c.a (mk (Const ("Ord.mk",[Zero]))) [nat;always_gt] in
+  check_result (compare_with custom zero zero) order gt;
+  let chain x y = apps c.a (constant "Ordering.then") [x;y] in
+  check_result (chain same_order gt) order gt;
+  check_result (chain lt gt) order lt;
+  check_result (chain gt lt) order gt;
+  let choose b = apps c.a (mk (Const ("cond",[Succ Zero]))) [nat;b;u;v] in
+  check_result (choose (constant "Bool.true")) nat u;
+  check_result (choose (constant "Bool.false")) nat v;
+  require (not (eq (choose guard) u)) "stuck Boolean guard";
   let branch x y z = apps c.a (mk (Const ("Bool.rec",[Succ Zero])))
       [mk (Lam (bool,bool));x;y;z] in
   let t = mk (Const ("Bool.true",[])) and f = mk (Const ("Bool.false",[])) in

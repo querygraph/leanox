@@ -300,6 +300,32 @@ and reduce_head c e finish =
                   | _ -> unfold ())
                in
                (match name,args with
+                | "Ord.compare",[{node=Const ("Nat",[]);_};{node=Const ("instOrdNat",[]);_};x;y] ->
+                    ignore (lookup c "instOrdNat");
+                    (match (whnf c x).node with
+                     | Nat a ->
+                         (match (whnf c y).node with
+                          | Nat b ->
+                              let k = Z.compare a b in
+                              const c (if k < 0 then "Ordering.lt" else if k > 0 then "Ordering.gt" else "Ordering.eq")
+                          | _ -> unfold ())
+                     | _ -> unfold ())
+                | "Ordering.then",[x;y] ->
+                    let v = whnf c x in
+                    (match v.node with
+                     | Const ("Ordering.eq",[]) -> finish y
+                     | Const (("Ordering.lt"|"Ordering.gt"),[]) -> v
+                     | _ -> unfold ())
+                | "cond",_::guard::yes::no::rest ->
+                    (match (whnf c guard).node with
+                     | Const ("Bool.true",[]) -> resume yes rest
+                     | Const ("Bool.false",[]) -> resume no rest
+                     | _ -> unfold ())
+                | "ite",_::_::decision::yes::no::rest ->
+                    (match (whnf c (mk c (Proj ("Decidable",0,decision)))).node with
+                     | Const ("Bool.true",[]) -> resume yes rest
+                     | Const ("Bool.false",[]) -> resume no rest
+                     | _ -> unfold ())
                 | "List.get!Internal",_::_::xs::i::rest -> index xs i (fun x -> resume x rest)
                 | "List.get?Internal",[ty;xs;i] ->
                     index xs i (fun x -> resume (mk c (Const ("Option.some",us))) [ty;x])

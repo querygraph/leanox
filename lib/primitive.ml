@@ -36,6 +36,7 @@ let binary =
 let roots = List.map fst operations @ [
   "Nat"; "Nat.zero"; "Nat.succ"; "Nat.rec";
   "Bool"; "Bool.true"; "Bool.false"; "Bool.and"; "Bool.or"; "Bool.not"; "Bool.beq";
+  "cond"; "Ordering.then"; "instOrdNat"; "Ord.compare";
   "ite"; "dite"; "Decidable.decide"; "Decidable.isTrue"; "Decidable.isFalse"; "instDecidableEqBool"; "instDecidableEqNat";
   "Nat.decEq"; "Nat.decLe"; "Nat.decLt"; "instDecidableAnd"; "instDecidableOr"; "instDecidableNot";
   "panicWithPosWithDecl"; "panic"; "panicCore";
