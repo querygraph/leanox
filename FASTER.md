@@ -161,4 +161,9 @@ about 1–2%.
 - **Less work per operation**: fewer table probes and hash computations per
   evaluation, inference and comparison. This is broad work across the hot
   path, with no single change worth more than a few percent.
-- **Widen the parallel lead**: parallelism within a declaration.
+- **Parallelism within a declaration would not help on current machines.**
+  The longest declaration takes 0.29s (`goCache_Inv_of_Inv._mutual`), Lean's
+  summed kernel time is 12.6s, and the largest declarations are checked
+  first, so one declaration becomes the critical path only beyond about 40
+  checking threads. At eight threads the 0.29s declaration finishes early
+  in a 1.8s run.
