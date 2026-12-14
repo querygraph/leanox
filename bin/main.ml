@@ -191,6 +191,7 @@ let main () =
         let g = Gc.quick_stat () in
         Printf.eprintf "  minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
           g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6)
+        ;Kernel.report_counts ()
       end;
       if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
   | "check"::file::roots when binary file -> compiled_module file roots ignore

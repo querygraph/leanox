@@ -24,7 +24,6 @@ let small_limit = 1 lsl 30
 
 (* Beside each value: what it reduces to without unfolding, its weak
    head normal form, its type and the unfolding of its head. *)
-let bits name default = match Sys.getenv_opt name with Some b -> int_of_string b | None -> default
 let memo_width = 4
 let core_memo = 0 and whnf_memo = 1 and type_memo = 2 and unfold_memo = 3
 
@@ -76,6 +75,8 @@ type worker = {
   evals : Memo_cache.t;
   infers : Memo_cache.t;
   equal : Int_table.t;
+  counts : int array;           (* operations, for LEANOX_STATS *)
+  masks : Int_table.t;          (* by constant and argument count, for every session *)
   mutable stack : int array;    (* argument spines being applied *)
   mutable sp : int;
   mutable fuel : int;
@@ -97,13 +98,15 @@ let create store = {
   canon = Int_table.create 8; live = Array.make 64 0; nlive = 0; budget = max_int;
   bigs = Dynarray.create (); big_ids = Hashtbl.create 16;
   strs = Dynarray.create (); str_ids = Hashtbl.create 16;
-  evals = Memo_cache.create (bits "LEANOX_EVALS" 16); infers = Memo_cache.create (bits "LEANOX_INFERS" 15); equal = Int_table.create 11;
+  evals = Memo_cache.create 16; infers = Memo_cache.create 15; equal = Int_table.create 11;
+  masks = Int_table.create 10; counts = Array.make 16 0;
   stack = Array.make 1024 0; sp = 0;
   fuel = 0; limit = 0; scope = 0; params = [||];
 }
 
 (* Start a new session: forget every value and every fact about one. *)
 let reset w =
+  w.counts.(10) <- w.counts.(10) + 1;
   w.nvals <- 0; w.nspine <- 0; w.nslots <- 0; w.nenvs <- 1; w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
   List.iter Int_table.clear
     [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal];
@@ -112,6 +115,15 @@ let reset w =
   Ints.fill w.vtab 0; Ints.fill w.etab 0;
   Dynarray.clear w.bigs; Hashtbl.reset w.big_ids;
   Dynarray.clear w.strs; Hashtbl.reset w.str_ids
+
+(* What a worker counts. Each belongs to one domain, so counting costs
+   an increment and nothing is shared. *)
+let evals = 0 and eval_misses = 1 and values = 2 and frames = 3 and infers = 4
+and infer_misses = 5 and comparisons = 6 and comparison_misses = 7 and unfoldings = 8
+and reductions = 9 and sessions = 10
+let count_names = [|"evaluations";"evaluation misses";"values";"environments";"inferences";
+  "inference misses";"comparisons";"comparison misses";"unfoldings";"reductions";"sessions"|]
+let[@inline] count w k = Array.unsafe_set w.counts k (Array.unsafe_get w.counts k + 1)
 
 exception Out_of_budget
 
@@ -269,7 +281,7 @@ let add_value w slot t a b c opened =
   Ints.set w.vals (p+1) a; Ints.set w.vals (p+2) b; Ints.set w.vals (p+3) c;
   let q = memo_width * id in
   for k = 0 to memo_width - 1 do Ints.set w.memo (q+k) (-1) done;
-  w.nvals <- id + 1;
+  w.nvals <- id + 1; count w values;
   Ints.set w.vtab slot (id + 1);
   if 2 * w.nvals > Ints.length w.vtab - 1 then begin
     let size = 2 * Ints.length w.vtab in
@@ -418,7 +430,7 @@ let add_env w slot parent n opened =
   let below = Ints.get envs (4*parent+3) in
   Ints.set envs (4*id+3)
     ((((below lsr 1) + n) lsl 1) lor (if opened || below land 1 <> 0 then 1 else 0));
-  w.nenvs <- id + 1;
+  w.nenvs <- id + 1; count w frames;
   Ints.set w.etab slot (id + 1);
   if 2 * w.nenvs > Ints.length w.etab - 1 then begin
     let size = 2 * Ints.length w.etab in
@@ -605,7 +617,7 @@ let rec eval w t env sub =
   let sub = if h land 16 = 0 then 0 else sub in
   let k = h land 15 in
   if k = S.bound then lookup w env (node w t 1)
-  else if k = S.lam then closure w vlam t (trim w env (h lsr S.range_shift) (node w t 4)) sub
+  else if (count w evals; k = S.lam) then closure w vlam t (trim w env (h lsr S.range_shift) (node w t 4)) sub
   else if k = S.pi then closure w vpi t (trim w env (h lsr S.range_shift) (node w t 4)) sub
   else if k = S.const then mk_const w (node w t 1) (sub_list w (node w t 2) sub)
   else if k = S.sort then mk_sort w (sub_level w (node w t 1) sub)
@@ -614,6 +626,7 @@ let rec eval w t env sub =
   else begin
     let r = if h land S.shared <> 0 then Memo_cache.find w.evals t env sub else -1 in
     if r >= 0 then r else begin
+      count w eval_misses;
       let r =
         if k = S.app then begin
           (* Evaluate the whole spine at once. *)
@@ -820,6 +833,7 @@ and whnf w v0 =
   if t <> vapp && t <> vproj && t <> vconst then v0 else
   let m = Ints.get w.memo (memo_width*v0+whnf_memo) in
   if m >= 0 then m else begin
+    count w reductions;
     let v = ref v0 and more = ref true in
     while !more do
       let c = whnf_core w !v in
@@ -881,7 +895,7 @@ and unfold w v =
   if body < 0 then -1 else begin
     let m = Ints.get w.memo (memo_width*v+unfold_memo) in
     if m >= 0 then m else begin
-      tick w;
+      tick w; count w unfoldings;
       let f = eval w body 0 (sub_of w n (vb w h)) in
       let r = if tag w v = vapp then apply_spine w f v else f in
       Ints.set w.memo (memo_width*v+unfold_memo) r; r
@@ -991,10 +1005,11 @@ and depends w p = tag w p <> vpi || node w (node w (va w p) 2) 4 land 1 <> 0
 
 and defeq w a b =
   a = b || begin
+    count w comparisons;
     let lo = min a b and hi = max a b in
     let m = Int_table.find w.equal lo hi 0 in
     if m >= 0 then m = 1 else begin
-      tick w;
+      tick w; count w comparison_misses;
       let r = defeq_core w a b in
       Int_table.add w.equal lo hi 0 (if r then 1 else 0); r
     end
@@ -1106,8 +1121,84 @@ and nat_offset w t s =
 
 and same_args w a b =
   let n = vc w a and ok = ref true and i = ref 0 in
-  while !ok && !i < n do ok := defeq w (arg w a !i) (arg w b !i); incr i done;
+  let h = va w a in
+  let mask = if tag w h = vconst then relevant w (va w h) n else -1 in
+  while !ok && !i < n do
+    if !i >= 30 || mask land (1 lsl !i) <> 0 then ok := defeq w (arg w a !i) (arg w b !i);
+    incr i
+  done;
   !ok
+
+(* The arguments, of the first 30, that two applications of a constant
+   to n arguments must agree on to be equal, as a mask. An argument the
+   definition's body never mentions is not one: both sides unfold to the
+   same term whatever it is. Nor is a proof of a proposition that
+   mentions only arguments that are compared, since equal propositions
+   have equal proofs. Agreement on these decides equality. Disagreement
+   decides nothing. *)
+and relevant w c n =
+  let m = Int_table.find w.masks c n 0 in
+  if m >= 0 then m else begin
+    let k = if n < 30 then n else 30 in
+    let mask = ref ((1 lsl k) - 1) in
+    let d = w.store.decls.(c) in
+    let value = match d.kind with
+      | S.Defn { value; _ } when w.store.ops.(c) = None -> value
+      | S.Thm value -> value
+      | _ -> -1 in
+    if value >= 0 then begin
+      let body = ref value and taken = ref 0 in
+      while !taken < k && node w !body 0 land 15 = S.lam do body := node w !body 2; incr taken done;
+      let support = node w !body 4 in
+      if support land S.beyond = 0 then begin
+        let used = ref 0 in
+        for j = 0 to !taken - 1 do
+          if support land (1 lsl j) <> 0 then used := !used lor (1 lsl (!taken - 1 - j))
+        done;
+        mask := (!mask land lnot ((1 lsl !taken) - 1)) lor !used
+      end
+    end;
+    let doms = Dynarray.create () in
+    let ty = ref d.ty and i = ref 0 in
+    while !i < k && node w !ty 0 land 15 = S.pi do
+      let dom = node w !ty 1 in
+      if !mask land (1 lsl !i) <> 0 && proposition w dom doms then begin
+        let support = node w dom 4 in
+        let compared = ref (support land S.beyond = 0) in
+        for j = 0 to 29 do
+          if support land (1 lsl j) <> 0 && (j >= !i || !mask land (1 lsl (!i - 1 - j)) = 0) then
+            compared := false
+        done;
+        if !compared then mask := !mask land lnot (1 lsl !i)
+      end;
+      Dynarray.add_last doms dom;
+      ty := node w !ty 2; incr i
+    done;
+    Int_table.add w.masks c n 0 !mask; !mask
+  end
+
+(* Whether a term under binders of the given types, innermost last, is
+   a proposition, judged by the declared type of its head. *)
+and proposition w e doms =
+  if node w e 0 land 15 = S.pi then begin
+    Dynarray.add_last doms (node w e 1);
+    let r = proposition w (node w e 2) doms in
+    ignore (Dynarray.pop_last doms); r
+  end else begin
+    let h = ref e and n = ref 0 in
+    while node w !h 0 land 15 = S.app do incr n; h := node w !h 1 done;
+    let k = node w !h 0 land 15 in
+    let ty =
+      if k = S.const then (let c = node w !h 1 in if c < 0 then -1 else w.store.decls.(c).ty)
+      else if k = S.bound then begin
+        let i = Dynarray.length doms - 1 - node w !h 1 in
+        if i >= 0 then Dynarray.get doms i else -1
+      end else -1 in
+    ty >= 0 && begin
+      let s = strip_pis w ty !n in
+      s >= 0 && node w s 0 land 15 = S.sort && node w s 1 = 0
+    end
+  end
 
 (* Unfold the side with the larger definitional height first, and both
    when the heights agree, comparing arguments before unfolding the
@@ -1191,9 +1282,10 @@ let rec infer w t env =
   let k = h land 15 in
   if k = S.bound then type_of w (lookup w env (node w t 1)) else
   let key = if h land 16 <> 0 then w.scope else 0 in
+  count w infers;
   let m = Memo_cache.find w.infers t env key in
   if m >= 0 then m else begin
-    tick w;
+    tick w; count w infer_misses;
     let r =
       if k = S.app then begin
         (* Check the whole spine against the Pi chain of the head's type.

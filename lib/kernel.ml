@@ -100,6 +100,16 @@ let evaluate ~fuel env name args =
 let bridge : Store_bridge.t option Domain.DLS.key =
   (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> None)
 
+let workers : Nbe.worker list ref = ref []
+let workers_lock = Mutex.create ()
+
+(* Operation counts summed over the workers of the last run. *)
+let report_counts () =
+  let total = Array.make (Array.length Nbe.count_names) 0 in
+  List.iter (fun (w : Nbe.worker) ->
+    Array.iteri (fun i _ -> total.(i) <- total.(i) + w.counts.(i)) total) !workers;
+  Array.iteri (fun i name -> Printf.eprintf "  %-18s %d\n" name total.(i)) Nbe.count_names
+
 let run_store ~jobs ~fuel (store : Store.t) =
   let bridge_here () =
     match (Domain.DLS.get [@alert "-unsafe_multidomain"]) bridge with
@@ -123,6 +133,7 @@ let run_store ~jobs ~fuel (store : Store.t) =
              | Some w when w.Nbe.store == store -> w
              | _ ->
                  let w = Nbe.create store in
+                 Mutex.protect workers_lock (fun () -> workers := w :: !workers);
                  (Domain.DLS.set [@alert "-unsafe_multidomain"]) worker (Some w); w in
            (try Nbe.check w ~fuel:(40 * fuel) c with e -> Nbe.reset w; raise e)
        | _ -> check_decl ~required ~fuel (bridge_here ()).env (term_decl c));
@@ -135,10 +146,37 @@ let run_store ~jobs ~fuel (store : Store.t) =
   (* A worker takes a run of neighbours. They come from the same module
      and share most of what they mention, so its session stays warm. *)
   let grain = 64 in
+  (* The few largest go first and one at a time, so that none of them
+     is still running alone after everything else is done. The size of
+     a body is about the number of terms decoded for it. *)
+  let weights = Array.init n (fun i ->
+    let d = store.decls.(store.order.(i)) in
+    match d.kind with
+    | Store.Defn { value; _ } | Thm value | Opaque value -> abs (value - d.ty)
+    | _ -> 0) in
+  let spread : 'a. (int -> 'a) -> 'a iarray = fun f ->
+    let heavy = Array.init n Fun.id in
+    Array.stable_sort (fun a b -> compare weights.(b) weights.(a)) heavy;
+    let heavy = Array.sub heavy 0 (min n 512) in
+    let first = Bytes.make n '\000' in
+    Array.iter (fun i -> Bytes.set first i '\001') heavy;
+    let rest = Array.of_seq (Seq.filter (fun i -> Bytes.get first i = '\000') (Seq.init n Fun.id)) in
+    let singles = Array.length heavy and runs = Parallel.chunks ~grain (Array.length rest) in
+    (* One task is a heavy declaration or a run of the others. *)
+    let done_ = Parallel.init ~jobs ~grain:1 (singles + runs) (fun k ->
+      if k < singles then [|f heavy.(k)|]
+      else begin
+        let start = (k - singles) * grain in
+        Array.init (min grain (Array.length rest - start)) (fun j -> f rest.(start + j))
+      end) in
+    let task = Array.make n 0 and slot = Array.make n 0 in
+    Array.iteri (fun k i -> task.(i) <- k) heavy;
+    Array.iteri (fun k i -> task.(i) <- singles + k / grain; slot.(i) <- k mod grain) rest;
+    Iarray.init n (fun i -> (Iarray.get done_ task.(i)).(slot.(i))) in
   match slowest with
-  | None -> Parallel.init ~jobs ~grain n (fun i -> check store.order.(i))
+  | None -> spread (fun i -> check store.order.(i))
   | Some count ->
-      let timed = Parallel.init ~jobs ~grain n (fun i ->
+      let timed = spread (fun i ->
         let start = Unix.gettimeofday () in
         let v = check store.order.(i) in
         v,Unix.gettimeofday () -. start) in
@@ -153,4 +191,3 @@ let run_store ~jobs ~fuel (store : Store.t) =
       Printf.eprintf "of which inductive blocks and quotients: %.2fs\n" !old_path;
       List.iteri (fun i (t,name) -> if i < count then Printf.eprintf "%8.3fs  %s\n" t name) ranked;
       Iarray.map fst timed
-
