@@ -1272,6 +1272,17 @@ let layers base cmds =
       List.fold_left (fun k (_,ty) -> max k (rank ty))
         (max k (rank t.signature)) (t.constructors @ t.defaults))
       (max (optional cmd.ty) (optional cmd.value)) cmd.inductives in
+    (* Include inline terms in the dependency graph. Defer syntax errors
+       to the worker so it can report the original path and position. *)
+    let k = match cmd.documented with
+      | Some doc when cmd.scope.verso ->
+          let deps = ref k in
+          (try Verso.iter doc (fun _ _ args code ->
+             let term = Verso.parse args (Verso.stream code) in
+             deps := max !deps (rank term))
+           with Failure _ -> ());
+          !deps
+      | _ -> k in
     let k = match cmd.scope.context with None -> k | Some j -> max k contexts.(j) in
     let k = if !reads_simp then max k !simp_writers else k in
     let k =
@@ -1736,6 +1747,24 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
         in
         let cmd = if Parser.anonymous cmd then
             {cmd with name=(List.hd (List.rev output.declarations)).name} else cmd in
+        (* Documentation can mention the declaration it documents and
+           earlier commands. Recheck it even on an incremental cache hit. *)
+        if cmd.scope.verso && output.declarations<>[] then Option.iter (fun doc ->
+          Verso.iter doc (fun row col args code ->
+            let st = try Verso.stream code with Failure msg ->
+              fail "%s:%d:%d: inline Lean: %s" path row col msg in
+            try
+              let local = extend env output.declarations in
+              let d = List.hd (List.rev output.declarations) in
+              let c = checker ~fuel local {d with line=line+1} in
+              List.iter (fun (_,_,x) -> c.a.locals <- max c.a.locals x.top) vs;
+              let syntax = Verso.parse args st in
+              let v = elab cmd.scope c (Section.context vs) None syntax in
+              ignore (infer c true v)
+            with Failure msg ->
+              let row,col = Verso.location row col code st msg in
+              fail "%s:%d:%d: inline Lean: %s" path row col msg))
+          cmd.documented;
         (* Conversion in an importer cannot see a hidden body. Check
            again here with the exact view used to elaborate this file.
            Validate exported signatures separately, including inferred

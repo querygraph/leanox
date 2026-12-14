@@ -134,7 +134,7 @@ type command = {
   visibility : bool option;
   protected_ : bool;
   match_pattern : bool;
-  documented : bool;
+  documented : Lexer.doc option;
   expose : bool;
   abbrev : bool;
   simp_attr : int option;
@@ -1908,7 +1908,7 @@ let body ?pool ~jobs source =
       | "export" ->
           ignore (pop st); let ns = name st in Export (ns,selected ())
       | "add_decl_doc" ->
-          if not documented then error st "expected documentation comment";
+          if Option.is_none documented then error st "expected documentation comment";
           ignore (pop st); AddDoc (name st)
       | "universe" | "include" | "omit" ->
           let keyword = pop st in
@@ -2023,6 +2023,7 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
           if selected then ids @ rest else rest in
         scope := {!scope with included=update add !scope.included;
                               omitted=update (not add) !scope.omitted}
+    | Setting ("doc.verso",verso) -> scope := {!scope with verso}
     | Setting ("autoImplicit",auto) -> scope := {!scope with auto}
     | Setting ("genCtorIdx",gen_ctor_idx) -> scope := {!scope with gen_ctor_idx}
     | Setting _ | LeanLimit _ -> ()
@@ -2087,7 +2088,7 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
           failwith "protected declarations must be in a namespace";
         let context = if cmd.protected_ then {context with protected_self=Some name} else context in
         register logical;
-        if cmd.documented then Hashtbl.add documented name ();
+        if Option.is_some cmd.documented then Hashtbl.add documented name ();
         record name;
         let parent = helper_parent {cmd with scope=context;name} in
         List.iter (fun id -> record (parent ^ "." ^ id)) cmd.auxiliaries;

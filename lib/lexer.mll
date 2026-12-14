@@ -1,11 +1,12 @@
 {
 (* The standalone grammar covers the explicit core of Lean's Parser.Term. *)
-type token = { text : string; line : int; column : int; documented : bool;
+type doc = { start_line:int; start_column:int; content:string }
+type token = { text : string; line : int; column : int; documented : doc option;
                interpolation : piece list option }
 and piece = Lit of string | Embedded of token iarray
 let token lexbuf =
   let p = Lexing.lexeme_start_p lexbuf in
-  { documented = false; interpolation=None; text = Lexing.lexeme lexbuf; line = p.pos_lnum; column = p.pos_cnum - p.pos_bol + 1 }
+  { documented = None; interpolation=None; text = Lexing.lexeme lexbuf; line = p.pos_lnum; column = p.pos_cnum - p.pos_bol + 1 }
 (* Project inputs use Lexing.from_string. Only source-position
    notation needs Lean's zero-based Unicode scalar column. *)
 let scalar_column buf t =
@@ -74,7 +75,13 @@ rule raw = parse
   | '\n' { Lexing.new_line lexbuf; raw lexbuf }
   | "--" [^ '\n']* { raw lexbuf }
   | "/--/" { raw lexbuf }
-  | "/--" { comment 1 lexbuf; let t = raw lexbuf in {t with documented=true} }
+  | "/--" {
+      let start = token lexbuf in
+      let start_column = scalar_column lexbuf start + 3 in
+      let buf = Buffer.create 128 in
+      doc_comment buf 1 lexbuf;
+      let doc = {start_line=start.line;start_column;content=Buffer.contents buf} in
+      let t = raw lexbuf in {t with documented=Some doc} }
   | "/-" { comment 1 lexbuf; raw lexbuf }
   | '"' { token lexbuf }
   | "<;>" | "<$>" | "<*>" | "<*" | "*>" | ">>=" | ">>" | ">=>" | "<=<" | "=<<" | "<|>" | "<&&>" | "<||>"
@@ -83,6 +90,12 @@ rule raw = parse
   | ".." | "|>" | "<|" | "#[" | "==" | "<-" | "?_" | "&&" | "||" | "<=" | ">=" | "!=" | "++" | "::" | ":=" | "=>" | "->" | ".{" | digit+ { token lexbuf }
   | eof { token lexbuf }
   | _ { token lexbuf }
+and doc_comment buf n = parse
+  | "/-" { Buffer.add_string buf "/-"; doc_comment buf (n+1) lexbuf }
+  | "-/" { if n>1 then (Buffer.add_string buf "-/"; doc_comment buf (n-1) lexbuf) }
+  | '\n' { Lexing.new_line lexbuf; Buffer.add_char buf '\n'; doc_comment buf n lexbuf }
+  | eof { failwith "unterminated documentation comment" }
+  | _ as ch { Buffer.add_char buf ch; doc_comment buf n lexbuf }
 and comment n = parse
   | "/-" { comment (n+1) lexbuf }
   | "-/" { if n > 1 then comment (n-1) lexbuf }

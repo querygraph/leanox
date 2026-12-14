@@ -270,3 +270,13 @@
  (alias oracle)
  (deps probe_batch.py)
  (action (run python3 probe_batch.py %{exe:../tools/probe_batch.exe} %{bin:leanox})))
+
+(rule
+ (alias runtest)
+ (deps verso.py)
+ (action (run python3 verso.py %{bin:leanox})))
+
+(rule
+ (alias oracle)
+ (deps verso.py)
+ (action (run python3 verso.py %{bin:leanox} --oracle)))

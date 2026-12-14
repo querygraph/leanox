@@ -6,14 +6,14 @@ type opening =
   | Explicit of string * string
 
 type t = {
-  module_name : string; private_imports : string list; auto : bool; gen_ctor_idx : bool;
+  module_name : string; private_imports : string list; auto : bool; verso : bool; gen_ctor_idx : bool;
   owner : string option; public : bool; expose : bool;
   prefixes : string list; opened : opening list;
   aliases : string list Env.Names.t; protected_self : string option;
   universes : string list; context : int option;
   variables : string list; included : string list; omitted : string list
 }
-let empty = {module_name="";private_imports=[];auto=true;gen_ctor_idx=true;owner=None;public=true;expose=false;
+let empty = {module_name="";private_imports=[];auto=true;verso=false;gen_ctor_idx=true;owner=None;public=true;expose=false;
              prefixes=[""];opened=[];aliases=Env.Names.empty;protected_self=None;
              universes=[];context=None;variables=[];included=[];omitted=[]}
 let prefix s = List.hd s.prefixes

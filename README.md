@@ -617,9 +617,17 @@ Lean rejected both. Some fixtures deliberately trigger diagnostics, so these
 counts measure where parsing and elaboration stop. Checking expected messages
 and evaluation output remains separate work.
 
-With native `#eval`, the default probe still produces 450 diagnostics.
+At the initial native `#eval` checkpoint, the default probe produced 450 diagnostics.
 Of the original 257 files, 139 now report a missing Lean import. The probe
 does not supply the installed Lean library search path.
+
+The default probe now produces 452 diagnostics. With `set_option doc.verso true`,
+LeanOx elaborates inline `{lean}` code in declaration docstrings, including
+expected types in the code or a quoted `type` argument. The two previously
+accepted fixtures now report the same first type error location as Lean,
+including CRLF input. Full Verso markup, code blocks, custom roles and
+reporting all errors in one pass remain open. For ambiguous locations the
+diagnostic points to the start of the code span.
 
 For an exact output comparison on the unchanged slean big-number fixture,
 run `sh tools/check_big_nat.sh` after the checkout above. This builds an
@@ -643,9 +651,9 @@ _build/default/tools/probe_batch.exe -j 4 -I "$(lean --print-prefix)/lib/lean" \
 
 Each JSON line records the source path, status, first diagnostic, import reuse
 and elapsed seconds. This probe does not compare messages or evaluation output.
-With the Lean 4.36.0 library path, 449 of 452 fixtures produced diagnostics.
+With the Lean 4.36.0 library path, 451 of 452 fixtures produced diagnostics.
 Standard Lean also accepted the four examples in `meta/monad_simp_have.lean`.
-The other two native accepts were the same Verso discrepancies described above.
+This was the only file accepted by the import-enabled batch probe.
 
 ### Lean Kernel Arena
 
