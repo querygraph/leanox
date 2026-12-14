@@ -10,7 +10,7 @@ Time Profiler on Init.olean, one checking domain, both checkers; leaf samples (1
 | inference (infer, argument checks, check_lam) | ~770 | ~890 |
 | environments (trim, push, frames) | ~200 | ~430 |
 
-We make fewer evaluation misses than slean (20.1M vs 23.1M on Std), so each evaluation costs about 2.5x. Within `eval`, most self time is on the first load of a term's node from the store (`ldursw` of `node w t 0`) and on the target of the kind test's branch: cache misses into the term store and branch mispredictions. Tried, no gain, reverted: dispatching eval_node with a `match` (a jump table) and a mask test for computed kinds; touching every argument's node during the spine walk so the misses overlap. flambda2's prefetch builtins are not recognised on arm64.
+We make fewer evaluation misses than slean (20.1M vs 23.1M on Std), so each evaluation costs about 2.5x. Within `eval`, most self time is on the first load of a term's node from the store (`ldursw` of `node w t 0`) and on the target of the kind test's branch: cache misses into the term store and branch mispredictions. Tried, no gain, reverted: dispatching eval_node with a `match` (a jump table) and a mask test for computed kinds; touching every argument's node during the spine walk so the misses overlap. flambda2's prefetch builtins are not recognised on arm64. A C stub (`__builtin_prefetch`, noalloc, untagged index) prefetching each argument's node during the spine walk: no gain either (Init kernel 4.57-4.83s vs 4.52-4.74s).
 
 ## 2026-12-14 · Diffing comparisons against slean
 
