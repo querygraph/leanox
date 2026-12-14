@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Cedar and slean baseline
+
+95a8d4c added tools/probe_slean.py (see README). Both modes saw 450 diagnostics in 452 files. The oracle rejected both native accepts for errors inside Verso docs. Prioritize real #eval support and diagnostic comparisons. The 223 small Arena cases passed with the default budget and with the new explicit --fuel 5000000 option.
+
+Built Cedar at 326d93c24490c90607a3e257318e9c6a049c8116 with Lean 4.36.0 in cedar-lean via lake build +Cedar:olean and lake env leanexport Cedar. The full Arena cedar export failed at default fuel. Both formats at 5M steps per declaration and four domains reported 151772 declarations, 13 axioms and four exhausted budgets, identical to the default binary failures. These are computeBodyValueD_of_extracts, parseDuration?_eq_duration?_of_wf, BitVec.sdiv_pos_lt_INT64_MAX and its _proof_1_10. No Cedar pass. Next isolate these declarations and trace reduction before tuning fuel. A short sample showed stack scanning and term construction. Reproduce with python3 tools/arena.py _ref/arena _build/default/bin/main.exe --suite cedar -j 4 after placing the export in _ref/arena/_build/tests/cedar.ndjson. All runs ended. Alpha unchanged.
+
 ## 2026-12-13 · Native proof collection complete
 
 1c5853e passed release tests and make -j 2 native-proofs JOBS=4. All 42 source files elaborated natively and standard Lean accepted every result. There were 33 environments without axioms, three with one, four with two and two with three. The ListLookup environment includes propext, Quot.sound and Classical.choice. Its proof source is unchanged. The native parser accepts Lean resource options as syntax without applying them to LeanOx fuel.
