@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Two evaluators side by side
+
+cb6925b: Kernel.Store_check is a functor over an EVALUATOR signature; LEANOX_EVAL=2 checks the store with lib/nbe2.ml, which starts as a copy of lib/nbe.ml. Redesign experiments go into nbe2 and are compared with the current kernel in one binary (instructions and cycles with LEANOX_LOAD_JOBS=1 /usr/bin/time -l). The export path (Kernel.run) still uses Nbe.
+
+First experiment, reverted: value-table slots of two words (id and 30 hash bits the index does not use, as slean's SwissTable rejects slots by tag). Init: instructions +0.5%, cycles about +2%; collisions are already rare and the larger table costs cache.
+
 ## 2026-12-14 · Evaluation misses by kind
 
 Std, one domain, eval_node calls by kind against slean's misses_by_kind: sort 1.99M against 49k, const 2.28M against 280k, app 19.6M against 17.8M, lam 4.42M against 3.18M, pi 2.00M against 1.35M, proj 484k against 336k. Closed sorts and constants missing the front table are rebuilt (level substitution and intern), where slean keeps an exact table for every closed term. Routing them through w.closed as well: instructions -0.4%, cycles slightly worse (the exact table's probes miss the processor cache), so reverted. bf72394 looks up bound application arguments in place, slean's inlined fast path: instructions -0.9%, no measurable time.
