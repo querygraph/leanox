@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Cross-module term sharing, in parallel: not kept
+
+Store layout first: over Lean.olean's 16.8M terms, 41% of child links point at most three terms away, but 40% point more than 256 away (shared subterms), so reordering cannot make children adjacent to all parents. slean holds 14.0M terms because it shares equal terms across modules.
+
+Built (and reverted) a parallel sharing pass after assembly: levels and level lists canonical in one sequential pass (zero must stay level 0, which the kernel reads as zero), then each module's terms in decode order, children rewritten in place and the term entered in a table of 256 shards. What made it fast: a lookup without the lock (a stale read can only miss, so misses take the lock and look again), the shared bit written only when unset, the hash beside the id in each slot, and tables sized up front and filled in parallel. Without those, popular terms (`Nat`, `Eq`, `Prop`) sent every domain to the same shard and the same cache line. Final cost: 0.42s on 10 domains (1.6s on one).
+
+Lean.olean: comparisons 5.38M to 4.80M, inferences 21.0M to 20.4M. One checking domain: load +0.5s, kernel -0.23s (9.32 to 9.10). Eight: kernel 1.63-1.66s to 1.73-1.83s, probably locality (canonical terms scattered across modules). Net loss on both.
+
 ## 2026-12-14 · Where the one-domain time goes, against slean
 
 Time Profiler on Init.olean, one checking domain, both checkers; leaf samples (1 ms) on the checking thread grouped by operation. Export the time-profile table; rows refer back to earlier backtraces by `<tagged-backtrace ref=...>`, which must be resolved or most samples are lost; the binary's load address is in the export's `<binary load-addr=...>`.
