@@ -1,5 +1,27 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Parity with slean on Lean.olean at eight domains
+
+Through commit "Keep a value and what is known about it in one eight-word record". Lean.olean on eight domains: 2.90s against slean-kcheck's 2.88s. Std 2.16s against 1.81s, Init 1.29s against 1.11s. One domain: 15.0s, 11.3s and 6.4s against 8.2s, 5.9s and 3.6s. Zero errors everywhere, make test and make arena (223, 0 failures) pass here, build, tests and all three libraries pass on Morrobay. ARCHITECTURE.md has the full table.
+
+Since the last entry: expressions are decoded in place (loader allocation 323M to 115M words), environments are runs of at most eight pushes over complete frames, binder chains are walked when two closures are compared, values and their memo words are one record, workers on more than two domains use smaller tables, LEANOX_ONLY=NAME checks one declaration.
+
+What the measurements say about the rest:
+- The kernel on eight domains is 2.0s against slean's 1.14s, and the loader 0.9s against 1.74s. Further gain has to come from the kernel.
+- Footprint per worker matters more than instruction count on many domains. Smaller tables retire 4% more instructions and run 8% faster.
+- On single heavy declarations we were 4 to 6 times slower than slean with similar operation counts. Deep environments were part of it (fixed). The rest is not yet explained: compare LEANOX_ONLY=NAME LEANOX_STATS=1 with slean's --modules=MODULE and SLEAN_NBE_STATS=1 on Init.Data.String.Lemmas.Pattern.String.ForwardSearcher (isValidSearchFrom_toList, about 100ms here and 25ms there).
+
+Next, by expected gain:
+1. Inference in slean has an infer-only mode that skips argument checks, used to instantiate the type of a lambda. We evaluate the lambda's body instead (pi_apply on vpit). Port it.
+2. Derived rules for hot matchers and casesOn (slean nbe/derive.rs).
+3. Port inductive and quotient checking to Nbe, then `[@@@zero_alloc all]` on nbe.ml. The bridge is the only allocation left in the check path.
+4. Parallel checking inside the largest declaration, for machines with more than eight cores (it is 0.7 to 1.0s here and bounds the 16-domain run).
+5. Unsafe and partial constants are still skipped. slean checks them.
+
+Not re-run on this tree: test/eval_command.py --oracle, test/ir_eval.py, the Arena perf suite and the three core exports through Kernel.run.
+
+No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Kernel within 1.15x of slean on eight domains, 2x on one
 
 Commits 2f70522, 403b427, 58ebc7e and the check_lam commit after it. Lean.olean: 16.1s on one domain, 3.16s on eight (slean-kcheck 7.9s and 2.75s). Init: 6.9s and 1.34s (slean 3.6s and 1.15s). Zero errors, make test passes, make arena 223 exports and 0 failures. ARCHITECTURE.md, The evaluation kernel, has the table, the list of work-skipping rules, operation counts beside slean's, and what was tried and dropped.

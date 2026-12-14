@@ -65,20 +65,24 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Counters.** `LEANOX_STATS=1` prints loader phases, collector counts and each worker's operation counts summed, in the terms slean's `nbe-stats` feature uses, so the two can be compared count for count. `LEANOX_SLOWEST=N` prints per-declaration times.
 
-**Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` in total (load + kernel), one run each. The first column is the tree before this work. slean is `slean-kcheck check --olean` built from `_ref/slean` on the same machine.
+**Environments and values.** An environment is a complete frame or one value pushed on another environment, in runs of at most eight over a frame, each node knowing the frame below it (slean's layout). Pushing is one record, and a variable is at most eight steps or one index away at any binder depth. A value and what is known about it (reducts, type, unfolding) are one eight-word record. Two lambdas or two function types are compared by walking both binder chains as terms and environments. A worker on more than two domains keeps smaller tables (session 2^16 values, evaluation cache 2^14, inference cache 2^13): the cores share a cache, and that is about 8% faster on eight domains for a few percent more operations.
+
+**Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` in total, one run each, beside `slean-kcheck check --olean` built from `_ref/slean` on the same machine. The first column is the tree before this work.
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (59,979 declarations) | 1 | 62.4s | 6.9s (1.4 + 5.5) | 3.6s |
-| Init | 8 | 12.9s (10 domains) | 1.34s (0.31 + 1.03) | 1.15s |
-| Lean (175,539 declarations) | 1 | 117.7s | 16.1s (3.9 + 12.2) | 7.9s |
-| Lean | 8 | 23.2s (10 domains) | 3.16s (0.98 + 2.18) | 2.75s |
+| Init (59,979 declarations) | 1 | 62.4s | 6.4s (1.3 load + 5.1 kernel) | 3.6s (0.7 + 2.9) |
+| Init | 8 | 12.9s (10 domains) | 1.29s (0.33 + 0.96) | 1.11s (0.64 + 0.47) |
+| Std (99,306) | 1 | | 11.3s (2.1 + 9.2) | 5.9s (1.1 + 4.7) |
+| Std | 8 | | 2.16s (0.46 + 1.71) | 1.81s (1.05 + 0.76) |
+| Lean (175,539) | 1 | 117.7s | 15.0s (3.7 + 11.3) | 8.2s (1.8 + 6.4) |
+| Lean | 8 | 23.2s (10 domains) | 2.90s (0.90 + 2.00) | 2.88s (1.74 + 1.14) |
 
-Retired instructions on one domain: Lean 138G against slean's 76.5G, Init 62G against 33G. Both of our columns accept every declaration, and the declaration, axiom and inductive counts agree. slean also checks unsafe and partial constants (64,714 for Init, 204,450 for Lean). `make arena` runs the Lean Kernel Arena suites through this kernel: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures.
+On eight domains our loader is twice as fast as slean's and our kernel half as fast. Retired instructions on one domain: Lean 132G against slean's 76.5G. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. slean also checks unsafe and partial constants (64,714 for Init, 109,203 for Std, 204,450 for Lean). `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
 
-Operation counts for Lean on one domain, ours and slean's: evaluation misses 29.6M and 28.4M, values 17.4M and 12.9M, environments 17.4M and 16.2M, inference misses 10.8M and 7.4M (plus 1.4M that slean answers from an environment that agrees on the variables read), comparison misses 4.2M and 2.9M, unfoldings 3.0M and 2.0M. With the counts this close, most of the remaining 1.8x on one domain is cost per operation: tagged integers and two loads per array read. Eight independent single-domain processes each slow down 1.39x on this machine, the same as slean's summed time, so that part is hardware.
+Operation counts for Lean on one domain, ours and slean's: evaluation misses 29M and 28.4M, values 17M and 12.9M, inference misses 10.6M and 7.4M (plus 1.4M that slean answers from an environment that agrees on the variables read), comparison misses 4.2M and 2.9M, unfoldings 3.0M and 2.0M. Instructions per second are the same for both, so the remaining 1.7x on one domain is instructions per operation (tagged integers, two loads per array read, checked OCaml arrays) and the 20 to 40% of extra operations. Eight independent single-domain processes each slow down 1.39x on this machine, the same as slean's summed time, so that part is hardware.
 
-Tried and not kept: trimming the environment for the inference cache key (38% fewer application misses, more instructions overall), environments in canonical frames of 32 (fewer environments, more copying), larger lossy caches (no change), a larger minor heap and space overhead (no change).
+Tried and not kept: trimming the environment for the inference cache key (38% fewer application misses, more instructions), environments as frames of 32 copied on push (fewer lookups, more copying), larger lossy caches (no change), a larger minor heap or space overhead (no change), one store with equal terms shared across modules (22% fewer terms, 8% fewer kernel operations, 1.5s of sequential work at load; kept as `olean_store.dedupe.ml` in no tree, to redo in parallel if wanted).
 
 ## Binary import
 
