@@ -877,7 +877,10 @@ and eval_node w t h k env sub =
       let base = reserve w n in
       let u = ref t in
       for i = n - 1 downto 0 do
-        let x = eval w (node w !u 2) env sub in
+        (* A bound variable, the commonest argument, is looked up here
+           rather than through a call. *)
+        let a = node w !u 2 in
+        let x = if node w a 0 land 15 = S.bound then lookup w env (node w a 1) else eval w a env sub in
         w.stack.%(base+i) <- x; u := node w !u 1
       done;
       let r = apply_from w (eval w !u env sub) base (base + n) in
