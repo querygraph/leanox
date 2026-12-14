@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Level with slean on eight domains for Init, Std and Lean
+
+Through commit "Decode into 32-bit buffers off the heap". Eight domains, total wall time against slean-kcheck on the same M1 Max: Init 1.13s and 1.14s, Std 1.87s and 1.89s, Lean 2.67s and 2.97s. One domain: 6.9s, 10.9s, 13.9s against 3.6s, 5.7s, 8.1s. Zero errors, make test and make arena (223, 0 failures) pass.
+
+Since the entry below:
+- An open application's type is reused where the environment agrees on what it reads (inference misses 10.6M to 8.1M on Lean).
+- Recursor types and computation rules are checked by Nbe.check_recursor. The substitution checker still regenerates recursors (Recursor.validate) and checks inductive types and constructors: 0.36s of 10.7s on Lean.
+- ARM memory barriers: OCaml 5 emits `dmb ishld` before each store to a heap word, a mutable field, or a word-sized Bigarray cell, and none before a 32-bit Bigarray store. Worker counters, the argument stack and the loader's buffers moved to Ints.t. About 4% fewer instructions in the kernel, 14% off loading. This does not matter on x86 (Morrobay).
+- Measured and dropped: slean's derived rules (2 to 4% in slean itself).
+
+Next:
+1. More barrier removal where a profile shows it: Int_table.add, the level, level-list and substitution pools in nbe.ml (int arrays), open_local.
+2. Port Recursor.generate to values or give Nbe a per-worker term overlay, so type_checker.ml and the bridge leave the .olean path. Then `[@@@zero_alloc all]` on nbe.ml.
+3. One domain is still 1.7 to 1.9x slean. Operation counts are within 20 to 35%; the rest is instructions per operation.
+4. The loader's dependency walk (`dependencies`, 10% of loading) revisits terms shared between declarations.
+5. Parallel checking inside the largest declaration for more than eight cores. Unsafe and partial constants are still skipped.
+
+Not re-run on this tree: Morrobay, test/eval_command.py --oracle, test/ir_eval.py, the Arena perf suite, the core exports through Kernel.run.
+
+No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Parity with slean on Lean.olean at eight domains
 
 Through commit "Keep a value and what is known about it in one eight-word record". Lean.olean on eight domains: 2.90s against slean-kcheck's 2.88s. Std 2.16s against 1.81s, Init 1.29s against 1.11s. One domain: 15.0s, 11.3s and 6.4s against 8.2s, 5.9s and 3.6s. Zero errors everywhere, make test and make arena (223, 0 failures) pass here, build, tests and all three libraries pass on Morrobay. ARCHITECTURE.md has the full table.

@@ -67,22 +67,26 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Environments and values.** An environment is a complete frame or one value pushed on another environment, in runs of at most eight over a frame, each node knowing the frame below it (slean's layout). Pushing is one record, and a variable is at most eight steps or one index away at any binder depth. A value and what is known about it (reducts, type, unfolding) are one eight-word record. Two lambdas or two function types are compared by walking both binder chains as terms and environments. A worker on more than two domains keeps smaller tables (session 2^16 values, evaluation cache 2^14, inference cache 2^13): the cores share a cache, and that is about 8% faster on eight domains for a few percent more operations.
 
+**Stores without barriers.** On ARM, OCaml 5 puts a memory barrier (`dmb ishld`) before every store to a heap word or a mutable record field, and before a store to a word-sized Bigarray cell. A store to a 32-bit cell has none. So what a worker writes at every step (stack pointer, fuel, budget, pool sizes, operation counts, the argument stack) lives in `Ints.t` cells, and the loader decodes into `Ints.t` buffers with one length update per node. `objdump -d _build/default/bin/main.exe | grep -c dmb` by function shows what is left.
+
+**Recursors.** A recursor's type and each computation rule go through the evaluation kernel (`Nbe.check_recursor`): the right-hand side is checked, and applied to parameters, motives, minor premises and fields it must have the type of the recursor applied to that constructor. The substitution checker still regenerates a block's recursors and compares them with the declared ones, and checks inductive types and constructors: 0.36s of 10.7s on Lean, the last use of `type_checker.ml` when checking an `.olean`.
+
 **Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` in total, one run each, beside `slean-kcheck check --olean` built from `_ref/slean` on the same machine. The first column is the tree before this work.
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (59,979 declarations) | 1 | 62.4s | 6.4s (1.3 load + 5.1 kernel) | 3.6s (0.7 + 2.9) |
-| Init | 8 | 12.9s (10 domains) | 1.29s (0.33 + 0.96) | 1.11s (0.64 + 0.47) |
-| Std (99,306) | 1 | | 11.3s (2.1 + 9.2) | 5.9s (1.1 + 4.7) |
-| Std | 8 | | 2.16s (0.46 + 1.71) | 1.81s (1.05 + 0.76) |
-| Lean (175,539) | 1 | 117.7s | 15.0s (3.7 + 11.3) | 8.2s (1.8 + 6.4) |
-| Lean | 8 | 23.2s (10 domains) | 2.90s (0.90 + 2.00) | 2.88s (1.74 + 1.14) |
+| Init (59,979 declarations) | 1 | 62.4s | 6.9s (1.2 load + 5.7 kernel) | 3.6s (0.7 + 2.9) |
+| Init | 8 | 12.9s (10 domains) | 1.13s (0.26 + 0.87) | 1.14s (0.65 + 0.49) |
+| Std (99,306) | 1 | | 10.9s (1.7 + 9.1) | 5.7s (1.2 + 4.6) |
+| Std | 8 | | 1.87s (0.42 + 1.46) | 1.89s (1.08 + 0.81) |
+| Lean (175,539) | 1 | 117.7s | 13.9s (3.2 + 10.7) | 8.1s (1.8 + 6.4) |
+| Lean | 8 | 23.2s (10 domains) | 2.67s (0.78 + 1.90) | 2.97s (1.79 + 1.18) |
 
-On eight domains our loader is twice as fast as slean's and our kernel half as fast. Retired instructions on one domain: Lean 132G against slean's 76.5G. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. slean also checks unsafe and partial constants (64,714 for Init, 109,203 for Std, 204,450 for Lean). `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
+On eight domains our loader is twice as fast as slean's and our kernel half as fast. Retired instructions on one domain: Lean 123G against slean's 76.5G. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. slean also checks unsafe and partial constants (64,714 for Init, 109,203 for Std, 204,450 for Lean). `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
 
-Operation counts for Lean on one domain, ours and slean's: evaluation misses 29M and 28.4M, values 17M and 12.9M, inference misses 10.6M and 7.4M (plus 1.4M that slean answers from an environment that agrees on the variables read), comparison misses 4.2M and 2.9M, unfoldings 3.0M and 2.0M. Instructions per second are the same for both, so the remaining 1.7x on one domain is instructions per operation (tagged integers, two loads per array read, checked OCaml arrays) and the 20 to 40% of extra operations. Eight independent single-domain processes each slow down 1.39x on this machine, the same as slean's summed time, so that part is hardware.
+Operation counts for Lean on one domain, ours and slean's: evaluation misses 29M and 28.4M, values 17M and 12.9M, inference misses 8.1M and 7.4M (an open application's type is reused where the environment agrees on the variables it reads, as slean does), comparison misses 4.2M and 2.9M, unfoldings 3.0M and 2.0M. Instructions per second are the same for both, so the remaining 1.7x on one domain is instructions per operation (tagged integers, two loads per array read, checked OCaml arrays) and the 20 to 40% of extra operations. Eight independent single-domain processes each slow down 1.39x on this machine, the same as slean's summed time, so that part is hardware.
 
-Tried and not kept: trimming the environment for the inference cache key (38% fewer application misses, more instructions), environments as frames of 32 copied on push (fewer lookups, more copying), larger lossy caches (no change), a larger minor heap or space overhead (no change), one store with equal terms shared across modules (22% fewer terms, 8% fewer kernel operations, 1.5s of sequential work at load; worth redoing in parallel).
+Tried and not kept: derived rules for hot definitions (slean with them disabled is 2 to 4% slower, for 675 lines), trimming the environment for the inference cache key (38% fewer application misses, more instructions), environments as frames of 32 copied on push (fewer lookups, more copying), larger lossy caches (no change), a larger minor heap or space overhead (no change), one store with equal terms shared across modules (22% fewer terms, 8% fewer kernel operations, 1.5s of sequential work at load; worth redoing in parallel).
 
 ## Binary import
 
