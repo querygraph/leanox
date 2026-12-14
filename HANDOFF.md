@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Nbe2: joined applications; shared checked terms measured
+
+7b01314: Nbe2 interns an application of an application in place (head's arguments in the spine arena, new ones on the stack), copying only new values. Init one domain: cycles about -2% against Nbe.
+
+Idea measured, not built: a store-wide, cross-domain table of closed terms already checked (per term, safety mode and universe scope), so a repeat could be inferred without checking. Probe at one domain: repeated closed inference misses 93k plus 24k beneath them on Init (about 3% of 3.6M misses), 145k plus 46k on Std (3% of 5.75M). Session caches already catch most repeats.
+
 ## 2026-12-14 · Two evaluators side by side
 
 cb6925b: Kernel.Store_check is a functor over an EVALUATOR signature; LEANOX_EVAL=2 checks the store with lib/nbe2.ml, which starts as a copy of lib/nbe.ml. Redesign experiments go into nbe2 and are compared with the current kernel in one binary (instructions and cycles with LEANOX_LOAD_JOBS=1 /usr/bin/time -l). The export path (Kernel.run) still uses Nbe.
