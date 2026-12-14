@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Cedar passes at default fuel
+
+8739c58 cleared all four failures by comparing arithmetic arguments early and exposing matching heads through definition and let reduction. No new primitive or budget change. Standard Lean and the binary checker accepted the balancedResidue regression in test/data/Imported.lean. Before reducing outer lets in the comparison, this regression exhausted fuel.
+
+Release tests and test/olean.sh passed. All 272 prior Arena cases passed plus the pinned Cedar export. Cedar.olean passed with 151772 declarations and 13 axioms. Lean.olean passed with 175539 declarations and four axioms. Both used four domains. README has the Cedar commands. Runs overlapped, so do not use their timings as speedups.
+
+Next work includes #eval and diagnostic comparisons from the slean probe, then larger external suites. All local runs ended. Alpha unchanged.
+
 ## 2026-12-13 · Cedar and slean baseline
 
 95a8d4c added tools/probe_slean.py (see README). Both modes saw 450 diagnostics in 452 files. The oracle rejected both native accepts for errors inside Verso docs. Prioritize real #eval support and diagnostic comparisons. The 223 small Arena cases passed with the default budget and with the new explicit --fuel 5000000 option.
