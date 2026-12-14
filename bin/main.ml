@@ -173,7 +173,8 @@ let main () =
       Array.iteri (fun i c ->
         let d = store.decls.(c) in
         (match d.kind with
-         | Store.Axiom ->
+         (* An unsafe axiom is out of reach of every safe declaration. *)
+         | Store.Axiom when d.safety <> Store.unsafe ->
              incr assumptions;
              if !no_axioms then Printf.eprintf "disallowed axiom %s\n" d.name
          | Induct _ | Quot _ -> incr imports

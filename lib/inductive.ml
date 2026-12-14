@@ -70,7 +70,7 @@ let check_rule c prefix params levels ind rule =
   let actual = apply_type c (infer c true rule.rhs) (prefix @ xs) in
   if not (defeq c actual expected) then fail "wrong rule result for %s" rule.ctor
 
-let check ?(rules=true) c d = match d.kind with
+let check ?(rules=true) ?(positive=true) c d = match d.kind with
   | Inductive k ->
       let _,ty = bind c k.params d.ty in
       let _,ty = bind c k.indices ty in
@@ -87,7 +87,7 @@ let check ?(rules=true) c d = match d.kind with
            let params,ty = bind c k.params d.ty in
            ignore (apply_type c parent.ty params);
            let fields,ty = bind c k.fields ty in
-           List.iter (fun x -> check_field c (infer c false x)) fields;
+           if positive then List.iter (fun x -> check_field c (infer c false x)) fields;
            let head,us,args = ind_head c ty in
            if head.name <> k.parent ||
               not (List.equal Level.equal us (List.map (fun p -> Level.Param p) d.params)) ||

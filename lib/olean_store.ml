@@ -257,9 +257,7 @@ let entry d owner (key,ptr,internal) =
   let s = d.src.names in
   let h = header d.src ptr in
   let id = constant d.names key in
-  if h.safety <> Safe then
-    { id; owner; internal; safety = h.safety; params = [||]; ty = 0; kind = S.Axiom; all = [||]; deps = [||] }
-  else begin
+  begin
     let v = h.value in
     let consts ptr = Array.of_list (list s.image (const_at d) ptr) in
     let cv = ctor s.image (field v 0) 3 in
@@ -301,7 +299,7 @@ let entry d owner (key,ptr,internal) =
                   k = bool v 0; rules = Array.of_list (list s.image rule (field v 6));
                   all = consts (field v 1); major = -1 },[||]
       | _ -> fail "invalid constant kind" in
-    { id; owner; internal; safety = Safe; params; ty; kind; all; deps = [||] }
+    { id; owner; internal; safety = h.safety; params; ty; kind; all; deps = [||] }
   end
 
 (* The constants a declaration mentions, in order of first mention. *)
@@ -336,7 +334,7 @@ let decode names owner (src : source) =
       let (key,_,_) as c = Iarray.get src.constants i in
       try entry d owner c with Failure msg -> fail "%s: %s" key msg) in
     let stamp = Ints.make (d.seg_nodes.len / S.width + 1) 0 in
-    Array.iteri (fun i e -> if e.safety = Safe then dependencies d stamp (i+1) e) entries;
+    Array.iteri (fun i e -> dependencies d stamp (i+1) e) entries;
     { nodes = d.seg_nodes; levels = d.seg_levels; lists = d.seg_lists; nats = d.seg_nats;
       strs = d.seg_strs; entries })
 
@@ -482,15 +480,13 @@ let load ~jobs ?(includes=[]) path =
     match chosen.(e.id) with
     | None ->
         chosen.(e.id) <- Some e;
-        if e.safety <> Unsafe && not e.internal then Dynarray.add_last roots e.id
+        Dynarray.add_last roots e.id
     | Some old ->
         if subsumes e old then chosen.(e.id) <- Some e
         else if not (subsumes old e) then fail "conflicting imported declaration %s" (name_of e.id)) s.entries) segments;
   phase "choose";
   let find i = match chosen.(i) with
     | None -> fail "unknown olean declaration %s" (name_of i)
-    | Some { safety = Unsafe; _ } -> fail "%s: unsafe declaration" (name_of i)
-    | Some { safety = Partial; _ } -> fail "%s: partial definition" (name_of i)
     | Some e -> e in
   let named s = match Hashtbl.find_opt ids s with
     | Some i -> i | None -> fail "unknown olean declaration %s" s in
@@ -532,6 +528,14 @@ let load ~jobs ?(includes=[]) path =
             let q = find (named s) in
             (match q.kind with S.Quot _ -> () | _ -> fail "invalid quotient package");
             q) ["Quot";"Quot.mk";"Quot.lift";"Quot.ind"]
+      | (Defn _ | Opaque _ | Thm _ | Axiom) when e.safety <> Safe && Array.length e.all > 0 ->
+          (* Lean adds unsafe and partial definitions as a block: the
+             headers, then the values, which may mention each other. *)
+          List.map (fun i ->
+            let m = find i in
+            if m.safety <> e.safety || m.all <> e.all then
+              fail "inconsistent mutual block at %s" (name_of i);
+            m) (Array.to_list e.all)
       | _ -> [e] in
     if not (List.exists (fun x -> x == e) group) then fail "orphaned block member %s" (name_of e.id);
     group in
@@ -562,7 +566,7 @@ let load ~jobs ?(includes=[]) path =
   let scopes = Hashtbl.create 64 in
   let decls = Array.init total (fun i ->
     match chosen.(i) with
-    | Some ({ safety = Safe; _ } as e) ->
+    | Some e ->
         let scope = match Hashtbl.find_opt scopes e.params with
           | Some s -> s
           | None -> let s = Hashtbl.length scopes + 1 in Hashtbl.add scopes e.params s; s in
@@ -573,9 +577,9 @@ let load ~jobs ?(includes=[]) path =
                 | _ -> -1 in
               S.Rec { r with major }
           | k -> k in
-        { S.name = name_of i; params = e.params; scope; ty = e.ty; kind; line = lines.(i) }
-    | Some _ -> { S.name = name_of i; params = [||]; scope = 0; ty = 0; kind = Unusable "unsafe declaration"; line = max_int }
-    | None -> { S.name = name_of i; params = [||]; scope = 0; ty = 0; kind = Unusable "unknown constant"; line = max_int }) in
+        let safety = match e.safety with Safe -> S.safe | Partial -> S.partial | Unsafe -> S.unsafe in
+        { S.name = name_of i; params = e.params; scope; ty = e.ty; kind; line = lines.(i); safety }
+    | None -> { S.name = name_of i; params = [||]; scope = 0; ty = 0; kind = Unusable "unknown constant"; line = max_int; safety = S.safe }) in
   phase "decls";
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
   { S.nodes; latest = Ints.make 0 0; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;

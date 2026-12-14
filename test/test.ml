@@ -143,6 +143,30 @@ let () =
     match Nbe.check w ~fuel:1000 (index "A") with
     | exception Failure _ -> ()
     | () -> failwith "forward reference accepted from memory");
+  (* Nothing safe may mention an unsafe or partial declaration, and
+     nothing partial an unsafe one, whatever the worker remembers from
+     a declaration that was allowed to. *)
+  with_input (header ^ {|{"in":3,"str":{"pre":0,"str":"C"}}
+{"axiom":{"name":2,"type":9,"levelParams":[],"isUnsafe":false}}
+{"def":{"name":3,"type":9,"value":3,"safety":"safe","levelParams":[]}}
+{"def":{"name":1,"type":9,"value":3,"safety":"safe","levelParams":[]}}
+|}) (fun f ->
+    let store = Store.of_env (Export.file ~jobs:1 f) in
+    let index name = Hashtbl.find store.ids name in
+    let mark name safety = store.decls.(index name) <- { (store.decls.(index name)) with safety } in
+    let accepts w name = match Nbe.check w ~fuel:1000 (index name) with
+      | exception Failure _ -> false | () -> true in
+    let w = Nbe.create store in
+    require (accepts w "C" && accepts w "A") "safe declarations";
+    mark "B" Store.unsafe; mark "C" Store.unsafe;
+    require (accepts w "C") "unsafe may mention unsafe";
+    require (not (accepts w "A")) "safe mentions unsafe";
+    mark "A" Store.partial;
+    require (not (accepts w "A")) "partial mentions unsafe";
+    mark "B" Store.partial; mark "C" Store.partial;
+    require (accepts w "C" && accepts w "A") "partial may mention partial";
+    mark "A" Store.safe;
+    require (not (accepts w "A")) "safe mentions partial");
   print_endline "Leanox tests passed"
 
 let () =

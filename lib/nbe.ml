@@ -90,6 +90,7 @@ type worker = {
   masks : Int_table.t;          (* by constant and argument count, for every session *)
   mutable stack : Ints.t;       (* argument spines being applied *)
   mutable limit : int;
+  mutable mode : int;           (* the safety of the declaration being checked *)
   mutable scope : int;
   mutable params : int array;
 }
@@ -132,7 +133,7 @@ let create ?(crowded=false) store = {
   seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12;
   masks = Int_table.create 10; collapsed = Int_table.create 8;
   stack = Ints.make 1024 0;
-  limit = 0; scope = 0; params = [||];
+  limit = 0; mode = S.safe; scope = 0; params = [||];
 }
 
 (* Start a new session: forget every value and every fact about one. *)
@@ -1459,6 +1460,8 @@ let rec infer w t env =
         if n < 0 then fail "unknown constant";
         let d = w.store.decls.(n) in
         if d.line >= w.limit then fail "forward or recursive reference to %s" d.name;
+        if d.safety > w.mode then
+          fail "%s is %s and may not be used here" d.name (if d.safety = S.unsafe then "unsafe" else "partial");
         let us = w.store.lists.(node w t 2) in
         Array.iter (validate w) us;
         if Array.length us <> Array.length d.params then fail "wrong universe arity for %s" d.name;
@@ -1616,6 +1619,11 @@ let start w ~fuel (d : S.decl) =
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
   done;
   set_budget w (unlimited);
+  (* What inference remembers was allowed in the mode it was found in. *)
+  if d.safety <> w.mode then begin
+    Memo_cache.clear w.infers; Memo_cache.clear w.seen_in; Memo_cache.clear w.seen_ty;
+    w.mode <- d.safety
+  end;
   set_sp w (0); set_fuel w (min fuel unlimited); w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
 
 (* A term of the declaration must be closed and mention only what is
@@ -1639,7 +1647,12 @@ let check w ~fuel i =
   match d.kind with
   | S.Thm v ->
       if not (level_is_zero w u) then fail "theorem must have type Prop";
+      if d.safety <> S.safe then fail "a theorem must be safe";
       expect v
+  | Defn { value; _ } when d.safety <> S.safe ->
+      (* An unsafe or partial definition may call itself and the rest
+         of its block. *)
+      w.limit <- d.line + 1; expect value
   | Defn { value; _ } | Opaque value -> expect value
   | Axiom -> ()
   | _ -> invalid_arg "Nbe.check: inductive declarations are checked elsewhere"

@@ -3,7 +3,7 @@ open Env
 open Term
 open Type_checker
 
-let check_decl ?(rules=true) ~required ~fuel env d =
+let check_decl ?(rules=true) ?(positive=true) ~required ~fuel env d =
   Primitive.check required d;
   let c = checker ~fuel env d in
   (* Without rules, the caller checks a recursor's type and rules. *)
@@ -15,7 +15,7 @@ let check_decl ?(rules=true) ~required ~fuel env d =
       if not (Level.equal u Zero) then fail "theorem must have type Prop";
       expect c v d.ty
   | Definition (_,v) | Opaque v -> expect c v d.ty
-  | Inductive _ | Recursor _ | Constructor _ -> Inductive.check ~rules c d
+  | Inductive _ | Recursor _ | Constructor _ -> Inductive.check ~rules ~positive c d
   | Quotient -> Quotient.check c d
   | Axiom -> ()
 
@@ -144,9 +144,9 @@ let run_store ~jobs ~fuel (store : Store.t) =
            if Names.mem d.name required then Primitive.check required (term_decl c);
            nbe Nbe.check c
        | Rec _ ->
-           check_decl ~rules:false ~required ~fuel (bridge_here ()).env (term_decl c);
+           check_decl ~rules:false ~positive:(d.safety <> Store.unsafe) ~required ~fuel (bridge_here ()).env (term_decl c);
            nbe Nbe.check_recursor c
-       | _ -> check_decl ~required ~fuel (bridge_here ()).env (term_decl c));
+       | _ -> check_decl ~positive:(d.safety <> Store.unsafe) ~required ~fuel (bridge_here ()).env (term_decl c));
       None
     with
     | Failure msg | Invalid_argument msg -> Some msg

@@ -23,7 +23,13 @@ type kind =
              major : int; all : int array; motives : int; minors : int }
   | Quot of int
   | Unusable of string     (* named but not checkable, with the reason *)
-type decl = { name : string; params : int array; scope : int; ty : int; kind : kind; line : int }
+(* How far a declaration is trusted. One may mention only declarations
+   at its own level or below: nothing safe mentions a partial or unsafe
+   one, and nothing partial an unsafe one. *)
+let safe = 0 and partial = 1 and unsafe = 2
+
+type decl = { name : string; params : int array; scope : int; ty : int; kind : kind; line : int;
+              safety : int }
 
 type known = {
   nat : int; nat_zero : int; nat_succ : int; string : int; string_of_list : int;
@@ -192,7 +198,7 @@ let of_env (env : Env.t) =
       | Quotient ->
           Quot (match d.name with
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
-    { name = d.name; params; scope; ty; kind; line = d.line }) in
+    { name = d.name; params; scope; ty; kind; line = d.line; safety = safe }) in
   { nodes = Ints.sub nodes.data nodes.len; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
     lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
     params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
