@@ -79,7 +79,7 @@ let run ~jobs ~fuel env =
       let shown = ref 0. in
       List.iteri (fun i (t,name) -> if i < count then begin
         shown := !shown +. t;
-        Printf.eprintf "%8.3fs  %s\n" t name
+        Printf.eprintf "%10.6fs  %s\n" t name
       end) ranked;
       Printf.eprintf "these %d declarations: %.2fs (%.0f%%)\n" count !shown (100. *. !shown /. total);
       Iarray.map fst timed
@@ -199,5 +199,5 @@ let run_store ~jobs ~fuel (store : Store.t) =
         | Store.Axiom | Defn _ | Thm _ | Opaque _ -> ()
         | _ -> old_path := !old_path +. t) timed;
       Printf.eprintf "of which inductive blocks and quotients: %.2fs\n" !old_path;
-      List.iteri (fun i (t,name) -> if i < count then Printf.eprintf "%8.3fs  %s\n" t name) ranked;
+      List.iteri (fun i (t,name) -> if i < count then Printf.eprintf "%10.6fs  %s\n" t name) ranked;
       Iarray.map fst timed
