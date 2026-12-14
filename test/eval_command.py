@@ -97,3 +97,16 @@ end
     path.write_text('module\nprivate def Hidden := Nat\npublic example : Type := Hidden\n')
     result = invoke('native')
     assert result.returncode == 0, result.stderr
+
+    if '--oracle' in sys.argv:
+        path.write_text('#eval compare 2 3\n#eval compare 3 3\n#eval compare 4 3\n')
+        expected = run(['lean', path], text=True, capture_output=True, check=True).stdout
+        prelude = Path(tmp) / 'Order.ndjson'
+        script = Path(__file__).resolve().parents[1] / 'tools/prelude.sh'
+        with prelude.open('wb') as output:
+            run(['sh', script, 'Ordering.lt', 'Ordering.eq', 'Ordering.gt',
+                 'instOrdNat', 'Ord.compare'], stdout=output, check=True)
+        for jobs in ('1', '4'):
+            result = invoke('native', '--prelude', prelude, '-j', jobs)
+            assert result.returncode == 0, result.stderr
+            assert result.stdout == expected, result.stdout

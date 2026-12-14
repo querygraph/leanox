@@ -263,7 +263,7 @@
 
 (rule
  (alias oracle)
- (deps eval_command.py)
+ (deps eval_command.py ../tools/prelude.sh)
  (action (run python3 eval_command.py %{bin:leanox} --oracle)))
 
 (rule

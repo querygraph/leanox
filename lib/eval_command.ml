@@ -19,6 +19,7 @@ let run ~fuel env (d:Env.decl) =
     match h.node,args with
     | Nat n,[] -> Z.to_string n
     | Str s,[] -> Yojson.Basic.to_string (`String s)
+    | Const ((("Ordering.lt"|"Ordering.eq"|"Ordering.gt") as name),[]),[] -> name
     | Const ("Bool.true",_),[] -> "true"
     | Const ("Bool.false",_),[] -> "false"
     | Const ("Unit.unit",_),[] -> "()"

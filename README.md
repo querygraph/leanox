@@ -592,7 +592,7 @@ def double (n : Nat) := n + n
 
 The evaluator reduces terms with kernel fuel. Its built-in printers cover
 natural and signed integers, unsigned machine integers, bit vectors, finite
-indices, strings, booleans, unit, products, lists, arrays and options when
+indices, strings, booleans, Ordering, unit, products, lists, arrays and options when
 the relevant definitions are available. It uses the host word size for
 `USize` during evaluation only. General `Repr` instances, exact line wrapping
 for arbitrary nested data, metaprogram execution and IO remain open.
@@ -651,9 +651,17 @@ _build/default/tools/probe_batch.exe -j 4 -I "$(lean --print-prefix)/lib/lean" \
 
 Each JSON line records the source path, status, first diagnostic, import reuse
 and elapsed seconds. This probe does not compare messages or evaluation output.
-With the Lean 4.36.0 library path, 451 of 452 fixtures produced diagnostics.
+Before adding Ordering output, 451 of 452 fixtures produced diagnostics with Lean 4.36.0 imports.
 Standard Lean also accepted the four examples in `meta/monad_simp_have.lean`.
-This was the only file accepted by the import-enabled batch probe.
+A subsequent targeted run of `elab/derived_dec_eq_ord.lean` matched all 17
+lines of standard Lean output. Reproduce it with the same pinned checkout.
+
+```sh
+file=_ref/slean/tests/lean/elab/derived_dec_eq_ord.lean
+lean "$file" > _build/ordering.expected
+_build/default/bin/main.exe native -j 4 -I "$(lean --print-prefix)/lib/lean" "$file" > _build/ordering.actual
+diff -u _build/ordering.expected _build/ordering.actual
+```
 
 ### Lean Kernel Arena
 
