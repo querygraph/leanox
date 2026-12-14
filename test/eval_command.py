@@ -60,3 +60,40 @@ with TemporaryDirectory() as tmp:
         path.write_text('#eval 1\n' + bad + '\n')
         result = invoke('native')
         assert result.returncode != 0 and not result.stdout, (bad, result)
+
+    # Examples share the temporary declaration path, but can be open
+    # over section variables and have no output or exported declarations.
+    path.write_text('')
+    empty = invoke('export')
+    assert empty.returncode == 0, empty.stderr
+    path.write_text('''example : True := by trivial
+example (n : Nat) : n = n := by trivial
+example (p : Prop) (hp : p) : p ∧ True := by trivial
+example (h : False) : 1 = 2 := by trivial
+example : 2 < 3 := by trivial
+example (n : Nat) : Nat := n + 1
+example := 3
+section
+variable (x : Nat) (h : False)
+example : False := h
+example : Nat := x
+end
+''')
+    if '--oracle' in sys.argv:
+        run(['lean', path], check=True)
+    for jobs in ('1', '4'):
+        result = invoke('export', '-j', jobs)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == empty.stdout
+    for bad in ('1 = 2 := by trivial', 'False := by trivial',
+                'Nat := true', '1 = 2 := rfl'):
+        path.write_text('example : ' + bad + '\n')
+        result = invoke('native')
+        assert result.returncode != 0 and 'example:' in result.stderr, result.stderr
+
+    path.write_text('module\nprivate def Hidden := Nat\npublic example : Hidden := (1 : Nat)\n')
+    result = invoke('native')
+    assert result.returncode != 0 and 'Hidden' in result.stderr, result.stderr
+    path.write_text('module\nprivate def Hidden := Nat\npublic example : Type := Hidden\n')
+    result = invoke('native')
+    assert result.returncode == 0, result.stderr

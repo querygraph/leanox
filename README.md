@@ -563,6 +563,20 @@ leanchecker --from-export _build/lean.ndjson
 
 See [measurements](BENCHMARKS.md) and [implementation notes](ARCHITECTURE.md). The template revision is [slean b88a41d](https://github.com/vjeux/slean/tree/b88a41db64449c185dfcbd6ad9344b8466340dfc). See [NOTICE](NOTICE) for source and fixture attribution.
 
+### Anonymous examples
+
+LeanOx checks `example` alongside named declarations in the parallel dependency
+graph. The example and its helpers are discarded after checking, including
+the visibility check for a public signature in a module. An example can
+produce data or a proof. The built-in `trivial` tactic tries local hypotheses,
+reflexivity, contradiction and decision procedures, and handles True and
+conjunctions. User-defined tactic extensions are outside this implementation.
+
+```lean
+example (p : Prop) (h : p) : p ∧ True := by trivial
+example (n : Nat) : Nat := n + 1
+```
+
 ### Native evaluation
 
 `leanox native File.lean` evaluates closed, pure `#eval` expressions in the

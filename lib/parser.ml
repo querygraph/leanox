@@ -52,7 +52,7 @@ and term =
   | ListLit of term list
   | Cons of term * term
   | Cases of bool * term * string list * (pattern list * term) list
-  | Contradiction
+  | Contradiction | Trivial
   | Injection of string * string list * term option
   | Simp of bool * simp_arg list * (string * bool) option * term
   | Simpa of bool * simp_arg list * term option
@@ -745,7 +745,7 @@ and before_next st start =
 and alternatives st arity = parse_alts st arity term
 
 and tactic_start = function
-  | "injection" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rintro" | "obtain" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "intros" | "assumption"
+  | "injection" | "trivial" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rintro" | "obtain" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "intros" | "assumption"
   | "rfl" | "refine" | "apply" | "constructor" | "left" | "right"
   | "by_cases" | "split" | "unfold" | "rename_i"
   | "have" | "let" | "decide" | "exfalso" -> true
@@ -791,6 +791,7 @@ and tactic st =
       ignore (pop st);
       let body = tactic st in
       need st ")"; body
+  | "trivial" -> ignore (pop st); Trivial
   | "contradiction" -> ignore (pop st); Contradiction
   | "injection" ->
       ignore (pop st);
@@ -1501,7 +1502,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
     (* Lean.Meta.mkNoConfusion looks up a ctorIdx by receiver type.
        With genCtorIdx disabled this can be an ordinary definition in
        a later layer than the inductive. *)
-    | Contradiction -> reference ".ctorIdx"
+    | Trivial | Contradiction -> reference ".ctorIdx"
     | BinderType | NameLit _ | DeclName | Character _ | Bounds | Text _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
     | Conditional (name,x,y,z) -> let k = rank x in let j = under name y in max k (max j (under name z))
     | SplitIf (p,x,y) ->
@@ -1644,7 +1645,12 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
         let kind = pop st in
         let abbrev = kind="abbrev" in
         let kind,expose = if abbrev then "def",true else kind,expose in
-        let decl_name = if kind="instance" && not (ident (peek st)) then "" else name st in
+        let visibility,decl_name =
+          if kind="example" then begin
+            if protected_ || expose || match_pattern || simp_attr<>None || inline_attr<>None then
+              error st "unsupported modifier on example";
+            Some (visibility=Some true),"$example" ^ string_of_int st.pos
+          end else visibility,(if kind="instance" && not (ident (peek st)) then "" else name st) in
         let params = levels st name in
         let kinds = ref [] in
         let bs = binders ~kinds ~defaults:true st false in
@@ -1667,7 +1673,7 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
         let auxiliaries = helper_names value in
         (* Reserve one slot per proof block before parallel elaboration.
            The actual number depends on visibility and the inferred type. *)
-        let auxiliaries = if kind="def" || kind="instance" then
+        let auxiliaries = if kind="def" || kind="instance" || kind="example" then
             List.init !(st.proofs) (fun i -> "_proof_" ^ string_of_int (i+1)) @ auxiliaries
           else auxiliaries in
         {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
@@ -1696,9 +1702,9 @@ let boundaries tokens first =
     | "#" when not !mutual && i+1 < Iarray.length tokens && at (i+1)="eval" -> start ()
     | "mutual" when not !mutual -> start (); mutual := true
     | "end" when !mutual -> mutual := false
-    | "def" when i > 0 && (Iarray.get tokens (i-1)).text = "noncomputable" -> ()
+    | ("def"|"example") when i > 0 && (Iarray.get tokens (i-1)).text = "noncomputable" -> ()
     | "set_option" | "export" | "add_decl_doc" | "deriving" | "namespace" | "open" | "section" | "end" | "import" | "universe" | "variable" | "include" | "omit"
-    | "structure" | "class" | "def" | "abbrev" | "instance" | "axiom" | "theorem" | "opaque" | "inductive" | "noncomputable"
+    | "structure" | "class" | "def" | "example" | "abbrev" | "instance" | "axiom" | "theorem" | "opaque" | "inductive" | "noncomputable"
       when not !mutual -> start ()
     | _ -> ()) tokens;
   Iarray.of_list (List.rev !starts)

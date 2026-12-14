@@ -769,6 +769,25 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       ignore (sort c (infer c true goal));
       if not (defeq c goal (expected_type ())) then fail "change requires a definitionally equal goal";
       check goal next
+  | Trivial ->
+      (* Init.Tactics expands trivial into alternatives. In particular
+         rfl builds a candidate whose type still needs to be checked. *)
+      let rec solve goal =
+        tick c;
+        let rec attempt = function
+          | [] -> fail "trivial failed to close %s" (show goal)
+          | tactic::rest ->
+              (try
+                 let proof = check goal tactic in
+                 expect c proof goal; proof
+               with Failure _ when c.fuel>0 -> attempt rest) in
+        match spine (whnf c goal) with
+        | {node=Const ("True",_);_},[] -> const c "True.intro"
+        | {node=Const ("And",_);_},[p;q] ->
+            (try Recursor.app c "And.intro" [] [p;q;solve p;solve q]
+             with Failure _ when c.fuel>0 -> attempt [Assumption;Contradiction;Decide])
+        | _ -> attempt [Assumption;Refl;Contradiction;Decide] in
+      solve (expected_type ())
   | Contradiction -> Tactic.contradiction c ctx (expected_type ())
   | Injection (id,names,next) ->
       let p = match List.assoc_opt id ctx with
@@ -1703,45 +1722,46 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
                 | Some iface when cmd.scope.public -> iface
                 | _ -> env in
               Some (No_confusion.support ~gen_ctor_idx:cmd.scope.gen_ctor_idx ~mutual:(rest<>[]) view) in
-        let evaluating = cmd.kind="#eval" in
+        let temporary = cmd.kind="#eval" || cmd.kind="example" in
         let run env =
-          let cmd = if evaluating then {cmd with kind="def"} else cmd in
+          let cmd = if temporary then {cmd with kind="def"} else cmd in
           run_command ~support ~origin ~fuel ~base:base.last_id ~count env cmd vs index line in
         let output,saved =
           try match cache with
-            | _ when evaluating -> run env None,None
+            | _ when temporary -> run env None,None
             | None -> run env None,None
             | Some cache -> cached_command ~support cache path j env cmd vs line run
           with Failure msg -> fail "%s:%d: %s: %s" path cmd.line
-            (if evaluating then "#eval" else cmd.name) msg
+            (if temporary then cmd.kind else cmd.name) msg
         in
-        (* Evaluate in the same dependency layer as a definition. The
-           temporary declaration and helpers never enter the module. *)
-        let output,message = if not evaluating then output,None else
-          try
-            let local = extend env output.declarations in
-            List.iter (Kernel.check_decl ~required:Names.empty ~fuel local) output.declarations;
-            let text = Eval_command.run ~fuel local (Names.find cmd.name local.names) in
-            {output with declarations=[]},Some text
-          with Failure msg -> fail "%s:%d: #eval: %s" path cmd.line msg in
         let cmd = if Parser.anonymous cmd then
             {cmd with name=(List.hd (List.rev output.declarations)).name} else cmd in
         (* Conversion in an importer cannot see a hidden body. Check
            again here with the exact view used to elaborate this file.
            Validate exported signatures separately, including inferred
            return types and generated declarations. *)
-        let public = match states.(i).exported with
-         | None -> []
-         | Some iface ->
-             let verify env ds =
-               let env = extend env ds in
-               List.iter (Kernel.check_decl ~required:Names.empty ~fuel env) ds in
-             (try
-                verify env output.declarations;
-                let ds = Visibility.exported ~fuel ~env cmd output.declarations in
-                verify iface ds;
-                ds
-              with Failure msg -> fail "%s:%d: %s: %s" path cmd.line cmd.name msg) in
+        let output,public,message =
+          if not temporary && states.(i).exported=None then output,[],None else
+          try
+            let verify env ds =
+              let local = extend env ds in
+              List.iter (Kernel.check_decl ~required:Names.empty ~fuel local) ds;
+              local in
+            let local = verify env output.declarations in
+            let public = match states.(i).exported with
+              | None -> []
+              | Some iface ->
+                  let ds = Visibility.exported ~fuel ~env cmd output.declarations in
+                  ignore (verify iface ds);
+                  ds in
+            (* Even a temporary public signature must be valid in the
+               interface. Discard examples and evaluations only afterwards. *)
+            if not temporary then output,public,None else
+            let message = if cmd.kind="example" then None else
+              Some (Eval_command.run ~fuel local (Names.find cmd.name local.names)) in
+            {output with declarations=[]},[],message
+          with Failure msg -> fail "%s:%d: %s: %s" path cmd.line
+            (if temporary then cmd.kind else cmd.name) msg in
         i,j,cmd,output,public,saved,message) in
       Iarray.iter (fun (i,j,cmd,output,public,saved,message) ->
         if i=n-1 then Option.iter (fun text -> evaluations := (j,text)::!evaluations) message;
