@@ -83,11 +83,11 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (66,150 declarations) | 1 | 62.4s | 4.67s | 3.44s |
-| Init | 8 | 12.9s (10 domains) | 1.10s | 1.09s |
-| Std (111,901) | 1 | | 7.84s | 5.73s |
-| Std | 8 | | 1.74s | 1.94s |
-| Lean (212,552) | 1 | 117.7s | 9.86s | 7.83s |
+| Init (66,150 declarations) | 1 | 62.4s | 4.73s | 3.35s |
+| Init | 8 | 12.9s (10 domains) | 1.11s | 1.07s |
+| Std (111,901) | 1 | | 7.56s | 5.53s |
+| Std | 8 | | 1.68s | 1.86s |
+| Lean (212,552) | 1 | 117.7s | 9.77s | 7.89s |
 | Lean | 8 | 23.2s (10 domains) | 2.43s | 2.71s |
 
 The thread count is the checking domains; both load the .olean files on every core. Median of three interleaved runs, from `tools/bench_compare.py` (results and chart in `bench/`). Both check the same set: every constant of every module, unsafe, partial and internal ones included (slean reports 64,714, 109,203 and 204,450 because it counts an inductive block once). The first column checked the 59,979 and 175,539 safe constants reachable from exported ones.
