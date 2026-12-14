@@ -408,7 +408,11 @@ and infer_body c check x body =
             end;
             scope n v b
         | _ -> infer c check (close e))
-    in visit body
+    in
+    (* Once the binder chain ends, close the remaining term once. This
+       restores sharing with the rest of the declaration, including
+       proof types that refer back to a previously visited program. *)
+    if nested_scope body then visit body else infer c check (close body)
   in scope 0 x body
 
 and expect c e target =

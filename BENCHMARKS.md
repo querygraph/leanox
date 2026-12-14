@@ -513,13 +513,13 @@ Input SHA-256 was `9a6bca5f9ece4c413b2b7b8b47d190029bcd4cda6f268b4a47cc1ae90c762
 
 ## Delayed substitution under binders
 
-In the Arena `app-lam` fixture, each of 4,000 nested lambdas is passed twice to a function. In `let-ladder`, additions separate 2,000 nested lets. Substituting into the entire remaining body on every descent repeatedly copies shared expressions. Keeping the active bindings in a stack lets inference reuse the original nodes. Each scope has its own type cache. Dependent applications still need their operand, so the checker closes it and uses the shared cache.
+In the Arena `app-lam` fixture, each of 4,000 nested lambdas is passed twice to a function. In `let-ladder`, additions separate 2,000 nested lets. Substituting into the entire remaining body on every descent repeatedly copies shared expressions. Keeping the active bindings in a stack lets inference reuse the original nodes. Each scope has its own type cache. Dependent applications still need their operand, so the checker closes it and uses the shared cache. At the end of a binder chain the checker also returns to that cache. Continuing with a separate cache through the whole body caused the Arena `fueled-chain` test to exhaust the step budget. It passed in 0.06, 0.09 and 0.12 seconds after this change.
 
 On Apple Silicon with four domains, the Arena runner at 925242f measured 53.27 s for `app-lam` and 2.86 s for `let-ladder`. These are single process wall times. After the change, three runs with macOS `/usr/bin/time -l` gave the following results. Other jobs ran concurrently, so these synthetic examples illustrate the cost of term copying rather than throughput on typical proofs.
 
 | Fixture | Wall seconds | Kernel seconds | Median peak resident bytes |
 | --- | --- | --- | ---: |
-| app-lam | 0.05, 0.03, 0.03 | 0.0196, 0.0097, 0.0076 | 44,154,880 |
-| let-ladder | 0.02, 0.02, 0.02 | 0.0046, 0.0040, 0.0051 | 28,835,840 |
+| app-lam | 0.04, 0.04, 0.04 | 0.0107, 0.0102, 0.0119 | 50,593,792 |
+| let-ladder | 0.03, 0.02, 0.02 | 0.0076, 0.0049, 0.0048 | 29,245,440 |
 
 Use the nested beta reduction commands above with `app-lam` or `let-ladder` and `-j 4`. Both cases passed before and after. For the entire 46-case performance suite at 925242f, 29 verdicts matched and 17 cases exhausted the kernel step budget. A budget exhaustion gives no verdict, even for an expected rejection.

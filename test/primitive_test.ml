@@ -138,6 +138,24 @@ let () =
   let expected = mk (Pi (typ,mk (Pi (nat,mk (Pi (var 1,var 2)))))) in
   require (same (infer dependent) expected) "delayed dependent codomain";
   failure (fun () -> infer (under_nat (under_nat (var 2))));
+  (* A shared lambda occurs twice per level. Count scratch nodes so a
+     quadratic substitution regression fails without timing assumptions. *)
+  let width = 160 in
+  let arrow = mk (Pi (nat,nat)) in
+  let wrap = fresh c.a (mk (Pi (arrow,mk (Pi (arrow,nat))))) in
+  let sum = ref zero in
+  for i = 0 to width-1 do sum := add (var i) !sum done;
+  let ladder = ref !sum and lets = ref !sum in
+  for _ = 1 to width do
+    let fn = under_nat !ladder in
+    ladder := apps c.a wrap [fn;fn];
+    lets := mk (Let (nat,zero,add shared !lets))
+  done;
+  List.iter (fun term ->
+    let before = c.a.next in
+    require (same (infer term) nat) "nested binder inference";
+    require (abs (c.a.next - before) < 20 * width) "excessive binder copying")
+    [!ladder;!lets];
   print_endline "Primitive signatures, helpers and literal checks passed"
 
 let () =
