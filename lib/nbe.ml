@@ -826,7 +826,10 @@ let rec eval w t env sub =
   let k = h land 15 in
   if k = S.bound then lookup w env (node w t 1) else begin
     count w evals;
-    let sub = if h land 16 = 0 then 0 else sub in
+    (* Without universe parameters the substitution is irrelevant: drop
+       it with a mask, not a branch, which mispredicted on a twelfth of
+       all evaluations' mispredictions. *)
+    let sub = sub land (- ((h lsr 4) land 1)) in
     if h lsr S.range_shift = 0 then begin
       (* A closed term has one value in a session. A table indexed by
          the term's low bits answers for the ones met lately, constants
