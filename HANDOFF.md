@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Delayed substitution
+
+Use 253520f including the follow-up to 739c6a6. Delayed substitution now keeps distinct caches per binder scope and returns to ordinary inference for dependent operands and at the end of a binder chain. The intermediate version passed Std but exhausted the step budget on fueled-chain. The corrected version passed that case repeatedly, all 226 alpha Arena exports, release tests and the 175,539-declaration Lean.olean closure. Tests include sibling scopes, dependent operands and a bound on scratch allocations. See [measurements](BENCHMARKS.md#delayed-substitution-under-binders).
+
+The 46-case Arena performance run at 925242f gave 29 expected verdicts and 17 exhausted budgets. Inspect the repeat at 253520f before counting any changes. Next investigate speculative congruence on discarded arguments and reduction of conditionals in conversion.
+
 ## 2026-12-13 · Nested beta reduction
 
 Commit 925242f batches consecutive lambda applications. See [the measurements](BENCHMARKS.md#nested-beta-reduction) and [ladderBeta](proofs/OpenSubstitution.lean). Both kernels checked the model without axioms. Release tests passed, including rejection of a lambda body that would type-check only after substituting a specific input. The optimized checker passed all 226 alpha Arena exports and the Lean.olean closure with 175,539 declarations and four axioms. The published alpha remains unchanged.
