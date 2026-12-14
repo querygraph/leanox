@@ -92,6 +92,7 @@ type worker = {
   seen_ty : Memo_cache.t;       (* and the type found there *)
   session : int;                (* values held before a new session starts *)
   masks : Int_table.t;          (* by constant and argument count, for every session *)
+  wides : Int_table.t;          (* wide supports by term, two halves, for every session *)
   mutable stack : Ints.t;       (* argument spines being applied *)
   mutable limit : int;
   mutable mode : int;           (* the safety of the declaration being checked *)
@@ -135,7 +136,7 @@ let create ?(crowded=false) store = {
   infers = Memo_cache.create (if crowded then 13 else 15);
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
   seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
-  masks = Int_table.create 10; collapsed = Int_table.create 8;
+  masks = Int_table.create 10; wides = Int_table.create 8; collapsed = Int_table.create 8;
   stack = Ints.make 1024 0;
   limit = 0; mode = S.safe; scope = 0; params = [||];
 }
@@ -161,6 +162,7 @@ and reductions = 9 and sessions = 10
 let count_names = [|"evaluations";"evaluation misses";"values";"environments";"inferences";
   "inference misses";"comparisons";"comparison misses";"unfoldings";"reductions";"sessions"|]
 (* Counting is for LEANOX_STATS; otherwise it is one test of a constant. *)
+let tracing = Sys.getenv_opt "LEANOX_TRACE" <> None
 let counting = Sys.getenv_opt "LEANOX_STATS" <> None
 let[@inline] count w k = if counting then Ints.set w.regs (8+k) (Ints.get w.regs (8+k) + 1)
 let counted w k = Ints.get w.regs (8+k)
@@ -603,9 +605,60 @@ let dummy w = intern w vdummy 0 0 0 false
    loose range, with a placeholder in every slot the support mask leaves
    out. Closures over the same term that agree on what it reads are then
    one value, and a variable lookup in them is one read. *)
-let trim w env range support =
+(* The support of a term whose loose variables reach past 30, exact for
+   the first 60, with wide_beyond set when it reads any further one.
+   Kept by term for every session, in two halves. *)
+let wide_beyond = 1 lsl 60
+
+let rec wide_support w t =
+  let m = Ints.get w.nodes (5*t+4) in
+  if m land S.beyond = 0 then m else begin
+    let lo = Int_table.find w.wides t 0 0 in
+    if lo >= 0 then lo lor (Int_table.find w.wides t 1 0 lsl 30) else begin
+      let node k = Ints.get w.nodes (5*t+k) in
+      let k = node 0 land 15 in
+      let under x =
+        if x land wide_beyond <> 0 then ((x land (wide_beyond - 1)) lsr 1) lor wide_beyond lor (1 lsl 59)
+        else x lsr 1 in
+      let r =
+        if k = S.bound then (let i = node 1 in if i >= 60 then wide_beyond else 1 lsl i)
+        else if k = S.app then wide_support w (node 1) lor wide_support w (node 2)
+        else if k = S.lam || k = S.pi then wide_support w (node 1) lor under (wide_support w (node 2))
+        else if k = S.let_ then
+          wide_support w (node 1) lor wide_support w (node 2) lor under (wide_support w (node 3))
+        else if k = S.proj then wide_support w (node 3)
+        else 0 in
+      Int_table.add w.wides t 0 0 (r land ((1 lsl 30) - 1));
+      Int_table.add w.wides t 1 0 (r lsr 30);
+      r
+    end
+  end
+
+(* Trimming past 30 variables, as below with the wide support; past 60
+   the environment is kept whole. *)
+let wide_trim w env range t =
+  if range > 60 then env else begin
+    let support = wide_support w t in
+    if support land wide_beyond <> 0 then env else begin
+      let m = Memo_cache.find w.trims env (64 + range) t in
+      if m >= 0 then m else begin
+        slot_room w range;
+        let at = (get_nslots w) in
+        let hole = dummy w in
+        for i = 0 to range - 1 do
+          Ints.set w.slots (at + i) (if support land (1 lsl i) <> 0 then lookup w env i else hole)
+        done;
+        set_nslots w (at + range);
+        let r = frame_at w range in
+        Memo_cache.add w.trims env (64 + range) t r; r
+      end
+    end
+  end
+
+let trim w env t =
+  let range = Ints.get w.nodes (5*t) lsr S.range_shift and support = Ints.get w.nodes (5*t+4) in
   if range = 0 then 0
-  else if range > 30 then env
+  else if range > 30 then wide_trim w env range t
   else begin
     let full = (1 lsl range) - 1 in
     if Ints.get w.envs (env_width*env+2) = range && support land full = full then env
@@ -800,8 +853,8 @@ let rec eval w t env sub =
   end
 
 and eval_node w t h k env sub =
-  if k = S.lam then closure w vlam t (trim w env (h lsr S.range_shift) (node w t 4)) sub
-  else if k = S.pi then closure w vpi t (trim w env (h lsr S.range_shift) (node w t 4)) sub
+  if k = S.lam then closure w vlam t (trim w env t) sub
+  else if k = S.pi then closure w vpi t (trim w env t) sub
   else if k = S.const then mk_const w (node w t 1) (sub_list w (node w t 2) sub)
   else if k = S.sort then mk_sort w (sub_level w (node w t 1) sub)
   else if k = S.nat then of_z w w.store.nats.(node w t 1)
@@ -1187,6 +1240,15 @@ and defeq w a b =
     let m = Int_table.find w.equal lo hi 0 in
     if m >= 0 then m = 1 else begin
       tick w; count w comparison_misses;
+      if tracing then begin
+        let d v =
+          let h = head w v and n = if tag w v = vapp then vc w v else 0 in
+          if tag w h = vconst then Printf.sprintf "%s/%d" w.store.decls.(va w h).name n
+          else [|"Sort";"Nat";"NatBig";"Str";"Lam";"Pi";"PiTyped";"Const";"FVar";"Proj";"App";"Dummy"|].(tag w v) in
+        let x = d a and y = d b in
+        let x,y = if x <= y then x,y else y,x in
+        Printf.eprintf "DQ %s = %s %d %d\n" x y (min a b) (max a b)
+      end;
       let r = defeq_core w a b in
       Int_table.add w.equal lo hi 0 (if r then 1 else 0);
       r
@@ -1569,7 +1631,7 @@ let rec infer w t env =
         if Array.length us <> Array.length d.params then fail "wrong universe arity for %s" d.name;
         const_type w n (sub_list w (node w t 2) 0)
       end else if k = S.lam then begin
-        let env = trim w env (h lsr S.range_shift) (node w t 4) in
+        let env = trim w env t in
         ignore (ensure_sort w (infer w (node w t 1) env));
         let x = open_local w (eval w (node w t 1) env 0) in
         ignore (infer w (node w t 2) (push w env x));
@@ -1619,8 +1681,7 @@ and check_arg w x env ty =
    The expected type's Pi chain is walked as a term and an environment. *)
 and check_lam w t env want =
   let depth = w.nlive in
-  let h = node w t 0 in
-  let t = ref t and env = ref (trim w env (h lsr S.range_shift) (node w t 4)) in
+  let t = ref t and env = ref (trim w env t) in
   let want = ref want and ok = ref true in
   while !ok && node w !t 0 land 15 = S.lam && tag w !want = vpi do
     let p = !want in
