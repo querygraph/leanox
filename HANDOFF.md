@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Unboxed locals tested; scheduling and import discovery for many threads
+
+Unboxed locals: each Ints load is followed by two tagging instructions (about 10% of the static instructions in the hot functions; an Int64_u probe of an env walk is 10 instructions per iteration against 12). Compiling with -disable-poll-insertion removes 4% of instructions on Lean but only about 0.6% of cycles, so the extra instructions hide behind memory stalls and an unboxed rewrite would be worth about 1%. Not done; details in FASTER.md.
+
+Eight threads, Lean: summed per-declaration time grows from 11.4s at one domain to 15.5s at eight; spreading is within 12% of ideal. About 1.2x is repeated work (values +28%, unfoldings +31%): each worker rebuilds what its neighbours' runs built. Crowded (half-size) caches still win at eight (kernel 1.65s against 1.84s); smaller still is noise.
+
+Kept:
+- be31b7c: Olean.closure discovers imports from a shared queue (Mutex + Condition) instead of breadth-first levels; open 0.29s to 0.24s on ten domains. Order is still fixed afterwards from the roots.
+- 6860bcf, 3f9c9c3: Parallel.init_near. Largest 512 declarations first from a common cursor, then one contiguous share of the order per domain, claimed in runs of 64 shrinking towards one as a share runs out (guided), helping other shares when done. At eight threads kernel time falls 5-8% (Lean 1.74s to about 1.62s, Std 1.29s to 1.21s, Init 0.84s to 0.80s), values -7%. Heavy ranking is one sort of packed integers.
+
+Tried and dropped:
+- Memory-mapping .olean files (Unix.map_file): open falls 0.3s at one domain but decode rises 0.55s (page faults cost more than the copy, and decode touches nearly every page).
+- The decoder's per-file memo zeroing: 0.08s of 2.1s, left as is.
+- Longer fixed runs (grain 256-4096): fewer values but worse balance; 4096 is clearly slower.
+- Morrobay at 16 domains is too loaded by other jobs (load 9-18) to resolve 5%; plain shares once looked 18% slower on Lean there, which motivated guided claims, and did not reproduce.
+
 ## 2026-12-14 · Evaluations by kind against slean
 
 Std, one domain, evaluations by term kind (ours, then slean with derived rules, then slean without: SLEAN_HOT=4000000000 in the target-stats2 build): const 27.1M / 26.8M / 28.6M, app 32.0M / 31.4M / 33.5M, lam 8.5M / 4.1M / 5.1M, pi 5.5M / 2.8M / 2.8M, sort 5.1M / 3.7M / 3.7M. Without derived rules slean unfolds 2.38M times (ours 2.49M), so they account for the unfold gap, not for the closures. Sampled call stacks: our extra lambdas are arguments evaluated in bodies after beta reduction; our extra Pis come from check_chain evaluating domains to check arguments and evaluating the type at shared prefixes (prefix_type). Disabling the prefix-type cache: instructions and time unchanged (99.6G vs 100.0-100.7G), so it was left in.
