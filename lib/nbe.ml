@@ -26,9 +26,13 @@ type worker = {
   store : S.t;
   nodes : Ints.t;
   mutable vals : Ints.t;        (* four words: tag, a, b, c *)
+  (* An application holds its head, where its arguments start in the
+     spine pool, and how many there are. Its head is never an application. *)
   mutable memo : Ints.t;        (* three words: core reduct, reduct, type *)
   mutable nvals : int;
   mutable vtab : Ints.t;        (* value id + 1 by hash, 0 when free *)
+  mutable spine : Ints.t;       (* the arguments of every application *)
+  mutable nspine : int;
   mutable envs : Ints.t;        (* four words: head, tail, open, depth *)
   trims : Memo_cache.t;
   mutable nenvs : int;
@@ -67,7 +71,7 @@ type worker = {
 let create store = {
   store; nodes = store.S.nodes;
   vals = Ints.make (4 * 4096) 0; memo = Ints.make (3 * 4096) (-1); nvals = 0;
-  vtab = Ints.make 8192 0;
+  vtab = Ints.make 8192 0; spine = Ints.make 8192 0; nspine = 0;
   envs = Ints.make (4 * 1024) 0; trims = Memo_cache.create 13; nenvs = 1; etab = Ints.make 2048 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
   lists = Array.make (2 * 256) 0; nlists = 1; list_ids = Int_table.create 8;
@@ -84,7 +88,7 @@ let create store = {
 
 (* Start a new session: forget every value and every fact about one. *)
 let reset w =
-  w.nvals <- 0; w.nenvs <- 1; w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
+  w.nvals <- 0; w.nspine <- 0; w.nenvs <- 1; w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
   List.iter Int_table.clear
     [w.lvl_ids; w.list_ids; w.sub_ids; w.level_memo; w.level_eqs; w.canon; w.equal];
   Memo_cache.clear w.evals; Memo_cache.clear w.infers; Memo_cache.clear w.trims;
@@ -207,32 +211,56 @@ let sub_list w list sub =
   end
 
 (* Values. *)
-(* The first word holds the tag in bits 0-3, the free variable mark in
-   bit 4 and, for an application, the number of arguments above. *)
+(* The first word holds the tag in bits 0-3 and the free variable mark
+   in bit 4. *)
 let[@inline] tag w v = Ints.get w.vals (4*v) land 15
 let[@inline] is_open w v = Ints.get w.vals (4*v) land 16 <> 0
 let[@inline] va w v = Ints.get w.vals (4*v+1)
 let[@inline] vb w v = Ints.get w.vals (4*v+2)
 let[@inline] vc w v = Ints.get w.vals (4*v+3)
-let[@inline] vd w v = Ints.get w.vals (4*v) lsr 5
 
 let[@inline] mix a b c =
   let h = (a * 0x9E3779B97F4A7C1) lxor (b * 0xC2B2AE3D27D4EB5) lxor (c * 0x165667B19E3779F) in
   h lxor (h lsr 29)
 
-let regrow_values w =
-  let size = 2 * Ints.length w.vtab in
-  let tab = Ints.make size 0 and mask = size - 1 in
-  for id = 0 to w.nvals - 1 do
-    let p = 4 * id in
-    let i = ref (mix ((Ints.get w.vals p land 15) lor (Ints.get w.vals (p+1) lsl 4))
-                   (Ints.get w.vals (p+2)) (Ints.get w.vals (p+3)) land mask) in
-    while Ints.get tab !i <> 0 do i := (!i + 1) land mask done;
-    Ints.set tab !i (id + 1)
-  done;
-  w.vtab <- tab
+let[@inline] roll h x = (h lxor x) * 0x9E3779B97F4A7C1
 
-let intern w t a b c d opened =
+let hash_value w id =
+  let p = 4 * id in
+  let t = Ints.get w.vals p land 15 and a = Ints.get w.vals (p+1) in
+  if t <> 10 then mix (t lor (a lsl 4)) (Ints.get w.vals (p+2)) (Ints.get w.vals (p+3))
+  else begin
+    let start = Ints.get w.vals (p+2) and n = Ints.get w.vals (p+3) in
+    let h = ref 0 in
+    for i = start to start + n - 1 do h := roll !h (Ints.get w.spine i) done;
+    mix (t lor (a lsl 4)) n !h
+  end
+
+let add_value w slot t a b c opened =
+  let id = w.nvals in
+  if 4 * id + 4 > Ints.length w.vals then begin
+    w.vals <- Ints.grow w.vals 4 0; w.memo <- Ints.grow w.memo 3 (-1)
+  end;
+  let p = 4 * id in
+  Ints.set w.vals p (t lor (if opened then 16 else 0));
+  Ints.set w.vals (p+1) a; Ints.set w.vals (p+2) b; Ints.set w.vals (p+3) c;
+  let q = 3 * id in
+  Ints.set w.memo q (-1); Ints.set w.memo (q+1) (-1); Ints.set w.memo (q+2) (-1);
+  w.nvals <- id + 1;
+  Ints.set w.vtab slot (id + 1);
+  if 2 * w.nvals > Ints.length w.vtab - 1 then begin
+    let size = 2 * Ints.length w.vtab in
+    let tab = Ints.make size 0 and mask = size - 1 in
+    for id = 0 to w.nvals - 1 do
+      let i = ref (hash_value w id land mask) in
+      while Ints.get tab !i <> 0 do i := (!i + 1) land mask done;
+      Ints.set tab !i (id + 1)
+    done;
+    w.vtab <- tab
+  end;
+  id
+
+let intern w t a b c opened =
   let tab = w.vtab and vals = w.vals in
   let mask = Ints.length tab - 1 in
   let i = ref (mix (t lor (a lsl 4)) b c land mask) and found = ref (-1) in
@@ -247,35 +275,21 @@ let intern w t a b c d opened =
       else (i := (!i + 1) land mask; true)
     end
   do () done;
-  if !found >= 0 then !found else begin
-    let id = w.nvals in
-    if 4 * id + 4 > Ints.length w.vals then begin
-      w.vals <- Ints.grow w.vals 4 0; w.memo <- Ints.grow w.memo 3 (-1)
-    end;
-    let p = 4 * id in
-    Ints.set w.vals p (t lor (if opened then 16 else 0) lor (d lsl 5));
-    Ints.set w.vals (p+1) a; Ints.set w.vals (p+2) b; Ints.set w.vals (p+3) c;
-    let q = 3 * id in
-    Ints.set w.memo q (-1); Ints.set w.memo (q+1) (-1); Ints.set w.memo (q+2) (-1);
-    w.nvals <- id + 1;
-    Ints.set tab !i (id + 1);
-    if 2 * w.nvals > mask then regrow_values w;
-    id
-  end
+  if !found >= 0 then !found else add_value w !i t a b c opened
 
-let mk_sort w l = intern w vsort l 0 0 0 false
-let mk_const w n ls = intern w vconst n ls 0 0 false
+let mk_sort w l = intern w vsort l 0 0 false
+let mk_const w n ls = intern w vconst n ls 0 false
 let known w n what = if n < 0 then fail "%s is not declared" what else mk_const w n 0
 let of_z w n =
   if Z.sign n >= 0 && Z.fits_int n && Z.to_int n < small_limit then
-    intern w vnat (Z.to_int n) 0 0 0 false
+    intern w vnat (Z.to_int n) 0 0 false
   else begin
     let i = match Hashtbl.find_opt w.big_ids n with
       | Some i -> i
       | None ->
           let i = Dynarray.length w.bigs in
           Dynarray.add_last w.bigs n; Hashtbl.add w.big_ids n i; i in
-    intern w vbig i 0 0 0 false
+    intern w vbig i 0 0 false
   end
 let to_z w v = if tag w v = vnat then Z.of_int (va w v) else Dynarray.get w.bigs (va w v)
 let is_lit w v = let t = tag w v in t = vnat || t = vbig
@@ -285,27 +299,84 @@ let of_string w s =
     | None ->
         let i = Dynarray.length w.strs in
         Dynarray.add_last w.strs s; Hashtbl.add w.str_ids s i; i in
-  intern w vstr i 0 0 0 false
+  intern w vstr i 0 0 false
 
-let mk_app w f x =
-  let opened = is_open w f || is_open w x in
-  if tag w f = vapp then intern w vapp f x (vc w f) (vd w f + 1) opened
-  else intern w vapp f x f 1 opened
-let head w v = if tag w v = vapp then vc w v else v
-let nargs w v = if tag w v = vapp then vd w v else 0
+let head w v = if tag w v = vapp then va w v else v
+let nargs w v = if tag w v = vapp then vc w v else 0
+let[@inline] arg w v i = Ints.get w.spine (vb w v + i)
+
+(* The application of a head that is not itself an application to the
+   arguments in stack slots first to stop-1. *)
+let intern_app w f first stop =
+  let n = stop - first in
+  let h = ref 0 and opened = ref (is_open w f) in
+  for i = first to stop - 1 do
+    let x = Array.unsafe_get w.stack i in
+    h := roll !h x;
+    if is_open w x then opened := true
+  done;
+  let tab = w.vtab and vals = w.vals and spine = w.spine in
+  let mask = Ints.length tab - 1 in
+  let i = ref (mix (vapp lor (f lsl 4)) n !h land mask) and found = ref (-1) in
+  while
+    let id = Ints.get tab !i - 1 in
+    if id < 0 then false
+    else begin
+      let p = 4 * id in
+      if Ints.get vals p land 15 = vapp && Ints.get vals (p+1) = f && Ints.get vals (p+3) = n
+         && begin
+           let start = Ints.get vals (p+2) and same = ref true and j = ref 0 in
+           while !same && !j < n do
+             if Ints.get spine (start + !j) <> Array.unsafe_get w.stack (first + !j) then same := false;
+             incr j
+           done;
+           !same
+         end
+      then (found := id; false)
+      else (i := (!i + 1) land mask; true)
+    end
+  do () done;
+  if !found >= 0 then !found else begin
+    let start = w.nspine in
+    if start + n > Ints.length w.spine then w.spine <- Ints.grow w.spine n 0;
+    for j = 0 to n - 1 do Ints.set w.spine (start + j) w.stack.(first + j) done;
+    w.nspine <- start + n;
+    add_value w !i vapp f start n !opened
+  end
+
+let reserve w n =
+  let base = w.sp in
+  if base + n > Array.length w.stack then w.stack <- grow w.stack n 0;
+  w.sp <- base + n;
+  base
+
 (* Copy the arguments of an application onto the worker's stack and
    return where they start. The caller restores the stack pointer. *)
 let spread w v =
-  let n = nargs w v and base = w.sp in
-  if base + n > Array.length w.stack then w.stack <- grow w.stack n 0;
-  w.sp <- base + n;
-  let v = ref v in
-  for i = n - 1 downto 0 do w.stack.(base+i) <- vb w !v; v := va w !v done;
+  let n = nargs w v in
+  let base = reserve w n in
+  let start = vb w v in
+  for i = 0 to n - 1 do w.stack.(base+i) <- Ints.get w.spine (start+i) done;
   base
-let arg w v i =
-  let v = ref v in
-  for _ = 1 to nargs w !v - 1 - i do v := va w !v done;
-  vb w !v
+
+(* Apply a value that will not reduce to stack slots first to stop-1. *)
+let mk_apps w f first stop =
+  if first >= stop then f
+  else if tag w f <> vapp then intern_app w f first stop
+  else begin
+    let base = spread w f in
+    let n = stop - first in
+    let extra = reserve w n in
+    Array.blit w.stack first w.stack extra n;
+    let r = intern_app w (va w f) base (extra + n) in
+    w.sp <- base; r
+  end
+
+let mk_app w f x =
+  let base = reserve w 1 in
+  w.stack.(base) <- x;
+  let r = mk_apps w f base (base+1) in
+  w.sp <- base; r
 
 (* Environments are cons cells too. Environment 0 is empty. *)
 let push w env v =
@@ -346,7 +417,7 @@ let lookup w env i =
   Ints.get w.envs (4 * !env)
 
 (* A placeholder for a variable its scope never mentions. *)
-let dummy w = intern w vdummy 0 0 0 0 false
+let dummy w = intern w vdummy 0 0 0 false
 
 (* The environment a term actually reads: its loose range long, with a
    placeholder in every slot the support mask leaves out. Closures over
@@ -370,7 +441,7 @@ let trim w env range support =
       Memo_cache.add w.trims env range support !r; !r
     end
   end
-let closure w t term env sub = intern w t term env sub 0 (Ints.get w.envs (4*env+2) <> 0)
+let closure w t term env sub = intern w t term env sub (Ints.get w.envs (4*env+2) <> 0)
 
 (* Free variables are reused: going under a binder of the same type
    again yields the same variable unless that one is still in scope,
@@ -387,7 +458,7 @@ let open_local w ty =
       end;
       w.nfv <- serial + 1;
       w.fv_ty.(serial) <- ty;
-      let v = intern w vfvar serial 0 0 0 true in
+      let v = intern w vfvar serial 0 0 true in
       Int_table.add w.canon ty k 0 v; v
     end else if Bytes.get w.fv_live (va w v) <> '\000' then pick (k+1) else v in
   let v = pick 0 in
@@ -401,15 +472,15 @@ let[@inline] node w t k = Ints.get w.nodes (5*t+k)
 (* A projection of a constructor application is its field, or -1. *)
 let field w s i v =
   if tag w v <> vapp then -1 else
-  let h = vc w v in
+  let h = va w v in
   if tag w h <> vconst then -1 else
   match w.store.decls.(va w h).kind with
-  | S.Ctor k when k.parent = s && vd w v = k.params + k.fields && i < k.fields ->
+  | S.Ctor k when k.parent = s && vc w v = k.params + k.fields && i < k.fields ->
       arg w v (k.params + i)
   | _ -> -1
 let proj w s i v =
   let r = field w s i v in
-  if r >= 0 then r else intern w vproj s i v 0 (is_open w v)
+  if r >= 0 then r else intern w vproj s i v (is_open w v)
 
 let rec eval w t env sub =
   let h = node w t 0 in
@@ -428,9 +499,17 @@ let rec eval w t env sub =
     if r >= 0 then r else begin
       let r =
         if k = S.app then begin
-          let f = eval w (node w t 1) env sub in
-          let x = eval w (node w t 2) env sub in
-          apply w f x
+          (* Evaluate the whole spine at once. *)
+          let n = ref 1 and f = ref (node w t 1) in
+          while node w !f 0 land 15 = S.app do incr n; f := node w !f 1 done;
+          let base = reserve w !n in
+          let u = ref t in
+          for i = !n - 1 downto 0 do
+            let x = eval w (node w !u 2) env sub in
+            w.stack.(base+i) <- x; u := node w !u 1
+          done;
+          let r = apply_from w (eval w !f env sub) base (base + !n) in
+          w.sp <- base; r
         end else if k = S.let_ then begin
           let v = eval w (node w t 2) env sub in
           eval w (node w t 3) (push w env v) sub
@@ -448,9 +527,9 @@ and apply w f x =
 (* Apply to the arguments in stack slots first to stop-1. A run of
    lambdas takes its arguments with one environment push each and no
    closure in between. *)
-let rec apply_from w f first stop =
+and apply_from w f first stop =
   if first >= stop then f
-  else if tag w f <> vlam then apply_from w (mk_app w f w.stack.(first)) (first+1) stop
+  else if tag w f <> vlam then mk_apps w f first stop
   else begin
     tick w;
     let sub = vc w f in
@@ -528,7 +607,7 @@ and reduce_proj w p =
 
 and core_step w v =
   if tag w v = vproj then reduce_proj w v else
-  let h = vc w v in
+  let h = va w v in
   let t = tag w h in
   if t = vproj then begin
     let r = reduce_proj w h in
@@ -538,14 +617,14 @@ and core_step w v =
     | S.Rec r -> reduce_rec w v h r.params r.indices r.prefix r.k r.rules r.major
     | S.Quot q when q >= 2 ->
         let pos = if q = 2 then 5 else 4 in
-        if vd w v <= pos then -1 else begin
+        if vc w v <= pos then -1 else begin
           let base = spread w v in
           let q = whnf w w.stack.(base+pos) in
           let qh = head w q in
           let r =
-            if tag w q = vapp && vd w q = 3 && tag w qh = vconst
+            if tag w q = vapp && vc w q = 3 && tag w qh = vconst
                && w.store.decls.(va w qh).kind = S.Quot 1
-            then apply_from w (apply w w.stack.(base+3) (vb w q)) (base+pos+1) w.sp
+            then apply_from w (apply w w.stack.(base+3) (arg w q 2)) (base+pos+1) w.sp
             else -1 in
           w.sp <- base; r
         end
@@ -554,7 +633,7 @@ and core_step w v =
 
 and reduce_rec w v h params indices prefix k rules major_ind =
   let pos = prefix + indices in
-  if vd w v <= pos then -1 else begin
+  if vc w v <= pos then -1 else begin
     tick w;
     let base = spread w v in
     let stop = w.sp in
@@ -573,10 +652,8 @@ and reduce_rec w v h params indices prefix k rules major_ind =
     let fire i field =
       let r = rules.(i) in
       let rhs = eval w r.rhs 0 (sub_of w (va w h) (vb w h)) in
-      let start = w.sp in
       let n = prefix + r.fields + (stop - base - pos - 1) in
-      if start + n > Array.length w.stack then w.stack <- grow w.stack n 0;
-      w.sp <- start + n;
+      let start = reserve w n in
       Array.blit w.stack base w.stack start prefix;
       for j = 0 to r.fields - 1 do w.stack.(start+prefix+j) <- field j done;
       Array.blit w.stack (base+pos+1) w.stack (start+prefix+r.fields) (stop - base - pos - 1);
@@ -603,11 +680,12 @@ and reduce_rec w v h params indices prefix k rules major_ind =
           let ty = whnf w (type_of w major) in
           let th = head w ty in
           tag w th = vconst && begin
-            let intro = ref (mk_const w rules.(0).ctor (vb w th)) in
-            for i = 0 to min params (nargs w ty) - 1 do
-              intro := mk_app w !intro (arg w ty i)
-            done;
-            defeq w (type_of w !intro) ty
+            let n = min params (nargs w ty) in
+            let at = reserve w n in
+            for i = 0 to n - 1 do w.stack.(at+i) <- arg w ty i done;
+            let intro = mk_apps w (mk_const w rules.(0).ctor (vb w th)) at (at+n) in
+            w.sp <- at;
+            defeq w (type_of w intro) ty
           end
         end in
       if by_k then fire 0 (fun _ -> 0) else begin
@@ -646,19 +724,19 @@ and whnf w v0 =
    definitions with the pinned ones before any of this is trusted. *)
 and reduce_nat w v =
   if tag w v <> vapp then -1 else
-  let h = vc w v in
+  let h = va w v in
   if tag w h <> vconst then -1 else
   let n = va w h in
-  if vd w v = 1 && n = w.store.known.nat_succ then begin
-    let x = whnf w (vb w v) in
+  if vc w v = 1 && n = w.store.known.nat_succ then begin
+    let x = whnf w (arg w v 0) in
     if is_lit w x then of_z w (Natural.succ (to_z w x)) else -1
-  end else if vd w v = 2 then begin
+  end else if vc w v = 2 then begin
     match Array.unsafe_get w.store.ops n with
     | None -> -1
     | Some op ->
-        let x = whnf w (vb w (va w v)) in
+        let x = whnf w (arg w v 0) in
         if not (is_lit w x) then -1 else
-        let y = whnf w (vb w v) in
+        let y = whnf w (arg w v 1) in
         if not (is_lit w y) then -1 else
         match op with
         | Primitive.Number f -> of_z w (f (to_z w x) (to_z w y))
@@ -723,10 +801,10 @@ and type_of w v =
   if m >= 0 then m else begin
     let t = tag w v in
     let r =
-      if t = vapp then pi_apply w (ensure_pi w (type_of w (va w v))) (vb w v)
+      if t = vapp then apply_type w (type_of w (va w v)) v 0
       else if t = vfvar then w.fv_ty.(va w v)
       else if t = vconst then const_type w (va w v) (vb w v)
-      else if t = vlam then intern w vpit (va w v) (vb w v) (vc w v) 0 (is_open w v)
+      else if t = vlam then intern w vpit (va w v) (vb w v) (vc w v) (is_open w v)
       else if t = vsort then mk_sort w (lsucc w (va w v))
       else if t = vnat || t = vbig then known w w.store.known.nat "Nat"
       else if t = vstr then known w w.store.known.string "String"
@@ -741,6 +819,29 @@ and type_of w v =
       end in
     Ints.set w.memo (3*v+2) r; r
   end
+
+(* The type of an application from the type of its head: walk the
+   function type's Pi chain with one environment push per argument,
+   evaluating only the final codomain. An argument its codomain does
+   not mention is replaced by the placeholder. *)
+and apply_type w ty v i =
+  if i = vc w v then ty else begin
+    let p = ensure_pi w ty in
+    if tag w p = vpit then apply_type w (pi_apply w p (arg w v i)) v (i+1)
+    else begin
+      let body = node w (va w p) 2 in
+      let x = if node w body 4 land 1 <> 0 then arg w v i else dummy w in
+      apply_chain w body (push w (vb w p) x) (vc w p) v (i+1)
+    end
+  end
+
+and apply_chain w t env sub v i =
+  if i = vc w v then eval w t env sub
+  else if node w t 0 land 15 = S.pi then begin
+    let body = node w t 2 in
+    let x = if node w body 4 land 1 <> 0 then arg w v i else dummy w in
+    apply_chain w body (push w env x) sub v (i+1)
+  end else apply_type w (eval w t env sub) v i
 
 and proj_type w s i x tx check =
   let ty = whnf w tx in
@@ -818,8 +919,8 @@ and nat_offset w t s =
     let t = tag w v in
     if t = vnat then (if va w v > 0 then of_z w (Z.of_int (va w v - 1)) else -1)
     else if t = vbig then of_z w (Z.pred (to_z w v))
-    else if t = vapp && vd w v = 1 && tag w (va w v) = vconst && va w (va w v) = k.nat_succ
-    then vb w v else -1 in
+    else if t = vapp && vc w v = 1 && tag w (va w v) = vconst && va w (va w v) = k.nat_succ
+    then arg w v 0 else -1 in
   if k.nat_zero < 0 then -1
   else if zero t && zero s then 1
   else begin
@@ -830,8 +931,9 @@ and nat_offset w t s =
   end
 
 and same_args w a b =
-  let rec go a b n = n = 0 || (go (va w a) (va w b) (n-1) && defeq w (vb w a) (vb w b)) in
-  go a b (vd w a)
+  let n = vc w a and ok = ref true and i = ref 0 in
+  while !ok && !i < n do ok := defeq w (arg w a !i) (arg w b !i); incr i done;
+  !ok
 
 (* Unfold the side with the larger definitional height first, and both
    when the heights agree, comparing arguments before unfolding the
@@ -850,9 +952,9 @@ and lazy_delta w t s =
         | 1 -> true | 0 -> false | _ -> lazy_delta w t s) in
     if ds < 0 || dt > ds then next (whnf_core w (unfold w t)) s
     else if dt < 0 || ds > dt then next t (whnf_core w (unfold w s))
-    else if tag w t = vapp && tag w s = vapp && va w (vc w t) = va w (vc w s)
-            && vd w t = vd w s && dt > 0 && dt < max_int
-            && list_eq w (vb w (vc w t)) (vb w (vc w s)) && same_args w t s
+    else if tag w t = vapp && tag w s = vapp && va w (va w t) = va w (va w s)
+            && vc w t = vc w s && dt > 0 && dt < max_int
+            && list_eq w (vb w (va w t)) (vb w (va w s)) && same_args w t s
     then true
     else next (whnf_core w (unfold w t)) (whnf_core w (unfold w s))
   end
@@ -861,7 +963,7 @@ and finish w t s =
   let a = tag w t and b = tag w s in
   (a = vconst && b = vconst && va w t = va w s && list_eq w (vb w t) (vb w s))
   || (a = vproj && b = vproj && va w t = va w s && vb w t = vb w s && defeq w (vc w t) (vc w s))
-  || (a = vapp && b = vapp && vd w t = vd w s && defeq w (vc w t) (vc w s) && same_args w t s)
+  || (a = vapp && b = vapp && vc w t = vc w s && defeq w (va w t) (va w s) && same_args w t s)
   || eta w t s || eta w s t
   || eta_struct w t s || eta_struct w s t
   || (a = vstr && b <> vstr && defeq w (str_ctor w t) s)
@@ -917,12 +1019,14 @@ let rec infer w t env =
     tick w;
     let r =
       if k = S.app then begin
-        let tf = ensure_pi w (infer w (node w t 1) env) in
-        let tx = infer w (node w t 2) env in
-        if not (defeq w tx (pi_dom w tf)) then fail "type mismatch in an application";
-        if depends w tf then
-          pi_apply w tf (eval w (node w t 2) env 0)
-        else pi_apply w tf (dummy w)
+        (* Check the whole spine against the Pi chain of the head's type. *)
+        let n = ref 1 and f = ref (node w t 1) in
+        while node w !f 0 land 15 = S.app do incr n; f := node w !f 1 done;
+        let base = reserve w !n in
+        let u = ref t in
+        for i = !n - 1 downto 0 do w.stack.(base+i) <- node w !u 2; u := node w !u 1 done;
+        let r = check_args w (infer w !f env) env base (base + !n) in
+        w.sp <- base; r
       end else if k = S.const then begin
         let n = node w t 1 in
         if n < 0 then fail "unknown constant";
@@ -966,6 +1070,31 @@ let rec infer w t env =
       end in
     Memo_cache.add w.infers t env key r; r
   end
+
+(* The argument terms are in stack slots i to stop-1. *)
+and check_args w ty env i stop =
+  if i = stop then ty else begin
+    let p = ensure_pi w ty in
+    let x = w.stack.(i) in
+    if not (defeq w (infer w x env) (pi_dom w p)) then fail "type mismatch in an application";
+    if tag w p = vpit then check_args w (pi_apply w p (eval w x env 0)) env (i+1) stop
+    else begin
+      let body = node w (va w p) 2 in
+      let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
+      check_chain w body (push w (vb w p) v) (vc w p) env (i+1) stop
+    end
+  end
+
+and check_chain w t tenv sub env i stop =
+  if i = stop then eval w t tenv sub
+  else if node w t 0 land 15 = S.pi then begin
+    let x = w.stack.(i) in
+    if not (defeq w (infer w x env) (eval w (node w t 1) tenv sub)) then
+      fail "type mismatch in an application";
+    let body = node w t 2 in
+    let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
+    check_chain w body (push w tenv v) sub env (i+1) stop
+  end else check_args w (eval w t tenv sub) env i stop
 
 and validate w l =
   if l <> 0 then begin

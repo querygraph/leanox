@@ -43,16 +43,17 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Frozen terms.** [Store.of_env](lib/store.ml) flattens an environment into one off-heap array of 32-bit words ([Ints](lib/ints.ml)), five per term: a head (kind, a universe flag, the loose bound variable range), three operands and a support mask whose bit i says the term mentions loose variable i. Constants are indices into the declaration array, so visibility is one integer comparison. Every domain reads the store without synchronization, and the collector never scans it.
 
-**Values.** A term is never rebuilt. `eval` takes a term, an environment of values and a universe substitution to a weak-head value. A binder becomes a closure (term, environment, substitution), so beta reduction is one environment push and universe instantiation rides on the closure. Values, environments, levels and level lists are hash-consed in arrays owned by one worker: equal computations are one value and structural equality is an integer comparison. An application is a chain of (function, argument) cells that also records its head and argument count. The weak-head reduct, the full reduct and the type of a value are stored in three words beside it, so a lookup is an array read.
+**Values.** A term is never rebuilt. `eval` takes a term, an environment of values and a universe substitution to a weak-head value. A binder becomes a closure (term, environment, substitution), so beta reduction is one environment push and universe instantiation rides on the closure. Values, environments, levels and level lists are hash-consed in arrays owned by one worker: equal computations are one value and structural equality is an integer comparison. An application is its head and a run of arguments in a shared spine pool, hashed as a whole. The weak-head reduct, the full reduct and the type of a value are stored in three words beside it, so a lookup is an array read.
 
 **What makes it fast.**
 1. Facts about a value hold in every later declaration, so a worker keeps its arena from one declaration to the next. Workers claim declarations in increasing order, so nothing a worker knows can refer to a constant the current declaration may not see. A worker starts a new session, dropping everything, after 2^17 values, which keeps its state inside the processor cache.
 2. Free variables are reused. Going under a binder of the same type again yields the same variable unless that one is still in scope, so what was learnt about the body the first time still applies.
 3. An argument that the function's codomain does not mention is never evaluated. The support mask of the codomain decides. Most arguments of a proof are proofs, which no type mentions, so most of a proof term is checked without being evaluated.
 4. A closure keeps only the environment its term reads: `trim` cuts the environment to the term's loose range and puts a placeholder in slots outside the support mask. Closures that agree on what they read are then one value.
-5. The type of a lambda is a `vpit` value: its codomain at an argument is the type of the body there. Checking a lambda never builds a codomain term.
-6. Applying a function to several arguments pushes them through a run of lambdas without creating the closures in between, from a per-worker argument stack. The hot path does not allocate on the OCaml heap.
-7. `eval`, `infer` and `trim` results go through small direct-mapped caches ([Memo_cache](lib/memo_cache.ml)) that forget on collision. Conversion results are kept exactly ([Int_table](lib/int_table.ml)).
+5. An application spine is evaluated, checked and typed in one pass over the Pi chain of its head's type: one environment push per argument and one evaluation of the final codomain, with no closure per argument.
+6. The type of a lambda is a `vpit` value: its codomain at an argument is the type of the body there. Checking a lambda never builds a codomain term.
+7. Applying a function to several arguments pushes them through a run of lambdas without creating the closures in between, from a per-worker argument stack. The hot path does not allocate on the OCaml heap.
+8. `eval`, `infer` and `trim` results go through small direct-mapped caches ([Memo_cache](lib/memo_cache.ml)) that forget on collision. Conversion results are kept exactly ([Int_table](lib/int_table.ml)).
 
 **Trust.** Native arithmetic on literals is used only after `Primitive.check` has compared the definitions with the pinned ones, as before. Universe parameters are validated when a term is checked, and a cached check of a term that mentions universes is reused only by declarations with the same parameter list. Evaluation is only applied to terms that have been checked, and every beta step, unfolding and conversion draws from the declaration's step budget.
 
@@ -60,12 +61,12 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 | Input | Domains | Substitution kernel | Evaluation kernel | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (59,979 declarations) | 1 | 5.1s load + 57.3s | 5.2s load + 10.5s | 0.6s load + 3.0s |
+| Init (59,979 declarations) | 1 | 5.1s load + 57.3s | 5.2s load + 9.2s | 0.6s load + 3.0s |
 | Init | 10 (slean 8) | 1.5s + 11.4s | 1.3s + 4.7s | 0.6s + 0.5s |
-| Lean (175,539 declarations) | 1 | 10.9s + 106.8s | 11.4s + 25.0s | not measured here |
-| Lean | 10 | 2.9s + 20.3s | 3.4s + 10.0s | not measured here |
+| Lean (175,539 declarations) | 1 | 10.9s + 106.8s | 11.9s + 22.1s | 1.6s + 6.3s |
+| Lean | 10 (slean 8) | 2.9s + 20.3s | 3.5s + 10.4s | 1.7s + 1.1s |
 
-Both kernels accept every declaration. slean also checks unsafe and partial constants (64,714 for Init). The remaining gap is, in order: the loader and the sequential store build, which the evaluation kernel should replace with a parallel decoder straight from `.olean` bytes into the store; walking a function type's Pi chain without a closure per argument; and compiled rules for hot matchers and `casesOn`, which slean derives after 32 unfoldings.
+Both kernels accept every declaration. slean also checks unsafe and partial constants (64,714 for Init, 204,450 for Lean). Of our kernel column, building the store takes about 2.7s for Init and 5.7s for Lean on one domain whatever the domain count, and the checks themselves about 6.5s and 16.3s on one domain. The machine was in desktop use, so times vary by about a second between runs. The remaining gap is, in order: the loader and the sequential store build, which the evaluation kernel should replace with a parallel decoder straight from `.olean` bytes into the store; and compiled rules for hot matchers and `casesOn`, which slean derives after 32 unfoldings.
 
 ## Binary import
 
