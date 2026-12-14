@@ -19,3 +19,15 @@ let grow (a : t) extra fill =
 let of_array (xs : int array) n : t =
   let a = Bigarray.Array1.create Bigarray.Int32 Bigarray.C_layout n in
   for i = 0 to n - 1 do Bigarray.Array1.unsafe_set a i (Int32.of_int xs.(i)) done; a
+
+(* Copy n elements; the ranges may overlap. A loop, since the runs
+   are short and a slice would be allocated. *)
+let blit (a : t) i (b : t) j n =
+  if i < j then
+    for k = n - 1 downto 0 do
+      Bigarray.Array1.unsafe_set b (j+k) (Bigarray.Array1.unsafe_get a (i+k))
+    done
+  else
+    for k = 0 to n - 1 do
+      Bigarray.Array1.unsafe_set b (j+k) (Bigarray.Array1.unsafe_get a (i+k))
+    done

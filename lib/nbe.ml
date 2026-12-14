@@ -33,23 +33,28 @@ let env_width = 5
 let val_width = 8
 let core_memo = 4 and whnf_memo = 5 and type_memo = 6 and unfold_memo = 7
 
+let ( .%() ) = Ints.get and ( .%()<- ) = Ints.set
+
+(* A budget that is not counted down. *)
+let unlimited = 0x3FFFFFFF
+
 type worker = {
+  (* The counters that change at every step, and the operation counts.
+     On ARM a store to a heap word or a mutable field is preceded by a
+     memory barrier; a store to a 32-bit cell off the heap is not. *)
+  regs : Ints.t;
   store : S.t;
   nodes : Ints.t;
   mutable vals : Ints.t;        (* eight words a value, see val_width *)
   (* An application holds its head, where its arguments start in the
      spine pool, and how many there are. Its head is never an application. *)
-  mutable nvals : int;
   mutable vtab : Ints.t;        (* value id + 1 by hash, 0 when free *)
   mutable spine : Ints.t;       (* the arguments of every application *)
-  mutable nspine : int;
   (* Environments, described where they are made, and the pool that
      holds the values of frames. *)
   mutable envs : Ints.t;
   mutable slots : Ints.t;
-  mutable nslots : int;
   trims : Memo_cache.t;
-  mutable nenvs : int;
   mutable etab : Ints.t;
   mutable lvls : int array;     (* three words: kind, two operands *)
   mutable nlvls : int;
@@ -69,8 +74,7 @@ type worker = {
   (* The free variables in scope, innermost last. *)
   mutable live : int array;
   mutable nlive : int;
-  (* Steps left to a comparison that is only being tried, or max_int. *)
-  mutable budget : int;
+  (* Steps left to a comparison that is only being tried, or unlimited. *)
   bigs : Z.t Dynarray.t;
   big_ids : (Z.t,int) Hashtbl.t;
   strs : string Dynarray.t;
@@ -78,49 +82,62 @@ type worker = {
   evals : Memo_cache.t;
   infers : Memo_cache.t;
   equal : Int_table.t;
-  counts : int array;           (* operations, for LEANOX_STATS *)
   collapsed : Int_table.t;      (* full runs that became frames *)
   seen_in : Memo_cache.t;       (* open applications: the environment last checked in *)
   seen_ty : Memo_cache.t;       (* and the type found there *)
   session : int;                (* values held before a new session starts *)
   masks : Int_table.t;          (* by constant and argument count, for every session *)
-  mutable stack : int array;    (* argument spines being applied *)
-  mutable sp : int;
-  mutable fuel : int;
+  mutable stack : Ints.t;       (* argument spines being applied *)
   mutable limit : int;
   mutable scope : int;
   mutable params : int array;
 }
 
+let[@inline] get_sp w = Ints.get w.regs 0
+let[@inline] set_sp w v = Ints.set w.regs 0 v
+let[@inline] get_fuel w = Ints.get w.regs 1
+let[@inline] set_fuel w v = Ints.set w.regs 1 v
+let[@inline] get_budget w = Ints.get w.regs 2
+let[@inline] set_budget w v = Ints.set w.regs 2 v
+let[@inline] get_nvals w = Ints.get w.regs 3
+let[@inline] set_nvals w v = Ints.set w.regs 3 v
+let[@inline] get_nspine w = Ints.get w.regs 4
+let[@inline] set_nspine w v = Ints.set w.regs 4 v
+let[@inline] get_nslots w = Ints.get w.regs 5
+let[@inline] set_nslots w v = Ints.set w.regs 5 v
+let[@inline] get_nenvs w = Ints.get w.regs 6
+let[@inline] set_nenvs w v = Ints.set w.regs 6 v
+
 (* A worker that shares the processor's cache with others keeps less:
    on eight domains the smaller tables cost a few percent more
    operations and save more than that in time. *)
 let create ?(crowded=false) store = {
+  regs = (let r = Ints.make 32 0 in Ints.set r 6 1; Ints.set r 2 unlimited; r);
   store; nodes = store.S.nodes;
-  vals = Ints.make (val_width * 4096) 0; nvals = 0;
-  vtab = Ints.make 8192 0; spine = Ints.make 8192 0; nspine = 0;
-  envs = Ints.make (env_width * 1024) 0; slots = Ints.make 4096 0; nslots = 0; trims = Memo_cache.create 13; nenvs = 1; etab = Ints.make 2048 0;
+  vals = Ints.make (val_width * 4096) 0; 
+  vtab = Ints.make 8192 0; spine = Ints.make 8192 0;
+  envs = Ints.make (env_width * 1024) 0; slots = Ints.make 4096 0; trims = Memo_cache.create 13; etab = Ints.make 2048 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
   lists = Array.make (2 * 256) 0; nlists = 1; list_ids = Int_table.create 8;
   subs = Array.make (2 * 256) 0; nsubs = 1; sub_ids = Int_table.create 8;
   level_memo = Memo_cache.create 13; level_eqs = Int_table.create 6;
   fv_ty = Array.make 256 0; fv_live = Bytes.make 256 '\000'; nfv = 0;
-  canon = Int_table.create 8; live = Array.make 64 0; nlive = 0; budget = max_int;
+  canon = Int_table.create 8; live = Array.make 64 0; nlive = 0;
   bigs = Dynarray.create (); big_ids = Hashtbl.create 16;
   strs = Dynarray.create (); str_ids = Hashtbl.create 16;
   evals = Memo_cache.create (if crowded then 14 else 16);
   infers = Memo_cache.create (if crowded then 13 else 15);
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
   seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11;
-  masks = Int_table.create 10; collapsed = Int_table.create 8; counts = Array.make 16 0;
-  stack = Array.make 1024 0; sp = 0;
-  fuel = 0; limit = 0; scope = 0; params = [||];
+  masks = Int_table.create 10; collapsed = Int_table.create 8;
+  stack = Ints.make 1024 0;
+  limit = 0; scope = 0; params = [||];
 }
 
 (* Start a new session: forget every value and every fact about one. *)
 let reset w =
-  w.counts.(10) <- w.counts.(10) + 1;
-  w.nvals <- 0; w.nspine <- 0; w.nslots <- 0; w.nenvs <- 1; w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
+  Ints.set w.regs 18 (Ints.get w.regs 18 + 1);
+  set_nvals w (0); set_nspine w (0); set_nslots w (0); set_nenvs w (1); w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
   List.iter Int_table.clear
     [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed];
   Memo_cache.clear w.level_memo;
@@ -137,16 +154,17 @@ and infer_misses = 5 and comparisons = 6 and comparison_misses = 7 and unfolding
 and reductions = 9 and sessions = 10
 let count_names = [|"evaluations";"evaluation misses";"values";"environments";"inferences";
   "inference misses";"comparisons";"comparison misses";"unfoldings";"reductions";"sessions"|]
-let[@inline] count w k = Array.unsafe_set w.counts k (Array.unsafe_get w.counts k + 1)
+let[@inline] count w k = Ints.set w.regs (8+k) (Ints.get w.regs (8+k) + 1)
+let counted w k = Ints.get w.regs (8+k)
 
 exception Out_of_budget
 
 let tick w =
-  w.fuel <- w.fuel - 1;
-  if w.fuel < 0 then fail "kernel step budget exhausted";
-  if w.budget <> max_int then begin
-    w.budget <- w.budget - 1;
-    if w.budget < 0 then raise_notrace Out_of_budget
+  set_fuel w ((get_fuel w) - 1);
+  if (get_fuel w) < 0 then fail "kernel step budget exhausted";
+  if (get_budget w) <> unlimited then begin
+    set_budget w ((get_budget w) - 1);
+    if (get_budget w) < 0 then raise_notrace Out_of_budget
   end
 
 let grow a n fill =
@@ -286,18 +304,18 @@ let hash_value w id =
   end
 
 let add_value w slot t a b c opened =
-  let id = w.nvals in
+  let id = (get_nvals w) in
   if val_width * id + val_width > Ints.length w.vals then w.vals <- Ints.grow w.vals val_width 0;
   let p = val_width * id in
   Ints.set w.vals p (t lor (if opened then 16 else 0));
   Ints.set w.vals (p+1) a; Ints.set w.vals (p+2) b; Ints.set w.vals (p+3) c;
   for k = 4 to val_width - 1 do Ints.set w.vals (p+k) (-1) done;
-  w.nvals <- id + 1; count w values;
+  set_nvals w (id + 1); count w values;
   Ints.set w.vtab slot (id + 1);
-  if 2 * w.nvals > Ints.length w.vtab - 1 then begin
+  if 2 * (get_nvals w) > Ints.length w.vtab - 1 then begin
     let size = 2 * Ints.length w.vtab in
     let tab = Ints.make size 0 and mask = size - 1 in
-    for id = 0 to w.nvals - 1 do
+    for id = 0 to (get_nvals w) - 1 do
       let i = ref (hash_value w id land mask) in
       while Ints.get tab !i <> 0 do i := (!i + 1) land mask done;
       Ints.set tab !i (id + 1)
@@ -357,7 +375,7 @@ let intern_app w f first stop =
   let n = stop - first in
   let h = ref 0 and opened = ref (is_open w f) in
   for i = first to stop - 1 do
-    let x = Array.unsafe_get w.stack i in
+    let x = Ints.get w.stack i in
     h := roll !h x;
     if is_open w x then opened := true
   done;
@@ -373,7 +391,7 @@ let intern_app w f first stop =
          && begin
            let start = Ints.get vals (p+2) and same = ref true and j = ref 0 in
            while !same && !j < n do
-             if Ints.get spine (start + !j) <> Array.unsafe_get w.stack (first + !j) then same := false;
+             if Ints.get spine (start + !j) <> Ints.get w.stack (first + !j) then same := false;
              incr j
            done;
            !same
@@ -383,17 +401,17 @@ let intern_app w f first stop =
     end
   do () done;
   if !found >= 0 then !found else begin
-    let start = w.nspine in
+    let start = (get_nspine w) in
     if start + n > Ints.length w.spine then w.spine <- Ints.grow w.spine n 0;
-    for j = 0 to n - 1 do Ints.set w.spine (start + j) w.stack.(first + j) done;
-    w.nspine <- start + n;
+    for j = 0 to n - 1 do Ints.set w.spine (start + j) w.stack.%(first + j) done;
+    set_nspine w (start + n);
     add_value w !i vapp f start n !opened
   end
 
 let reserve w n =
-  let base = w.sp in
-  if base + n > Array.length w.stack then w.stack <- grow w.stack n 0;
-  w.sp <- base + n;
+  let base = (get_sp w) in
+  if base + n > Ints.length w.stack then w.stack <- Ints.grow w.stack n 0;
+  set_sp w (base + n);
   base
 
 (* Copy the arguments of an application onto the worker's stack and
@@ -402,7 +420,7 @@ let spread w v =
   let n = nargs w v in
   let base = reserve w n in
   let start = vb w v in
-  for i = 0 to n - 1 do w.stack.(base+i) <- Ints.get w.spine (start+i) done;
+  for i = 0 to n - 1 do w.stack.%(base+i) <- Ints.get w.spine (start+i) done;
   base
 
 (* Apply a value that will not reduce to stack slots first to stop-1. *)
@@ -413,16 +431,16 @@ let mk_apps w f first stop =
     let base = spread w f in
     let n = stop - first in
     let extra = reserve w n in
-    Array.blit w.stack first w.stack extra n;
+    Ints.blit w.stack first w.stack extra n;
     let r = intern_app w (va w f) base (extra + n) in
-    w.sp <- base; r
+    set_sp w (base); r
   end
 
 let mk_app w f x =
   let base = reserve w 1 in
-  w.stack.(base) <- x;
+  w.stack.%(base) <- x;
   let r = mk_apps w f base (base+1) in
-  w.sp <- base; r
+  set_sp w (base); r
 
 (* Environment 0 is empty. An environment is a frame, which holds all
    of its values side by side, or one value pushed on another
@@ -444,18 +462,18 @@ let env_hash w id =
   else mix (Ints.get w.envs (q+1)) (Ints.get w.envs q) 1
 
 let add_env w slot tail head len marks base =
-  let id = w.nenvs in
+  let id = (get_nenvs w) in
   if env_width * id + env_width > Ints.length w.envs then w.envs <- Ints.grow w.envs env_width 0;
   let envs = w.envs in
   let p = env_width * id in
   Ints.set envs p tail; Ints.set envs (p+1) head; Ints.set envs (p+2) len;
   Ints.set envs (p+3) marks; Ints.set envs (p+4) base;
-  w.nenvs <- id + 1; count w frames;
+  set_nenvs w (id + 1); count w frames;
   Ints.set w.etab slot (id + 1);
-  if 2 * w.nenvs > Ints.length w.etab - 1 then begin
+  if 2 * (get_nenvs w) > Ints.length w.etab - 1 then begin
     let size = 2 * Ints.length w.etab in
     let tab = Ints.make size 0 and mask = size - 1 in
-    for id = 1 to w.nenvs - 1 do
+    for id = 1 to (get_nenvs w) - 1 do
       let i = ref (env_hash w id land mask) in
       while Ints.get tab !i <> 0 do i := (!i + 1) land mask done;
       Ints.set tab !i (id + 1)
@@ -487,7 +505,7 @@ let lookup w env i =
    first. If there is one already, the values are dropped. *)
 let frame_at w n =
   if n = 0 then 0 else begin
-    let start = w.nslots - n in
+    let start = (get_nslots w) - n in
     let slots = w.slots in
     let h = ref 0 and opened = ref false in
     for j = start to start + n - 1 do
@@ -517,12 +535,12 @@ let frame_at w n =
         else (i := (!i + 1) land mask; true)
       end
     do () done;
-    if !found >= 0 then begin w.nslots <- start; !found end
+    if !found >= 0 then begin set_nslots w (start); !found end
     else add_env w !i 0 start n (2 lor (if !opened then 1 else 0)) h
   end
 
 let[@inline] slot_room w n =
-  if w.nslots + n > Ints.length w.slots then w.slots <- Ints.grow w.slots n 0
+  if (get_nslots w) + n > Ints.length w.slots then w.slots <- Ints.grow w.slots n 0
 
 (* One more variable. *)
 let push w env v =
@@ -549,10 +567,10 @@ let push w env v =
       let known = Int_table.find w.collapsed v env 0 in
       if known >= 0 then known else begin
         slot_room w (len + 1);
-        let at = w.nslots in
+        let at = (get_nslots w) in
         Ints.set w.slots at v;
         for k = 0 to len - 1 do Ints.set w.slots (at + 1 + k) (lookup w env k) done;
-        w.nslots <- at + len + 1;
+        set_nslots w (at + len + 1);
         let r = frame_at w (len + 1) in
         Int_table.add w.collapsed v env 0 r; r
       end
@@ -567,7 +585,7 @@ let push w env v =
    added, the last one innermost. *)
 let extend w env first stop =
   let env = ref env in
-  for i = first to stop - 1 do env := push w !env (Array.unsafe_get w.stack i) done;
+  for i = first to stop - 1 do env := push w !env (Ints.get w.stack i) done;
   !env
 
 (* A placeholder for a variable its scope never mentions. *)
@@ -587,12 +605,12 @@ let trim w env range support =
       let m = Memo_cache.find w.trims env range support in
       if m >= 0 then m else begin
         slot_room w range;
-        let at = w.nslots in
+        let at = (get_nslots w) in
         let hole = dummy w in
         for i = 0 to range - 1 do
           Ints.set w.slots (at + i) (if support land (1 lsl i) <> 0 then lookup w env i else hole)
         done;
-        w.nslots <- at + range;
+        set_nslots w (at + range);
         let r = frame_at w range in
         Memo_cache.add w.trims env range support r; r
       end
@@ -650,24 +668,24 @@ let close_local w v =
    result is known. Running out of an enclosing attempt's steps ends
    that attempt too. *)
 let attempt w steps f =
-  let outer = w.budget in
+  let outer = (get_budget w) in
   let mine = if steps < outer then steps else outer in
-  let depth = w.nlive and sp = w.sp in
-  w.budget <- mine;
+  let depth = w.nlive and sp = (get_sp w) in
+  set_budget w (mine);
   match f () with
   | r ->
-      if outer <> max_int then w.budget <- outer - (mine - w.budget) else w.budget <- max_int;
+      set_budget w (if outer <> unlimited then outer - (mine - get_budget w) else unlimited);
       if r then 1 else 0
   | exception Out_of_budget ->
       while w.nlive > depth do
         w.nlive <- w.nlive - 1;
         Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
       done;
-      w.sp <- sp;
-      if outer = max_int then (w.budget <- max_int; -1)
+      set_sp w (sp);
+      if outer = unlimited then (set_budget w (unlimited); -1)
       else begin
-        w.budget <- outer - mine;
-        if w.budget <= 0 then raise_notrace Out_of_budget else -1
+        set_budget w (outer - mine);
+        if (get_budget w) <= 0 then raise_notrace Out_of_budget else -1
       end
 
 let[@inline] node w t k = Ints.get w.nodes (5*t+k)
@@ -710,10 +728,10 @@ let rec eval w t env sub =
           let u = ref t in
           for i = !n - 1 downto 0 do
             let x = eval w (node w !u 2) env sub in
-            w.stack.(base+i) <- x; u := node w !u 1
+            w.stack.%(base+i) <- x; u := node w !u 1
           done;
           let r = apply_from w (eval w !f env sub) base (base + !n) in
-          w.sp <- base; r
+          set_sp w (base); r
         end else if k = S.let_ then begin
           let v = eval w (node w t 2) env sub in
           eval w (node w t 3) (push w env v) sub
@@ -746,8 +764,8 @@ and apply_from w f first stop =
 (* Apply a function to the arguments of an application. *)
 let apply_spine w f v =
   let base = spread w v in
-  let r = apply_from w f base w.sp in
-  w.sp <- base; r
+  let r = apply_from w f base (get_sp w) in
+  set_sp w (base); r
 
 let const_type w n ls = eval w w.store.decls.(n).ty 0 (sub_of w n ls)
 
@@ -821,14 +839,14 @@ and core_step w v =
         let pos = if q = 2 then 5 else 4 in
         if vc w v <= pos then -1 else begin
           let base = spread w v in
-          let q = whnf w w.stack.(base+pos) in
+          let q = whnf w w.stack.%(base+pos) in
           let qh = head w q in
           let r =
             if tag w q = vapp && vc w q = 3 && tag w qh = vconst
                && w.store.decls.(va w qh).kind = S.Quot 1
-            then apply_from w (apply w w.stack.(base+3) (arg w q 2)) (base+pos+1) w.sp
+            then apply_from w (apply w w.stack.%(base+3) (arg w q 2)) (base+pos+1) (get_sp w)
             else -1 in
-          w.sp <- base; r
+          set_sp w (base); r
         end
     | _ -> -1
   end else -1
@@ -838,8 +856,8 @@ and reduce_rec w v h params indices prefix k rules major_ind =
   if vc w v <= pos then -1 else begin
     tick w;
     let base = spread w v in
-    let stop = w.sp in
-    let major = w.stack.(base+pos) in
+    let stop = (get_sp w) in
+    let major = w.stack.%(base+pos) in
     let rule_of m =
       let mh = head w m in
       if tag w mh <> vconst then -1 else begin
@@ -856,9 +874,9 @@ and reduce_rec w v h params indices prefix k rules major_ind =
       let rhs = eval w r.rhs 0 (sub_of w (va w h) (vb w h)) in
       let n = prefix + r.fields + (stop - base - pos - 1) in
       let start = reserve w n in
-      Array.blit w.stack base w.stack start prefix;
-      for j = 0 to r.fields - 1 do w.stack.(start+prefix+j) <- field j done;
-      Array.blit w.stack (base+pos+1) w.stack (start+prefix+r.fields) (stop - base - pos - 1);
+      Ints.blit w.stack base w.stack start prefix;
+      for j = 0 to r.fields - 1 do w.stack.%(start+prefix+j) <- field j done;
+      Ints.blit w.stack (base+pos+1) w.stack (start+prefix+r.fields) (stop - base - pos - 1);
       apply_from w rhs start (start+n) in
     let fields_of m i = let skip = nargs w m - rules.(i).fields in fun j -> arg w m (skip + j) in
     let result =
@@ -884,9 +902,9 @@ and reduce_rec w v h params indices prefix k rules major_ind =
           tag w th = vconst && begin
             let n = min params (nargs w ty) in
             let at = reserve w n in
-            for i = 0 to n - 1 do w.stack.(at+i) <- arg w ty i done;
+            for i = 0 to n - 1 do w.stack.%(at+i) <- arg w ty i done;
             let intro = mk_apps w (mk_const w rules.(0).ctor (vb w th)) at (at+n) in
-            w.sp <- at;
+            set_sp w (at);
             defeq w (type_of w intro) ty
           end
         end in
@@ -899,7 +917,7 @@ and reduce_rec w v h params indices prefix k rules major_ind =
         let i = rule_of m in
         if i >= 0 then fire i (fields_of m i) else -1
       end in
-    w.sp <- base; result
+    set_sp w (base); result
   end
 
 and whnf w v0 =
@@ -1422,11 +1440,11 @@ let rec infer w t env =
         let base = reserve w (2 * n) in
         let u = ref t in
         for i = n - 1 downto 0 do
-          w.stack.(base+i) <- node w !u 2; w.stack.(base+n+i) <- !u; u := node w !u 1
+          w.stack.%(base+i) <- node w !u 2; w.stack.%(base+n+i) <- !u; u := node w !u 1
         done;
         let head = if !known >= 0 then !known else infer w !f env in
         let r = check_args w head env base (base + n) n in
-        w.sp <- base; r
+        set_sp w (base); r
       end else if k = S.const then begin
         let n = node w t 1 in
         if n < 0 then fail "unknown constant";
@@ -1527,7 +1545,7 @@ and prefix_type w t h env =
 and check_args w ty env i stop n =
   if i = stop then ty else begin
     let p = ensure_pi w ty in
-    let x = w.stack.(i) in
+    let x = w.stack.%(i) in
     if not (check_arg w x env (pi_dom w p)) then fail "type mismatch in an application";
     if tag w p = vpit then begin
       let r = pi_apply w p (eval w x env 0) in
@@ -1541,14 +1559,14 @@ and check_args w ty env i stop n =
   end
 
 and check_chain w t tenv sub env i stop n =
-  if i < stop && node w (w.stack.(i-1+n)) 0 land S.shared <> 0 then begin
+  if i < stop && node w (w.stack.%(i-1+n)) 0 land S.shared <> 0 then begin
     let r = eval w t tenv sub in
     record w (i-1) stop n env r;
     check_args w r env i stop n
   end
   else if i = stop then eval w t tenv sub
   else if node w t 0 land 15 = S.pi then begin
-    let x = w.stack.(i) in
+    let x = w.stack.%(i) in
     if not (check_arg w x env (eval w (node w t 1) tenv sub)) then
       fail "type mismatch in an application";
     let body = node w t 2 in
@@ -1559,7 +1577,7 @@ and check_chain w t tenv sub env i stop n =
 (* The spine up to argument i has type ty. *)
 and record w i stop n env ty =
   if i + 1 < stop then begin
-    let t = w.stack.(i+n) in
+    let t = w.stack.%(i+n) in
     let h = node w t 0 in
     if h land S.shared <> 0 then
       Memo_cache.add w.infers t (if h lsr S.range_shift = 0 then 0 else env)
@@ -1583,13 +1601,13 @@ and validate w l =
 (* Start on a declaration: no locals in scope, and only what was
    declared before it visible. Its type must be a type. *)
 let start w ~fuel (d : S.decl) =
-  if w.nvals > w.session then reset w;
+  if (get_nvals w) > w.session then reset w;
   while w.nlive > 0 do
     w.nlive <- w.nlive - 1;
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
   done;
-  w.budget <- max_int;
-  w.sp <- 0; w.fuel <- fuel; w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
+  set_budget w (unlimited);
+  set_sp w (0); set_fuel w (min fuel unlimited); w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
 
 let closed w t = if node w t 0 lsr S.range_shift <> 0 then fail "loose bound variable"
 
@@ -1665,10 +1683,10 @@ let check_recursor w ~fuel i =
         let n = if tag w result = vapp then vc w result else 0 in
         if n <> np + r.indices then fail "bad constructor result for a rule";
         let base = reserve w (np + rule.fields) in
-        Array.blit params 0 w.stack base np;
-        Array.blit fields 0 w.stack (base + np) rule.fields;
+        Array.iteri (fun j x -> w.stack.%(base + j) <- x) params;
+        Array.iteri (fun j x -> w.stack.%(base + np + j) <- x) fields;
         let intro = mk_apps w (mk_const w rule.ctor levels) base (base + np + rule.fields) in
-        w.sp <- base;
+        set_sp w (base);
         let expected = ref rest in
         for j = 0 to r.indices - 1 do expected := applied w !expected (arg w result (np + j)) done;
         let expected = applied w !expected intro in

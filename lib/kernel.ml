@@ -110,7 +110,7 @@ let workers_lock = Mutex.create ()
 let report_counts () =
   let total = Array.make (Array.length Nbe.count_names) 0 in
   List.iter (fun (w : Nbe.worker) ->
-    Array.iteri (fun i _ -> total.(i) <- total.(i) + w.counts.(i)) total) !workers;
+    Array.iteri (fun i _ -> total.(i) <- total.(i) + Nbe.counted w i) total) !workers;
   Array.iteri (fun i name -> Printf.eprintf "  %-18s %d\n" name total.(i)) Nbe.count_names
 
 let run_store ~jobs ~fuel (store : Store.t) =
