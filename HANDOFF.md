@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Anonymous examples and trivial
+
+564211b passed release runtest and test/eval_command.py --oracle with the release executable. One and four domains produced the same export as an empty file for ten valid examples. False proofs and public signatures using a private type failed. Standard Lean imported the generated ModExamples module and its module tables contained no temporary example names.
+
+The default probe still reports 450 diagnostics and two Verso reference rejections. The 29 fixtures previously reporting errors at example reached further diagnostics, including five missing Lean imports. Prioritize shared imported environments, tactic syntax and MetaM. No jobs remain. Alpha unchanged.
+
 ## 2026-12-13 · Native pure #eval and slean output
 
 e9a49f9 passed dune runtest --profile release and python3 test/eval_command.py _build/default/bin/main.exe --oracle. The entry module emits ordered results after checking. Temporary declarations are checked in their dependency layer and discarded. The data renderer uses whnf and host word size for the evaluation of USize. No kernel change. General Repr, IO, MetaM and nested formatting remain incomplete.
