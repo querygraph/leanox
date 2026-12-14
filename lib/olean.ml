@@ -46,21 +46,46 @@ type graph = {
    even when one of them is also a top-level input. *)
 let closure ~jobs ~dirs paths =
   let files = Hashtbl.create 128 and modules = Hashtbl.create 128 in
-  let rec discover pool paths =
-    let paths = Iarray.of_list (List.filter (fun p ->
-      if Hashtbl.mem files p then false else (Hashtbl.add files p None; true)) paths) in
-    let n = Iarray.length paths in
-    if n > 0 then begin
-      let batch = Parallel.init ~pool ~jobs ~grain:1 n (fun i -> read (Iarray.get paths i)) in
-      let next = Iarray.fold_left (fun acc src ->
-        Hashtbl.replace files src.path (Some src);
-        List.fold_left (fun acc name ->
-          if Hashtbl.mem modules name then acc else
-          let p = resolve dirs name in
-          Hashtbl.add modules name p; p::acc) acc src.imports) [] batch in
-      discover pool (List.rev next)
+  (* Discovery is a shared queue, not a sequence of levels: a file's
+     imports are read as soon as the file is, so a domain never waits
+     for the slowest file of a level. The lock guards the tables, the
+     queue and the count of files being read; reading and resolving
+     happen outside it. The order is fixed afterwards from the roots. *)
+  let lock = Mutex.create () and wake = Condition.create () in
+  let queue = Queue.create () and reading = ref 0 and failure = ref None in
+  let offer p = if not (Hashtbl.mem files p) then begin Hashtbl.add files p None; Queue.add p queue end in
+  List.iter offer paths;
+  let rec work () =
+    Mutex.lock lock;
+    while Queue.is_empty queue && !reading > 0 && !failure = None do Condition.wait wake lock done;
+    if Queue.is_empty queue || !failure <> None then begin
+      Condition.broadcast wake; Mutex.unlock lock
+    end else begin
+      let p = Queue.pop queue in
+      incr reading;
+      Mutex.unlock lock;
+      let found = try Ok (read p) with ex -> Error ex in
+      Mutex.lock lock;
+      let fresh = match found with
+        | Error ex -> if !failure = None then failure := Some ex; []
+        | Ok src ->
+            Hashtbl.replace files p (Some src);
+            List.filter (fun name ->
+              not (Hashtbl.mem modules name) && (Hashtbl.add modules name ""; true)) src.imports in
+      Mutex.unlock lock;
+      let resolved = try Ok (List.map (fun name -> name,resolve dirs name) fresh) with ex -> Error ex in
+      Mutex.lock lock;
+      (match resolved with
+       | Error ex -> if !failure = None then failure := Some ex
+       | Ok rs -> List.iter (fun (name,q) -> Hashtbl.replace modules name q; offer q) rs);
+      decr reading;
+      Condition.broadcast wake;
+      Mutex.unlock lock;
+      work ()
     end in
-  Parallel.with_pool (fun pool -> discover pool paths);
+  let jobs = max 1 (min jobs Parallel.capacity) in
+  if jobs = 1 then work () else Parallel.with_pool (fun dispatch -> dispatch (jobs - 1) work);
+  Option.iter raise !failure;
   let seen = Hashtbl.create 128 and ordered = Dynarray.create () in
   let ids = Hashtbl.create 128 in
   let rec visit p =
