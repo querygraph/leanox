@@ -487,15 +487,30 @@ each module adds its own without touching the value type. Heartbeats are
 not counted: a domain's count changes only when set, so heartbeat limits
 never fire.
 
+[Ir_task](lib/ir_task.ml) runs Lean's tasks on OxCaml domains. A task is a
+cell filled once: a spawned task fills it by a job on the pool, a promise
+when it is resolved, `map` and `bind` by continuations on the cells they
+wait for. Pool workers run each job as a fiber; a job that waits for an
+unfinished task suspends with an effect, the worker takes other work, and
+the fiber resumes on its own domain, whose machine it uses, once the task
+finishes. Waiting never holds a domain, so a tree of tasks that wait for
+their children runs on a fixed pool without extra threads. Mutexes,
+recursive and shared mutexes and condition variables wait on cells the
+same way, so a fiber that holds a lock while it waits never stops another
+fiber of its domain from waiting for that lock. Outside the pool (the
+main domain) a wait blocks. Every priority shares the pool. An unresolved
+promise that the collector reclaims resolves its result to `none`, as
+Lean's does when its last reference goes, at the next safe point.
+
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 630 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 333 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 108 of the open
-externs are reached, led by kernel expression operations, tasks and
-promises, processes, sockets and the SAT solver.
+installed library, 666 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 297 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 90 of the open
+externs are reached, led by kernel expression operations, processes,
+sockets and the SAT solver.
 
 ```sh
 dune build --profile release tools/ir_run.exe

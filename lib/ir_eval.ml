@@ -78,6 +78,16 @@ type machine = {
 
 let machine ~fuel program = {program;fns=Hashtbl.create 1024;fuel}
 
+(* Each domain runs a program's tasks in a machine of its own, with no
+   step budget, so the shared program stays immutable. *)
+let domain_machines : (program * machine) list ref Domain.DLS.key =
+  (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> ref [])
+let here program =
+  let machines = (Domain.DLS.get [@alert "-unsafe_multidomain"]) domain_machines in
+  match List.assq_opt program !machines with
+  | Some m -> m
+  | None -> let m = machine ~fuel:max_int program in machines := (program,m) :: !machines; m
+
 let relevant (p:Ir.param) = match p.ty with Erased | Void -> false | _ -> true
 
 let bytes_of (t:Ir.ty) = match t with
@@ -184,7 +194,7 @@ let rec invoke m f (args:value list) =
              | v::rest ->
                  if i >= Array.length keep then fail "IR arity mismatch for %s" f.name
                  else if keep.(i) then v :: strip (i+1) rest else strip (i+1) rest in
-           let native = Ir_runtime.resolve f.name and context = {apply=apply m;call=(fun name args -> invoke m (lookup m name) args)} in
+           let native = Ir_runtime.resolve f.name and context = context m in
            (* Lean implements some externs itself and exports them. *)
            let exported = match Option.bind d.symbol (Hashtbl.find_opt m.program.exported) with
              | Some target when target <> f.name -> Some (lookup m target)
@@ -197,6 +207,12 @@ let rec invoke m f (args:value list) =
              | None,Some target -> (fun args -> invoke m target args)
              | None,None -> (fun _ -> fail "missing runtime function %s" f.name));
            invoke m f args)
+
+and context m = {
+  apply = apply m;
+  call = (fun name args -> invoke m (lookup m name) args);
+  local = (fun () -> context (here m.program));
+}
 
 and apply m f args = match f,args with
   | _,[] -> f

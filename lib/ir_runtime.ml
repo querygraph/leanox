@@ -588,9 +588,8 @@ let resolve_named name : (context -> value list -> value option) option =
 (* Choose the definition once for each function, or none. Word, float and byte
    array families share one implementation across their widths. *)
 let resolve name =
-  let named name = match resolve_named name with
-    | Some f -> Some f
-    | None -> Ir_os.resolve name in
+  let named name =
+    List.find_map (fun resolve -> resolve name) [resolve_named;Ir_os.resolve;Ir_task.resolve] in
   match String.index_opt name '.' with
   | None -> named name
   | Some i ->

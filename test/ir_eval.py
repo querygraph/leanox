@@ -13,9 +13,9 @@ from tempfile import TemporaryDirectory
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 functions = ('sumTo ranges digits arrays lists refs big strings chars words hashing json '
-             'options names structures thunks signedWords floats files').split()
+             'options names structures thunks signedWords floats files tasks').split()
 # The entry points that are IO actions.
-actions = {'refs', 'files'}
+actions = {'refs', 'files', 'tasks'}
 arguments = (0, 7, 64, 41, 168, 300)
 
 with TemporaryDirectory() as tmp:

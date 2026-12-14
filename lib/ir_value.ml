@@ -37,11 +37,13 @@ and varray = { cell : cell; length : int }
 and cell = { mutable state : state }
 and state = Root of value array | Diff of int * value * cell
 
-(* What a runtime function may ask of the evaluator: apply a closure, or
-   call a compiled function by name. *)
+(* What a runtime function may ask of the evaluator: apply a closure,
+   call a compiled function by name, or find the context of the domain it
+   runs on, for work that moves to another domain. *)
 type context = {
   apply : value -> value list -> value;
   call : string -> value list -> value;
+  local : unit -> context;
 }
 
 let fail = Compact.fail

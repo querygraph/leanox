@@ -2,6 +2,7 @@ module
 public import Lean.Data.Json
 public import Std.Data.HashMap
 public import Std.Data.TreeMap
+public import Std.Sync.Mutex
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
 and returns a string, so the same calls run under standard Lean. -/
@@ -220,3 +221,59 @@ public def files (n : Nat) : IO String := do
   return s!"{lines} {first.length} {all} {busy} {free} [{cut}] {md.byteSize} {repr md.type} {md.numLinks} " ++
     s!"{names} {kinds} [{missing}] [{notEmpty}] [{already}] [{out}] {home} {unset} " ++
     s!"{decide (t₀ ≤ t₁)} {gone} {System.Platform.isOSX} {System.Platform.isWindows} {Lean.versionString}"
+
+/-- A tree of tasks that each wait for their children: 3^d tasks, more
+waiting at once than any fixed pool has workers. -/
+public def nestedSum : Nat → Nat
+  | 0 => 1
+  | d + 1 =>
+    let ts := (List.range 3).map fun _ => Task.spawn fun _ => nestedSum d
+    ts.foldl (· + ·.get) 0
+
+def fibTask : Nat → Task Nat
+  | 0 => .pure 0
+  | 1 => .pure 1
+  | n + 2 => (fibTask n).bind fun a => (fibTask (n + 1)).map (a + ·)
+
+/-- Tasks, promises and locks: nested waits, map and bind chains, IO tasks
+that fail, promises resolved from outside, waiting for the first of
+several, cooperative cancellation, a contended mutex and a condition
+variable. -/
+public def tasks (n : Nat) : IO String := do
+  let nested := nestedSum (n % 6)
+  let fib := (fibTask (n % 16)).get
+  let squares := (List.range 40).map fun i => Task.spawn fun _ => i * i + n
+  let sum := squares.foldl (· + ·.get) 0
+  let io ← IO.asTask (pure (n + 1))
+  let failing ← IO.asTask (throw (IO.userError s!"boom {n}") : IO Nat)
+  let mapped ← IO.mapTask (fun | .ok v => pure (v * 2) | .error e => throw e) io
+  let bound ← IO.bindTask io fun
+    | .ok v => IO.asTask (pure (v + 100))
+    | .error e => throw e
+  let shown (r : Except IO.Error Nat) := match r with
+    | .ok v => s!"ok {v}" | .error e => s!"error {e}"
+  let outcomes := [← IO.wait io, ← IO.wait failing, ← IO.wait mapped, ← IO.wait bound].map shown
+  let p ← IO.Promise.new
+  let waiter := p.result?.map fun r => r.getD 0 + 1
+  p.resolve (n * 3)
+  let never : IO.Promise Nat ← IO.Promise.new
+  let first ← IO.waitAny [never.result?.map (·.getD 0), .pure (n + 7)]
+  let spinner ← IO.asTask do
+    while !(← IO.checkCanceled) do pure ()
+    return 7
+  IO.cancel spinner
+  let spun ← IO.wait spinner
+  let state ← IO.getTaskState spinner
+  let m ← Std.Mutex.new 0
+  let adders ← (List.range 50).mapM fun i => IO.asTask (m.atomically (modify (· + i)))
+  for t in adders do discard <| IO.wait t
+  let total ← m.atomically get
+  let cv ← Std.Condvar.new
+  let gate ← Std.Mutex.new 0
+  let consumer ← IO.asTask (gate.atomicallyOnce cv (return (← get) ≥ 10) get)
+  for _ in [0:10] do
+    gate.atomically (modify (· + 1))
+    cv.notifyAll
+  let consumed ← IO.wait consumer
+  return s!"{nested} {fib} {sum} {outcomes} {waiter.get} {first} {shown spun} " ++
+    s!"{repr state} {total} {shown consumed}"
