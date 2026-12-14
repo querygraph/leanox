@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Float32 as the Float family rounded to single precision
+
+`float_op ~single` serves Float and Float32: each result is rounded once to single precision (exact for arithmetic and sqrt; library functions such as sin are the double ones rounded). New operations from lean.h: frExp, scaleB, fma, IEEE minimum/maximum (a NaN operand is the result, -0 below +0) and their Number forms, saturating conversions to signed words (NaN to 0), ofModel/toModel (the bit pattern). Integers past 2^53 convert to floats with one rounding (leading bits plus a sticky bit), for words too. Families now choose their operation when the function is resolved. test/ir_eval.py gains `floats`, compared by bit patterns, matching Lean. Open externs: 424 (was 485); reached by the front end: 154 (was 159).
+
 ## 2026-12-14 · Signed machine words in the IR runtime
 
 Int8, Int16, Int32, Int64 and ISize are the unsigned word family read through their sign (Lean stores them as bit patterns): `word ~signed bits`. Only division (truncating, by zero 0), remainder (sign of the dividend, by zero the dividend), abs, arithmetic right shift, shift amounts (modulo the width, non-negative), comparisons, toInt, toFloat, repr and widening conversions (sign-extending) read the sign. test/ir_eval.py gains `signedWords` (every width, minimum values, zero divisors, negative shifts, conversions) and arguments 41, 168, 300; it matches Lean byte for byte. Open externs: 485 of 1,029 (was 610); reached by the front end: 159 (was 235).
