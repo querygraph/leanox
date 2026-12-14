@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Design review: what each kernel layer is worth
+
+Each layer switched off in turn; Init one domain instructions, and Lean (and Std) eight-domain kernel seconds, interleaved best and median of five against the same baseline build.
+
+| Layer | Without it | Verdict |
+| --- | --- | --- |
+| Prefix-type cache (and the store's shared bit) | Init +1.3% instructions; Lean 8T no worse | Removed (96d6a52), 60 lines of kernel |
+| Open applications reused where environments agree (seen_in, seen_ty) | Init +5.7% instructions; Lean 8T +3% best | Kept |
+| Front table for closed terms | Init +10% instructions; Lean 8T +6% | Kept |
+| Exact table for closed applications, lets, projections | Init +0.8%; Lean 8T +3% best, +6% median | Kept |
+| Smaller tables above two domains (crowded) | Lean 8T +9%, Std 8T +10% | Kept: per-domain footprint is what eight domains pay for |
+
+Not measured, kept as structural: per-value results (reduct, unfolding, type) beside each value; wide supports (without them one Std declaration made four times slean's comparisons); counters in an off-heap array, reached only through named accessors.
+
 ## 2026-12-14 · One evaluator again; design review against AGENTS.md
 
 The user set the bar (AGENTS.md): beauty that enables performance; many threads are what count (losing to slean on one thread is acceptable if we win on many); sound and DRY over many small brittle optimizations.
