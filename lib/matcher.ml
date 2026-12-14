@@ -228,6 +228,12 @@ let generalize ~fixed ~targets xs =
         then loop (x::acc) rest else loop acc rest
   in loop [] xs
 
+let decision_cases c parent induction =
+  parent = "Decidable" && not induction &&
+  match Env.find c.env "Decidable.falseTrueCases" with
+  | Some d -> d.line < c.decl.line
+  | None -> false
+
 let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches c ~leaf ~ctx ~root ~call ~expected values alternatives =
   let rows = List.map (fun (patterns,rhs) ->
     {patterns;rhs;bindings=[];used=ref false}) alternatives in
@@ -289,6 +295,13 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
        casesOn wrapper, whose major premise precedes its branches. *)
     if cases && induction then fail "induction on %s requires multiple motives" parent;
     let elim = if cases then lookup c (parent ^ ".casesOn") else elim in
+    (* Lean registers a separate cases eliminator for Decidable. Its
+       two minor premises supply proofs of ¬p and p respectively. Keep
+       ordinary structure pattern matching on the primitive recursor. *)
+    let elim,rules =
+      if Option.is_some branches && decision_cases c parent induction then
+        lookup c "Decidable.falseTrueCases",["Decidable.isFalse",1;"Decidable.isTrue",1]
+      else elim,List.map (fun (r:Env.rule) -> r.ctor,r.fields) rules in
     let params = List.take nparams args and indices = List.drop nparams args in
     if List.length indices <> nindices then fail "incomplete match type";
     let is_local x = match x.node with Local _ -> true | _ -> false in
@@ -376,9 +389,9 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
     let recfn = apps c.a (mk c (Const (elim.name,levels))) (params @ [motive]) in
     let major_args = indices @ [major] in
     let recfn = if cases then apps c.a recfn major_args else recfn in
-    let minor f (rule:Env.rule) =
+    let minor f (ctor_name,field_count) =
       let domain,_ = pi c (infer c false f) in
-      let fields,rest = Inductive.bind c rule.fields domain in
+      let fields,rest = Inductive.bind c field_count domain in
       (* Stop at the motive application. Normalizing this application
          would confuse arguments of the result with extra hypotheses. *)
       let ihs,result = Recursor.binders c ~reduce:false rest in
@@ -399,7 +412,7 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
         match action with
         | Bind s ->
             Some (bind {row with patterns=wild @ row.patterns} s intro)
-        | Split (ctor,ps) when ctor = rule.ctor ->
+        | Split (ctor,ps) when ctor = ctor_name ->
             let ps = if induction then ps @ List.drop (List.length ps) wild else ps in
             if List.length ps <> List.length columns then
               fail "%s needs %d fields and induction hypotheses" ctor (List.length columns);
@@ -408,7 +421,7 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
         | Compare _ -> assert false
       in
       let rows = List.filter_map specialize actions in
-      if rows = [] && Option.is_none branches then fail "missing alternative for %s" rule.ctor;
+      if rows = [] && Option.is_none branches then fail "missing alternative for %s" ctor_name;
       let call = match recursive with
         | None ->
             (match call,history with
@@ -432,7 +445,7 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
       let body = match branches with
         | None -> solve false (subst_ctx ctx) None call expected
             (columns @ List.map (replace c subst) tail) rows
-        | Some branch -> branch (subst_ctx ctx) call expected rule.ctor columns in
+        | Some branch -> branch (subst_ctx ctx) call expected ctor_name columns in
       let branch = close c.a ~lambda:true (fields @ ihs @ changed) body in
       expect c branch domain;
       mk c (App (f,branch))

@@ -84,4 +84,18 @@ theorem dependentIf (x : Nat) :
   · rfl
   · rfl
 
+theorem decisionSides (p : Prop) [d : Decidable p] : ¬ p ∨ p := by
+  cases d with
+  | isTrue h => exact Or.inr h
+  | isFalse h => exact Or.inl h
+
+theorem decisionImplicit (p : Prop) [d : Decidable p] : ¬ p ∨ p := by
+  cases d with
+  | isFalse => apply Or.inl; assumption
+  | isTrue => apply Or.inr; assumption
+
+theorem decisionGuard (p : Prop) [d : Decidable p] :
+    (if p then true else false) = decide p := by
+  cases d <;> rfl
+
 end Logic

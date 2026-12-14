@@ -213,6 +213,8 @@ let () =
   rejects "theorem bad (p q : Prop) (h : p ∨ q) : p := by cases h <;> assumption";
   rejects "theorem bad (p : Prop) (h : p ∨ p) : p := by cases h <;> rename_i hp; exact hp";
   rejects "theorem bad (n : Nat) : n = 0 := by cases n <;> rfl";
+  rejects "theorem bad (p : Prop) [d : Decidable p] : p := by cases d <;> assumption";
+  rejects "theorem bad (p : Prop) [d : Decidable p] : True := by cases d with | isTrue h => exact True.intro | isTrue h => exact True.intro";
   rejects "theorem bad (p q : Prop) (h : p) : p ∧ q := by constructor <;> assumption";
   rejects "theorem bad (x : Bool) : x = x := by cases x\n  · rfl";
   rejects "theorem bad (p q : Prop) (h : p) : q := by simpa using h";

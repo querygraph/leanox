@@ -479,11 +479,28 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
       let major = synth x in
       let _,parent,_,ctors,_ = Matcher.family c major in
-      List.iter (function
-        | [Parser.Pattern (s,_)],_ when List.mem (parent ^ "." ^ s) ctors -> ()
-        | _ -> fail "expected a case name for %s" parent) alts;
-      Matcher.compile ~scope ~induction c ~leaf ~ctx ~root:None ~call
-        ~expected:(expected_type ()) [major] alts
+      if Matcher.decision_cases c parent induction then begin
+        let scripts = List.map (function
+          | [Parser.Pattern ((("isTrue"|"isFalse") as s),fields)],rhs ->
+              let id = match fields with
+                | [] | [Parser.Pattern ("_",[])] -> "$case"
+                | [Parser.Pattern (id,[])] -> id
+                | _ -> fail "%s expects at most one proof binder" s in
+              "Decidable." ^ s,(id,rhs)
+          | _ -> fail "expected isFalse or isTrue") alts in
+        if List.length scripts <> 2 then fail "expected two Decidable alternatives";
+        Matcher.cases ~scope c ~ctx ~call ~expected:(expected_type ()) major
+          (fun ctx call goal name fields ->
+            match List.assoc_opt name scripts,fields with
+            | Some (id,rhs),[proof] -> leaf ((id,proof)::ctx) call goal rhs
+            | _ -> fail "missing alternative for %s" name)
+      end else begin
+        List.iter (function
+          | [Parser.Pattern (s,_)],_ when List.mem (parent ^ "." ^ s) ctors -> ()
+          | _ -> fail "expected a case name for %s" parent) alts;
+        Matcher.compile ~scope ~induction c ~leaf ~ctx ~root:None ~call
+          ~expected:(expected_type ()) [major] alts
+      end
   | ListLit _ | Cons _ ->
       let from_list ty =
         let d,us,args = Inductive.ind_head c ty in

@@ -116,6 +116,11 @@ prove-list-lookup prove-function-square prove-ordering prove-finite: build
 	LEAN_PATH=_build/$@ "$$(lean --print-prefix)/bin/leanexport" $(PROOF) -- $(THEOREM) > _build/$@/proof.ndjson
 	_build/default/bin/main.exe check -j $(JOBS) _build/$@/proof.ndjson
 
+.PHONY: native-ordering
+native-ordering: build
+	sh tools/prelude.sh Ord.compare instOrdNat Ordering.then > _build/ordering-prelude.ndjson
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude _build/ordering-prelude.ndjson proofs/Ordering.lean
+
 .PHONY: prove-kernel
 prove-kernel: build
 	sh tools/kernel.sh > _build/kernel.ndjson.tmp

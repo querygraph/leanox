@@ -121,6 +121,7 @@ let index_one env d =
     | _ -> env in
   (* Init exports these aliases, which the kernel interchange omits. *)
   let env = match d.name with
+    | "Ord.compare" -> {env with aliases=Names.add "compare" [d.name] env.aliases}
     | "Decidable.isFalse" -> {env with aliases=Names.add "isFalse" [d.name] env.aliases}
     | "Decidable.isTrue" -> {env with aliases=Names.add "isTrue" [d.name] env.aliases}
     | "Bool.true" -> {env with aliases=Names.add "true" [d.name] env.aliases}
