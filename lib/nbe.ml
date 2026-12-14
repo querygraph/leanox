@@ -383,12 +383,8 @@ let[@inline] arg w v i = Ints.get w.spine (vb w v + i)
    arguments in stack slots first to stop-1. *)
 let intern_app w f first stop =
   let n = stop - first in
-  let h = ref 0 and opened = ref (is_open w f) in
-  for i = first to stop - 1 do
-    let x = Ints.get w.stack i in
-    h := roll !h x;
-    if is_open w x then opened := true
-  done;
+  let h = ref 0 in
+  for i = first to stop - 1 do h := roll !h (Ints.get w.stack i) done;
   let tab = w.vtab and vals = w.vals and spine = w.spine in
   let mask = Ints.length tab - 1 in
   let i = ref (mix (vapp lor (f lsl 4)) n !h land mask) and found = ref (-1) in
@@ -411,6 +407,10 @@ let intern_app w f first stop =
     end
   do () done;
   if !found >= 0 then !found else begin
+    (* Whether it mentions a free variable is read only for a new
+       value: most applications are found. *)
+    let opened = ref (is_open w f) in
+    for j = first to stop - 1 do if is_open w (Ints.get w.stack j) then opened := true done;
     let start = (get_nspine w) in
     if start + n > Ints.length w.spine then w.spine <- Ints.grow w.spine n 0;
     for j = 0 to n - 1 do Ints.set w.spine (start + j) w.stack.%(first + j) done;
@@ -517,12 +517,8 @@ let frame_at w n =
   if n = 0 then 0 else begin
     let start = (get_nslots w) - n in
     let slots = w.slots in
-    let h = ref 0 and opened = ref false in
-    for j = start to start + n - 1 do
-      let x = Ints.get slots j in
-      h := roll30 !h x;
-      if is_open w x then opened := true
-    done;
+    let h = ref 0 in
+    for j = start to start + n - 1 do h := roll30 !h (Ints.get slots j) done;
     let h = !h in
     let tab = w.etab and envs = w.envs in
     let mask = Ints.length tab - 1 in
@@ -546,7 +542,11 @@ let frame_at w n =
       end
     do () done;
     if !found >= 0 then begin set_nslots w (start); !found end
-    else add_env w !i 0 start n (2 lor (if !opened then 1 else 0)) h
+    else begin
+      let opened = ref false in
+      for j = start to start + n - 1 do if is_open w (Ints.get slots j) then opened := true done;
+      add_env w !i 0 start n (2 lor (if !opened then 1 else 0)) h
+    end
   end
 
 let[@inline] slot_room w n =
