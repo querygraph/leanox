@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · The gap is uniform per operation
+
+Per declaration against slean on all of Lean, one domain (LEANOX_SLOWEST=300000, now in microseconds; slean needs a temporary SLEAN_SLOWEST in slean-kcheck/src/olean_check.rs, where the count is fixed at 10): the ratio is about 1.5x at every size, from declarations under 10 µs (0.85s vs 0.46s over 131k) to those over 10 ms (0.90s vs 0.54s). There is no time outside declarations (scheduling wall 10.03s, summed 9.96s). Inductive blocks are faster here (our old path 0.42s, slean's reference checker 0.73s), so porting recursors to Nbe is for the architecture, not the gap.
+
+Line-level profile: `xcrun xctrace record --template 'Time Profiler' --launch -- main.exe ...`, export the time-profile table, take each backtrace's first frame, and symbolise with `atos -l` (slide = return address in _main at the stack bottom - 0x10 - nm _main). A quarter of samples are on Ints.get loads spread over eval, infer and the environment code: no single hotspot.
+
+Tried and dropped: immutable record fields (flambda2 then reuses the field load but still reloads the Bigarray data pointer), evaluation/inference caches at 2^14/2^13 and 2^18/2^17 (no clear change), flambda2 inlining limits.
+
 ## 2026-12-14 · Same work as slean, more instructions per operation
 
 Commit "Inline environment lookup and push, value interning and table lookup": Lean.olean on one domain 108.5G to 105.4G instructions.
