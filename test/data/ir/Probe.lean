@@ -141,3 +141,28 @@ public def signedWords (n : Nat) : String :=
                a8.toISize.toInt, az.toInt8.toInt, a64.toInt16.toInt]
   s!"{s8.map (·.toInt)} {s16.map (·.toInt)} {s32.map (·.toInt)} {s64.map (·.toInt)} " ++
   s!"{sz.map (·.toInt)} {cmp} {conv} {a8.toFloat} {a64.toFloat} {a32.toNatClampNeg}"
+
+/-- Floats compared by their bits: single-precision arithmetic, conversions
+both ways, integers past 2^53, IEEE minimum and maximum with NaN and signed
+zeros, frExp, scaleB, fma, and saturating conversions to signed words. -/
+public def floats (n : Nat) : String :=
+  let x : Float := n.toFloat / 7 - 3
+  let y : Float := 1 / (n.toFloat - 41)
+  let a : Float32 := n.toFloat32 / 7 - 3
+  let b : Float32 := Float32.sqrt (n.toFloat32 + 2)
+  let big := 2 ^ 60 + 2 ^ 36 + n
+  let nan : Float := 0 / 0
+  let z : Float := -0.0 * n.toFloat
+  let bits32 := [a + b, a - b, a * b, a / b, b.sqrt, -a, a.abs, (n.toFloat32),
+                 Float32.ofNat big, Float32.ofInt (-(big : Int)), x.toFloat32,
+                 Float32.minimum a b, Float32.maximum a b, a.scaleB (n - 30 : Int),
+                 Float32.fma a b a].map (·.toBits)
+  let bits64 := [Float.minimum x nan, Float.minimumNumber x nan, Float.maximum z 0,
+                 Float.minimum z 0, Float.ofNat big, x.scaleB (n : Int), y,
+                 Float.fma x y x, a.toFloat, (Float.ofInt (-(big : Int)))].map (·.toBits)
+  let frex := (x.frExp.1.toBits, x.frExp.2)
+  let ints := [x.toInt8.toInt, (x * 1000).toInt8.toInt, (x * -1000).toInt16.toInt,
+               nan.toInt32.toInt, (x * 1e30).toInt64.toInt, (y * 1e9).toISize.toInt,
+               a.toInt8.toInt, (a * 1e20).toInt32.toInt]
+  let words := [(x * 100).toUInt8.toNat, (a * 300).toUInt16.toNat, nan.toUInt64.toNat]
+  s!"{bits32} {bits64} {frex} {ints} {words} {decide (a < b)} {a == b} {a.isNaN} {(a/0).isInf}"
