@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Benchmark 4; operation counts against slean; compiler flags
+
+ed1041e: chart rerun with Nbe2 (iCloud slean-vs-leanox-4.png). One domain against slean: Init 4.83s/3.38s (1.43x), Std 7.04s/5.75s (1.22x), Lean 10.94s/9.20s (1.19x); eight: Init 1.02/1.13, Std 1.57/1.88, Lean 2.51/2.89 (the machine was busier than for chart 3, slean included).
+
+Init, one domain, counts: evaluations 52.6M (slean 44.7M), misses 13.7M (14.7M), new values 8.6M (6.75M), environments 11.3M (10.7M with frames), inferences 9.0M (12.3M), comparisons 2.43M (2.69M), unfoldings 1.95M (1.25M). The extra unfoldings are what slean's derived rules save; with them off its counts match ours (FASTER.md), so the gap is cost per operation.
+
+Compiler flags on the leanox library, Init one domain, instructions: -O3 43.15G; -O3 -unsafe 42.74G (-1%, not worth losing bounds checks in the kernel); -inline 400 43.19G; flambda2 inline-large-function-size 400, max-depth 3: 43.17G.
+
 ## 2026-12-14 · Evaluation cache size at one domain
 
 Nbe2, Std, one domain: evaluation cache 2^16, 2^17, 2^18 entries give 68.85G, 68.67G, 68.54G instructions, but 2^18 is slower in cycles (4 interleaved runs: 22.25-22.57G at 2^16, 22.96-24.41G at 2^18). Kept 2^16.
