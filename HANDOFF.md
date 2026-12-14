@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Evaluations by kind against slean
+
+Std, one domain, evaluations by term kind (ours, then slean with derived rules, then slean without: SLEAN_HOT=4000000000 in the target-stats2 build): const 27.1M / 26.8M / 28.6M, app 32.0M / 31.4M / 33.5M, lam 8.5M / 4.1M / 5.1M, pi 5.5M / 2.8M / 2.8M, sort 5.1M / 3.7M / 3.7M. Without derived rules slean unfolds 2.38M times (ours 2.49M), so they account for the unfold gap, not for the closures. Sampled call stacks: our extra lambdas are arguments evaluated in bodies after beta reduction; our extra Pis come from check_chain evaluating domains to check arguments and evaluating the type at shared prefixes (prefix_type). Disabling the prefix-type cache: instructions and time unchanged (99.6G vs 100.0-100.7G), so it was left in.
+
 ## 2026-12-14 · Inference caches keyed by mode
 
 Commit "Keep inference results by mode instead of clearing them at each switch": `start` cleared the inference caches whenever a declaration's safety differed from the previous one's, 6,711 times on Lean.olean. The mode is now in the key (`ikey`: scope shifted left two, or the mode). About 1% fewer instructions. The test "safe mentions unsafe" changed safety marks under a live worker; it now uses a fresh worker for the marked store, keeping its point (memory from an unsafe declaration must not let a safe one through).
