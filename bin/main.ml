@@ -90,7 +90,7 @@ let main () =
     action env
   in
   let binary file = Filename.check_suffix file ".olean" in
-  let standalone ?(export=false) file action =
+  let standalone ?(export=false) ?(display=false) file action =
     let project = Project.load ~jobs ?root:!root ~includes file in
     Option.iter (fun path ->
       if Sys.file_exists path then begin
@@ -104,9 +104,11 @@ let main () =
       Option.iter (fun output ->
         if Sys.file_exists output && Unix.realpath output = Unix.realpath path then
           failwith "refusing to overwrite an input module") !output in
-    let env = Native.elaborate ~jobs ~fuel ?prelude:!prelude ~includes ~roots:prelude_roots ~protect project in
+    let messages = Dynarray.create () in
+    let env = Native.elaborate ~on_eval:(Dynarray.add_last messages) ~jobs ~fuel ?prelude:!prelude ~includes ~roots:prelude_roots ~protect project in
     if !oracle then Frontend.compare_source ~jobs ~inputs:!inputs project;
     run file "environment position" env;
+    if display then Dynarray.iter print_endline messages;
     emit ~export env;
     action env
   in
@@ -160,7 +162,7 @@ let main () =
   | "export"::file::roots when binary file -> compiled_module ~export:true file roots ignore
   | ["check";file] -> exported file ignore file
   | ["export";file] -> standalone ~export:true file ignore
-  | ["native";file] -> standalone file ignore
+  | ["native";file] -> standalone ~display:true file ignore
   | ["serve";file] -> Serve.run ~jobs ~fuel ~includes ~roots:prelude_roots ~oracle:!oracle ~no_axioms:!no_axioms
       ?root:!root ?prelude:!prelude file
   | "verify"::file::roots -> Frontend.with_source ~jobs file roots (exported file ignore)

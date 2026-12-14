@@ -208,7 +208,7 @@ let character s =
 let successors st u s =
   if not (number s) then error st "expected a universe offset";
   let n = int_of_string s in
-  if n > 10000 then error st "universe too large";
+  if n < 0 || n > 10000 then error st "universe too large";
   let rec go n u = if n = 0 then u else go (n-1) (Level.Succ u) in go n u
 
 let rec level st =
@@ -283,7 +283,7 @@ let rec pattern st =
   else if eat st "+" then begin
     if not (number (peek st)) then error st "expected a natural offset";
     let n = int_of_string (pop st) in
-    if n > 4096 then error st "pattern offset too large";
+    if n < 0 || n > 4096 then error st "pattern offset too large";
     let rec succ n p = if n = 0 then p else succ (n-1) (Pattern ("Nat.succ",[p])) in
     succ n p
   end
@@ -523,6 +523,11 @@ let rec term st =
       let bs = binders ~kinds st false in
       if not (eat st "→") then need st "->";
       pis ~kinds:(List.rev !kinds) bs (term st)
+  | "show" ->
+      ignore (pop st);
+      let ty = term st in
+      need st "from";
+      Typed (term st,ty)
   | "return" -> ignore (pop st); do_return st
   | "nomatch" -> ignore (pop st); Match (true,[term st],[])
   | "do" -> ignore (pop st); expand_do (do_statements st)
@@ -1076,7 +1081,7 @@ and binary ?first st min_prec =
     | "do" | "fun" | "λ" -> Apply (f,term st)
     | "·" when st.dots<>None -> app (Apply (f,argument ()))
     | "∈" | "∉" | "∣" | "∘" | "←" | "<-" | "×" | "×'" | "⊕" | "⊕'" | "→" | "->" | "with" | "generalizing" | "in" | "where" | "inductive" | "end"
-    | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "⦄" | "▸" | "·" | "then" | "else" -> f
+    | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "⦄" | "▸" | "·" | "then" | "else" | "from" -> f
     | s when s = "(" || s = "{" || s = "[" || s = "#[" || s = "." || s = "@" || s = "?_" || literal s || ident s || number s -> app (Apply (f,argument ()))
     | _ -> f
   in more (match first with Some lhs -> lhs | None -> app (argument ()))
@@ -1605,6 +1610,17 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
   let scope = Scope.empty in
   let line = (current st).line in
   let cmd = match peek st with
+    | "#" ->
+        ignore (pop st);
+        if not (adjacent st) then error st "expected #eval";
+        need st "eval";
+        if visibility<>None || protected_ || expose || match_pattern ||
+           simp_attr<>None || inline_attr<>None then error st "modifier on #eval";
+        let value = Some (term st) in
+        {scope;visibility=Some false;protected_;match_pattern;documented;expose;
+         simp_attr;auxiliaries=helper_names value;abbrev=false;inline_attr;
+         noncomputable=false;kind="#eval";name="$eval" ^ string_of_int st.pos;
+         line;params=[];binders=[];ty=None;value;inductives=[]}
     | "structure" | "class" | "inductive" | "mutual" ->
         let mutual = eat st "mutual" in
         let kind = if mutual then "inductive" else peek st in
@@ -1677,6 +1693,7 @@ let boundaries tokens first =
     let start () = starts := (if t.text="" then i else modifiers i) :: !starts in
     if i >= first then match t.text with
     | "" -> start ()
+    | "#" when not !mutual && i+1 < Iarray.length tokens && at (i+1)="eval" -> start ()
     | "mutual" when not !mutual -> start (); mutual := true
     | "end" when !mutual -> mutual := false
     | "def" when i > 0 && (Iarray.get tokens (i-1)).text = "noncomputable" -> ()

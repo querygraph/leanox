@@ -1596,9 +1596,10 @@ let cached_command ~support cache path j env (cmd:Parser.command) vs line run =
         | _ -> output in
       output,Some (key,{syntax;support;locals=vs;reads;output},false)
 
-let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
+let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (project:Project.t) =
   let sources = project.sources in
   let n = Iarray.length sources in
+  let evaluations = ref [] in
   let states = Array.init n (fun i ->
     {env=Imports.empty;exported=None;private_imports=[];included=Modules.empty;binaries=Imports.Seen.empty;aliases=[];public_aliases=[];commands=[: :];contexts=[||];batches=Dynarray.create ();added=[||];
      waiting=List.length (Iarray.get sources i).imports;users=[]}) in
@@ -1702,13 +1703,27 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
                 | Some iface when cmd.scope.public -> iface
                 | _ -> env in
               Some (No_confusion.support ~gen_ctor_idx:cmd.scope.gen_ctor_idx ~mutual:(rest<>[]) view) in
-        let run env = run_command ~support ~origin ~fuel ~base:base.last_id ~count env cmd vs index line in
+        let evaluating = cmd.kind="#eval" in
+        let run env =
+          let cmd = if evaluating then {cmd with kind="def"} else cmd in
+          run_command ~support ~origin ~fuel ~base:base.last_id ~count env cmd vs index line in
         let output,saved =
           try match cache with
+            | _ when evaluating -> run env None,None
             | None -> run env None,None
             | Some cache -> cached_command ~support cache path j env cmd vs line run
-          with Failure msg -> fail "%s:%d: %s: %s" path cmd.line cmd.name msg
+          with Failure msg -> fail "%s:%d: %s: %s" path cmd.line
+            (if evaluating then "#eval" else cmd.name) msg
         in
+        (* Evaluate in the same dependency layer as a definition. The
+           temporary declaration and helpers never enter the module. *)
+        let output,message = if not evaluating then output,None else
+          try
+            let local = extend env output.declarations in
+            List.iter (Kernel.check_decl ~required:Names.empty ~fuel local) output.declarations;
+            let text = Eval_command.run ~fuel local (Names.find cmd.name local.names) in
+            {output with declarations=[]},Some text
+          with Failure msg -> fail "%s:%d: #eval: %s" path cmd.line msg in
         let cmd = if Parser.anonymous cmd then
             {cmd with name=(List.hd (List.rev output.declarations)).name} else cmd in
         (* Conversion in an importer cannot see a hidden body. Check
@@ -1727,8 +1742,9 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
                 verify iface ds;
                 ds
               with Failure msg -> fail "%s:%d: %s: %s" path cmd.line cmd.name msg) in
-        i,j,cmd,output,public,saved) in
-      Iarray.iter (fun (i,j,cmd,output,public,saved) ->
+        i,j,cmd,output,public,saved,message) in
+      Iarray.iter (fun (i,j,cmd,output,public,saved,message) ->
+        if i=n-1 then Option.iter (fun text -> evaluations := (j,text)::!evaluations) message;
         (match cache,saved with
          | Some cache,Some (key,entry,hit) ->
              Hashtbl.add cache.current key entry;
@@ -1744,6 +1760,7 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
       List.iter (fun (i,k) -> advance i (k+1)) wave
     done in
   Parallel.with_pool process;
+  List.sort compare !evaluations |> List.iter (fun (_,text) -> on_eval text);
   Option.iter (fun save ->
     Array.iteri (fun i state -> save i state.env state.exported state.commands state.added state.aliases state.public_aliases) states) capture;
   let added = Dynarray.create () in
@@ -1765,10 +1782,10 @@ let build ~jobs ~fuel ?cache ?capture ~(base:Imports.t) (project:Project.t) =
     {env with decls;names=full.names;last_id}
   end else {env with decls;last_id=max base.last_id env.last_id}
 
-let elaborate ~jobs ~fuel ?prelude ?includes ?roots ?capture ?on_binary ?(protect=ignore) project =
+let elaborate ~jobs ~fuel ?prelude ?includes ?roots ?capture ?on_eval ?on_binary ?(protect=ignore) project =
   let key,decode = Imports.prepare ~jobs ?on_binary ?includes ?roots prelude project in
   List.iter (fun (path,_) -> protect path) key.files;
-  build ~jobs ~fuel ?capture ~base:(decode ()) project
+  build ~jobs ~fuel ?capture ?on_eval ~base:(decode ()) project
 
 let file ~jobs ~fuel ?prelude ?root ?includes ?roots path =
   elaborate ~jobs ~fuel ?prelude ?includes ?roots (Project.load ~jobs ?root ?includes path)

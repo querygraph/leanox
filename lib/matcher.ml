@@ -87,7 +87,7 @@ let recursive_call ?receiver c call elab args =
     mk c (App (f,elab dom a))) (apps c.a ih (List.map arg call.changing)) rest
 
 type action = Bind of string | Split of string * Parser.pattern list
-            | Compare of [ `String of string | `Char of int ]
+            | Compare of [ `String of string | `Char of int | `Nat of Z.t ]
 
 (* Expand a name to its constructor spine so a literal can share cases
    with explicit str, num and anonymous patterns in the same column. *)
@@ -250,11 +250,23 @@ let compile ~scope ?(forced=[]) ?(fixed=[]) ?(generalizing=true) ?(induction=fal
         leaf (row.bindings @ ctx) call expected row.rhs
     | _,major::tail ->
         let ty,parent,us,names,args = family c major in
+        (* A literal may have hundreds of bits. When a Nat column
+           contains a large literal, use checked equality for all its
+           numeric keys, without building a successor chain. *)
+        let rec large = function
+          | Parser.Alias (_,p) -> large p
+          | Parser.Pattern (s,[]) when Parser.number s ->
+              Z.gt (Z.of_string s) (Z.of_int 4096)
+          | _ -> false in
+        let numeric = parent="Nat" && not induction &&
+          List.exists (fun row -> match row.patterns with p::_ -> large p | [] -> false) rows in
         let actions = List.map (fun row ->
           match row.patterns with
           | p::ps ->
               let rec peel row = function
                 | Parser.Alias (name,sub) -> peel (bind row name major) sub
+                | Parser.Pattern (s,[]) when numeric && Parser.number s ->
+                    Compare (`Nat (Z.of_string s)),{row with patterns=ps}
                 | p -> inspect ~scope ~induction c ty parent names p,{row with patterns=ps} in
               peel row p
           | [] -> fail "missing pattern") rows in
@@ -273,6 +285,7 @@ let compile ~scope ?(forced=[]) ?(fixed=[]) ?(generalizing=true) ?(induction=fal
           let u = sort c (infer c true expected) in
           List.fold_right (fun key otherwise ->
             let value,eq = match key with
+              | `Nat n -> nat c n,"Nat.decEq"
               | `String s -> mk c (Str s),"String.decEq"
               | `Char i -> Recursor.app c "Char.ofNat" [] [nat c (Z.of_int i)],"instDecidableEqChar" in
             let p = Recursor.app c "Eq" [Level.Succ Zero] [ty;major;value] in

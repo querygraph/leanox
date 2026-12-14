@@ -563,6 +563,28 @@ leanchecker --from-export _build/lean.ndjson
 
 See [measurements](BENCHMARKS.md) and [implementation notes](ARCHITECTURE.md). The template revision is [slean b88a41d](https://github.com/vjeux/slean/tree/b88a41db64449c185dfcbd6ad9344b8466340dfc). See [NOTICE](NOTICE) for source and fixture attribution.
 
+### Native evaluation
+
+`leanox native File.lean` evaluates closed, pure `#eval` expressions in the
+same parallel dependency layers as definitions. It prints entry-file results
+in source order after the kernel check. Temporary definitions stay out of
+exports. For example, the following prints `42` and then `(true, 255)`.
+
+```lean
+def double (n : Nat) := n + n
+#eval show Nat from double 21
+#eval (true, 0xff)
+```
+
+The evaluator reduces terms with kernel fuel. Its built-in printers cover
+natural and signed integers, unsigned machine integers, bit vectors, finite
+indices, strings, booleans, unit, products, lists, arrays and options when
+the relevant definitions are available. It uses the host word size for
+`USize` during evaluation only. General `Repr` instances, exact line wrapping
+for arbitrary nested data, metaprogram execution and IO remain open.
+Unsupported results produce a diagnostic. `--oracle` checks acceptance.
+Compare stdout separately to verify printed values.
+
 ### Probing the slean frontend fixtures
 
 Run this on a trusted checkout. The optional `--oracle` invokes standard Lean on
@@ -580,6 +602,16 @@ accepted files tested Verso docstrings with invalid embedded code. Standard
 Lean rejected both. Some fixtures deliberately trigger diagnostics, so these
 counts measure where parsing and elaboration stop. Checking expected messages
 and evaluation output remains separate work.
+
+With native `#eval`, the default probe still produces 450 diagnostics.
+Of the original 257 files, 139 now report a missing Lean import. The probe
+does not supply the installed Lean library search path.
+
+For an exact output comparison on the unchanged slean big-number fixture,
+run `sh tools/check_big_nat.sh` after the checkout above. This builds an
+expanded Init prelude with two axioms and compares stdout at one and four
+domains against standard Lean. It exercises large numeral patterns, literals,
+arithmetic, shifts, casts and tuple formatting.
 
 ### Lean Kernel Arena
 
