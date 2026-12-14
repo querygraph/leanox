@@ -487,7 +487,9 @@ Leanox compares built-in natural operations, literal representations and their c
 - [Simplification.lean](proofs/Simplification.lean) proves the two transport rules for an arbitrary predicate using `Eq.rec`. The examples use nested rules, local assumptions, ordered commutativity and a conditional rule that infers the contents of an `Option`. Both kernels check the generated equality transports with zero axioms.
 - [Kernel.lean](proofs/Kernel.lean) proves positivity and preservation of evaluation by the universe simplifier's `imax` rule. It also proves agreement and cancellation for natural number offsets sharing a common base. Run `make prove-kernel JOBS=8` to elaborate it in OxCaml and check the result in both kernels. The compiled test compares 1,600 structural simplifications with `Level.imax` and checks 6,400 evaluations against the unsimplified expression.
 
-The native frontend handles all 38 files in [proofs](proofs). Five proofs use opt-in extensions to the bundled prelude. The imported library lemmas for `Kernel.lean` depend on `propext`. Those for `Scheduler.lean`, `Loops.lean` and `Interpolation.lean` depend on `propext` and `Quot.sound`. The slice lemmas used by `ArrayChunks.lean` additionally depend on `Classical.choice`. The remaining proofs use the axiom-free bundled prelude. `make oracle` checks the sources with Lean and replays the exports with both kernels. The proofs do not establish that the OxCaml code implements the model, that the runtime is race-free, or that the kernel is sound.
+The native frontend handles 38 of the 42 files in [proofs](proofs). Five proofs use opt-in extensions to the bundled prelude. The imported library lemmas for `Kernel.lean` depend on `propext`. Those for `Scheduler.lean`, `Loops.lean` and `Interpolation.lean` depend on `propext` and `Quot.sound`. The slice lemmas used by `ArrayChunks.lean` additionally depend on `Classical.choice`. The remaining 33 native proofs use the axiom-free bundled prelude. `make oracle` checks the sources with Lean and replays the exports with both kernels. The proofs do not establish that the OxCaml code implements the model, that the runtime is race-free, or that the kernel is sound.
+
+Four additional files cover [list operations](proofs/ListLookup.lean), [function squaring](proofs/FunctionSquare.lean), [ordering](proofs/Ordering.lean) and [finite decisions](proofs/FiniteDecision.lean). Run `make -j 2 prove-reductions JOBS=4` to elaborate these with standard Lean and replay their exported declarations through the LeanOx checker. These proofs establish equations used by the reductions. They leave verification of the OxCaml implementation open.
 
 ## Reproduction
 
@@ -568,4 +570,7 @@ make arena
 # Optional larger exports, with the timeouts from the pinned Arena tests
 (cd _ref/arena && uv run lka.py build-test init-prelude init std)
 python3 tools/arena.py _ref/arena _build/default/bin/main.exe --suite core -j 6
+# Optional performance suite
+(cd _ref/arena && uv run lka.py build-test 'perf/*')
+python3 tools/arena.py _ref/arena _build/default/bin/main.exe --suite perf -j 3
 ```

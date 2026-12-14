@@ -189,7 +189,18 @@ let () =
   require (not (eq (branch f t guard) (branch f t other))) "different guards";
   require (not (eq (branch f t guard) (branch f f guard))) "different branches";
   require (eq (branch f t t) (branch t f f)) "different guards with equal values";
+  for n = 0 to 9 do
+    let ty = apps c.a (constant "Fin") [lit n] in
+    let domain = Type_checker.finite_domain c n in
+    require (Array.length domain = n) "finite domain size";
+    Array.iteri (fun i x ->
+      Type_checker.expect c x ty;
+      require (eq (mk (Proj ("Fin",0,x))) (lit i)) "finite domain order") domain
+  done;
   let appended = poly "List.concat" [xs;lit 11] in
+  let get_default i = poly "List.getD" [appended;lit i;lit 42] in
+  check_result (get_default 2) nat (lit 11);
+  check_result (get_default 3) nat (lit 42);
   let optional xs n = poly "List.get?Internal" [xs;lit n] in
   require (eq (optional appended 2) (poly "Option.some" [lit 11])) "appended value";
   require (eq (optional appended 3) (poly "Option.none" [])) "optional past end";

@@ -100,15 +100,17 @@ prove-scheduler: build
 	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude _build/scheduler.ndjson proofs/Scheduler.lean
 
 # Check each equation with Lean before replaying its declaration closure.
-.PHONY: prove-list-lookup prove-function-square prove-ordering prove-reductions
-prove-reductions: prove-list-lookup prove-function-square prove-ordering
+.PHONY: prove-list-lookup prove-function-square prove-ordering prove-finite prove-reductions
+prove-reductions: prove-list-lookup prove-function-square prove-ordering prove-finite
 prove-list-lookup: PROOF = ListLookup
 prove-list-lookup: THEOREM = Leanox.lookup_prefix Leanox.update_prefix Leanox.last_digit
 prove-function-square: PROOF = FunctionSquare
 prove-function-square: THEOREM = Leanox.square_translation
 prove-ordering: PROOF = Ordering
 prove-ordering: THEOREM = Leanox.compare_nat Leanox.ordering_then Leanox.conditional
-prove-list-lookup prove-function-square prove-ordering: build
+prove-finite: PROOF = FiniteDecision
+prove-finite: THEOREM = Leanox.finite_decision Leanox.finite_equality Leanox.indexed_default Leanox.empty_domain Leanox.last_counterexample Leanox.nested_domain Leanox.wrapped_decision
+prove-list-lookup prove-function-square prove-ordering prove-finite: build
 	mkdir -p _build/$@
 	lean -o _build/$@/$(PROOF).olean proofs/$(PROOF).lean
 	LEAN_PATH=_build/$@ "$$(lean --print-prefix)/bin/leanexport" $(PROOF) -- $(THEOREM) > _build/$@/proof.ndjson

@@ -125,6 +125,20 @@ let nested_scope e = match e.node with
   | Lam _ | Pi _ | Let _ | App (_, {node=(Lam _|Pi _|Let _);_}) -> true
   | _ -> false
 
+(* Cache a small domain per bound for one decision. The proof of i < n
+   starts at i+1 ≤ i+1 and steps up to n. The caller bounds the quadratic
+   proof construction and falls back to Lean for larger domains. *)
+let finite_domain c n =
+  Array.init n (fun i ->
+    let num i = nat c (Z.of_int i) in
+    let lo = num (i+1) in
+    let proof = ref (apps c.a (const c "Nat.le.refl") [lo]) in
+    for j = i+1 to n-1 do
+      tick c;
+      proof := apps c.a (const c "Nat.le.step") [lo;num j;!proof]
+    done;
+    apps c.a (const c "Fin.mk") [num n;num i;!proof])
+
 let rec whnf c e =
   match e.node with
   | Pi _ | Lam _ | Sort _ | Nat _ | Str _ | Bound _ -> e
@@ -167,6 +181,45 @@ and squared_translation c args =
        | _ -> None)
   | _ -> None
 
+(* Evaluate only the decision bit of a pinned chain of finite universal
+   quantifiers ending in the standard Fin equality. Keep the actual
+   decision lambdas, including all user operations, in the computation. *)
+and finite_decision c decision =
+  let rec supported d =
+    match spine d with
+    | {node=Const ("Nat.decidableForallFin",[]);_},[_;_;{node=Lam (_,body);_}] ->
+        supported body
+    | {node=Const ("instDecidableEqFin",[]);_},[_;_;_] -> true
+    | _ -> false in
+  match (fst (spine decision)).node with
+  | Const ("Nat.decidableForallFin",[]) when supported decision ->
+      List.iter (fun name -> ignore (lookup c name))
+        ["Nat.decidableForallFin";"instDecidableEqFin";"Nat.le.refl";"Nat.le.step";"Fin.mk"];
+      let domains = Hashtbl.create 4 in
+      let domain n = memo domains n (fun () -> finite_domain c n) in
+      let value x = (whnf c (mk c (Proj ("Fin",0,x)))).node in
+      let rec evaluate d =
+        tick c;
+        match spine d with
+        | {node=Const ("Nat.decidableForallFin",[]);_},[bound;_;pred] ->
+            (match (whnf c bound).node with
+             | Nat n when Z.sign n >= 0 && Z.compare n (Z.of_int 128) <= 0 ->
+                 let xs = domain (Z.to_int n) in
+                 let rec loop i =
+                   if i = Array.length xs then Some true else
+                   match evaluate (beta c.a pred [xs.(i)]) with
+                   | Some true -> loop (i+1)
+                   | result -> result
+                 in loop 0
+             | _ -> None)
+        | {node=Const ("instDecidableEqFin",[]);_},[_;x;y] ->
+            (match value x,value y with
+             | Nat a,Nat b -> Some (Z.equal a b)
+             | _ -> None)
+        | _ -> None in
+      evaluate decision
+  | _ -> None
+
 (* Conversion can stop immediately after a recursor selects a branch.
    Only full weak head reductions may populate c.reduced. *)
 and reduce_head c e finish =
@@ -181,16 +234,20 @@ and reduce_head c e finish =
       | Let (_,v,b),_ -> resume (inst c.a b v) args
       | Lam _,_::_ -> finish (reduce_beta c h args)
       | Proj (s,i,x),_ ->
-          let v = whnf c x in
-          let v = match v.node with Str s -> whnf c (string_view c s) | _ -> v in
-          let ctor,fields = spine v in
-          (match ctor.node with
-           | Const (name,_) ->
-               (match (lookup c name).kind with
-                | Constructor k when k.parent = s && i < k.fields ->
-                    resume (List.nth fields (k.params+i)) args
-                | _ -> e)
-           | _ -> e)
+          let bit = if s = "Decidable" && i = 0 && args = [] then finite_decision c x else None in
+          (match bit with
+           | Some b -> const c (if b then "Bool.true" else "Bool.false")
+           | None ->
+               let v = whnf c x in
+               let v = match v.node with Str s -> whnf c (string_view c s) | _ -> v in
+               let ctor,fields = spine v in
+               (match ctor.node with
+                | Const (name,_) ->
+                    (match (lookup c name).kind with
+                     | Constructor k when k.parent = s && i < k.fields ->
+                         resume (List.nth fields (k.params+i)) args
+                     | _ -> e)
+                | _ -> e))
       | Const (name,us),_ ->
           let d = lookup c name in
           let unfold () = match d.kind with
@@ -326,6 +383,7 @@ and reduce_head c e finish =
                      | Const ("Bool.true",[]) -> resume yes rest
                      | Const ("Bool.false",[]) -> resume no rest
                      | _ -> unfold ())
+                | "List.getD",_::xs::i::_::rest -> index xs i (fun x -> resume x rest)
                 | "List.get!Internal",_::_::xs::i::rest -> index xs i (fun x -> resume x rest)
                 | "List.get?Internal",[ty;xs;i] ->
                     index xs i (fun x -> resume (mk c (Const ("Option.some",us))) [ty;x])
