@@ -12,7 +12,7 @@ let[@inline] index t a b c =
   (h lxor (h lsr 31)) land t.mask
 
 (* The value stored under the key, or -1. *)
-let find t a b c =
+let[@inline] find t a b c =
   let slots = t.slots and mask = t.mask in
   let i = ref (index t a b c) and result = ref (-2) in
   while !result = -2 do

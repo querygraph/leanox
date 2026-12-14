@@ -332,7 +332,7 @@ let add_value w slot t a b c opened =
   end;
   id
 
-let intern w t a b c opened =
+let[@inline] intern w t a b c opened =
   let tab = w.vtab and vals = w.vals in
   let mask = Ints.length tab - 1 in
   let i = ref (mix (t lor (a lsl 4)) b c land mask) and found = ref (-1) in
@@ -490,7 +490,7 @@ let add_env w slot tail head len marks base =
   end;
   id
 
-let lookup w env i =
+let[@inline] lookup w env i =
   let envs = w.envs in
   let q = env_width * env in
   let marks = Ints.get envs (q+3) in
@@ -551,7 +551,7 @@ let[@inline] slot_room w n =
   if (get_nslots w) + n > Ints.length w.slots then w.slots <- Ints.grow w.slots n 0
 
 (* One more variable. *)
-let push w env v =
+let[@inline] push w env v =
   let tab = w.etab and envs = w.envs in
   let mask = Ints.length tab - 1 in
   let i = ref (mix v env 1 land mask) and found = ref (-1) in
