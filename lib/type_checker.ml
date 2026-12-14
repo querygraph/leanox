@@ -128,17 +128,21 @@ let rec whnf c e =
   match e.node with
   | Pi _ | Lam _ | Sort _ | Nat _ | Str _ | Bound _ -> e
   | Local _ when c.local_defs=None -> e
-  | _ -> memo_id c.reduced e.id (fun () ->
+  | _ -> memo_id c.reduced e.id (fun () -> reduce_head c e (whnf c))
+
+(* Conversion can stop immediately after a recursor selects a branch.
+   Only full weak head reductions may populate c.reduced. *)
+and reduce_head c e finish =
       tick c;
       let h,args = spine e in
-      let resume head rest = whnf c (beta c.a head rest) in
+      let resume head rest = finish (beta c.a head rest) in
       match h.node,args with
       | Local _,_ ->
           (match Option.bind c.local_defs (fun defs -> Ids.find_opt defs h.id) with
            | Some value -> resume value args
            | None -> e)
       | Let (_,v,b),_ -> resume (inst c.a b v) args
-      | Lam _,_::_ -> whnf c (reduce_beta c h args)
+      | Lam _,_::_ -> finish (reduce_beta c h args)
       | Proj (s,i,x),_ ->
           let v = whnf c x in
           let v = match v.node with Str s -> whnf c (string_view c s) | _ -> v in
@@ -243,7 +247,7 @@ let rec whnf c e =
                               | _ -> unfold ())
                          | _ -> unfold ())
                 | _ -> unfold ()))
-      | _ -> e)
+      | _ -> e
 
 and sort c ty =
   match (whnf c ty).node with
@@ -478,12 +482,27 @@ and defeq c a b =
           let d = lookup c name in
           (match d.kind with
            | Definition (rank,body) ->
+               let rank = match name with "ite" | "dite" -> max_int | _ -> rank in
                Some (rank,fun () -> beta c.a (apply_levels c d us body) args)
+           | Recursor r when List.length args > r.prefix + r.indices ->
+               (* An arbitrary major may itself be a large recursive
+                  program. Only inspect exposed constructors or decide
+                  a conditional here. Normal reduction handles the rest. *)
+               let major = List.nth args (r.prefix + r.indices) in
+               let ready = match (fst (spine major)).node with
+                 | Const (s,_) -> List.exists (fun rule -> rule.ctor = s) r.rules
+                 | _ -> false in
+               if ready || name = "Bool.rec" then
+                 let result = reduce_head c t Fun.id in
+                 if result == t then None else Some (max_int,fun () -> result)
+               else None
            | _ -> None)
       | _ -> None
     in
     let rec align n x y =
       if n = 0 then false else
+      (* Recursor steps already charge reduce_head. The local depth
+         limit also bounds chains of plain delta/projection steps. *)
       let continue x y = congruent x y || align (n-1) x y in
       match step x,step y with
       | None,None -> false
@@ -496,15 +515,28 @@ and defeq c a b =
     in
     (* A speculative congruence can expose an argument ignored by both
        functions. Bound its cost, then fall back to normal reduction. *)
-    let try_align () =
-      if c.speculation_limit >= 0 then align 16 a b else begin
+    let attempt f =
+      if c.speculation_limit >= 0 then f () else begin
         c.speculation_limit <- max 0 (c.fuel - 2048);
-        let result = try align 16 a b with Defer -> false in
-        c.speculation_limit <- -1;
-        result
+        match f () with
+        | result -> c.speculation_limit <- -1; result
+        | exception Defer -> c.speculation_limit <- -1; false
+        | exception exn -> c.speculation_limit <- -1; raise exn
       end
     in
-    congruent a b || try_align () ||
+    let rec projects t = match t.node with
+      | Lam (_,b) -> projects b
+      | Proj _ -> true
+      | _ -> false in
+    let eliminator t = match (fst (spine t)).node with
+      | Proj _ | Const (("Bool.and"|"Bool.or"),_) -> true
+      | Const (name,_) ->
+          (match (lookup c name).kind with
+           | Definition (_,body) -> projects body
+           | _ -> false)
+      | _ -> false in
+    (if eliminator a || eliminator b then attempt (fun () -> congruent a b)
+     else congruent a b) || attempt (fun () -> align 32 a b) ||
     (match a.node,b.node with
      | (App _ | Const _ | Local _ | Proj _),_ ->
          let ty = infer c false a in

@@ -156,6 +156,22 @@ let () =
     require (same (infer term) nat) "nested binder inference";
     require (abs (c.a.next - before) < 20 * width) "excessive binder copying")
     [!ladder;!lets];
+  (* The ignored operand is well typed but expensive to normalize.
+     Check both sides of the branch and make sure speculative reduction
+     leaves the full normal form cache and the budget guard usable. *)
+  let bool b = mk (Const ((if b then "Bool.true" else "Bool.false"),[])) in
+  let conj x y = apps c.a (mk (Const ("Bool.and",[]))) [x;y] in
+  let deep = ref (bool true) in
+  for _ = 1 to 5000 do deep := conj (bool true) !deep done;
+  let lhs = conj (bool false) !deep and rhs = conj (bool false) (bool false) in
+  require (same (infer lhs) (infer rhs)) "discarded argument type";
+  let before = c.fuel in
+  require (Type_checker.defeq c lhs rhs) "discarded conjunction operand";
+  require (before - c.fuel < 6000) "evaluated discarded operand";
+  require (c.speculation_limit = -1) "leaked speculation limit";
+  require (same (Type_checker.whnf c lhs) (bool false)) "partial reduction cached";
+  require (not (Type_checker.defeq c (conj (bool true) (bool true))
+                    (conj (bool true) (bool false)))) "discarded selected operand";
   print_endline "Primitive signatures, helpers and literal checks passed"
 
 let () =
