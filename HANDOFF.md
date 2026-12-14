@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Same work as slean, more instructions per operation
+
+Commit "Inline environment lookup and push, value interning and table lookup": Lean.olean on one domain 108.5G to 105.4G instructions.
+
+Operation counts, settled: run cold, one declaration at a time (LEANOX_ONLY / a temporary SLEAN_ONLY filter in slean's nbe/decl.rs `check`), the 1,541 ordinary Init.Prelude declarations take 18,965 inference misses here and 18,937 in slean. The whole-library excess (9.3M vs 7.4M on Lean) is recursor rules, which slean checks in its reference checker (ref_ns 0.73s on Lean, outside its counters), and unsafe declarations. slean's derived rules explain its fewer unfoldings (2.9M without them, ours 3.0M) but not its time (7.12s without them). So the one-thread gap is instructions per operation: 105G vs 76.5G, and a lower IPC.
+
+About 17% of the instructions in eval, infer, intern_app, push and lookup are integer tagging or the load of a Bigarray's data pointer. Tried: Ints as OxCaml `int32_u array` (elements inline, no barrier; `%makearray_dynamic_uninit`, memset through `%identity` to Bytes). It loses: +3% instructions and +700 MB, because the arrays move onto the OCaml heap. Reverted.
+
+The old checker on the .olean path: 0.42s of 11.9s on Lean, one domain (recursors 0.33s, spread over ~3,000, largest Cutsat.EqCnstr.rec 46ms).
+
 ## 2026-12-14 · Loader and counters
 
 Commits: "Read an .olean file in one read of its known size", "Find a declaration's constants without a table per declaration" (loading Lean.olean on one domain 26.5G to 23.7G instructions), "Count operations only under LEANOX_STATS, and meet past forms in lazy delta" (counters were 1.7% of instructions; met_past as in slean). Lean.olean on one domain: 112.3G to 108.4G instructions (slean 76.5G).
