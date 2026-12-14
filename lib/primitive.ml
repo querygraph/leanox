@@ -52,7 +52,7 @@ let roots = List.map fst operations @ [
    dependencies. A constructor's type can mention its own family. Rules
    and nested recursors are reconstructed independently by Recursor. *)
 let required_from ?(load=Primitive_source.load) roots env =
-  let selected = List.filter (fun name -> Names.mem name env.names) roots in
+  let selected = List.filter (fun name -> Env.find env name <> None) roots in
   if selected = [] then Names.empty else
   let reference = load () in
   let seen = Ids.create 256 and required = ref Names.empty in

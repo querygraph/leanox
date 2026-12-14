@@ -107,16 +107,21 @@ type t = {
   records : record_info Names.t;
   decls : decl iarray;
   last_id : int;
+  (* Declarations that are produced on demand, for an environment that
+     is not held as terms. Consulted for names absent from [names]. *)
+  fallback : (string -> decl option) option;
 }
 let of_list ~last_id ds =
   let names = List.fold_left (fun m d ->
     if Names.mem d.name m then failwith ("duplicate declaration " ^ d.name);
     Names.add d.name d m) Names.empty ds
-  in { reads=None; quote_only=Names.empty; simp=Names.empty; inline_attrs=Names.empty; dispatch=Names.empty; names; protected=Names.empty; match_patterns=Names.empty; aliases=Names.empty; instances=Names.empty; classes=Names.empty; records=Names.empty; last_id; decls = Iarray.of_list ds }
+  in { reads=None; quote_only=Names.empty; simp=Names.empty; inline_attrs=Names.empty; dispatch=Names.empty; names; protected=Names.empty; match_patterns=Names.empty; aliases=Names.empty; instances=Names.empty; classes=Names.empty; records=Names.empty; last_id; decls = Iarray.of_list ds; fallback = None }
 
 let find env name =
   (match env.reads with None -> () | Some r -> Hashtbl.replace r.constants_read name ());
-  Names.find_opt name env.names
+  match Names.find_opt name env.names with
+  | Some _ as found -> found
+  | None -> (match env.fallback with None -> None | Some produce -> produce name)
 
 let simp_rules env head =
   (match env.reads with None -> () | Some r -> Hashtbl.replace r.simp_read head ());

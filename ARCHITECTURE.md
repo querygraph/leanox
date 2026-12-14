@@ -57,16 +57,22 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Trust.** Native arithmetic on literals is used only after `Primitive.check` has compared the definitions with the pinned ones, as before. Universe parameters are validated when a term is checked, and a cached check of a term that mentions universes is reused only by declarations with the same parameter list. Evaluation is only applied to terms that have been checked, and every beta step, unfolding and conversion draws from the declaration's step budget.
 
-**Measurements** on an Apple M1 Max, Lean 4.36.0 `.olean` files, wall time of `leanox check`, one run each. Load is the old decoder and is unchanged. Kernel includes building the store, which is still sequential.
+**Loading.** `leanox check FILE.olean` does not build a term graph. [Olean_store.load](lib/olean_store.ml) numbers every constant name first, then decodes each module on its own domain into a segment with segment-local term ids, using an array indexed by object address as the memo, and collects each constant's dependencies with a stamp walk. The segments are laid end to end in one array in parallel. The coordinator then resolves duplicate constants by Lean's `subsumesInfo` rule, groups inductive blocks and orders the constants so each follows its dependencies. `store.order` is that order, and a constant's position in it is its `line`. The substitution checker still verifies inductive blocks and quotients. [Store_bridge](lib/store_bridge.ml) gives it an environment whose `Env.find` converts a declaration to terms the first time it is named (`Env.fallback`), so a block materializes only what it mentions. Checking with explicit roots, `--oracle` or `LEANOX_KERNEL=subst` uses the old loader.
 
-| Input | Domains | Substitution kernel | Evaluation kernel | slean-kcheck |
+**Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` as load + kernel, one run each. The first column is the tree before this work. slean is `slean-kcheck check --olean` built from `_ref/slean` on the same machine.
+
+| Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (59,979 declarations) | 1 | 5.1s load + 57.3s | 5.2s load + 9.2s | 0.6s load + 3.0s |
-| Init | 10 (slean 8) | 1.5s + 11.4s | 1.3s + 4.7s | 0.6s + 0.5s |
-| Lean (175,539 declarations) | 1 | 10.9s + 106.8s | 11.9s + 22.1s | 1.6s + 6.3s |
-| Lean | 10 (slean 8) | 2.9s + 20.3s | 3.5s + 10.4s | 1.7s + 1.1s |
+| Init (59,979 declarations) | 1 | 5.1s + 57.3s | 1.5s + 7.4s | 0.6s + 3.0s |
+| Init | 10 (slean 8) | 1.5s + 11.4s | 0.4s + 1.6s | 0.6s + 0.5s |
+| Lean (175,539 declarations) | 1 | 10.9s + 106.8s | 4.4s + 17.7s | 1.6s + 6.3s |
+| Lean | 10 (slean 8) | 2.9s + 20.3s | 1.0s + 4.2s | 1.7s + 1.1s |
 
-Both kernels accept every declaration. slean also checks unsafe and partial constants (64,714 for Init, 204,450 for Lean). Of our kernel column, building the store takes about 2.7s for Init and 5.7s for Lean on one domain whatever the domain count, and the checks themselves about 6.5s and 16.3s on one domain. The machine was in desktop use, so times vary by about a second between runs. The remaining gap is, in order: the loader and the sequential store build, which the evaluation kernel should replace with a parallel decoder straight from `.olean` bytes into the store; and compiled rules for hot matchers and `casesOn`, which slean derives after 32 unfoldings.
+Both of our columns accept every declaration, and the declaration, axiom and inductive counts agree. slean also checks unsafe and partial constants (64,714 for Init, 204,450 for Lean) and decodes on all cores even with one checking thread. Peak memory for Lean on one domain fell from 5.2 GB to 4.3 GB (slean 1.9 GB). On Morrobay (x86, 16 domains) Lean takes 1.5s + 4.7s.
+
+`make arena` runs the Lean Kernel Arena suites through this kernel: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures.
+
+The remaining gap to slean is about 2.5x in the kernel on one domain and more on many. Known causes: time summed over domains nearly doubles from one domain to ten, so workers interfere (two of the ten cores are efficiency cores, and the bridge and Zarith still allocate on the shared heap); slean compiles rules for hot matchers and `casesOn` after 32 unfoldings; it skips arguments a definition never reads when comparing applications; and it schedules declarations by namespace so that a worker's session is reused more.
 
 ## Binary import
 

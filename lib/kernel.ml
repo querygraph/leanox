@@ -93,3 +93,54 @@ let evaluate ~fuel env name args =
   in
   ignore (infer c true e);
   whnf c e |> show ~depth:12
+
+(* Check a Store without holding its declarations as terms. A domain
+   converts only what its inductive blocks and the pinned primitives
+   mention. Results follow store.order. *)
+let bridge : Store_bridge.t option Domain.DLS.key =
+  (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> None)
+
+let run_store ~jobs ~fuel (store : Store.t) =
+  let bridge_here () =
+    match (Domain.DLS.get [@alert "-unsafe_multidomain"]) bridge with
+    | Some b when b.Store_bridge.store == store -> b
+    | _ ->
+        let b = Store_bridge.create store in
+        (Domain.DLS.set [@alert "-unsafe_multidomain"]) bridge (Some b); b in
+  let required = Primitive.required (bridge_here ()).env in
+  let term_decl c = match Store_bridge.decl (bridge_here ()) c with
+    | Some d -> d
+    | None -> fail "unusable declaration %s" store.decls.(c).name in
+  let check c =
+    let d = store.decls.(c) in
+    try
+      (match d.kind with
+       | Store.Axiom | Defn _ | Thm _ | Opaque _ ->
+           if Names.mem d.name required then Primitive.check required (term_decl c);
+           let w = match (Domain.DLS.get [@alert "-unsafe_multidomain"]) worker with
+             | Some w when w.Nbe.store == store -> w
+             | _ ->
+                 let w = Nbe.create store in
+                 (Domain.DLS.set [@alert "-unsafe_multidomain"]) worker (Some w); w in
+           (try Nbe.check w ~fuel:(40 * fuel) c with e -> Nbe.reset w; raise e)
+       | _ -> check_decl ~required ~fuel (bridge_here ()).env (term_decl c));
+      None
+    with
+    | Failure msg | Invalid_argument msg -> Some msg
+    | Stack_overflow -> Some "kernel stack exhausted"
+    | Not_found -> Some "invalid substitution" in
+  let n = Array.length store.order in
+  match slowest with
+  | None -> Parallel.init ~jobs ~grain:1 n (fun i -> check store.order.(i))
+  | Some count ->
+      let timed = Parallel.init ~jobs ~grain:1 n (fun i ->
+        let start = Unix.gettimeofday () in
+        let v = check store.order.(i) in
+        v,Unix.gettimeofday () -. start) in
+      let total = Iarray.fold_left (fun acc (_,t) -> acc +. t) 0. timed in
+      let ranked = List.sort (fun (a,_) (b,_) -> compare b a)
+          (List.mapi (fun i (_,t) -> t,store.decls.(store.order.(i)).name) (Iarray.to_list timed)) in
+      Printf.eprintf "kernel time summed over declarations: %.2fs\n" total;
+      List.iteri (fun i (t,name) -> if i < count then Printf.eprintf "%8.3fs  %s\n" t name) ranked;
+      Iarray.map fst timed
+

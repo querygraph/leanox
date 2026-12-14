@@ -14,10 +14,13 @@ type kind =
   | Defn of { value : int; rank : int }
   | Thm of int
   | Opaque of int
-  | Induct of { params : int; indices : int; ctors : int array; recursive : bool }
-  | Ctor of { parent : int; params : int; fields : int }
-  | Rec of { params : int; indices : int; prefix : int; k : bool; rules : rule array; major : int }
+  | Induct of { params : int; indices : int; ctors : int array; recursive : bool;
+                all : int array; nested : int; reflexive : bool }
+  | Ctor of { parent : int; index : int; params : int; fields : int }
+  | Rec of { params : int; indices : int; prefix : int; k : bool; rules : rule array;
+             major : int; all : int array; motives : int; minors : int }
   | Quot of int
+  | Unusable of string     (* named but not checkable, with the reason *)
 type decl = { name : string; params : int array; scope : int; ty : int; kind : kind; line : int }
 
 type known = {
@@ -33,7 +36,9 @@ type t = {
   nats : Z.t array;
   strs : string array;
   params : string array;            (* universe parameter names *)
-  decls : decl array;
+  decls : decl array;               (* by constant *)
+  order : int array;                (* the constants to check, dependencies first *)
+  ids : (string,int) Hashtbl.t;     (* constants by name *)
   ops : Primitive.operation option array;   (* native Nat operations by constant *)
   known : known;
 }
@@ -54,6 +59,14 @@ let push b x =
     Array.blit b.data 0 data 0 b.len; b.data <- data
   end;
   b.data.(b.len) <- x; b.len <- b.len + 1
+
+let operations decls = Array.map (fun d -> Option.map snd (Primitive.binary d.name)) decls
+let known constant = {
+  nat = constant "Nat"; nat_zero = constant "Nat.zero"; nat_succ = constant "Nat.succ";
+  string = constant "String"; string_of_list = constant "String.ofList";
+  char = constant "Char"; char_of_nat = constant "Char.ofNat";
+  list_nil = constant "List.nil"; list_cons = constant "List.cons";
+  bool_true = constant "Bool.true"; bool_false = constant "Bool.false" }
 
 let of_env (env : Env.t) =
   let open Term in
@@ -134,8 +147,11 @@ let of_env (env : Env.t) =
       | Opaque v -> Opaque (term v)
       | Inductive k ->
           Induct { params = k.params; indices = k.indices; recursive = k.recursive;
-                   ctors = Array.of_list (List.map constant k.ctors) }
-      | Constructor k -> Ctor { parent = constant k.parent; params = k.params; fields = k.fields }
+                   ctors = Array.of_list (List.map constant k.ctors);
+                   all = Array.of_list (List.map constant k.all); nested = k.nested;
+                   reflexive = k.reflexive }
+      | Constructor k ->
+          Ctor { parent = constant k.parent; index = k.index; params = k.params; fields = k.fields }
       | Recursor r ->
           let rules = Array.of_list (List.map (fun (x : Env.rule) ->
             { ctor = constant x.ctor; fields = x.fields; rhs = term x.rhs }) r.rules) in
@@ -145,18 +161,13 @@ let of_env (env : Env.t) =
                 (match Env.Names.find_opt x.ctor env.names with
                  | Some { kind = Constructor k; _ } -> constant k.parent
                  | _ -> -1) in
-          Rec { params = r.params; indices = r.indices; prefix = r.prefix; k = r.k; rules; major }
+          Rec { params = r.params; indices = r.indices; prefix = r.prefix; k = r.k; rules; major;
+                all = Array.of_list (List.map constant r.all); motives = r.motives; minors = r.minors }
       | Quotient ->
           Quot (match d.name with
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind; line = d.line }) in
-  let ops = Array.map (fun d -> Option.map snd (Primitive.binary d.name)) decls in
-  let known = {
-    nat = constant "Nat"; nat_zero = constant "Nat.zero"; nat_succ = constant "Nat.succ";
-    string = constant "String"; string_of_list = constant "String.ofList";
-    char = constant "Char"; char_of_nat = constant "Char.ofNat";
-    list_nil = constant "List.nil"; list_cons = constant "List.cons";
-    bool_true = constant "Bool.true"; bool_false = constant "Bool.false" } in
   { nodes = Ints.of_array nodes.data nodes.len; levels = Array.sub levels.data 0 levels.len;
     lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
-    params = Dynarray.to_array param_names; decls; ops; known }
+    params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
+    ops = operations decls; known = known constant }

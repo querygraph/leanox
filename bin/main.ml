@@ -158,6 +158,31 @@ let main () =
         Printf.eprintf "code generation %.4fs  build %.4fs  wrote %s\n%!"
           (lowered -. start) (Unix.gettimeofday () -. lowered) output)
   | _ when !output <> None || !source -> failwith "-o requires build or compile and --emit-ml requires compile"
+  | ["check";file] when binary file && not !oracle && Sys.getenv_opt "LEANOX_KERNEL" <> Some "subst" ->
+      (* Decode straight into the flat store and check from there. *)
+      let store = Olean_store.load ~jobs ~includes file in
+      let loaded = Unix.gettimeofday () in
+      let results = Kernel.run_store ~jobs ~fuel store in
+      let finish = Unix.gettimeofday () in
+      let errors = ref 0 and assumptions = ref 0 and imports = ref 0 in
+      Array.iteri (fun i c ->
+        let d = store.decls.(c) in
+        (match d.kind with
+         | Store.Axiom ->
+             incr assumptions;
+             if !no_axioms then Printf.eprintf "disallowed axiom %s\n" d.name
+         | Induct _ | Quot _ -> incr imports
+         | _ -> ());
+        match Iarray.get results i with
+        | None -> ()
+        | Some msg ->
+            incr errors;
+            Printf.eprintf "%s (environment position %d): %s: %s\n" file d.line d.name msg) store.order;
+      Printf.eprintf "%d declarations, %d errors, %d axioms, %d inductives/quotients\n"
+        (Array.length store.order) !errors !assumptions !imports;
+      Printf.eprintf "load %.4fs  kernel %.4fs  total %.4fs  max domains %d\n%!"
+        (loaded -. start) (finish -. loaded) (finish -. start) jobs;
+      if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
   | "check"::file::roots when binary file -> compiled_module file roots ignore
   | "export"::file::roots when binary file -> compiled_module ~export:true file roots ignore
   | ["check";file] -> exported file ignore file
