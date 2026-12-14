@@ -494,6 +494,15 @@ adds its own without touching the value type. Heartbeats are
 not counted: a domain's count changes only when set, so heartbeat limits
 never fire.
 
+[Ir_async](lib/ir_async.ml) is Lean's event loop (`Std.Internal.UV`,
+libuv in Lean's runtime): one domain waits in `select` on watched
+descriptors and a wake pipe, with the nearest alarm as timeout. Its
+callbacks only resolve promises, so Lean code never runs on the loop; it
+waits for those promises on the task pool. Timers are built on alarms.
+Lean's reference counts resolve a dropped promise to `none` as soon as
+its last holder lets go; here that happens when the collector reclaims
+it, so such a promise stays pending longer but never resolves to a value.
+
 [Ir_task](lib/ir_task.ml) runs Lean's tasks on OxCaml domains. A task is a
 cell filled once: a spawned task fills it by a job on the pool, a promise
 when it is resolved, `map` and `bind` by continuations on the cells they
@@ -513,9 +522,9 @@ For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 729 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 234 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 43 of the open
+installed library, 734 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 229 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 40 of the open
 externs are reached. Apart from sockets, the SAT solver and Windows time
 zones, they are the bridge to Lean's own front end: the kernel,
 environments, initializers, `.olean` regions and `mkCasesOn`.

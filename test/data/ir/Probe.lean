@@ -8,6 +8,7 @@ public import Lean.Util.PtrSet
 public import Lean.Util.FindExpr
 public import Lean.Util.ReplaceExpr
 public import Lean.MetavarContext
+public import Std.Internal.UV
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
 and returns a string, so the same calls run under standard Lean. -/
@@ -470,3 +471,46 @@ public def metavariables (n : Nat) : String :=
   let after := ["a", "b", "p"].map fun s => (mctx'.eAssignment.find? (m s)).map toString
   let lafter := ["u", "v"].map fun s => (mctx'.lAssignment.find? (lv s)).map toString
   "\n".intercalate out ++ s!"\n{after}\n{lafter}"
+
+open Std.Internal.UV in
+/-- Timers of Lean's event loop: one-shot, repeating, stopped, cancelled
+and reset, observed through the promises they resolve. -/
+public def timers (n : Nat) : IO String := do
+  let ms := (n % 3 + 1).toUInt64 * 10
+  let once ← Timer.mk ms false
+  let p ← once.next
+  let r ← IO.wait p.result?
+  let again ← once.next
+  let sameAfter := (← IO.hasFinished again.result?)
+  let rep ← Timer.mk ms true
+  let r0 ← rep.next
+  let _ ← IO.wait r0.result?
+  let r1 ← rep.next
+  let _ ← IO.wait r1.result?
+  let r2 ← rep.next
+  let fresh := !(← IO.hasFinished r2.result?)
+  rep.stop
+  let r3 ← rep.next
+  let stopped ← Timer.mk ms false
+  let s ← stopped.next
+  stopped.stop
+  let s2 ← stopped.next
+  let canceled ← Timer.mk ms false
+  let c ← canceled.next
+  canceled.cancel
+  let c2 ← canceled.next
+  let _ ← IO.wait c2.result?
+  let late ← Timer.mk (ms * 4) false
+  let start ← IO.monoMsNow
+  let l ← late.next
+  IO.sleep (ms * 2).toUInt32
+  late.reset
+  let _ ← IO.wait l.result?
+  let waited := (← IO.monoMsNow) - start
+  IO.sleep (ms * 3).toUInt32
+  -- A promise the timer dropped never fires; Lean's reference counts may
+  -- resolve it to none as soon as nothing holds it, the collector later.
+  let fired (t : Task (Option Unit)) : IO Bool := do
+    if ← IO.hasFinished t then return (← IO.wait t).isSome else return false
+  let silent := [← fired r3.result?, ← fired s.result?, ← fired s2.result?, ← fired c.result?]
+  return s!"{r.isSome} {sameAfter} {fresh} {silent} {decide (waited ≥ (ms * 6).toNat)}"
