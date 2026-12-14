@@ -23,7 +23,7 @@ and vpit = 6 and vconst = 7 and vfvar = 8 and vproj = 9 and vapp = 10 and vdummy
 let small_limit = 1 lsl 30
 
 (* Words in an environment record. *)
-let env_width = 5
+let env_width = 6
 
 (* A value is eight words, half a cache line: its tag and three
    operands, then what it reduces to without unfolding, its weak head
@@ -48,15 +48,15 @@ type worker = {
   regs : Ints.t;
   store : S.t;
   nodes : Ints.t;
-  vals : Ints.t;        (* eight words a value, see val_width *)
+  mutable vals : Ints.t;        (* eight words a value, see val_width *)
   (* An application holds its head, where its arguments start in the
      spine pool, and how many there are. Its head is never an application. *)
   mutable vtab : Ints.t;        (* value id + 1 by hash, 0 when free *)
-  spine : Ints.t;       (* the arguments of every application *)
+  mutable spine : Ints.t;       (* the arguments of every application *)
   (* Environments, described where they are made, and the pool that
      holds the values of frames. *)
-  envs : Ints.t;
-  slots : Ints.t;
+  mutable envs : Ints.t;
+  mutable slots : Ints.t;
   trims : Memo_cache.t;
   mutable etab : Ints.t;
   mutable lvls : int array;     (* three words: kind, two operands *)
@@ -93,7 +93,7 @@ type worker = {
   session : int;                (* values held before a new session starts *)
   masks : Int_table.t;          (* by constant and argument count, for every session *)
   wides : Int_table.t;          (* wide supports by term, two halves, for every session *)
-  stack : Ints.t;       (* argument spines being applied *)
+  mutable stack : Ints.t;       (* argument spines being applied *)
   mutable limit : int;
   mutable mode : int;           (* the safety of the declaration being checked *)
   mutable scope : int;
@@ -118,19 +118,12 @@ let[@inline] set_nenvs w v = Ints.set w.regs 6 v
 (* A worker that shares the processor's cache with others keeps less:
    on eight domains the smaller tables cost a few percent more
    operations and save more than that in time. *)
-(* An arena reserved at full size and never moved, so its field is
-   immutable and the compiler need not reload it after a call. The
-   memory is untouched until used: the system commits pages as they are
-   written. A session needs a twentieth of it on Lean. *)
-let reserved n : Ints.t = Bigarray.Array1.create Bigarray.Int32 Bigarray.C_layout n
-let exhausted what = failwith ("evaluation arena exhausted: " ^ what)
-
 let create ?(crowded=false) store = {
   regs = (let r = Ints.make 32 0 in Ints.set r 6 1; Ints.set r 2 unlimited; r);
   store; nodes = store.S.nodes;
-  vals = reserved (1 lsl 26); 
-  vtab = Ints.make 8192 0; spine = reserved (1 lsl 24);
-  envs = reserved (1 lsl 26); slots = reserved (1 lsl 25); trims = Memo_cache.create 13; etab = Ints.make 2048 0;
+  vals = Ints.make (val_width * 4096) 0;
+  vtab = Ints.make 8192 0; spine = Ints.make 8192 0;
+  envs = Ints.make (env_width * 1024) 0; slots = Ints.make 4096 0; trims = Memo_cache.create 13; etab = Ints.make 2048 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
   lists = Array.make (2 * 256) 0; nlists = 1; list_ids = Int_table.create 8;
   subs = Array.make (2 * 256) 0; nsubs = 1; sub_ids = Int_table.create 8;
@@ -144,7 +137,7 @@ let create ?(crowded=false) store = {
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
   seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
   masks = Int_table.create 10; wides = Int_table.create 8; collapsed = Int_table.create 8;
-  stack = reserved (1 lsl 20);
+  stack = Ints.make 1024 0;
   limit = 0; mode = S.safe; scope = 0; params = [||];
 }
 
@@ -325,7 +318,7 @@ let hash_value w id =
 
 let add_value w slot t a b c opened =
   let id = (get_nvals w) in
-  if val_width * id + val_width > Ints.length w.vals then exhausted "values";
+  if val_width * id + val_width > Ints.length w.vals then w.vals <- Ints.grow w.vals val_width 0;
   let p = val_width * id in
   Ints.set w.vals p (t lor (if opened then 16 else 0));
   Ints.set w.vals (p+1) a; Ints.set w.vals (p+2) b; Ints.set w.vals (p+3) c;
@@ -433,7 +426,7 @@ let intern_join w f lo m first stop =
     for j = lo to lo + m - 1 do if is_open w (Ints.get spine j) then opened := true done;
     for j = first to stop - 1 do if is_open w (Ints.get stack j) then opened := true done;
     let start = (get_nspine w) in
-    if start + n > Ints.length w.spine then exhausted "spines";
+    if start + n > Ints.length w.spine then w.spine <- Ints.grow w.spine n 0;
     let spine = w.spine in
     for j = 0 to m - 1 do Ints.set spine (start + j) (Ints.get spine (lo + j)) done;
     for j = 0 to k - 1 do Ints.set spine (start + m + j) w.stack.%(first + j) done;
@@ -445,7 +438,7 @@ let intern_app w f first stop = intern_join w f 0 0 first stop
 
 let reserve w n =
   let base = (get_sp w) in
-  if base + n > Ints.length w.stack then exhausted "stack";
+  if base + n > Ints.length w.stack then w.stack <- Ints.grow w.stack n 0;
   set_sp w (base + n);
   base
 
@@ -478,8 +471,10 @@ let mk_app w f x =
    run becomes a frame. Pushing is one small record. Record words:
    tail, head (for a frame, where its values start), number of
    variables, marks (bit 0 a free variable inside, bit 1 a frame, above
-   them the position in the run), and the frame below the run (for a
-   frame, the hash of its values). *)
+   them the position in the run), the frame below the run (for a frame,
+   the hash of its values), and where in the slot pool a run node keeps
+   the run's values side by side, innermost first, so a variable in the
+   run is one read. *)
 let env_run = 8
 
 let[@inline] roll30 h x = roll h x land 0x3FFFFFFF
@@ -489,13 +484,13 @@ let env_hash w id =
   if Ints.get w.envs (q+3) land 2 <> 0 then mix (Ints.get w.envs (q+4)) (Ints.get w.envs (q+2)) 2
   else mix (Ints.get w.envs (q+1)) (Ints.get w.envs q) 1
 
-let add_env w slot tail head len marks base =
+let add_env w slot tail head len marks base values =
   let id = (get_nenvs w) in
-  if env_width * id + env_width > Ints.length w.envs then exhausted "environments";
+  if env_width * id + env_width > Ints.length w.envs then w.envs <- Ints.grow w.envs env_width 0;
   let envs = w.envs in
   let p = env_width * id in
   Ints.set envs p tail; Ints.set envs (p+1) head; Ints.set envs (p+2) len;
-  Ints.set envs (p+3) marks; Ints.set envs (p+4) base;
+  Ints.set envs (p+3) marks; Ints.set envs (p+4) base; Ints.set envs (p+5) values;
   set_nenvs w (id + 1); count w frames;
   Ints.set w.etab slot (id + 1);
   if 2 * (get_nenvs w) > Ints.length w.etab - 1 then begin
@@ -518,10 +513,9 @@ let[@inline] lookup w env i =
     if i < Ints.get envs (q+2) then Ints.get w.slots (Ints.get envs (q+1) + i)
     else fail "loose bound variable"
   end else begin
-    (* A run keeps its values side by side, innermost first, from
-       position marks lsr 6 of the slot pool: no walk down the run. *)
-    let depth = (marks lsr 2) land 15 in
-    if i < depth then Ints.get w.slots ((marks lsr 6) + i)
+    (* No walk down the run: its values are side by side. *)
+    let depth = marks lsr 2 in
+    if i < depth then Ints.get w.slots (Ints.get envs (q+5) + i)
     else begin
       let qb = env_width * Ints.get envs (q+4) and k = i - depth in
       if Ints.get envs (qb+3) land 2 <> 0 && k < Ints.get envs (qb+2)
@@ -564,12 +558,12 @@ let frame_at w n =
     else begin
       let opened = ref false in
       for j = start to start + n - 1 do if is_open w (Ints.get slots j) then opened := true done;
-      add_env w !i 0 start n (2 lor (if !opened then 1 else 0)) h
+      add_env w !i 0 start n (2 lor (if !opened then 1 else 0)) h 0
     end
   end
 
 let[@inline] slot_room w n =
-  if (get_nslots w) + n > Ints.length w.slots then exhausted "slots"
+  if (get_nslots w) + n > Ints.length w.slots then w.slots <- Ints.grow w.slots n 0
 
 (* One more variable. *)
 let[@inline] push w env v =
@@ -590,7 +584,7 @@ let[@inline] push w env v =
     let q = env_width * env in
     let marks = Ints.get envs (q+3) and len = Ints.get envs (q+2) in
     let on_frame = marks land 2 <> 0 || len = 0 in
-    let depth = if on_frame then 1 else ((marks lsr 2) land 15) + 1 in
+    let depth = if on_frame then 1 else (marks lsr 2) + 1 in
     if depth > env_run then begin
       (* The run is full: all the values, innermost first, as a frame. *)
       let known = Int_table.find w.collapsed v env 0 in
@@ -609,9 +603,9 @@ let[@inline] push w env v =
       slot_room w depth;
       let at = get_nslots w and slots = w.slots in
       Ints.set slots at v;
-      if depth > 1 then Ints.blit slots (marks lsr 6) slots (at + 1) (depth - 1);
+      if depth > 1 then Ints.blit slots (Ints.get envs (q+5)) slots (at + 1) (depth - 1);
       set_nslots w (at + depth);
-      add_env w !i env v (len + 1) ((at lsl 6) lor (depth lsl 2) lor (if opened then 1 else 0)) base
+      add_env w !i env v (len + 1) ((depth lsl 2) lor (if opened then 1 else 0)) base at
     end
   end
 
