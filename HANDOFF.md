@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Derived comparisons
+
+2823d10 passed release runtest and test/eval_command.py --oracle on one and four domains. The unchanged elab/derived_dec_eq_ord.lean accepted on four domains with installed Lean imports (179375 declarations, four axioms). All 17 lines matched standard Lean exactly. See README. No full batch rerun after this change. elab/derived_from_ir.lean now stops on line 17 comparing numeric JsonRpc.RequestID values. Next trace the stuck computation and continue with Repr. No active jobs. Published alpha unchanged.
+
 ## 2026-12-13 · Both known Verso false accepts corrected
 
 fd3c4f0 passed release runtest and test/verso.py with --oracle. Inline lean roles participate in dependency scheduling and are checked even after incremental reuse. First error positions match Lean 4.36.0 at 12:36 and 8:36 for the two unchanged doc file map fixtures. Full Verso parsing, multiple errors and general term spans remain open.
