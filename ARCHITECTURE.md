@@ -469,18 +469,33 @@ The evaluator removes erased and `void` arguments first, using the declared
 parameter types. Machine word, float and byte array operations share one
 implementation per family; signed words (`Int8` to `Int64`, `ISize`) are
 the unsigned family read through their sign, since Lean lays them out as
-their bit patterns, and `Float32` is the `Float` family with each result
-rounded once to single precision. A family chooses its operation when the
-function is resolved, not on every call. For an extern without an OxCaml definition, the
+their bit patterns, `Float32` is the `Float` family with each result
+rounded once to single precision, and `FloatArray` is a persistent array
+of floats. A family chooses its operation when the function is resolved,
+not on every call, so an operation it lacks is counted as open.
+
+[Ir_os](lib/ir_os.ml) is the operating system as Lean's `IO` sees it:
+handles and the standard streams, paths, directories and metadata, the
+environment, clocks, the platform and the build constants. A handle reads
+ahead like C's `FILE`; each domain has its own current streams, as each
+thread does in Lean. Errors are Lean's own: [a small C stub](lib/ir_os_stubs.c)
+classifies an errno with the constructor and text Lean's runtime gives
+it, from a table read out of Lean's runtime and keyed by errno name, and
+supplies nanosecond `stat`, the clocks, `flock` and the target triple.
+Host objects such as handles extend `Ir_value.foreign`, an open type, so
+each module adds its own without touching the value type. Heartbeats are
+not counted: a domain's count changes only when set, so heartbeat limits
+never fire.
+
+For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 539 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 424 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 154 of the open
-externs are reached. The open list is
-led by pointer identity, kernel expression operations, tasks and promises,
-and IO.
+installed library, 630 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 333 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 108 of the open
+externs are reached, led by kernel expression operations, tasks and
+promises, processes, sockets and the SAT solver.
 
 ```sh
 dune build --profile release tools/ir_run.exe

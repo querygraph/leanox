@@ -1,0 +1,315 @@
+(* The operating system as Lean's IO sees it: file handles and the
+   standard streams, paths and metadata, the environment, clocks, the
+   platform and the build. Each function follows Lean's own runtime,
+   including how an errno becomes an IO.Error, so compiled Lean code sees
+   the same results and the same messages.
+
+   A function that can fail returns EST.Out: ok (tag 0) or error (tag 1),
+   each with one field. A function in BaseIO cannot fail and returns its
+   value bare. The world token never arrives. *)
+open Ir_value
+
+(* The current streams and heartbeat count belong to each domain, as they
+   belong to each thread in Lean. *)
+[@@@alert "-unsafe_multidomain"]
+
+external lean_io_error : Unix.error -> int * int * string = "leanox_io_error"
+external stat : string -> bool -> int * int * int * int * int * int * int = "leanox_stat"
+external mono_nanos : unit -> int = "leanox_mono_nanos"
+external realtime : unit -> int * int = "leanox_realtime"
+external flock : Unix.file_descr -> int -> bool -> bool = "leanox_flock"
+external target : unit -> string = "leanox_target"
+
+let nat n = Int (Z.of_int n)
+let some v = obj 1 [|v|]
+let none = unit
+let option = function Some s -> some (Str s) | None -> none
+
+(* A constructor with object fields and one UInt32 after them. *)
+let with_u32 tag fields n =
+  let scalars = Bytes.make 4 '\000' in
+  Bytes.set_int32_le scalars 0 (Int32.of_int n);
+  Obj {tag;fields;scalars}
+
+(* The IO.Error for an errno, with the constructor and details Lean's
+   runtime gives it. Some constructors name the file. *)
+let io_error ?file e =
+  let kind,code,details = lean_io_error e in
+  let details = Str details in
+  let fields = match kind with
+    | 10 | 11 -> [|Str (Option.value file ~default:""); details|]
+    | 0 | 12 | 13 | 14 | 15 | 16 -> [|option file; details|]
+    | _ -> [|details|] in
+  with_u32 kind fields code
+
+let user_error msg = obj 18 [|Str msg|]
+
+(* Run an action that can fail. *)
+exception Lean_error of value
+let result ?file f =
+  match f () with
+  | v -> obj 0 [|v|]
+  | exception Unix.Unix_error (e,_,_) -> obj 1 [|io_error ?file e|]
+  | exception Lean_error e -> obj 1 [|e|]
+
+let rec retry f = try f () with Unix.Unix_error (Unix.EINTR,_,_) -> retry f
+
+(* A file handle reads ahead into a buffer, as C's FILE does. Writes go
+   straight to the descriptor, at its position: like the C library under
+   Lean, switching from reading to writing drops what was read ahead
+   without moving back. A lock makes each operation atomic across
+   domains. *)
+type handle = {
+  fd : Unix.file_descr;
+  lock : Mutex.t;
+  buffer : Bytes.t;
+  mutable start : int;
+  mutable stop : int;
+}
+type foreign += Handle of handle
+
+let wrap fd = {fd;lock=Mutex.create ();buffer=Bytes.create 16384;start=0;stop=0}
+
+(* An opened file closes when the collector finds it unreachable, as
+   Lean's handle closes when its last reference goes. *)
+let opened fd =
+  let h = wrap fd in
+  Gc.finalise (fun h -> try Unix.close h.fd with Unix.Unix_error _ -> ()) h;
+  Foreign (Handle h)
+
+let fill h =
+  h.start < h.stop || begin
+    let n = retry (fun () -> Unix.read h.fd h.buffer 0 (Bytes.length h.buffer)) in
+    h.start <- 0; h.stop <- n; n > 0
+  end
+
+let discard h = h.start <- 0; h.stop <- 0
+
+(* The position the program sees, before what was read ahead (ftell). *)
+let position h = Unix.lseek h.fd 0 Unix.SEEK_CUR - (h.stop - h.start)
+
+(* Up to n bytes, fewer only at the end of the file, as fread. *)
+let read h n =
+  let b = Buffer.create (min n 65536) in
+  while Buffer.length b < n && fill h do
+    let k = min (n - Buffer.length b) (h.stop - h.start) in
+    Buffer.add_subbytes b h.buffer h.start k;
+    h.start <- h.start + k
+  done;
+  Buffer.contents b
+
+(* Text up to and including the next newline. *)
+let get_line h =
+  let b = Buffer.create 80 in
+  let rec loop () =
+    if fill h then
+      match Bytes.index_from_opt h.buffer h.start '\n' with
+      | Some i when i < h.stop ->
+          Buffer.add_subbytes b h.buffer h.start (i + 1 - h.start); h.start <- i + 1
+      | _ ->
+          Buffer.add_subbytes b h.buffer h.start (h.stop - h.start);
+          h.start <- h.stop; loop () in
+  loop ();
+  Buffer.contents b
+
+let write h s = discard h; ignore (Unix.write_substring h.fd s 0 (String.length s))
+
+let locked h f = Mutex.protect h.lock (fun () -> f h)
+
+(* The open flags of Lean's FS.Mode: read, write, writeNew, readWrite,
+   append, as fopen's r, w, wx, r+ and a. *)
+let mode_flags = function
+  | 0 -> [Unix.O_RDONLY]
+  | 1 -> [O_WRONLY;O_CREAT;O_TRUNC]
+  | 2 -> [O_WRONLY;O_CREAT;O_TRUNC;O_EXCL]
+  | 3 -> [O_RDWR]
+  | 4 -> [O_WRONLY;O_CREAT;O_APPEND]
+  | m -> fail "unknown file mode %d" m
+
+let host arity f = Closure {fn=Host f;arity;args=[]}
+
+(* An FS.Stream over a handle: flush, read, write, getLine, putStr, isTty. *)
+let stream h =
+  let io f = result (fun () -> locked h f) in
+  obj 0 [|
+    host 1 (fun _ -> io (fun _ -> unit));
+    host 2 (function Int n :: _ -> io (fun h -> Bytes (read h (Z.to_int n)))
+                   | _ -> fail "stream read");
+    host 2 (function Bytes s :: _ -> io (fun h -> write h s; unit)
+                   | _ -> fail "stream write");
+    host 1 (fun _ -> io (fun h -> Str (get_line h)));
+    host 2 (function Str s :: _ -> io (fun h -> write h s; unit)
+                   | _ -> fail "stream putStr");
+    host 1 (fun _ -> of_bool (Unix.isatty h.fd));
+  |]
+
+(* The process's standard handles, and each domain's current streams. *)
+let standard = Array.map wrap [|Unix.stdin;Unix.stdout;Unix.stderr|]
+let streams = Domain.DLS.new_key (fun () -> Array.map stream standard)
+
+let swap i s =
+  let current = Domain.DLS.get streams in
+  let old = current.(i) in
+  current.(i) <- s; old
+
+(* Lean counts heartbeats as small allocations. LeanOx's collector does
+   not count them, so a domain's count changes only when it is set, and
+   heartbeat limits never fire. *)
+let heartbeats = Domain.DLS.new_key (fun () -> ref Z.zero)
+
+(* True while module initializers run; the initializer driver sets it. *)
+let initializing = Atomic.make false
+
+let metadata ~follow path =
+  let asec,ansec,msec,mnsec,size,links,kind = stat path follow in
+  let time sec nsec = with_u32 0 [|nat sec|] nsec in
+  let scalars = Bytes.make 17 '\000' in
+  Bytes.set_int64_le scalars 0 (Int64.of_int size);
+  Bytes.set_int64_le scalars 8 (Int64.of_int links);
+  Bytes.set_uint8 scalars 16 kind;
+  Obj {tag=0;fields=[|time asec ansec; time msec mnsec|];scalars}
+
+let read_dir path =
+  let d = Unix.opendir path in
+  Fun.protect ~finally:(fun () -> Unix.closedir d) (fun () ->
+    let rec loop acc = match Unix.readdir d with
+      | "." | ".." -> loop acc
+      | name -> loop (obj 0 [|Str path; Str name|] :: acc)
+      | exception End_of_file -> List.rev acc in
+    Array (Varray.of_array (Array.of_list (loop []))))
+
+let random_bytes n =
+  let ic = open_in_bin "/dev/urandom" in
+  Fun.protect ~finally:(fun () -> close_in ic) (fun () -> really_input_string ic n)
+
+(* Whether the target triple names this system. *)
+let on system =
+  List.mem system (String.split_on_char '-' (target ()))
+  || String.starts_with ~prefix:system (List.nth (String.split_on_char '-' (target ())) 2)
+
+let version = Array.of_list (List.map int_of_string (String.split_on_char '.' Compact.version))
+
+let resolve name : (context -> value list -> value option) option =
+  let ok = Option.some in
+  let path_io f = Some (fun _ -> function
+    | Str p :: rest -> ok (result ~file:p (fun () -> f p rest))
+    | _ -> None) in
+  let handle_io f = Some (fun _ -> function
+    | Foreign (Handle h) :: rest -> ok (result (fun () -> locked h (fun h -> f h rest)))
+    | _ -> None) in
+  let constant v = Some (fun _ _ -> ok v) in
+  let then_call f = Some (fun ctx args -> ok (f ctx args)) in
+  match name with
+  (* Handles. *)
+  | "IO.FS.Handle.mk" -> path_io (fun p -> function
+      | [Int m] -> opened (Unix.openfile p (Unix.O_CLOEXEC :: mode_flags (Z.to_int m)) 0o666)
+      | _ -> fail "Handle.mk")
+  | "IO.FS.Handle.read" -> handle_io (fun h -> function
+      | [Int n] -> Bytes (read h (Z.to_int n)) | _ -> fail "Handle.read")
+  | "IO.FS.Handle.getLine" -> handle_io (fun h _ -> Str (get_line h))
+  | "IO.FS.Handle.write" -> handle_io (fun h -> function
+      | [Bytes s] -> write h s; unit | _ -> fail "Handle.write")
+  | "IO.FS.Handle.putStr" -> handle_io (fun h -> function
+      | [Str s] -> write h s; unit | _ -> fail "Handle.putStr")
+  | "IO.FS.Handle.flush" -> handle_io (fun _ _ -> unit)
+  | "IO.FS.Handle.rewind" -> handle_io (fun h _ ->
+      discard h; ignore (Unix.lseek h.fd 0 Unix.SEEK_SET); unit)
+  | "IO.FS.Handle.truncate" -> handle_io (fun h _ ->
+      let p = position h in discard h; ignore (Unix.lseek h.fd p Unix.SEEK_SET);
+      Unix.ftruncate h.fd p; unit)
+  | "IO.FS.Handle.lock" -> handle_io (fun h -> function
+      | [Int ex] -> ignore (flock h.fd (if Z.sign ex = 0 then 1 else 2) true); unit
+      | _ -> fail "Handle.lock")
+  | "IO.FS.Handle.tryLock" -> handle_io (fun h -> function
+      | [Int ex] -> of_bool (flock h.fd (if Z.sign ex = 0 then 1 else 2) false)
+      | _ -> fail "Handle.tryLock")
+  | "IO.FS.Handle.unlock" -> handle_io (fun h _ -> ignore (flock h.fd 0 true); unit)
+  | "IO.FS.Handle.isTty" -> Some (fun _ -> function
+      | [Foreign (Handle h)] -> ok (of_bool (Unix.isatty h.fd)) | _ -> None)
+  (* The standard streams. *)
+  | "IO.getStdin" -> Some (fun _ _ -> ok (Domain.DLS.get streams).(0))
+  | "IO.getStdout" -> Some (fun _ _ -> ok (Domain.DLS.get streams).(1))
+  | "IO.getStderr" -> Some (fun _ _ -> ok (Domain.DLS.get streams).(2))
+  | "IO.setStdin" -> Some (fun _ -> function [s] -> ok (swap 0 s) | _ -> None)
+  | "IO.setStdout" -> Some (fun _ -> function [s] -> ok (swap 1 s) | _ -> None)
+  | "IO.setStderr" -> Some (fun _ -> function [s] -> ok (swap 2 s) | _ -> None)
+  (* Paths. *)
+  | "IO.FS.realPath" -> path_io (fun p _ -> Str (Unix.realpath p))
+  | "IO.FS.createDir" -> path_io (fun p _ -> Unix.mkdir p 0o777; unit)
+  | "IO.FS.removeDir" -> path_io (fun p _ -> Unix.rmdir p; unit)
+  | "IO.FS.removeFile" -> path_io (fun p _ -> Unix.unlink p; unit)
+  | "IO.FS.rename" -> path_io (fun p -> function
+      | [Str q] -> Unix.rename p q; unit | _ -> fail "rename")
+  | "IO.FS.hardLink" -> path_io (fun p -> function
+      | [Str q] -> Unix.link p q; unit | _ -> fail "hardLink")
+  | "IO.Prim.setAccessRights" -> path_io (fun p -> function
+      | [Int m] -> Unix.chmod p (Z.to_int m); unit | _ -> fail "setAccessRights")
+  | "System.FilePath.readDir" -> path_io (fun p _ -> read_dir p)
+  | "System.FilePath.metadata" -> path_io (fun p _ -> metadata ~follow:true p)
+  | "System.FilePath.symlinkMetadata" -> path_io (fun p _ -> metadata ~follow:false p)
+  | "IO.FS.createTempFile" -> Some (fun _ _ -> ok (result (fun () ->
+      let p = Filename.temp_file "tmp." "" in
+      obj 0 [|opened (Unix.openfile p [O_RDWR;O_CLOEXEC] 0o600); Str p|])))
+  | "IO.FS.createTempDir" -> Some (fun _ _ -> ok (result (fun () ->
+      Str (Filename.temp_dir "tmp." ""))))
+  | "IO.currentDir" | "IO.Process.getCurrentDir" ->
+      Some (fun _ _ -> ok (result (fun () -> Str (Unix.getcwd ()))))
+  | "IO.Process.setCurrentDir" -> path_io (fun p _ -> Unix.chdir p; unit)
+  | "IO.appPath" -> Some (fun _ _ -> ok (result (fun () -> Str (Unix.realpath Sys.executable_name))))
+  (* The process and its environment. *)
+  | "IO.getEnv" -> Some (fun _ -> function [Str v] -> ok (option (Sys.getenv_opt v)) | _ -> None)
+  | "IO.Process.getPID" -> Some (fun _ _ -> ok (nat (Unix.getpid ())))
+  | "IO.Process.exit" -> Some (fun _ -> function [Int c] -> exit (Z.to_int c) | _ -> None)
+  | "IO.Process.forceExit" -> Some (fun _ -> function [Int c] -> Unix._exit (Z.to_int c) | _ -> None)
+  | "IO.getRandomBytes" -> Some (fun _ -> function
+      | [Int n] -> ok (result (fun () -> Bytes (random_bytes (Z.to_int n)))) | _ -> None)
+  | "IO.getTID" -> Some (fun _ _ -> ok (nat (Domain.self () :> int)))
+  | "IO.initializing" -> Some (fun _ _ -> ok (of_bool (Atomic.get initializing)))
+  | "IO.getNumHeartbeats" -> Some (fun _ _ -> ok (Int !(Domain.DLS.get heartbeats)))
+  | "IO.setNumHeartbeats" -> Some (fun _ -> function
+      | [Int n] -> Domain.DLS.get heartbeats := n; ok unit | _ -> None)
+  (* Clocks. *)
+  | "IO.monoNanosNow" -> Some (fun _ _ -> ok (nat (mono_nanos ())))
+  | "IO.monoMsNow" -> Some (fun _ _ -> ok (nat (mono_nanos () / 1_000_000)))
+  | "Std.Time.Timestamp.now" -> Some (fun _ _ ->
+      let sec,nsec = realtime () in ok (obj 0 [|obj 0 [|nat sec; nat nsec|]|]))
+  (* The platform. *)
+  | "System.Platform.getTarget" -> constant (Str (target ()))
+  | "System.Platform.getIsOSX" -> constant (of_bool (on "darwin"))
+  | "System.Platform.getIsLinux" -> constant (of_bool (on "linux"))
+  | "System.Platform.getIsWindows" -> constant (of_bool Sys.win32)
+  | "System.Platform.getIsEmscripten" -> constant (of_bool false)
+  | "System.Platform.Internal.getHardwareConcurrency" -> constant (nat (Domain.recommended_domain_count ()))
+  (* The build: Lean's version, and the defaults of Lean's shell. *)
+  | "_private.Init.Meta.Defs.0.Lean.version.getMajor" -> constant (nat version.(0))
+  | "_private.Init.Meta.Defs.0.Lean.version.getMinor" -> constant (nat version.(1))
+  | "_private.Init.Meta.Defs.0.Lean.version.getPatch" -> constant (nat version.(2))
+  | "Lean.version.getIsRelease" -> constant (of_bool true)
+  | "Lean.version.getSpecialDesc" -> constant (Str "")
+  | "_private.Lean.DocString.Links.0.Lean.getManualRoot" -> Some (fun _ _ ->
+      ok (Str (Option.value (Sys.getenv_opt "LEAN_MANUAL_ROOT")
+                 ~default:("https://lean-lang.org/doc/reference/" ^ Compact.version ^ "/"))))
+  | "_private.Lean.Shell.0.Lean.Internal.getBuildType" -> constant (Str "Release")
+  | "_private.Lean.Shell.0.Lean.Internal.getDefaultMaxMemory"
+  | "_private.Lean.Shell.0.Lean.Internal.getDefaultMaxHeartbeat" -> constant (nat 0)
+  | "_private.Lean.Shell.0.Lean.Internal.getDefaultVerbose" -> constant (of_bool true)
+  | "_private.Lean.Shell.0.Lean.Internal.getBelieverTrustLevel" -> constant (nat 1024)
+  | "_private.Lean.Shell.0.Lean.Internal.getOptionOverrides" ->
+      Some (fun ctx _ -> ok (ctx.call "Lean.Options.empty" []))
+  | "_private.Lean.Shell.0.Lean.Internal.isDebug"
+  | "_private.Lean.Shell.0.Lean.Internal.hasAddressSanitizer"
+  | "Lean.Internal.hasLLVMBackend" | "Lean.Internal.isStage0" -> constant (of_bool false)
+  | "_private.Lean.Shell.0.Lean.Internal.isMultiThread" -> constant (of_bool true)
+  | "Lean.maxSmallNatFn" -> constant (Int (Z.pred (Z.shift_left Z.one 63)))
+  (* Debugging and profiling run the computation they wrap. *)
+  | "dbgTrace" -> then_call (fun ctx -> function
+      | [Str msg;f] -> prerr_endline msg; ctx.apply f [unit] | _ -> fail "dbgTrace")
+  | "dbgSleep" -> then_call (fun ctx -> function
+      | [Int ms;f] -> Unix.sleepf (Z.to_float ms /. 1000.); ctx.apply f [unit]
+      | _ -> fail "dbgSleep")
+  | "dbgStackTrace" -> then_call (fun ctx -> function [f] -> ctx.apply f [unit] | _ -> fail "dbgStackTrace")
+  | "dbgTraceIfShared" -> then_call (fun _ -> function [_;a] -> a | _ -> fail "dbgTraceIfShared")
+  | "Lean.profileit" -> then_call (fun ctx -> function
+      | [_;_;f;_] -> ctx.apply f [unit] | _ -> fail "profileit")
+  | "Runtime.forget" | "Runtime.hold" -> constant unit
+  | _ -> None

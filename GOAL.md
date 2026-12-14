@@ -52,9 +52,10 @@ so kernel speed is a regression guard now, not the focus.
 **Coverage: the main gap.**
 - Front end: `leanox native` elaborates a Lean subset with a small built-in
   prelude; it cannot yet import `Init` and elaborate real Lean source.
-- Runtime: 424 runtime externs are still open (539 covered natively or by
-  family, 66 by exported Lean code); Lean's own front end reaches 154 of
-  them (`tools/ir_reach`).
+- Runtime: 333 runtime externs are still open (630 covered natively or by
+  family, 66 by exported Lean code); Lean's own front end reaches 108 of
+  them (`tools/ir_reach`): kernel expressions, tasks and promises,
+  processes, sockets, the SAT solver.
 - Instance search lacks Lean's full discrimination tree, default instances
   and source declarations with `extends`.
 

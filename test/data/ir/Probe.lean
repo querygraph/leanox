@@ -166,3 +166,57 @@ public def floats (n : Nat) : String :=
                a.toInt8.toInt, (a * 1e20).toInt32.toInt]
   let words := [(x * 100).toUInt8.toNat, (a * 300).toUInt16.toNat, nan.toUInt64.toNat]
   s!"{bits32} {bits64} {frex} {ints} {words} {decide (a < b)} {a == b} {a.isNaN} {(a/0).isInf}"
+
+/-- Files, directories, handles and streams in a fresh temporary
+directory: writing, appending, reading back by lines and by handle, a
+read-write handle that writes after a line it read, renames, listings,
+metadata, captured standard output, and errors as Lean words them. -/
+public def files (n : Nat) : IO String := do
+  let dir ← IO.FS.createTempDir
+  let hide (s : String) := s.replace dir.toString "DIR"
+  let p := dir / "a.txt"
+  IO.FS.writeFile p (String.join (List.replicate (n % 9) "line\n") ++ "tail")
+  let h ← IO.FS.Handle.mk p .append
+  h.putStr s!"more{n}"
+  h.flush
+  let lines ← IO.FS.lines p
+  let rw ← IO.FS.Handle.mk p .readWrite
+  let first ← rw.getLine
+  rw.write "LINE".toUTF8
+  rw.rewind
+  let all ← rw.readToEnd
+  let md ← p.metadata
+  let held ← IO.FS.Handle.mk p .read
+  let other ← IO.FS.Handle.mk p .read
+  held.lock
+  let busy ← other.tryLock
+  held.unlock
+  let free ← other.tryLock
+  other.unlock
+  let tr ← IO.FS.Handle.mk p .readWrite
+  discard tr.getLine
+  tr.truncate
+  let cut ← IO.FS.readFile p
+  IO.FS.createDirAll (dir / "sub" / "deep")
+  IO.FS.writeFile (dir / "sub" / "b") "x"
+  IO.FS.rename (dir / "sub" / "b") (dir / "sub" / "c")
+  let names := ((← (dir / "sub").readDir).map (·.fileName)).qsort (· < ·)
+  let kinds := (← [dir / "sub", p, dir / "none"].mapM (·.isDir))
+  let missing ← try discard <| IO.FS.readFile (dir / "nope"); pure "found"
+    catch e => pure (hide (toString e))
+  let notEmpty ← try IO.FS.removeDir (dir / "sub"); pure "removed"
+    catch e => pure (hide (toString e))
+  let already ← try IO.FS.createDir (dir / "sub"); pure "created"
+    catch e => pure (hide (toString e))
+  let (out, ()) ← IO.FS.withIsolatedStreams do
+    IO.println s!"captured {n}"
+    IO.eprint "and errors"
+  let home := (← IO.getEnv "HOME").isSome
+  let unset := (← IO.getEnv "LEANOX_SURELY_UNSET").isNone
+  let t₀ ← IO.monoNanosNow
+  let t₁ ← IO.monoNanosNow
+  IO.FS.removeDirAll dir
+  let gone := !(← dir.pathExists)
+  return s!"{lines} {first.length} {all} {busy} {free} [{cut}] {md.byteSize} {repr md.type} {md.numLinks} " ++
+    s!"{names} {kinds} [{missing}] [{notEmpty}] [{already}] [{out}] {home} {unset} " ++
+    s!"{decide (t₀ ≤ t₁)} {gone} {System.Platform.isOSX} {System.Platform.isWindows} {Lean.versionString}"

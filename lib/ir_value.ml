@@ -3,6 +3,11 @@
    every value is treated as shared: updates copy. A boxed scalar, a big
    number, a constructor without fields, an unboxed machine word and an
    erased argument are all one integer, as in Lean's tagged pointers. *)
+
+(* Runtime objects owned by the host, such as file handles. Each module
+   that needs one adds its own case. *)
+type foreign = ..
+
 type value =
   | Int of Z.t
   | Float of float
@@ -13,6 +18,7 @@ type value =
   | Closure of closure
   | Cell of value ref
   | Thunk of value Lazy.t
+  | Foreign of foreign
 and obj = {
   mutable tag : int;
   fields : value array;
@@ -31,6 +37,13 @@ and varray = { cell : cell; length : int }
 and cell = { mutable state : state }
 and state = Root of value array | Diff of int * value * cell
 
+(* What a runtime function may ask of the evaluator: apply a closure, or
+   call a compiled function by name. *)
+type context = {
+  apply : value -> value list -> value;
+  call : string -> value list -> value;
+}
+
 let fail = Compact.fail
 let unit = Int Z.zero
 let of_bool b = Int (if b then Z.one else Z.zero)
@@ -39,7 +52,7 @@ let of_int n = Int (Z.of_int n)
 let kind = function
   | Int _ -> "scalar" | Float _ -> "float" | Str _ -> "string" | Array _ -> "array"
   | Bytes _ -> "byte array" | Obj _ -> "constructor" | Closure _ -> "closure"
-  | Cell _ -> "reference" | Thunk _ -> "thunk"
+  | Cell _ -> "reference" | Thunk _ -> "thunk" | Foreign _ -> "host object"
 
 let small what = function
   | Int n when Z.fits_int n -> Z.to_int n

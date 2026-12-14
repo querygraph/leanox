@@ -184,7 +184,7 @@ let rec invoke m f (args:value list) =
              | v::rest ->
                  if i >= Array.length keep then fail "IR arity mismatch for %s" f.name
                  else if keep.(i) then v :: strip (i+1) rest else strip (i+1) rest in
-           let native = Ir_runtime.resolve f.name and context = {Ir_runtime.apply=apply m} in
+           let native = Ir_runtime.resolve f.name and context = {apply=apply m;call=(fun name args -> invoke m (lookup m name) args)} in
            (* Lean implements some externs itself and exports them. *)
            let exported = match Option.bind d.symbol (Hashtbl.find_opt m.program.exported) with
              | Some target when target <> f.name -> Some (lookup m target)

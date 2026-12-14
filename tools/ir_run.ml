@@ -13,7 +13,7 @@ let rec show = function
       (String.concat "" (List.map (fun v -> " " ^ show v) (Array.to_list o.fields)))
   | Closure {fn=Named name;_} -> "<closure " ^ name ^ ">"
   | Closure _ -> "<closure>"
-  | Cell _ -> "<ref>" | Thunk _ -> "<thunk>"
+  | Cell _ -> "<ref>" | Thunk _ -> "<thunk>" | Foreign _ -> "<host object>"
 
 let render = function
   | Ir_value.Str s | Obj {tag=0;fields=[|Str s|];_} -> s

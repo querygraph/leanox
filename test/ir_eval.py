@@ -13,7 +13,9 @@ from tempfile import TemporaryDirectory
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 functions = ('sumTo ranges digits arrays lists refs big strings chars words hashing json '
-             'options names structures thunks signedWords floats').split()
+             'options names structures thunks signedWords floats files').split()
+# The entry points that are IO actions.
+actions = {'refs', 'files'}
 arguments = (0, 7, 64, 41, 168, 300)
 
 with TemporaryDirectory() as tmp:
@@ -30,7 +32,7 @@ with TemporaryDirectory() as tmp:
     calls = [(f, n) for f in functions for n in arguments]
     script = Path(tmp) / 'Run.lean'
     script.write_text('import Probe\n' + ''.join(
-        f'#eval do IO.println (← {f} {n})\n' if f == 'refs' else f'#eval IO.println ({f} {n})\n'
+        f'#eval do IO.println (← {f} {n})\n' if f in actions else f'#eval IO.println ({f} {n})\n'
         for f, n in calls))
     expected = run(['lean', script], text=True, capture_output=True, check=True,
                    env={**os.environ, 'LEAN_PATH': str(built)}).stdout

@@ -36,4 +36,5 @@ module Ir = Ir
 module Ir_eval = Ir_eval
 module Ir_bridge = Ir_bridge
 module Ir_runtime = Ir_runtime
+module Ir_os = Ir_os
 module Ir_value = Ir_value

@@ -7,7 +7,6 @@
    operations that read its sign differ. *)
 open Ir_value
 
-type context = { apply : value -> value list -> value }
 
 let mask bits = Z.pred (Z.shift_left Z.one bits)
 let wrap bits n = Z.logand n (mask bits)
@@ -215,8 +214,14 @@ let float_op ~single op : (value list -> value option) option =
       | Some f -> unary (fun a -> num (f a))
       | None -> Option.map (fun f -> function [Float a;Float b] -> num (f a b) | _ -> None) (float2 op)
 
-let byte_op op args =
+(* ByteArray holds its bytes in a string. *)
+let byte_ops = ["mk";"data";"emptyWithCapacity";"size";"usize";"push";"get";"uget";"get!";
+                "set";"uset";"set!";"decEq";"beq";"decidableLT";"compare";"validateUTF8";
+                "hash";"copySlice";"markLinear";"propagateMark"]
+
+let byte_op op : (value list -> value option) option =
   let flag b = Some (of_bool b) in
+  if not (List.mem op byte_ops) then None else Some (fun args ->
   match op,args with
   | "mk",[Array a] ->
       let a = Varray.to_array a in
@@ -235,9 +240,40 @@ let byte_op op args =
        Bytes.set t (Z.to_int i) (Char.chr (Z.to_int b)); Some (Bytes (Bytes.to_string t)))
   | ("decEq"|"beq"),[Bytes a;Bytes b] -> flag (String.equal a b)
   | "decidableLT",[Bytes a;Bytes b] -> flag (String.compare a b < 0)
+  | "compare",[Bytes a;Bytes b] ->
+      let c = String.compare a b in Some (of_int (if c < 0 then 0 else if c = 0 then 1 else 2))
   | "validateUTF8",[Bytes s] -> flag (String.is_valid_utf_8 s)
   | "hash",[Bytes s] -> Some (Int (wrap 64 (Z.of_int64 (Hash64.string s))))
+  (* As Lean defines it: dest up to destOff, then len bytes of src from
+     srcOff, then the rest of dest after what they replace; every bound
+     clamped to the sizes. *)
+  | "copySlice",[Bytes src;Int so;Bytes dest;Int d;Int len;_] ->
+      let clamp n limit = if Z.lt n (Z.of_int limit) then Z.to_int n else limit in
+      let ns = String.length src and nd = String.length dest in
+      let so = clamp so ns and d = clamp d nd in
+      let taken = clamp len (ns - so) in
+      let rest = min nd (d + taken) in
+      Some (Bytes (String.sub dest 0 d ^ String.sub src so taken ^ String.sub dest rest (nd - rest)))
   | ("markLinear"),[v] | "propagateMark",[_;v] -> Some v
+  | _ -> None)
+
+(* FloatArray is an array of floats, so it shares the persistent array. *)
+let float_array_op op : (value list -> value option) option =
+  let in_bounds a i = Z.sign i >= 0 && Z.lt i (Z.of_int a.length) in
+  match op with
+  | "mk" | "data" | "markLinear" -> Some (function [v] -> Some v | _ -> None)
+  | "propagateMark" -> Some (function [_;v] -> Some v | _ -> None)
+  | "emptyWithCapacity" -> Some (fun _ -> Some (Array (Varray.empty ())))
+  | "size" | "usize" -> Some (function [Array a] -> Some (of_int a.length) | _ -> None)
+  | "push" -> Some (function [Array a;v] -> Some (Array (Varray.push a v)) | _ -> None)
+  | "get" | "uget" | "get!" -> Some (function
+      | [Array a;Int i] ->
+          Some (if in_bounds a i then Varray.get a (Z.to_int i) else Float 0.)
+      | _ -> None)
+  | "set" | "uset" | "set!" -> Some (function
+      | [Array a;Int i;v] ->
+          Some (Array (if in_bounds a i then Varray.set a (Z.to_int i) v else a))
+      | _ -> None)
   | _ -> None
 
 let replace_char s i c =
@@ -552,8 +588,11 @@ let resolve_named name : (context -> value list -> value option) option =
 (* Choose the definition once for each function, or none. Word, float and byte
    array families share one implementation across their widths. *)
 let resolve name =
+  let named name = match resolve_named name with
+    | Some f -> Some f
+    | None -> Ir_os.resolve name in
   match String.index_opt name '.' with
-  | None -> resolve_named name
+  | None -> named name
   | Some i ->
       let family = String.sub name 0 i
       and op = String.sub name (i+1) (String.length name - i - 1) in
@@ -563,7 +602,8 @@ let resolve name =
           match family with
           | "Float" | "Float32" ->
               Option.map (fun f _ args -> f args) (float_op ~single:(family = "Float32") op)
-          | "ByteArray" -> Some (fun _ args -> byte_op op args)
+          | "ByteArray" -> Option.map (fun f _ args -> f args) (byte_op op)
+          | "FloatArray" -> Option.map (fun f _ args -> f args) (float_array_op op)
           | "Bool" when String.starts_with ~prefix:"to" op ->
               Some (fun _ args -> match args with [Int _ as b] -> Some b | _ -> None)
-          | _ -> resolve_named name
+          | _ -> named name
