@@ -393,3 +393,26 @@ public def expressions (n : Nat) : String :=
   s!"{lam == lam2} {lam.equal lam2} {lam.equal lam} {(lv == lv)} {(lv == .succ u)} " ++
   s!"{body.hasLooseBVar 1} {body.hasLooseBVar 9} {lam.hasLooseBVar 0} {e.hasLooseBVars} " ++
   s!"{(pairs.map fun (a, b, c) => s!"{if a then 1 else 0}{if b then 1 else 0}{if c then 1 else 0}") |> String.join}"
+
+open Lean in
+/-- Expressions as Lean's kernel prints them (Expr.dbgToString). -/
+public def printed (n : Nat) : String :=
+  let u := Level.param `u
+  let x := mkFVar ⟨`x⟩
+  let nat := mkConst ``Nat
+  let f := mkConst `f [u, .succ (.succ .zero), .max u (.max (.param `v) (.succ u)), .imax (.mvar ⟨`w⟩) .zero]
+  let es : List Expr := [
+    mkSort .zero, mkSort (.succ .zero), mkSort (.succ u), mkSort (.max u (.succ (.succ .zero))),
+    f, mkApp2 f x (mkApp f (.bvar n)),
+    mkLambda `x .default nat (mkApp2 f (.bvar 0) x),
+    mkLambda `a .implicit nat (mkLambda `b .instImplicit nat (mkLambda `c .strictImplicit nat (mkApp2 f (.bvar 2) (.bvar 0)))),
+    mkForall `a .default nat nat, mkForall `a .default nat (mkForall `b .default nat (.bvar 1)),
+    mkForall `a .implicit nat (mkForall `b .default (mkForall `c .default nat nat) (.bvar 1)),
+    mkForall (.num `h n) .default nat (.bvar 0), mkLambda .anonymous .default nat (.bvar 0),
+    mkLet `y nat (mkNatLit n) (mkApp f (.bvar 0)), mkLet `y nat (.lit (.natVal n)) (.bvar 0) (nondep := true),
+    mkMData (MData.empty.insert `k (.ofNat n) |>.insert `b (.ofBool true) |>.insert `s (.ofString "q\"x")
+      |>.insert `nm (.ofName `a.b)) x,
+    mkProj `Prod n (mkApp f x), mkProj `Prod 0 x, .lit (.strVal s!"he said \"{n}\""),
+    mkMVar ⟨.num `m n⟩, mkMVar ⟨`a.b⟩, mkFVar ⟨.str .anonymous ""⟩, mkConst (.num `c 3),
+    mkLambda `f .default nat (mkLambda `f .default nat (mkApp (mkConst `f) (.bvar 1)))]
+  "\n".intercalate (es.map toString)

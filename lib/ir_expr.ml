@@ -46,9 +46,13 @@ let name_compare a b =
    word as the first scalar. *)
 let fail_kind what v = fail "%s: expected a %s, found a %s" what what (kind v)
 let node what = function Obj o -> o | v -> fail_kind what v
-let tag v = (node "term" v).tag
+let tag = function Int n -> Z.to_int n | v -> (node "term" v).tag
 let field v i = (node "term" v).fields.(i)
-let data v = Bytes.get_int64_le (node "term" v).scalars 0
+(* Level zero is a scalar: depth 0, and its hash is only compared with
+   another zero's. *)
+let data = function
+  | Int _ -> 0L
+  | v -> Bytes.get_int64_le (node "term" v).scalars 0
 let byte v i = Bytes.get_uint8 (node "term" v).scalars i
 let bits d lo n = Int64.to_int (Int64.shift_right_logical d lo) land (1 lsl n - 1)
 let hash v = bits (data v) 0 32
@@ -377,6 +381,145 @@ let replace_with (ctx:context) f e =
     | Obj {fields=[|r|];_} -> Some r
     | _ -> None) e
 
+(* Expr.dbgToString: the kernel's printer (Lean 4.36 print.cpp). Bound
+   variables of binders are opened as free variables named after the
+   binder, made unique against the names used in the body. *)
+let to_string (ctx:context) e =
+  let b = Buffer.create 64 in
+  let add = Buffer.add_string b in
+  let anonymous n = match n with Int _ -> true | _ -> false in
+  let prefix n = field n 0 in
+  let atomic_name n = anonymous n || anonymous (prefix n) in
+  let numeral n = not (anonymous n) && tag n = 2 in
+  let nat v = match v with Int z -> Z.to_string z | _ -> "?" in
+  let rec name_core n =
+    if not (anonymous (prefix n)) then (name_core (prefix n); add ".");
+    match field n 1 with
+    | Int z -> add (Z.to_string z)
+    | Str "" -> add "«»"
+    | Str s -> add s
+    | _ -> () in
+  let name n = if anonymous n then add "[anonymous]" else name_core n in
+  let escaped s =
+    let s = match String.index_opt s '\000' with Some i -> String.sub s 0 i | None -> s in
+    for i = 0 to String.length s - 1 do
+      if s.[i] = '"' then Buffer.add_char b '\\';
+      Buffer.add_char b s.[i]
+    done in
+  let rec explicit l = match tag l with 0 -> true | 1 -> explicit (field l 0) | _ -> false in
+  let rec level l =
+    if explicit l then add (string_of_int (level_depth l))
+    else match tag l with
+      | 4 -> name (field l 0)
+      | 5 -> add "?"; name (field l 0)
+      | 1 -> add "succ "; level_child (field l 0)
+      | k ->
+          add (if k = 2 then "max " else "imax ");
+          level_child (field l 0);
+          let rec rest l =
+            if tag (field l 1) = k then (add " "; level_child (field (field l 1) 0); rest (field l 1))
+            else (add " "; level_child (field l 1)) in
+          rest l [@nontail]
+  and level_child l =
+    if explicit l || tag l = 4 || tag l = 5 then level l else (add "("; level l; add ")") in
+  let root n =
+    let rec go n = if not (anonymous n) && not (anonymous (prefix n)) then go (prefix n) else n in go n in
+  let used t n =
+    let found = ref false in
+    for_each ~partial:true (fun e ->
+      if !found then false
+      else if (tag e = const && name_eq (root (field e 0)) n) || (tag e = fvar && name_eq (field e 0) n)
+      then (found := true; false)
+      else true) t;
+    !found in
+  let mk_str p s = ctx.call "Lean.Name.mkStr" [p;Str s] in
+  let fresh body n =
+    let rec numerical n = if atomic_name n then numeral n else numerical (prefix n) in
+    let n = if numerical n then mk_str unit "x" else n in
+    let rec pick r i = if used body r then pick (ctx.call "Lean.Name.appendIndexAfter" [n;of_int i]) (i + 1) else r in
+    let n = pick n 1 in
+    let c = ctx.call "Lean.mkFVarEx" [n] in
+    instantiate ctx ~rev:false body [|c|],c in
+  let rec fix_name a =
+    if atomic_name a then (if numeral a then mk_str unit "M" else a)
+    else
+      let p = fix_name (prefix a) in
+      if name_eq p (prefix a) then a
+      else ctx.call (if numeral a then "Lean.Name.mkNum" else "Lean.Name.mkStr") [p;field a 1] in
+  let rec atomic a = match tag a with
+    | 4 | 3 | 0 | 9 | 2 | 1 -> true
+    | 11 -> atomic (field a 2)
+    | _ -> false in
+  let arrow t =
+    tag t = pi && byte t 8 = 0 &&
+    (if loose_range t > 0 then not (has_loose_bvar (field t 2) 0) else loose_range (field t 2) = 0) in
+  let rec print a =
+    match tag a with
+    | 2 -> add "?"; name (fix_name (field a 0))
+    | 1 -> name (field a 0)
+    | 10 ->
+        add "[mdata ";
+        list_iter (fun kv ->
+          name (field kv 0); add ":";
+          let v = field kv 1 in
+          (match tag v,v with
+           | 1,_ -> add (if ctx.call "Lean.DataValue.getBoolEx" [v] <> unit then "1" else "0")
+           | 2,_ -> name (field v 0)
+           | 3,_ -> add (nat (field v 0))
+           | 0,_ -> (match field v 0 with Str s -> escaped s | _ -> ())
+           | _ -> ());
+          add " ") (field a 0);
+        print (field a 1); add "]"
+    | 11 -> child (field a 2); add "."; add (match field a 1 with Int z -> Z.to_string (Z.succ z) | _ -> "?")
+    | 0 -> add "#"; add (nat (field a 0))
+    | 4 ->
+        name (field a 0);
+        (match field a 1 with
+         | Int _ -> ()
+         | ls -> add ".{"; let first = ref true in
+             list_iter (fun l -> if not !first then add ", "; first := false; level l) ls; add "}")
+    | 5 -> if tag (field a 0) = app then print (field a 0) else child (field a 0); add " "; child (field a 1)
+    | 8 ->
+        add (if byte a 8 <> 0 then "have " else "let ");
+        let body,n = fresh (field a 3) (field a 0) in
+        print n; add " : "; print (field a 1); add " := "; print (field a 2); add "; "; print body
+    | 6 -> binding "fun" a true
+    | 7 ->
+        if not (arrow a) then binding "forall" a false
+        else begin
+          child (field a 1); add " -> ";
+          let body = shift ctx ~up:false (field a 2) 1 1 in
+          if atomic body || arrow body then print body else child body
+        end
+    | 3 ->
+        let l = field a 0 in
+        if tag l = 0 then add "Prop"
+        else if tag l = 1 && tag (field l 0) = 0 then add "Type"
+        else if tag l = 1 then (add "Type.{"; level (field l 0); add "}")
+        else (add "Sort.{"; level l; add "}")
+    | _ ->
+        let v = field a 0 in
+        if tag v = 0 then add (nat (field v 0))
+        else (add "\""; (match field v 0 with Str s -> escaped s | _ -> ()); add "\"")
+  and child a = if atomic a then print a else (add "("; print a; add ")")
+  and binding word e lambda =
+    let k = tag e in
+    add word;
+    let rec go e =
+      if tag e = k && not (arrow e) then begin
+        add " ";
+        let body,n = fresh (field e 2) (field e 0) in
+        let o,c = match byte e 8 with 1 -> "{","}" | 3 -> "[","]" | 2 -> "{{","}}" | _ -> "(",")" in
+        add o; print n; add " : "; print (field e 1); add c;
+        go body
+      end else (add (if lambda then " => " else ", "); print e) in
+    go e [@nontail]
+  and list_iter f l = match l with
+    | Obj {fields=[|x;rest|];_} -> f x; list_iter f rest
+    | _ -> () in
+  print e;
+  Buffer.contents b
+
 let resolve name : (context -> value list -> value option) option =
   let ok = Option.some in
   let exprs what = function
@@ -440,6 +583,7 @@ let resolve name : (context -> value list -> value option) option =
   | "Lean.Expr.findImpl?" | "Lean.Expr.findExtImpl?" ->
       let ext = name = "Lean.Expr.findExtImpl?" in
       Some (fun ctx -> function [p;e] -> ok (find ctx ~ext p e) | _ -> None)
+  | "Lean.Expr.dbgToString" -> Some (fun ctx -> function [e] -> ok (Str (to_string ctx e)) | _ -> None)
   | "Lean.Expr.replaceImpl" -> Some (fun ctx -> function
       | [f;e] -> ok (replace_with ctx f e) | _ -> None)
   | _ -> None
