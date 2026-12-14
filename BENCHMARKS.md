@@ -564,3 +564,9 @@ Each checker retains the demanded prefix of its last list. Symbolic indices and 
 At 04008e2 the three-domain performance run matched 34 expected accepts and five expected rejections. Only two outcomes changed. Both `proj-applied-struct-arg-bad` and `proj-applied-struct-bad` went from budget exhaustion to rejection. A separate four-domain run confirmed type mismatches for all four invalid declarations. Four expected accepts and three expected rejections still exhausted the 500,000-step budget.
 
 For a natural function that adds k, squaring it n times adds k times 2ⁿ. The checker recognizes the exact composition step and checks that the base reduces to at most 32 successors of a fresh variable. Other shapes use ordinary reduction. Run `make -j 2 prove-reductions JOBS=4` to check and replay both reduction proofs. The [squaring proof](proofs/FunctionSquare.lean) establishes the equation given the translation hypothesis. It does not verify the OxCaml recognizer.
+
+## Finite and optional indexing
+
+At e401208 the three-domain performance suite recorded 34 expected accepts and six expected rejections. The only change from 04008e2 was `short-circuit-and-bad`. A four-domain rerun rejected the declaration with a type mismatch in 0.67 seconds. Four expected accepts and two expected rejections exhausted the step budget.
+
+`make prove-list-lookup JOBS=4` checks the [list equations and digit example](proofs/ListLookup.lean) in standard Lean, then replays 3,519 declarations with three axioms in LeanOx. The previous checker exhausted the budget on the final digit. Changing just the last digit of the exported input from 9 to 8 caused a type mismatch with the new checker. The full string countermodel still exhausts the budget.

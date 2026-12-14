@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Finite and optional indexing
+
+e401208 passed release tests, make -j 2 prove-reductions JOBS=4, 226 alpha exports and the 175,539-declaration Lean.olean closure. [Performance coverage](BENCHMARKS.md#finite-and-optional-indexing) reached 40/46. All earlier verdicts were preserved. Six cases still exhaust the default budget. The published alpha is unchanged. No jobs remain active.
+
+The 80-digit lookup proof now replays. The full magma-string-pair-n9 still needs faster finite enumeration, as do both magma-list-pair cases. The other pending cases are grind-field-kernel-cancel, ite-taken-branch-bad and loop-unfolded-once-bad. Profile the last two under the new checker before choosing the next reduction.
+
 ## 2026-12-13 · Squared translations
 
 04008e2 passed release tests, make -j 2 prove-reductions JOBS=4, all 226 alpha exports and the 175,539-declaration Lean.olean closure. [Performance coverage](BENCHMARKS.md#squared-translations) reached 39/46 with two new rejections. Seven cases exhaust the default budget. No jobs remain active.
