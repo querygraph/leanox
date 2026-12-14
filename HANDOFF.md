@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Native finite decision proof
+
+32dcb99 passed release tests and make native-ordering native-function-square native-finite JOBS=4. Standard Lean accepted the native FiniteDecision.lean proof with 822 declarations, Quot.sound and propext, and Logic.lean with 1,218 declarations and no axioms. Project tests cover private helper isolation between legacy files at one and four workers. The native frontend handles 41/42 proof files.
+
+ListLookup.lean still needs scoped numeric options. Probing a temporary copy without those options against Init.olean exposed a second gap in inferring the untyped h inside a Fin constructor. Preserve the actual proof source. No jobs remain active. The alpha tag is unchanged.
+
 ## 2026-12-13 · Native function squaring
 
 46cc413 passed release tests and make native-function-square JOBS=4. Standard Lean accepted the native proof with 118 declarations and propext. It also accepted the extended Induction.lean examples with 1,217 declarations and zero axioms. The native frontend handles 40/42 proof files. Use the Init.olean roots in the Makefile for named recursor metadata.
