@@ -104,15 +104,33 @@ let evaluate ~fuel env name args =
 let bridge : Store_bridge.t option Domain.DLS.key =
   (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> None)
 
-let workers : Nbe.worker list ref = ref []
+(* The evaluation kernel the store is checked with. Two implementations
+   share this interface so they can be compared in one binary:
+   LEANOX_EVAL=2 selects the redesigned one (lib/nbe2.ml). *)
+module type EVALUATOR = sig
+  type worker
+  val create : ?crowded:bool -> Store.t -> worker
+  val store : worker -> Store.t
+  val reset : worker -> unit
+  val check : worker -> fuel:int -> int -> unit
+  val check_recursor : worker -> fuel:int -> int -> unit
+  val check_recursors : worker -> fuel:int -> int -> unit
+  val check_inductive : worker -> fuel:int -> positivity:bool -> int -> unit
+  val count_names : string array
+  val counted : worker -> int -> int
+end
+
+module Store_check (E : EVALUATOR) = struct
+let worker : E.worker option Domain.DLS.key = (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> None)
+let workers : E.worker list ref = ref []
 let workers_lock = Mutex.create ()
 
 (* Operation counts summed over the workers of the last run. *)
 let report_counts () =
-  let total = Array.make (Array.length Nbe.count_names) 0 in
-  List.iter (fun (w : Nbe.worker) ->
-    Array.iteri (fun i _ -> total.(i) <- total.(i) + Nbe.counted w i) total) !workers;
-  Array.iteri (fun i name -> Printf.eprintf "  %-18s %d\n" name total.(i)) Nbe.count_names
+  let total = Array.make (Array.length E.count_names) 0 in
+  List.iter (fun (w : E.worker) ->
+    Array.iteri (fun i _ -> total.(i) <- total.(i) + E.counted w i) total) !workers;
+  Array.iteri (fun i name -> Printf.eprintf "  %-18s %d\n" name total.(i)) E.count_names
 
 let run_store ~jobs ~fuel (store : Store.t) =
   let bridge_here () =
@@ -130,12 +148,12 @@ let run_store ~jobs ~fuel (store : Store.t) =
   let only = Sys.getenv_opt "LEANOX_ONLY" in
   let worker_here () =
     match (Domain.DLS.get [@alert "-unsafe_multidomain"]) worker with
-    | Some w when w.Nbe.store == store -> w
+    | Some w when E.store w == store -> w
     | _ ->
-        let w = Nbe.create ~crowded:(jobs > 2) store in
+        let w = E.create ~crowded:(jobs > 2) store in
         Mutex.protect workers_lock (fun () -> workers := w :: !workers);
         (Domain.DLS.set [@alert "-unsafe_multidomain"]) worker (Some w); w in
-  let nbe f c = let w = worker_here () in try f w ~fuel:(40 * fuel) c with e -> Nbe.reset w; raise e in
+  let nbe f c = let w = worker_here () in try f w ~fuel:(40 * fuel) c with e -> E.reset w; raise e in
   let check c =
     let d = store.decls.(c) in
     if only <> None && only <> Some d.name then None else
@@ -143,15 +161,15 @@ let run_store ~jobs ~fuel (store : Store.t) =
       (match d.kind with
        | Store.Axiom | Defn _ | Thm _ | Opaque _ ->
            if Names.mem d.name required then Primitive.check required (term_decl c);
-           nbe Nbe.check c
+           nbe E.check c
        | Rec r ->
            (* All the recursors of a block are checked at its first. *)
            let first = Array.length r.all = 0 || store.decls.(r.all.(0)).name ^ ".rec" = d.name in
-           if first then nbe Nbe.check_recursors c;
-           nbe Nbe.check_recursor c
+           if first then nbe E.check_recursors c;
+           nbe E.check_recursor c
        | Induct _ | Ctor _ ->
            if Names.mem d.name required then Primitive.check required (term_decl c);
-           nbe (Nbe.check_inductive ~positivity:(d.safety <> Store.unsafe)) c
+           nbe (E.check_inductive ~positivity:(d.safety <> Store.unsafe)) c
        | _ -> check_decl ~positive:(d.safety <> Store.unsafe) ~required ~fuel (bridge_here ()).env (term_decl c));
       None
     with
@@ -209,6 +227,15 @@ let run_store ~jobs ~fuel (store : Store.t) =
       Printf.eprintf "of which inductive blocks and quotients: %.2fs\n" !old_path;
       List.iteri (fun i (t,name) -> if i < count then Printf.eprintf "%10.6fs  %s\n" t name) ranked;
       Iarray.map fst timed
+
+end
+
+module Check1 = Store_check (struct include Nbe let store (w : worker) = w.store end)
+module Check2 = Store_check (struct include Nbe2 let store (w : worker) = w.store end)
+let second = Sys.getenv_opt "LEANOX_EVAL" = Some "2"
+let run_store ~jobs ~fuel store =
+  if second then Check2.run_store ~jobs ~fuel store else Check1.run_store ~jobs ~fuel store
+let report_counts () = if second then Check2.report_counts () else Check1.report_counts ()
 
 (* LEANOX_STORE=1 checks an export the way an .olean file is checked:
    every kind of declaration through the flat store. *)
