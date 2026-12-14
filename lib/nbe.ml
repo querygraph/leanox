@@ -841,15 +841,15 @@ let rec eval w t env sub =
         Ints.set front p t; Ints.set front (p+1) sub; Ints.set front (p+2) r; r
       end
     end
-    else if k = S.app || k = S.let_ || k = S.proj then begin
-      (* An open term has the lossy cache alone. *)
+    else begin
+      (* An open term has the lossy cache alone: closures included, so
+         a lambda met again is one probe, not a trim and a lookup. *)
       let r = Memo_cache.find w.evals t env sub in
       if r >= 0 then r else begin
         let r = eval_node w t h k env sub in
         Memo_cache.add w.evals t env sub r; r
       end
     end
-    else eval_node w t h k env sub
   end
 
 and eval_node w t h k env sub =
