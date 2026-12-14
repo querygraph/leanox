@@ -1,5 +1,8 @@
 # Working on LeanOx
 
+The active goal, current status and next milestone are in `GOAL.md`;
+keep it current.
+
 ## The goal
 
 All of Lean in OxCaml: the fastest and the most beautiful version of Lean
