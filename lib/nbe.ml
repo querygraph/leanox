@@ -598,6 +598,11 @@ let extend w env first stop =
   for i = first to stop - 1 do env := push w !env (Ints.get w.stack i) done;
   !env
 
+(* The key inference results are kept under: the universe scope, for a
+   term that mentions universe parameters, and the mode, since what is
+   allowed differs between safe, partial and unsafe declarations. *)
+let[@inline] ikey w h = ((if h land 16 <> 0 then w.scope else 0) lsl 2) lor w.mode
+
 (* A placeholder for a variable its scope never mentions. *)
 let dummy w = intern w vdummy 0 0 0 false
 
@@ -1154,7 +1159,7 @@ and pi_apply w p x =
     let cached =
       if vc w p <> 0 then -1
       else Memo_cache.find w.infers body (if h lsr S.range_shift = 0 then 0 else env)
-          (if h land 16 <> 0 then w.scope else 0) in
+          (ikey w h) in
     if cached >= 0 then cached else type_of w (eval w body env (vc w p))
   end
 
@@ -1583,7 +1588,7 @@ let rec infer w t env =
   let env = if h lsr S.range_shift = 0 then 0 else env in
   let k = h land 15 in
   if k = S.bound then type_of w (lookup w env (node w t 1)) else
-  let key = if h land 16 <> 0 then w.scope else 0 in
+  let key = ikey w h in
   count w infers;
   let m = Memo_cache.find w.infers t env key in
   if m >= 0 then m else
@@ -1713,7 +1718,7 @@ and check_lam w t env want =
 (* The type on record for an application node, or -1. *)
 and prefix_type w t h env =
   Memo_cache.find w.infers t (if h lsr S.range_shift = 0 then 0 else env)
-    (if h land 16 <> 0 then w.scope else 0)
+    (ikey w h)
 
 (* The argument terms are in stack slots i to stop-1, and the
    application nodes that end at each of them in the slots after. *)
@@ -1756,7 +1761,7 @@ and record w i stop n env ty =
     let h = node w t 0 in
     if h land S.shared <> 0 then
       Memo_cache.add w.infers t (if h lsr S.range_shift = 0 then 0 else env)
-        (if h land 16 <> 0 then w.scope else 0) ty
+        (ikey w h) ty
   end
 
 and validate w l =
@@ -1782,11 +1787,7 @@ let start w ~fuel (d : S.decl) =
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
   done;
   set_budget w (unlimited);
-  (* What inference remembers was allowed in the mode it was found in. *)
-  if d.safety <> w.mode then begin
-    Memo_cache.clear w.infers; Memo_cache.clear w.seen_in; Memo_cache.clear w.seen_ty;
-    w.mode <- d.safety
-  end;
+    w.mode <- d.safety;
   set_sp w (0); set_fuel w (min fuel unlimited); w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
 
 (* A term of the declaration must be closed and mention only what is

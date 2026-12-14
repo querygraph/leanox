@@ -156,9 +156,12 @@ let () =
     let mark name safety = store.decls.(index name) <- { (store.decls.(index name)) with safety } in
     let accepts w name = match Nbe.check w ~fuel:1000 (index name) with
       | exception Failure _ -> false | () -> true in
-    let w = Nbe.create store in
-    require (accepts w "C" && accepts w "A") "safe declarations";
+    require (let w = Nbe.create store in accepts w "C" && accepts w "A") "safe declarations";
+    (* A store's safety marks never change under a worker: this one
+       sees only the marked store, and what it learns checking the
+       unsafe declaration must not let the safe one through. *)
     mark "B" Store.unsafe; mark "C" Store.unsafe;
+    let w = Nbe.create store in
     require (accepts w "C") "unsafe may mention unsafe";
     require (not (accepts w "A")) "safe mentions unsafe";
     mark "A" Store.partial;
