@@ -230,7 +230,7 @@ hr {{ border:0; border-top:1px solid #e2e8f0; margin:10px 0; }}
 <div class="grid">{"".join(cards)}</div>
 <hr>
 <div class="foot"><span><b>slean</b> {d["slean"]} (<code>slean-kcheck check --olean</code>) · <b>Stock Lean</b> v4.36.0 (<code>leanchecker --fresh</code>) · <b>LeanOx</b> {d["leanox"]} (<code>leanox check</code>, OxCaml)</span>
-<span>Median of 3 interleaved runs (1 run for 1T stock baselines) · peak RSS in parentheses</span></div>
+<span>Median of 3 interleaved runs (1 run for 1T stock baselines) · peak RSS in parentheses · nT = checking threads; slean and LeanOx both decode the .olean files on every core</span></div>
 </div>
 """
     Path(args.page).write_text(page)

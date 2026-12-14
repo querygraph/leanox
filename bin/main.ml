@@ -160,7 +160,12 @@ let main () =
   | _ when !output <> None || !source -> failwith "-o requires build or compile and --emit-ml requires compile"
   | ["check";file] when binary file && not !oracle && Sys.getenv_opt "LEANOX_KERNEL" <> Some "subst" ->
       (* Decode straight into the flat store and check from there. *)
-      let store = Olean_store.load ~jobs ~includes file in
+      (* -j is the number of domains that check, as in slean, whose
+         loader also uses every core. LEANOX_LOAD_JOBS sets the loader's. *)
+      let load_jobs = match Option.bind (Sys.getenv_opt "LEANOX_LOAD_JOBS") int_of_string_opt with
+        | Some n when n > 0 -> n
+        | _ -> max jobs (Domain.recommended_domain_count ()) in
+      let store = Olean_store.load ~jobs:load_jobs ~includes file in
       let loaded = Unix.gettimeofday () in
       if Sys.getenv_opt "LEANOX_STATS" <> None then begin
         let g = Gc.quick_stat () in
