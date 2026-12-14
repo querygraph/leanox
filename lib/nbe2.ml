@@ -381,11 +381,18 @@ let[@inline] arg w v i = Ints.get w.spine (vb w v + i)
 
 (* The application of a head that is not itself an application to the
    arguments in stack slots first to stop-1. *)
-let intern_app w f first stop =
-  let n = stop - first in
+(* The application of a head that is not itself an application to the
+   arguments spine[lo..lo+m-1] then stack slots first to stop-1: an
+   application of an application is hashed and compared where its two
+   runs are, and copied into the spine arena only when it is new. *)
+let intern_join w f lo m first stop =
+  let k = stop - first in
+  let n = m + k in
+  let spine = w.spine and stack = w.stack in
   let h = ref 0 in
-  for i = first to stop - 1 do h := roll !h (Ints.get w.stack i) done;
-  let tab = w.vtab and vals = w.vals and spine = w.spine in
+  for i = lo to lo + m - 1 do h := roll !h (Ints.get spine i) done;
+  for i = first to stop - 1 do h := roll !h (Ints.get stack i) done;
+  let tab = w.vtab and vals = w.vals in
   let mask = Ints.length tab - 1 in
   let i = ref (mix (vapp lor (f lsl 4)) n !h land mask) and found = ref (-1) in
   while
@@ -396,8 +403,13 @@ let intern_app w f first stop =
       if Ints.get vals p land 15 = vapp && Ints.get vals (p+1) = f && Ints.get vals (p+3) = n
          && begin
            let start = Ints.get vals (p+2) and same = ref true and j = ref 0 in
-           while !same && !j < n do
-             if Ints.get spine (start + !j) <> Ints.get w.stack (first + !j) then same := false;
+           while !same && !j < m do
+             if Ints.get spine (start + !j) <> Ints.get spine (lo + !j) then same := false;
+             incr j
+           done;
+           let j = ref 0 in
+           while !same && !j < k do
+             if Ints.get spine (start + m + !j) <> Ints.get stack (first + !j) then same := false;
              incr j
            done;
            !same
@@ -407,16 +419,19 @@ let intern_app w f first stop =
     end
   do () done;
   if !found >= 0 then !found else begin
-    (* Whether it mentions a free variable is read only for a new
-       value: most applications are found. *)
     let opened = ref (is_open w f) in
-    for j = first to stop - 1 do if is_open w (Ints.get w.stack j) then opened := true done;
+    for j = lo to lo + m - 1 do if is_open w (Ints.get spine j) then opened := true done;
+    for j = first to stop - 1 do if is_open w (Ints.get stack j) then opened := true done;
     let start = (get_nspine w) in
     if start + n > Ints.length w.spine then w.spine <- Ints.grow w.spine n 0;
-    for j = 0 to n - 1 do Ints.set w.spine (start + j) w.stack.%(first + j) done;
+    let spine = w.spine in
+    for j = 0 to m - 1 do Ints.set spine (start + j) (Ints.get spine (lo + j)) done;
+    for j = 0 to k - 1 do Ints.set spine (start + m + j) w.stack.%(first + j) done;
     set_nspine w (start + n);
     add_value w !i vapp f start n !opened
   end
+
+let intern_app w f first stop = intern_join w f 0 0 first stop
 
 let reserve w n =
   let base = (get_sp w) in
@@ -437,14 +452,7 @@ let spread w v =
 let mk_apps w f first stop =
   if first >= stop then f
   else if tag w f <> vapp then intern_app w f first stop
-  else begin
-    let base = spread w f in
-    let n = stop - first in
-    let extra = reserve w n in
-    Ints.blit w.stack first w.stack extra n;
-    let r = intern_app w (va w f) base (extra + n) in
-    set_sp w (base); r
-  end
+  else intern_join w (va w f) (vb w f) (vc w f) first stop
 
 let mk_app w f x =
   let base = reserve w 1 in
