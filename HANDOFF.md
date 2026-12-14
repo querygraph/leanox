@@ -9,6 +9,8 @@ Checked and not the gap:
 - Derived rules: with SLEAN_HOT=4000000000, slean's comparison counts on the outlier are unchanged.
 - Remaining outliers (size_glue, balanced_singleL, the UTF-8 lemmas) do about slean's work in isolation; their full-run ratios come from cache warmth.
 
+- Inference misses traced by kind and head over all of Init in both checkers (3.73M vs 3.42M): the excess is mostly closed terms (constants 281k vs 162k, closed applications 160k vs 94k). An exact table of closed terms' types: no change in kernel time. Reverted.
+
 Std, one domain, library-wide: comparison misses 2.41M vs slean 2.51M, evaluation misses 20.1M vs 23.1M, inference misses 5.96M vs 5.36M, values made 12.6M vs 10.2M, environments made 15.6M vs 12.2M (nearly all by push). So the work is at most a few tenths of a second apart; the rest of the one-domain gap is per-operation cost.
 
 ## 2026-12-14 · Fixed arenas do not help
