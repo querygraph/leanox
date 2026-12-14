@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Line-level comparison with slean's hot paths
+
+Commit "Read whether an application or frame is open only when it is new": intern_app and frame_at read every argument's value record for its free-variable mark while hashing, though most lookups hit; slean's mk_spine reads the marks only in mk_spine_new. Lean.olean, one domain: kernel 9.14-9.18s to 8.85-9.14s.
+
+Tried, reverted: environment table slots of two words (id and 30 hash bits, like hashbrown's control bytes) so mismatched candidates are skipped without reading their records: kernel 9.34-9.50s vs 8.77-9.10s; the doubled table costs more misses than it saves.
+
+Current top lines on Std, one domain (samples): term node loads in eval/eval_node/infer (~1,140), value and environment table slots (~260), environment lookup chains (~70), caml_ba_fill from session resets (82, about 1%).
+
 ## 2026-12-14 · Cross-module term sharing, in parallel: not kept
 
 Store layout first: over Lean.olean's 16.8M terms, 41% of child links point at most three terms away, but 40% point more than 256 away (shared subterms), so reordering cannot make children adjacent to all parents. slean holds 14.0M terms because it shares equal terms across modules.
