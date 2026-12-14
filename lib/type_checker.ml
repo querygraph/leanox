@@ -515,12 +515,12 @@ and defeq c a b =
     in
     (* A speculative congruence can expose an argument ignored by both
        functions. Bound its cost, then fall back to normal reduction. *)
-    let attempt f =
+    let attempt fallback f =
       if c.speculation_limit >= 0 then f () else begin
         c.speculation_limit <- max 0 (c.fuel - 2048);
         match f () with
         | result -> c.speculation_limit <- -1; result
-        | exception Defer -> c.speculation_limit <- -1; false
+        | exception Defer -> c.speculation_limit <- -1; fallback
         | exception exn -> c.speculation_limit <- -1; raise exn
       end
     in
@@ -535,8 +535,45 @@ and defeq c a b =
            | Definition (_,body) -> projects body
            | _ -> false)
       | _ -> false in
-    (if eliminator a || eliminator b then attempt (fun () -> congruent a b)
-     else congruent a b) || attempt (fun () -> align 32 a b) ||
+    (* Nat.add recurses on its right operand. Thus (x + n) + m
+       reduces to n+m successors of x for literal n,m, even when x
+       would be expensive to normalize. Unfold overloaded methods
+       through their actual dictionaries before using this rule. *)
+    let arithmetic t = match (fst (spine t)).node with
+      | Const (("Nat.add"|"Add.add"|"HAdd.hAdd"|"Nat.succ"),_) -> true
+      | _ -> false in
+    let rec offset depth base t total =
+      if depth=0 then base,total else
+      let next x n =
+        let n = Natural.add total n in
+        if arithmetic x then offset (depth-1) x x n else x,n in
+      match t.node with
+      | App ({node=App ({node=Const ("Nat.add",[]);_},x);_},y) ->
+          ignore (lookup c "Nat.add");
+          (* With a literal on the left, ordinary congruence can
+             compare the tails without evaluating either one. *)
+          (match (fst (spine x)).node with
+           | Nat _ | Const (("OfNat.ofNat"|"Nat.zero"),_) -> base,total
+           | _ -> match (whnf c y).node with Nat n -> next x n | _ -> base,total)
+      | App ({node=Const ("Nat.succ",[]);_},x) ->
+          ignore (lookup c "Nat.succ"); next x Z.one
+      | _ ->
+          match step t with
+          | None -> base,total
+          | Some (_,unfold) -> offset (depth-1) base (unfold ()) total in
+    let offsets () =
+      let x,n = offset 32 a a Z.zero in
+      let y,m = offset 32 b b Z.zero in
+      if x != a && y != b && (x == y || same x y) then Some (Z.equal n m)
+      else None in
+    let result = match a.node,b.node with
+      | (App _|Proj _),(App _|Proj _) when arithmetic a || arithmetic b -> attempt None offsets
+      | _ -> None in
+    match result with
+    | Some answer -> answer
+    | None ->
+    (if eliminator a || eliminator b then attempt false (fun () -> congruent a b)
+     else congruent a b) || attempt false (fun () -> align 32 a b) ||
     (match a.node,b.node with
      | (App _ | Const _ | Local _ | Proj _),_ ->
          let ty = infer c false a in

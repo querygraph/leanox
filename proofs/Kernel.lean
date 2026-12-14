@@ -61,4 +61,13 @@ theorem smartIMax_sound (ρ : Nat → Nat) (u v : Level) :
       rw [Level.eval, Level.eval, ite_eq_right (Nat.ne_of_gt (positive_sound ρ v h))]
     · rfl
 
+/- The offset comparison first exposes actual Nat addition. These
+   implications establish the arithmetic invariant for a shared base.
+   They do not model the kernel's unfolding or its step budget. -/
+theorem offset_agree (x a b c : Nat) (h : a + b = c) : x + a + b = x + c := by
+  rw [Nat.add_assoc, h]
+
+theorem offset_cancel (x a b c : Nat) (h : x + a + b = x + c) : a + b = c := by
+  exact Nat.add_left_cancel (Eq.trans (Eq.symm (Nat.add_assoc x a b)) h)
+
 end Leanox

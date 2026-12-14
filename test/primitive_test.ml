@@ -123,6 +123,27 @@ let () =
      type under the right one. A cache keyed by depth would accept it. *)
   let shared = var 0 in
   let add a b = apps c.a (mk (Const ("Nat.add",[]))) [a;b] in
+  (* Moving successors across a shared base is valid only for right
+     operands that actually reduce to literals. Distinct locals and
+     stuck operands must still pass through ordinary conversion. *)
+  let u = fresh c.a nat and v = fresh c.a nat in
+  let lit n = mk (Nat (Z.of_int n)) in
+  let eq = Type_checker.defeq c in
+  for i = 0 to 5 do
+    for j = 0 to 5 do
+      let nested = add (add u (lit i)) (lit j) in
+      let flat = add u (lit (i+j)) in
+      require (eq nested flat && eq flat nested) "sum of offsets";
+      require (not (eq nested (add u (lit (i+j+1))))) "distinct offsets";
+      require (not (eq nested (add v (lit (i+j))))) "distinct offset bases"
+    done
+  done;
+  let big = mk (Nat (Z.shift_left Z.one 100)) in
+  require (eq (add (add u big) big) (add u (mk (Nat (Z.shift_left Z.one 101)))))
+    "wide offset";
+  require (not (eq (add u v) (add u (lit 1)))) "symbolic offset";
+  require (eq (add (redex nat shared u) (lit 2)) (add u (lit 2)))
+    "convertible offset bases";
   let left = mk (Let (nat,shared,shared)) in
   let nat_from_outer = mk (App (mk (Lam (nat,nat)),shared)) in
   let right = mk (Let (typ,nat_from_outer,shared)) in
