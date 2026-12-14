@@ -55,14 +55,22 @@ let beyond = 1 lsl 30
 let under m = if m land beyond <> 0 then (m lsr 1) lor beyond lor (beyond lsr 1) else m lsr 1
 let zero = 0 and succ = 1 and max = 2 and imax = 3 and param = 4
 
-type buffer = { mutable data : int array; mutable len : int }
-let buffer ?(capacity=1024) () = { data = Array.make (Stdlib.max 16 capacity) 0; len = 0 }
-let push b x =
-  if b.len = Array.length b.data then begin
-    let data = Array.make (2 * b.len) 0 in
-    Array.blit b.data 0 data 0 b.len; b.data <- data
-  end;
-  b.data.(b.len) <- x; b.len <- b.len + 1
+(* A growing run of 32-bit words off the heap. Filling one does not
+   wake the collector, and a store there needs no memory barrier. *)
+type buffer = { mutable data : Ints.t; mutable len : int }
+let ( .%() ) = Ints.get and ( .%()<- ) = Ints.set
+let buffer ?(capacity=1024) () = { data = Ints.make (Stdlib.max 16 capacity) 0; len = 0 }
+let room b n = if b.len + n > Ints.length b.data then b.data <- Ints.grow b.data n 0
+let push b x = room b 1; b.data.%(b.len) <- x; b.len <- b.len + 1
+let push3 b x y z =
+  room b 3;
+  let data = b.data and p = b.len in
+  data.%(p) <- x; data.%(p+1) <- y; data.%(p+2) <- z; b.len <- p + 3
+let push5 b x y z u v =
+  room b 5;
+  let data = b.data and p = b.len in
+  data.%(p) <- x; data.%(p+1) <- y; data.%(p+2) <- z; data.%(p+3) <- u; data.%(p+4) <- v;
+  b.len <- p + 5
 
 let operations decls = Array.map (fun d -> Option.map snd (Primitive.binary d.name)) decls
 let known constant = {
@@ -89,7 +97,7 @@ let of_env (env : Env.t) =
     | Some i -> i
     | None ->
         let i = levels.len / 3 in
-        push levels k; push levels a; push levels b;
+        push3 levels k a b;
         Hashtbl.add level_ids (k,a,b) i; i in
   ignore (level_node zero 0 0);
   let rec level = function
@@ -109,8 +117,8 @@ let of_env (env : Env.t) =
   ignore (level_list []);
   let nodes = buffer () and nats = Dynarray.create () and strs = Dynarray.create () in
   let seen = Ids.create 65536 in
-  let support i = nodes.data.(width*i+4) in
-  let mark i = nodes.data.(width*i) <- nodes.data.(width*i) lor shared in
+  let support i = nodes.data.%(width*i+4) in
+  let mark i = nodes.data.%(width*i) <- nodes.data.%(width*i) lor shared in
   let rec term (e : Term.t) =
     match Ids.find_opt seen e.id with
     | Some i -> mark i; i
@@ -134,8 +142,7 @@ let of_env (env : Env.t) =
           | Proj (s,i,x) -> let x = term x in proj,constant s,i,x,support x
           | Local _ -> failwith "local constant in a declaration" in
         let i = nodes.len / width in
-        push nodes (k lor (if e.poly then 16 else 0) lor (e.loose lsl range_shift));
-        push nodes a; push nodes b; push nodes c; push nodes m;
+        push5 nodes (k lor (if e.poly then 16 else 0) lor (e.loose lsl range_shift)) a b c m;
         Ids.add seen e.id i; i in
   let scopes = Hashtbl.create 64 in
   let decls = Array.init count (fun i ->
@@ -173,7 +180,7 @@ let of_env (env : Env.t) =
           Quot (match d.name with
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind; line = d.line }) in
-  { nodes = Ints.of_array nodes.data nodes.len; levels = Array.sub levels.data 0 levels.len;
+  { nodes = Ints.sub nodes.data nodes.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
     lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
     params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
     ops = operations decls; known = known constant }

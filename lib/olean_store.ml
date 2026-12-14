@@ -89,7 +89,7 @@ let decoder names (src : source) =
     seg_levels = S.buffer (); seg_lists = Dynarray.create ();
     seg_nats = Dynarray.create (); seg_strs = Dynarray.create () } in
   (* Level 0 is zero and list 0 is empty in every segment. *)
-  S.push d.seg_levels S.zero; S.push d.seg_levels 0; S.push d.seg_levels 0;
+  S.push3 d.seg_levels S.zero 0 0;
   Hashtbl.add d.level_ids (S.zero,0,0) 0;
   Dynarray.add_last d.seg_lists [||]; Hashtbl.add d.list_ids [] 0;
   d
@@ -133,7 +133,7 @@ let level_node d k a b =
   | Some i -> i
   | None ->
       let i = d.seg_levels.len / 3 in
-      S.push d.seg_levels k; S.push d.seg_levels a; S.push d.seg_levels b;
+      S.push3 d.seg_levels k a b;
       Hashtbl.add d.level_ids (k,a,b) i; i
 
 let rec level d p =
@@ -177,7 +177,7 @@ let rec expr d p =
   let m = recall d at in
   if m > 0 then begin
     let data = d.seg_nodes.data in
-    data.(S.width*(m-1)) <- data.(S.width*(m-1)) lor S.shared; m - 1
+    data.S.%(S.width*(m-1)) <- data.S.%(S.width*(m-1)) lor S.shared; m - 1
   end else begin
     (* The object is read in place: no record is made for it. *)
     let part = d.parts.(at lsr 40) and pos = at land 0xFFFFFFFFFF in
@@ -199,13 +199,12 @@ let rec expr d p =
       if i > size-1 then fail "invalid scalar at 0x%x" p;
       String.get_uint8 data (pos+i) in
     let nodes = d.seg_nodes in
-    let head i = nodes.data.(S.width*i) and support i = nodes.data.(S.width*i+4) in
+    let head i = nodes.data.S.%(S.width*i) and support i = nodes.data.S.%(S.width*i+4) in
     let loose i = head i lsr S.range_shift and poly i = head i land 16 in
-    let mark i = nodes.data.(S.width*i) <- nodes.data.(S.width*i) lor S.shared in
+    let mark i = nodes.data.S.%(S.width*i) <- nodes.data.S.%(S.width*i) lor S.shared in
     let add k a b c range flag mask =
       let i = nodes.len / S.width in
-      S.push nodes (k lor flag lor (range lsl S.range_shift));
-      S.push nodes a; S.push nodes b; S.push nodes c; S.push nodes mask; i in
+      S.push5 nodes (k lor flag lor (range lsl S.range_shift)) a b c mask; i in
     let r = match tag,fields with
       | 0,1 ->
           let i = small 0 in
@@ -270,7 +269,7 @@ let entry d owner (key,ptr,internal) =
     if List.length params <> List.length (List.sort_uniq String.compare params) then
       fail "duplicate universe parameter";
     let params = Array.of_list (List.map (param_of d) params) in
-    let root p = let i = expr d p in d.seg_nodes.data.(S.width*i) <- d.seg_nodes.data.(S.width*i) lor S.shared; i in
+    let root p = let i = expr d p in d.seg_nodes.data.S.%(S.width*i) <- d.seg_nodes.data.S.%(S.width*i) lor S.shared; i in
     let ty = root (field cv 2) in
     let nat = small v in
     let kind,all = match h.tag with
@@ -315,11 +314,11 @@ let dependencies d stamp serial (e : entry) =
     if Ints.get stamp t <> serial then begin
       Ints.set stamp t serial;
       let p = S.width * t in
-      let k = nodes.(p) land 15 in
-      if k = S.const then add nodes.(p+1)
-      else if k = S.app || k = S.lam || k = S.pi then (visit nodes.(p+1); visit nodes.(p+2))
-      else if k = S.let_ then (visit nodes.(p+1); visit nodes.(p+2); visit nodes.(p+3))
-      else if k = S.proj then (add nodes.(p+1); visit nodes.(p+3))
+      let k = nodes.S.%(p) land 15 in
+      if k = S.const then add nodes.S.%(p+1)
+      else if k = S.app || k = S.lam || k = S.pi then (visit nodes.S.%(p+1); visit nodes.S.%(p+2))
+      else if k = S.let_ then (visit nodes.S.%(p+1); visit nodes.S.%(p+2); visit nodes.S.%(p+3))
+      else if k = S.proj then (add nodes.S.%(p+1); visit nodes.S.%(p+3))
       else if k = S.nat then known "Nat"
       else if k = S.str then (known "String"; known "Char.ofNat"; known "String.ofList")
     end in
@@ -414,7 +413,7 @@ let load ~jobs ?(includes=[]) path =
     let src = s.nodes.data in
     for i = 0 to s.nodes.len / S.width - 1 do
       let p = S.width * i and q = S.width * (tb + i) in
-      let h = src.(p) and a = src.(p+1) and b = src.(p+2) and c = src.(p+3) in
+      let h = src.S.%(p) and a = src.S.%(p+1) and b = src.S.%(p+2) and c = src.S.%(p+3) in
       let k = h land 15 in
       let a,b,c =
         if k = S.app || k = S.lam || k = S.pi then tb + a,tb + b,0
@@ -426,14 +425,14 @@ let load ~jobs ?(includes=[]) path =
         else if k = S.str then str_base.(m) + a,0,0
         else a,0,0 in
       Ints.set nodes q h; Ints.set nodes (q+1) a; Ints.set nodes (q+2) b;
-      Ints.set nodes (q+3) c; Ints.set nodes (q+4) src.(p+4)
+      Ints.set nodes (q+3) c; Ints.set nodes (q+4) src.S.%(p+4)
     done;
     for i = 1 to s.levels.len / 3 - 1 do
       let p = 3 * i and q = 3 * (lb + i) in
-      let k = s.levels.data.(p) in
+      let k = s.levels.data.S.%(p) in
       levels.(q) <- k;
-      if k = S.param then levels.(q+1) <- s.levels.data.(p+1)
-      else begin levels.(q+1) <- lvl s.levels.data.(p+1); levels.(q+2) <- lvl s.levels.data.(p+2) end
+      if k = S.param then levels.(q+1) <- s.levels.data.S.%(p+1)
+      else begin levels.(q+1) <- lvl s.levels.data.S.%(p+1); levels.(q+2) <- lvl s.levels.data.S.%(p+2) end
     done;
     Dynarray.iteri (fun i xs -> if i > 0 then lists.(ub + i) <- Array.map lvl xs) s.lists;
     Dynarray.iteri (fun i n -> nats.(nat_base.(m) + i) <- n) s.nats;

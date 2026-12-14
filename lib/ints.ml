@@ -31,3 +31,6 @@ let blit (a : t) i (b : t) j n =
     for k = 0 to n - 1 do
       Bigarray.Array1.unsafe_set b (j+k) (Bigarray.Array1.unsafe_get a (i+k))
     done
+
+(* The first n elements, sharing the storage. *)
+let sub (a : t) n : t = Bigarray.Array1.sub a 0 n
