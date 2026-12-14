@@ -22,6 +22,10 @@ and vpit = 6 and vconst = 7 and vfvar = 8 and vproj = 9 and vapp = 10 and vdummy
 (* A natural number below this bound is stored in the value itself. *)
 let small_limit = 1 lsl 30
 
+(* Words in an environment record, and values in a full frame. *)
+let env_width = 5
+let frame_limit = 32
+
 (* Beside each value: what it reduces to without unfolding, its weak
    head normal form, its type and the unfolding of its head. *)
 let memo_width = 4
@@ -38,10 +42,10 @@ type worker = {
   mutable vtab : Ints.t;        (* value id + 1 by hash, 0 when free *)
   mutable spine : Ints.t;       (* the arguments of every application *)
   mutable nspine : int;
-  (* An environment is a frame of values on top of a parent. Four words:
-     parent, where the frame starts in the slot pool, its length, and the
-     depth doubled plus the free variable mark. The innermost variable is
-     the last slot. *)
+  (* An environment is a frame of values on top of a parent. Five words:
+     parent, where the frame starts in the slot pool, its length, the
+     depth doubled plus the free variable mark, and the hash of its
+     values. The innermost variable is the last slot. *)
   mutable envs : Ints.t;
   mutable slots : Ints.t;
   mutable nslots : int;
@@ -89,7 +93,7 @@ let create store = {
   store; nodes = store.S.nodes;
   vals = Ints.make (4 * 4096) 0; memo = Ints.make (memo_width * 4096) (-1); nvals = 0;
   vtab = Ints.make 8192 0; spine = Ints.make 8192 0; nspine = 0;
-  envs = Ints.make (4 * 1024) 0; slots = Ints.make 4096 0; nslots = 0; trims = Memo_cache.create 13; nenvs = 1; etab = Ints.make 2048 0;
+  envs = Ints.make (env_width * 1024) 0; slots = Ints.make 4096 0; nslots = 0; trims = Memo_cache.create 13; nenvs = 1; etab = Ints.make 2048 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
   lists = Array.make (2 * 256) 0; nlists = 1; list_ids = Int_table.create 8;
   subs = Array.make (2 * 256) 0; nsubs = 1; sub_ids = Int_table.create 8;
@@ -413,30 +417,30 @@ let mk_app w f x =
   let r = mk_apps w f base (base+1) in
   w.sp <- base; r
 
-(* Environment 0 is empty. *)
-let env_hash w id =
-  let parent = Ints.get w.envs (4*id) and start = Ints.get w.envs (4*id+1)
-  and n = Ints.get w.envs (4*id+2) in
-  let h = ref 0 in
-  for i = start to start + n - 1 do h := roll !h (Ints.get w.slots i) done;
-  mix parent n !h
+(* Environment 0 is empty. A sequence of values has one representation:
+   frames of frame_limit values from the outermost variable on, and a
+   shorter last frame. So two environments with the same values are the
+   same environment however they were built, and a variable is usually
+   one read away however deep the binders go. *)
+let[@inline] roll30 h x = roll h x land 0x3FFFFFFF
 
-let add_env w slot parent n opened =
+let add_env w slot parent n h opened =
   let id = w.nenvs in
-  if 4 * id + 4 > Ints.length w.envs then w.envs <- Ints.grow w.envs 4 0;
+  if env_width * id + env_width > Ints.length w.envs then w.envs <- Ints.grow w.envs env_width 0;
   let envs = w.envs in
-  let start = w.nslots - n in
-  Ints.set envs (4*id) parent; Ints.set envs (4*id+1) start; Ints.set envs (4*id+2) n;
-  let below = Ints.get envs (4*parent+3) in
-  Ints.set envs (4*id+3)
-    ((((below lsr 1) + n) lsl 1) lor (if opened || below land 1 <> 0 then 1 else 0));
+  let p = env_width * id in
+  Ints.set envs p parent; Ints.set envs (p+1) (w.nslots - n); Ints.set envs (p+2) n;
+  Ints.set envs (p+3)
+    ((((Ints.get envs (env_width*parent+3) lsr 1) + n) lsl 1) lor (if opened then 1 else 0));
+  Ints.set envs (p+4) h;
   w.nenvs <- id + 1; count w frames;
   Ints.set w.etab slot (id + 1);
   if 2 * w.nenvs > Ints.length w.etab - 1 then begin
     let size = 2 * Ints.length w.etab in
     let tab = Ints.make size 0 and mask = size - 1 in
     for id = 1 to w.nenvs - 1 do
-      let i = ref (env_hash w id land mask) in
+      let q = env_width * id in
+      let i = ref (mix (Ints.get envs q) (Ints.get envs (q+2)) (Ints.get envs (q+4)) land mask) in
       while Ints.get tab !i <> 0 do i := (!i + 1) land mask done;
       Ints.set tab !i (id + 1)
     done;
@@ -444,68 +448,85 @@ let add_env w slot parent n opened =
   end;
   id
 
-(* One more variable. *)
-let push w env v =
+(* The frame over parent that holds pn values already in the slot pool
+   at pstart, whose hash is h0, and then stack slots first to stop-1. *)
+let frame w parent pstart pn h0 popen first stop =
+  let n = pn + stop - first in
+  let h = ref h0 and opened = ref popen in
+  for i = first to stop - 1 do
+    let x = Array.unsafe_get w.stack i in
+    h := roll30 !h x;
+    if is_open w x then opened := true
+  done;
+  let h = !h in
   let tab = w.etab and envs = w.envs and slots = w.slots in
   let mask = Ints.length tab - 1 in
-  let i = ref (mix env 1 (roll 0 v) land mask) and found = ref (-1) in
+  let i = ref (mix parent n h land mask) and found = ref (-1) in
   while
     let id = Ints.get tab !i - 1 in
     if id < 0 then false
-    else if Ints.get envs (4*id) = env && Ints.get envs (4*id+2) = 1
-            && Ints.get slots (Ints.get envs (4*id+1)) = v then (found := id; false)
-    else (i := (!i + 1) land mask; true)
-  do () done;
-  if !found >= 0 then !found else begin
-    if w.nslots + 1 > Ints.length w.slots then w.slots <- Ints.grow w.slots 1 0;
-    Ints.set w.slots w.nslots v; w.nslots <- w.nslots + 1;
-    add_env w !i env 1 (is_open w v)
-  end
-
-(* The values in stack slots first to stop-1 as one frame, the last
-   one innermost. *)
-let push_frame w env first stop =
-  let n = stop - first in
-  if n = 0 then env else begin
-    let h = ref 0 and opened = ref false in
-    for i = first to stop - 1 do
-      let x = Array.unsafe_get w.stack i in
-      h := roll !h x;
-      if is_open w x then opened := true
-    done;
-    let tab = w.etab and envs = w.envs and slots = w.slots in
-    let mask = Ints.length tab - 1 in
-    let i = ref (mix env n !h land mask) and found = ref (-1) in
-    while
-      let id = Ints.get tab !i - 1 in
-      if id < 0 then false
-      else if Ints.get envs (4*id) = env && Ints.get envs (4*id+2) = n
-              && begin
-                let start = Ints.get envs (4*id+1) and same = ref true and j = ref 0 in
-                while !same && !j < n do
-                  if Ints.get slots (start + !j) <> Array.unsafe_get w.stack (first + !j) then same := false;
-                  incr j
-                done;
-                !same
-              end
+    else begin
+      let q = env_width * id in
+      if Ints.get envs (q+4) = h && Ints.get envs q = parent && Ints.get envs (q+2) = n
+         && begin
+           let start = Ints.get envs (q+1) and same = ref true and j = ref 0 in
+           while !same && !j < pn do
+             if Ints.get slots (start + !j) <> Ints.get slots (pstart + !j) then same := false;
+             incr j
+           done;
+           j := 0;
+           while !same && !j < stop - first do
+             if Ints.get slots (start + pn + !j) <> Array.unsafe_get w.stack (first + !j) then same := false;
+             incr j
+           done;
+           !same
+         end
       then (found := id; false)
       else (i := (!i + 1) land mask; true)
-    do () done;
-    if !found >= 0 then !found else begin
-      if w.nslots + n > Ints.length w.slots then w.slots <- Ints.grow w.slots n 0;
-      for j = 0 to n - 1 do Ints.set w.slots (w.nslots + j) w.stack.(first + j) done;
-      w.nslots <- w.nslots + n;
-      add_env w !i env n !opened
+    end
+  do () done;
+  if !found >= 0 then !found else begin
+    if w.nslots + n > Ints.length w.slots then w.slots <- Ints.grow w.slots n 0;
+    let slots = w.slots and base = w.nslots in
+    for j = 0 to pn - 1 do Ints.set slots (base + j) (Ints.get slots (pstart + j)) done;
+    for j = 0 to stop - first - 1 do Ints.set slots (base + pn + j) (Array.unsafe_get w.stack (first + j)) done;
+    w.nslots <- base + n;
+    add_env w !i parent n h !opened
+  end
+
+(* The environment with the values in stack slots first to stop-1
+   added, the last one innermost. *)
+let rec extend w env first stop =
+  if first >= stop then env else begin
+    let q = env_width * env in
+    let n0 = if env = 0 then frame_limit else Ints.get w.envs (q+2) in
+    let opened = Ints.get w.envs (q+3) land 1 <> 0 in
+    if n0 < frame_limit then begin
+      let take = if frame_limit - n0 < stop - first then frame_limit - n0 else stop - first in
+      let e = frame w (Ints.get w.envs q) (Ints.get w.envs (q+1)) n0 (Ints.get w.envs (q+4)) opened
+          first (first + take) in
+      extend w e (first + take) stop
+    end else begin
+      let take = if frame_limit < stop - first then frame_limit else stop - first in
+      extend w (frame w env 0 0 0 opened first (first + take)) (first + take) stop
     end
   end
+
+(* One more variable. *)
+let push w env v =
+  let base = reserve w 1 in
+  w.stack.(base) <- v;
+  let r = extend w env base (base + 1) in
+  w.sp <- base; r
 
 let lookup w env i =
   let env = ref env and i = ref i and result = ref (-1) in
   while !result < 0 do
     if !env = 0 then fail "loose bound variable";
-    let n = Ints.get w.envs (4 * !env + 2) in
-    if !i < n then result := Ints.get w.slots (Ints.get w.envs (4 * !env + 1) + n - 1 - !i)
-    else begin i := !i - n; env := Ints.get w.envs (4 * !env) end
+    let q = env_width * !env in
+    let n = Ints.get w.envs (q+2) in
+    if !i < n then result := Ints.get w.slots (Ints.get w.envs (q+1) + n - 1 - !i)
+    else begin i := !i - n; env := Ints.get w.envs q end
   done;
   !result
 
@@ -521,7 +542,7 @@ let trim w env range support =
   else if range > 30 then env
   else begin
     let full = (1 lsl range) - 1 in
-    if Ints.get w.envs (4*env) = 0 && Ints.get w.envs (4*env+2) = range && support land full = full
+    if Ints.get w.envs (env_width*env) = 0 && Ints.get w.envs (env_width*env+2) = range && support land full = full
     then env
     else begin
       let m = Memo_cache.find w.trims env range support in
@@ -531,14 +552,14 @@ let trim w env range support =
           w.stack.(base + range - 1 - i) <-
             (if support land (1 lsl i) <> 0 then lookup w env i else dummy w)
         done;
-        let r = push_frame w 0 base (base + range) in
+        let r = extend w 0 base (base + range) in
         w.sp <- base;
         Memo_cache.add w.trims env range support r; r
       end
     end
   end
 
-let closure w t term env sub = intern w t term env sub (Ints.get w.envs (4*env+3) land 1 <> 0)
+let closure w t term env sub = intern w t term env sub (Ints.get w.envs (env_width*env+3) land 1 <> 0)
 
 (* Free variables are reused: going under a binder of the same type
    again yields the same variable unless that one is still in scope,
@@ -666,7 +687,7 @@ and apply_from w f first stop =
     let sub = vc w f in
     let body = ref (node w (va w f) 2) and i = ref (first + 1) in
     while !i < stop && node w !body 0 land 15 = S.lam do body := node w !body 2; incr i done;
-    apply_from w (eval w !body (push_frame w (vb w f) first !i) sub) !i stop
+    apply_from w (eval w !body (extend w (vb w f) first !i) sub) !i stop
   end
 
 (* Apply a function to the arguments of an application. *)
@@ -1026,13 +1047,52 @@ and quick w a b =
 
 and instantiate w f x = if tag w f = vlam then apply w f x else pi_apply w f x
 
+(* Two lambdas, or two function types: domains, then bodies at a shared
+   free variable. While both bodies are binders of the same kind the two
+   closures are walked as terms and environments, and a value is made
+   only for the bodies the walk stops at. A binder neither body reads
+   needs no variable. *)
 and binding w a b =
-  let da = pi_dom w a in
-  defeq w da (pi_dom w b) && begin
-    let x = open_local w da in
-    let r = defeq w (instantiate w a x) (instantiate w b x) in
-    close_local w x; r
-  end
+  let depth = w.nlive in
+  let lam = tag w a = vlam in
+  let kind = if lam then S.lam else S.pi in
+  let t = ref a and s = ref b and result = ref (-1) in
+  while !result < 0 do
+    if tag w !t = vpit || tag w !s = vpit then begin
+      let dt = pi_dom w !t and ds = pi_dom w !s in
+      if dt <> ds && not (defeq w dt ds) then result := 0
+      else begin
+        let x = open_local w ds in
+        t := instantiate w !t x; s := instantiate w !s x
+      end
+    end else begin
+      let tt = ref (va w !t) and te = ref (vb w !t) and tsub = vc w !t in
+      let st = ref (va w !s) and se = ref (vb w !s) and ssub = vc w !s in
+      let walking = ref true in
+      while !result < 0 && !walking do
+        let dt = eval w (node w !tt 1) !te tsub and ds = eval w (node w !st 1) !se ssub in
+        if dt <> ds && not (defeq w dt ds) then result := 0
+        else begin
+          let tb = node w !tt 2 and sb = node w !st 2 in
+          let tr = node w tb 4 land 1 <> 0 and sr = node w sb 4 land 1 <> 0 in
+          let x = if tr || sr then open_local w ds else dummy w in
+          te := push w !te (if tr then x else dummy w);
+          se := push w !se (if sr then x else dummy w);
+          if node w tb 0 land 15 = kind && node w sb 0 land 15 = kind then begin tt := tb; st := sb end
+          else begin
+            t := eval w tb !te tsub; s := eval w sb !se ssub; walking := false
+          end
+        end
+      done
+    end;
+    if !result < 0 then begin
+      let binder v = let g = tag w v in g = vpi || g = vpit in
+      let same = if lam then tag w !t = vlam && tag w !s = vlam else binder !t && binder !s in
+      if not same then result := (if defeq w !t !s then 1 else 0)
+    end
+  done;
+  while w.nlive > depth do close_local w w.live.(w.nlive - 1) done;
+  !result = 1
 
 and defeq_core w a b =
   let q = quick w a b in

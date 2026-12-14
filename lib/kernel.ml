@@ -123,8 +123,10 @@ let run_store ~jobs ~fuel (store : Store.t) =
   let term_decl c = match Store_bridge.decl (bridge_here ()) c with
     | Some d -> d
     | None -> fail "unusable declaration %s" store.decls.(c).name in
+  let only = Sys.getenv_opt "LEANOX_ONLY" in
   let check c =
     let d = store.decls.(c) in
+    if only <> None && only <> Some d.name then None else
     try
       (match d.kind with
        | Store.Axiom | Defn _ | Thm _ | Opaque _ ->
