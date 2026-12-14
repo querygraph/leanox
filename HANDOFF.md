@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Same declarations as slean, a soundness fix, where the time goes
+
+Through commit "Check unsafe, partial and module-internal declarations". We now check every constant of every module, as slean does: Lean.olean is 212,552 declarations (was 175,539), zero errors. On that set, eight domains on the M1 Max: Init 1.18s against slean's 1.10s, Std 1.99s against 1.91s, Lean 2.86s against 2.71s. One domain: 6.2s, 10.9s, 14.9s against 3.7s, 5.8s, 7.9s. make test and make arena (223, 0 failures) pass.
+
+Soundness fix (commit "Refuse a forward reference even when the term's type is remembered"): the test that a constant is declared earlier ran only on an inference cache miss, and a worker's cache outlives a declaration. Kernel.run's ascending order per domain hid it. Stores built from exports now carry `latest` and Nbe.closed tests against it; test/test.ml has the case, which fails without the fix. The safety rule has the same shape and is handled by clearing the inference caches when the mode changes; test/test.ml covers that too.
+
+Also since the entry below: evaluation remembers every node and keeps closed terms exactly (slean's policy, 1.5% fewer instructions).
+
+The one-domain gap is cost per operation, measured: slean with derived rules off does the same operations within 10 to 15% and retires a third fewer instructions. See ARCHITECTURE.md.
+
+Next:
+1. The kernel on eight domains is 2.0s against slean's 1.1s; the loader is 0.8s against 1.6s. Ideas not yet tried for the kernel: unboxed `int32#` locals and `[@zero_alloc]` checks to find hidden boxing, a profile of the generated code for eval, push, intern and lookup (half of all samples).
+2. Port Recursor.generate so type_checker.ml and the bridge leave the .olean path (0.36s of 11.7s on Lean, and unsafe inductive types).
+3. Parallel checking inside the largest declaration for more than eight cores.
+4. The loader's dependency walk revisits terms shared between declarations (10% of loading).
+
+Not re-run on this tree: Morrobay, test/eval_command.py --oracle, test/ir_eval.py, the Arena perf suite, the core exports through Kernel.run.
+
+No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Level with slean on eight domains for Init, Std and Lean
 
 Through commit "Decode into 32-bit buffers off the heap". Eight domains, total wall time against slean-kcheck on the same M1 Max: Init 1.13s and 1.14s, Std 1.87s and 1.89s, Lean 2.67s and 2.97s. One domain: 6.9s, 10.9s, 13.9s against 3.6s, 5.7s, 8.1s. Zero errors, make test and make arena (223, 0 failures) pass.

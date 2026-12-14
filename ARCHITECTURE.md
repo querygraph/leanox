@@ -69,20 +69,26 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Stores without barriers.** On ARM, OCaml 5 puts a memory barrier (`dmb ishld`) before every store to a heap word or a mutable record field, and before a store to a word-sized Bigarray cell. A store to a 32-bit cell has none. So what a worker writes at every step (stack pointer, fuel, budget, pool sizes, operation counts, the argument stack) lives in `Ints.t` cells, and the loader decodes into `Ints.t` buffers with one length update per node. `objdump -d _build/default/bin/main.exe | grep -c dmb` by function shows what is left.
 
+**Safety.** A declaration is safe, partial or unsafe (`Store.safe`, `partial`, `unsafe`). A constant may be mentioned only by a declaration at its level or above, which inference tests for each constant it meets. An unsafe or partial definition is checked as Lean adds it: its type, then its value with its mutual block visible (the block shares a line, as an inductive block does). A worker clears what inference remembers when the safety of the declaration it checks changes. Unsafe inductive types skip the positivity test.
+
+**Order.** A term of a declaration may mention only constants on earlier lines. Inference tests this for each constant on a cache miss, and a worker's memory outlives a declaration, so the test cannot rest there. A store built from an export keeps `latest`, the last line mentioned by each term, and `Nbe.closed` tests a declaration's terms against it. A store loaded from `.olean` files takes its lines from a depth-first walk of the mentions, which fails on a cycle, and keeps no table.
+
 **Recursors.** A recursor's type and each computation rule go through the evaluation kernel (`Nbe.check_recursor`): the right-hand side is checked, and applied to parameters, motives, minor premises and fields it must have the type of the recursor applied to that constructor. The substitution checker still regenerates a block's recursors and compares them with the declared ones, and checks inductive types and constructors: 0.36s of 10.7s on Lean, the last use of `type_checker.ml` when checking an `.olean`.
 
 **Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` in total, one run each, beside `slean-kcheck check --olean` built from `_ref/slean` on the same machine. The first column is the tree before this work.
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (59,979 declarations) | 1 | 62.4s | 6.9s (1.2 load + 5.7 kernel) | 3.6s (0.7 + 2.9) |
-| Init | 8 | 12.9s (10 domains) | 1.13s (0.26 + 0.87) | 1.14s (0.65 + 0.49) |
-| Std (99,306) | 1 | | 10.9s (1.7 + 9.1) | 5.7s (1.2 + 4.6) |
-| Std | 8 | | 1.87s (0.42 + 1.46) | 1.89s (1.08 + 0.81) |
-| Lean (175,539) | 1 | 117.7s | 13.9s (3.2 + 10.7) | 8.1s (1.8 + 6.4) |
-| Lean | 8 | 23.2s (10 domains) | 2.67s (0.78 + 1.90) | 2.97s (1.79 + 1.18) |
+| Init (66,150 declarations) | 1 | 62.4s | 6.2s (1.1 load + 5.1 kernel) | 3.7s (0.7 + 3.0) |
+| Init | 8 | 12.9s (10 domains) | 1.18s (0.28 + 0.91) | 1.10s (0.63 + 0.47) |
+| Std (111,901) | 1 | | 10.9s (1.8 + 9.1) | 5.8s (1.1 + 4.7) |
+| Std | 8 | | 1.99s (0.42 + 1.57) | 1.91s (1.13 + 0.78) |
+| Lean (212,552) | 1 | 117.7s | 14.9s (3.2 + 11.7) | 7.9s (1.7 + 6.3) |
+| Lean | 8 | 23.2s (10 domains) | 2.86s (0.83 + 2.03) | 2.71s (1.61 + 1.10) |
 
-On eight domains our loader is twice as fast as slean's and our kernel half as fast. Retired instructions on one domain: Lean 123G against slean's 76.5G. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. slean also checks unsafe and partial constants (64,714 for Init, 109,203 for Std, 204,450 for Lean). `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
+Both check the same set: every constant of every module, unsafe, partial and internal ones included (slean reports 64,714, 109,203 and 204,450 because it counts an inductive block once). The first column checked the 59,979 and 175,539 safe constants reachable from exported ones.
+
+On eight domains our loader is twice as fast as slean's and our kernel half as fast. Retired instructions on one domain: Lean 123G against slean's 76.5G. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
 
 Operation counts for Lean on one domain, ours and slean's: evaluation misses 29M and 28.4M, values 17M and 12.9M, inference misses 8.1M and 7.4M (an open application's type is reused where the environment agrees on the variables it reads, as slean does), comparison misses 4.2M and 2.9M, unfoldings 3.0M and 2.0M. Instructions per second are the same for both. The decisive measurement: slean built with its derived rules off has the same counts as ours within 10 to 15% on Init (unfoldings 1.83M and 1.95M, application evaluations missed 13.3M and 14.6M, values 7.5M and 8.8M, environments 10.2M and 11.5M) and retires 34.5G instructions where we retire about 50G. So the remaining 1.7x on one domain is cost per operation in the generated code, not something a rule would remove; derived rules themselves are worth 4% to slean. Eight independent single-domain processes each slow down 1.39x on this machine, the same as slean's summed time, so that part is hardware.
 
