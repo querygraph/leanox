@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Branch selection during conversion
+
+439f247 passed release tests, the 175,539-declaration Lean.olean closure and all 226 alpha Arena cases. The [extended suite](BENCHMARKS.md#comparing-branches-before-evaluation) improved from 29 to 33 out of 46 without losing any prior verdict. No jobs are active. Thirteen performance cases remain unresolved. Check the literal arithmetic fallback and negative companions next. Watch shared-subterm, args-before-unfold and Char.ofOrdinal_ordinal when changing speculative evaluation. Eager reduction of arbitrary recursor majors regressed library replay during development.
+
 ## 2026-12-13 · Delayed substitution
 
 Use 253520f including the follow-up to 739c6a6. Delayed substitution now keeps distinct caches per binder scope and returns to ordinary inference for dependent operands and at the end of a binder chain. The intermediate version passed Std but exhausted the step budget on fueled-chain. The corrected version passed that case repeatedly, all 226 alpha Arena exports, release tests and the 175,539-declaration Lean.olean closure. Tests include sibling scopes, dependent operands and a bound on scratch allocations. See [measurements](BENCHMARKS.md#delayed-substitution-under-binders).

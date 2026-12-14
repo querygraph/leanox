@@ -523,3 +523,24 @@ On Apple Silicon with four domains, the Arena runner at 925242f measured 53.27 s
 | let-ladder | 0.03, 0.02, 0.02 | 0.0076, 0.0049, 0.0048 | 29,245,440 |
 
 Use the nested beta reduction commands above with `app-lam` or `let-ladder` and `-j 4`. Both cases passed before and after. For the entire 46-case performance suite at 925242f, 29 verdicts matched and 17 cases exhausted the kernel step budget. A budget exhaustion gives no verdict, even for an expected rejection.
+
+## Comparing branches before evaluation
+
+At 439f247 the extended Arena suite returned 33 expected verdicts (31 accepts and two rejections) out of 46. All 29 previous successes retained their verdicts. The following four formerly exhausted the 500,000-step budget and now pass at that same limit. Times are single wall-clock observations on an Apple Silicon Mac using three domains with other work running.
+
+| Fixture | Seconds |
+| --- | ---: |
+| ite-taken-branch | 0.19 |
+| proj-lazy-struct | 0.02 |
+| short-circuit-and | 0.15 |
+| unfold-before-literal | 0.01 |
+
+The checker can compare a selected branch before evaluating its contents. Congruence checks on projections and Boolean operations have a speculative limit so expensive discarded arguments can be skipped. Plain unfolding can explore up to 32 steps during alignment. The full checker still validates the types of both branches.
+
+Seven expected accepts and six expected rejections remain unresolved due to the kernel step limit. Run the performance fixtures separately from the alpha suite.
+
+```sh
+(cd _ref/arena && uv run lka.py build-test 'perf/*')
+make build
+python3 tools/arena.py _ref/arena _build/default/bin/main.exe --suite perf -j 3
+```
