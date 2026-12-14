@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Native proof collection complete
+
+1c5853e passed release tests and make -j 2 native-proofs JOBS=4. All 42 source files elaborated natively and standard Lean accepted every result. There were 33 environments without axioms, three with one, four with two and two with three. The ListLookup environment includes propext, Quot.sound and Classical.choice. Its proof source is unchanged. The native parser accepts Lean resource options as syntax without applying them to LeanOx fuel.
+
+This is the repository proof collection only. Next audit the remaining port against slean and expand external Arena checks, starting with a pinned dependency closure. No jobs remain active. The alpha tag is unchanged.
+
 ## 2026-12-13 · Native finite decision proof
 
 32dcb99 passed release tests and make native-ordering native-function-square native-finite JOBS=4. Standard Lean accepted the native FiniteDecision.lean proof with 822 declarations, Quot.sound and propext, and Logic.lean with 1,218 declarations and no axioms. Project tests cover private helper isolation between legacy files at one and four workers. The native frontend handles 41/42 proof files.
