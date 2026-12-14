@@ -145,7 +145,11 @@ let of_env (env : Env.t) =
           | Bound i -> bound,i,0,0,(if i >= 30 then beyond else 1 lsl i)
           | Sort u -> sort,level u,0,0,0
           | Const (s,us) -> late := line_of s; const,constant s,level_list us,0,0
-          | App (f,x) -> let f = term f in let x = term x in app,f,x,0,support f lor support x
+          | App (f,x) ->
+              let f = term f in let x = term x in
+              (* The third word of an application is its spine length. *)
+              let len = if nodes.data.%(width*f) land 15 = app then nodes.data.%(width*f+3) + 1 else 1 in
+              app,f,x,len,support f lor support x
           | Lam (d,body) ->
               let d = term d in let body = term body in
               mark body; lam,d,body,0,support d lor under (support body)

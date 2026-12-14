@@ -871,15 +871,16 @@ and eval_node w t h k env sub =
     count w eval_misses;
     if k = S.app then begin
       (* Evaluate the whole spine at once. *)
-      let n = ref 1 and f = ref (node w t 1) in
-      while node w !f 0 land 15 = S.app do incr n; f := node w !f 1 done;
-      let base = reserve w !n in
+      (* The store keeps the spine length, so one walk evaluates the
+         arguments and ends at the head. *)
+      let n = node w t 3 in
+      let base = reserve w n in
       let u = ref t in
-      for i = !n - 1 downto 0 do
+      for i = n - 1 downto 0 do
         let x = eval w (node w !u 2) env sub in
         w.stack.%(base+i) <- x; u := node w !u 1
       done;
-      let r = apply_from w (eval w !f env sub) base (base + !n) in
+      let r = apply_from w (eval w !u env sub) base (base + n) in
       set_sp w (base); r
     end else if k = S.let_ then begin
       let v = eval w (node w t 2) env sub in

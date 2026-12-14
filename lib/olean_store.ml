@@ -217,7 +217,10 @@ let rec expr d p =
       | 5,2 ->
           let f = expr d (field 0) in
           let x = expr d (field 1) in
-          add S.app f x 0 (max (loose f) (loose x)) (poly f lor poly x) (support f lor support x)
+          (* The third word of an application is its spine length. *)
+          let fp = S.width * f in
+          let len = if nodes.data.S.%(fp) land 15 = S.app then nodes.data.S.%(fp+3) + 1 else 1 in
+          add S.app f x len (max (loose f) (loose x)) (poly f lor poly x) (support f lor support x)
       | (6|7),3 ->
           if byte 8 > 3 then fail "invalid binder info";
           let dom = expr d (field 1) in
@@ -432,7 +435,8 @@ let load ~jobs ?(includes=[]) path =
       let h = src.S.%(p) and a = src.S.%(p+1) and b = src.S.%(p+2) and c = src.S.%(p+3) in
       let k = h land 15 in
       let a,b,c =
-        if k = S.app || k = S.lam || k = S.pi then tb + a,tb + b,0
+        if k = S.app then tb + a,tb + b,c
+        else if k = S.lam || k = S.pi then tb + a,tb + b,0
         else if k = S.const then a,lst b,0
         else if k = S.sort then lvl a,0,0
         else if k = S.let_ then tb + a,tb + b,tb + c
