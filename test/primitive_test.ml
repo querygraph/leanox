@@ -151,6 +151,15 @@ let () =
   check_result (get (pair (lit 1) (lit 2)) zero) nat (lit 1);
   require (not (eq (get xs u) (lit 7))) "symbolic list index";
   require (not (eq (get xs (lit 2)) (lit 9))) "past end of list";
+  let appended = poly "List.concat" [xs;lit 11] in
+  let optional xs n = poly "List.get?Internal" [xs;lit n] in
+  require (eq (optional appended 2) (poly "Option.some" [lit 11])) "appended value";
+  require (eq (optional appended 3) (poly "Option.none" [])) "optional past end";
+  require (eq (get appended zero) (lit 7)) "concat preserves head";
+  let bound = apps c.a (mk (Const ("LT.lt",[Zero])))
+      [nat;mk (Const ("instLTNat",[]));lit 1;lit 2] in
+  let fin = apps c.a (mk (Const ("Fin.mk",[]))) [lit 2;lit 1;fresh c.a bound] in
+  check_result (poly "List.get" [xs;fin]) nat (lit 9);
   let get_decl = find "List.get!Internal" in
   (match get_decl.kind with
    | Definition (hint,_) ->

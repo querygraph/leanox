@@ -269,35 +269,50 @@ and reduce_head c e finish =
                 | Const ("Quot.mk",_),[_;_;x] -> resume (List.nth args 3) (x::List.drop (pos+1) args)
                 | _ -> e)
            | _ ->
+               let index xs i found =
+                 (* The pinned equations select a field only on a concrete
+                    cons prefix. Leave panic and stuck cases to Lean. *)
+                 let select n =
+                   (* Index only the demanded prefix of the last table.
+                      Detach while reducing tails, which can themselves
+                      perform lookups. Never allocate from the index. *)
+                   let cells,next = match c.list_prefix with
+                     | Some (id,cells,next) when id = xs.id -> cells,next
+                     | _ -> Dynarray.create (),ref xs
+                   in
+                   c.list_prefix <- None;
+                   let rec extend () =
+                     if Dynarray.length cells > n then Some (Dynarray.get cells n)
+                     else match spine (whnf c !next) with
+                       | {node=Const ("List.cons",_);_},[_;x;tail] ->
+                           tick c;
+                           Dynarray.add_last cells x;
+                           next := tail;
+                           extend ()
+                       | _ -> None
+                   in
+                   let result = extend () in
+                   c.list_prefix <- Some (xs.id,cells,next);
+                   match result with Some x -> found x | None -> unfold ()
+                 in
+                 (match (whnf c i).node with
+                  | Nat n when Z.fits_int n && Z.sign n >= 0 -> select (Z.to_int n)
+                  | _ -> unfold ())
+               in
                (match name,args with
-                | "List.get!Internal",_::_::xs::i::rest ->
-                    (* The pinned equations select a field only on a concrete
-                       cons prefix. Leave panic and stuck cases to Lean. *)
-                    let select n =
-                      (* Index only the demanded prefix of the last table.
-                         Detach while reducing tails, which can themselves
-                         perform lookups. Never allocate from the index. *)
-                      let cells,next = match c.list_prefix with
-                        | Some (id,cells,next) when id = xs.id -> cells,next
-                        | _ -> Dynarray.create (),ref xs
-                      in
-                      c.list_prefix <- None;
-                      let rec extend () =
-                        if Dynarray.length cells > n then Some (Dynarray.get cells n)
-                        else match spine (whnf c !next) with
-                          | {node=Const ("List.cons",_);_},[_;x;tail] ->
-                              tick c;
-                              Dynarray.add_last cells x;
-                              next := tail;
-                              extend ()
-                          | _ -> None
-                      in
-                      let result = extend () in
-                      c.list_prefix <- Some (xs.id,cells,next);
-                      match result with Some x -> resume x rest | None -> unfold ()
-                    in
-                    (match (whnf c i).node with
-                     | Nat n when Z.fits_int n && Z.sign n >= 0 -> select (Z.to_int n)
+                | "List.get!Internal",_::_::xs::i::rest -> index xs i (fun x -> resume x rest)
+                | "List.get?Internal",[ty;xs;i] ->
+                    index xs i (fun x -> resume (mk c (Const ("Option.some",us))) [ty;x])
+                | "List.get",_::xs::fin::rest ->
+                    (match spine (whnf c fin) with
+                     | {node=Const ("Fin.mk",_);_},[_;i;_] -> index xs i (fun x -> resume x rest)
+                     | _ -> unfold ())
+                | "List.concat",[ty;xs;last] ->
+                    let cons x tail = resume (mk c (Const ("List.cons",us))) [ty;x;tail] in
+                    (match spine (whnf c xs) with
+                     | {node=Const ("List.nil",_);_},[_] -> cons last xs
+                     | {node=Const ("List.cons",_);_},[_;x;tail] ->
+                         cons x (apps c.a h [ty;tail;last])
                      | _ -> unfold ())
                 | "Nat.zero",[] -> nat c Z.zero
                 | "Nat.succ",[x] ->

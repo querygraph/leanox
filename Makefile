@@ -103,7 +103,7 @@ prove-scheduler: build
 .PHONY: prove-list-lookup prove-function-square prove-reductions
 prove-reductions: prove-list-lookup prove-function-square
 prove-list-lookup: PROOF = ListLookup
-prove-list-lookup: THEOREM = Leanox.lookup_prefix
+prove-list-lookup: THEOREM = Leanox.lookup_prefix Leanox.last_digit
 prove-function-square: PROOF = FunctionSquare
 prove-function-square: THEOREM = Leanox.square_translation
 prove-list-lookup prove-function-square: build

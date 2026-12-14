@@ -41,7 +41,8 @@ let roots = List.map fst operations @ [
   "panicWithPosWithDecl"; "panic"; "panicCore";
   "Char"; "Char.ofNat"; "String"; "String.ofList"; "String.ofByteArray";
   "Lean.Name"; "Lean.Name.anonymous"; "Lean.Name.str"; "Lean.Name.num";
-  "List"; "List.nil"; "List.cons"; "List.get!Internal"; "Array"; "Array.mk"; "Prod"; "Prod.mk"
+  "List"; "List.nil"; "List.cons"; "List.get!Internal"; "List.get"; "List.concat"; "List.get?Internal";
+  "Array"; "Array.mk"; "Prod"; "Prod.mk"
 ]
 
 (* Follow reference edges, never the untrusted definition's choice of
