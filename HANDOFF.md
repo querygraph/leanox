@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Diffing comparisons against slean
+
+Commit "Trim closures over wide scopes too". Method: per-declaration times from both checkers (LEANOX_SLOWEST; slean's target-slowest build with SLEAN_SLOWEST and --stats), ranked by ratio; for an outlier, both checkers print the heads of every comparison that misses the cache (LEANOX_TRACE=1; slean's target-stats2 build, SLEAN_TRACE=1 with SLEAN_ONLY and SLEAN_HOT, source reverted), and the two lists are aligned. On Std.Iter.toList_intermediateZip_of_finite, ours asked 47,067 distinct comparisons against slean's 12,066, uniformly over every head: closures whose term reaches past the store's 30-variable support mask kept their whole environment, so equal closures were distinct values. wide_support now gives an exact 60-variable mask. That declaration: 11,864 comparison misses, fewer than slean. Library-wide the effect is small (wide scopes are rare).
+
+Checked and not the gap:
+- An exact (term, environment) to type table behind the inference cache, as slean's infer_memo: inference misses 5.96M to 5.84M on Std, 3% more instructions on Lean. Reverted.
+- Derived rules: with SLEAN_HOT=4000000000, slean's comparison counts on the outlier are unchanged.
+- Remaining outliers (size_glue, balanced_singleL, the UTF-8 lemmas) do about slean's work in isolation; their full-run ratios come from cache warmth.
+
+Std, one domain, library-wide: comparison misses 2.41M vs slean 2.51M, evaluation misses 20.1M vs 23.1M, inference misses 5.96M vs 5.36M, values made 12.6M vs 10.2M, environments made 15.6M vs 12.2M (nearly all by push). So the work is at most a few tenths of a second apart; the rest of the one-domain gap is per-operation cost.
+
 ## 2026-12-14 · Fixed arenas do not help
 
 Commits since the last entry: "Load .olean files on every core; -j sets the checking domains" (slean's -j sets only its checking threads; its loader decodes with rayon on every core; LEANOX_LOAD_JOBS overrides ours) and the rerun chart: one checking domain Init 4.67s vs slean 3.44s, Std 7.84s vs 5.73s, Lean 9.86s vs 7.83s; eight: 1.10s vs 1.09s, 1.74s vs 1.94s, 2.43s vs 2.71s.
