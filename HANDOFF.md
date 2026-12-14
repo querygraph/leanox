@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Faster than slean on eight threads for Std and Lean
+
+Through commit "Compare closures as terms first, and reuse types across deep environments". tools/bench_compare.py (median of three interleaved runs, M1 Max): eight threads Init 1.18s vs slean 1.16s, Std 1.78s vs 1.86s, Lean 2.60s vs 2.69s; one thread 6.05s, 9.45s, 13.05s vs 3.53s, 5.67s, 7.84s; stock leanchecker 42s, 68s, 87s. The chart is bench/compare.png. vjeux's harness for his chart is not public; this one recreates it.
+
+Found on the heaviest declarations, by counting against slean's counters (`SLEAN_NBE_STATS=1 slean-kcheck ... --modules=MODULE`):
+- goCache_Inv_of_Inv._mutual: equal closures over different terms (one type at two binder depths). Fixed by `alike`. 0.82s to 0.35s (slean 0.19s).
+- fromUTF8Lossy_surrogate_append._proof_1_10: 3x slean's unfoldings, a decide-style proof over Bool/Decidable/UInt32 matchers. Probably slean's derived rules (nbe/derive.rs), which are worth 4% overall to slean; not ported.
+
+Tried and dropped (each measured on instructions): an exact inference memo, a union of equal values to pick shared variables, structural sharing of equal terms at load, environment records padded to 64 bytes.
+
+Next:
+1. One thread is still 1.7x slean, and that is cost per operation (see ARCHITECTURE.md).
+2. Port Recursor.generate so type_checker.ml leaves the .olean path.
+3. Parallelism inside the largest declarations for more than eight cores.
+4. The slean front end does not link here (missing Std runtime symbols), so section 2 of the chart has no slean bars.
+
+make test and make arena (223, 0 failures) pass on this tree. Morrobay last ran at fcea7cb.
+
+No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Same declarations as slean, a soundness fix, where the time goes
 
 Through commit "Check unsafe, partial and module-internal declarations". We now check every constant of every module, as slean does: Lean.olean is 212,552 declarations (was 175,539), zero errors. On that set, eight domains on the M1 Max: Init 1.18s against slean's 1.10s, Std 1.99s against 1.91s, Lean 2.86s against 2.71s. One domain: 6.2s, 10.9s, 14.9s against 3.7s, 5.8s, 7.9s. make test and make arena (223, 0 failures) pass.

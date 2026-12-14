@@ -73,20 +73,22 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Order.** A term of a declaration may mention only constants on earlier lines. Inference tests this for each constant on a cache miss, and a worker's memory outlives a declaration, so the test cannot rest there. A store built from an export keeps `latest`, the last line mentioned by each term, and `Nbe.closed` tests a declaration's terms against it. A store loaded from `.olean` files takes its lines from a depth-first walk of the mentions, which fails on a cycle, and keeps no table.
 
+**Closures compared as terms.** The same type written at two binder depths evaluates to two closures over different terms and differently laid out environments, which are equal but not identical. Before comparing them binder by binder, `alike` walks the two terms side by side, looking up each free variable in its own environment, with a bound of 256 nodes; it evaluates nothing. On `goCache_Inv_of_Inv._mutual`, the largest declaration in Lean, this took comparisons from 586k to 204k. Type reuse across environments that agree on what a term reads also covers terms reading more than thirty variables now.
+
 **Recursors.** A recursor's type and each computation rule go through the evaluation kernel (`Nbe.check_recursor`): the right-hand side is checked, and applied to parameters, motives, minor premises and fields it must have the type of the recursor applied to that constructor. The substitution checker still regenerates a block's recursors and compares them with the declared ones, and checks inductive types and constructors: 0.36s of 10.7s on Lean, the last use of `type_checker.ml` when checking an `.olean`.
 
 **Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` in total, one run each, beside `slean-kcheck check --olean` built from `_ref/slean` on the same machine. The first column is the tree before this work.
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (66,150 declarations) | 1 | 62.4s | 6.2s (1.1 load + 5.1 kernel) | 3.7s (0.7 + 3.0) |
-| Init | 8 | 12.9s (10 domains) | 1.18s (0.28 + 0.91) | 1.10s (0.63 + 0.47) |
-| Std (111,901) | 1 | | 10.9s (1.8 + 9.1) | 5.8s (1.1 + 4.7) |
-| Std | 8 | | 1.99s (0.42 + 1.57) | 1.91s (1.13 + 0.78) |
-| Lean (212,552) | 1 | 117.7s | 14.9s (3.2 + 11.7) | 7.9s (1.7 + 6.3) |
-| Lean | 8 | 23.2s (10 domains) | 2.86s (0.83 + 2.03) | 2.71s (1.61 + 1.10) |
+| Init (66,150 declarations) | 1 | 62.4s | 6.05s | 3.53s |
+| Init | 8 | 12.9s (10 domains) | 1.18s | 1.16s |
+| Std (111,901) | 1 | | 9.45s | 5.67s |
+| Std | 8 | | 1.78s | 1.86s |
+| Lean (212,552) | 1 | 117.7s | 13.05s | 7.84s |
+| Lean | 8 | 23.2s (10 domains) | 2.60s | 2.69s |
 
-Both check the same set: every constant of every module, unsafe, partial and internal ones included (slean reports 64,714, 109,203 and 204,450 because it counts an inductive block once). The first column checked the 59,979 and 175,539 safe constants reachable from exported ones.
+Median of three interleaved runs, from `tools/bench_compare.py` (results and chart in `bench/`). Both check the same set: every constant of every module, unsafe, partial and internal ones included (slean reports 64,714, 109,203 and 204,450 because it counts an inductive block once). The first column checked the 59,979 and 175,539 safe constants reachable from exported ones.
 
 On eight domains our loader is twice as fast as slean's and our kernel half as fast. Retired instructions on one domain: Lean 123G against slean's 76.5G. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
 
