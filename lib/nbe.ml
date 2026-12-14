@@ -82,6 +82,7 @@ type worker = {
   evals : Memo_cache.t;
   infers : Memo_cache.t;
   equal : Int_table.t;
+  closed : Int_table.t;         (* the value of a closed term, by term and substitution *)
   collapsed : Int_table.t;      (* full runs that became frames *)
   seen_in : Memo_cache.t;       (* open applications: the environment last checked in *)
   seen_ty : Memo_cache.t;       (* and the type found there *)
@@ -128,7 +129,7 @@ let create ?(crowded=false) store = {
   evals = Memo_cache.create (if crowded then 14 else 16);
   infers = Memo_cache.create (if crowded then 13 else 15);
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
-  seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11;
+  seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12;
   masks = Int_table.create 10; collapsed = Int_table.create 8;
   stack = Ints.make 1024 0;
   limit = 0; scope = 0; params = [||];
@@ -139,7 +140,7 @@ let reset w =
   Ints.set w.regs 18 (Ints.get w.regs 18 + 1);
   set_nvals w (0); set_nspine w (0); set_nslots w (0); set_nenvs w (1); w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
   List.iter Int_table.clear
-    [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed];
+    [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed; w.closed];
   Memo_cache.clear w.level_memo;
   Memo_cache.clear w.evals; Memo_cache.clear w.infers; Memo_cache.clear w.trims;
   Memo_cache.clear w.seen_in; Memo_cache.clear w.seen_ty;
@@ -716,7 +717,14 @@ let rec eval w t env sub =
   else if k = S.nat then of_z w w.store.nats.(node w t 1)
   else if k = S.str then of_string w w.store.strs.(node w t 1)
   else begin
-    let r = if h land S.shared <> 0 then Memo_cache.find w.evals t env sub else -1 in
+    (* A closed term has one value in a session, kept exactly; the
+       lossy cache stands in front of that table and is all an open
+       term has. *)
+    let r = Memo_cache.find w.evals t env sub in
+    let r = if r < 0 && env = 0 then begin
+        let r = Int_table.find w.closed t sub 0 in
+        if r >= 0 then Memo_cache.add w.evals t 0 sub r; r
+      end else r in
     if r >= 0 then r else begin
       count w eval_misses;
       let r =
@@ -736,7 +744,8 @@ let rec eval w t env sub =
           let v = eval w (node w t 2) env sub in
           eval w (node w t 3) (push w env v) sub
         end else proj w (node w t 1) (node w t 2) (eval w (node w t 3) env sub) in
-      if h land S.shared <> 0 then Memo_cache.add w.evals t env sub r;
+      Memo_cache.add w.evals t env sub r;
+      if env = 0 then Int_table.add w.closed t sub 0 r;
       r
     end
   end
