@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Evaluation kernel
+
+lib/nbe.ml is a new kernel that evaluates terms to hash-consed values instead of substituting, after slean's nbe kernel. lib/store.ml flattens the environment into off-heap 32-bit arrays. See ARCHITECTURE.md under The evaluation kernel for the design and the measurement table. Kernel.run sends definitions, theorems, opaque constants and axioms to it. Inductive blocks and quotients still use type_checker.ml. LEANOX_KERNEL=subst restores the old path. LEANOX_SLOWEST=N prints the N slowest declarations.
+
+It accepts all 59,979 declarations of Init and all 175,539 of Lean.olean with zero errors, on one and ten domains locally. An earlier build of it (before the 32-bit arrays) did the same on Morrobay on 1 and 16 domains. Release runtest passes locally with it. Lean.olean on one domain went from 117.7s to 36.4s total here, and on ten domains from 23.2s to 13.4s. Init on one domain: 62.4s to 15.7s.
+
+slean-kcheck built locally (cargo build --release -p slean-kcheck in _ref/slean; the full slean binary fails to link here). It checks Init in 3.0s on one thread and 0.48s on eight, plus 0.6s to load. So we are still about 3.5x slower in the kernel on one domain and far slower to load. The user's goal is parity.
+
+Next, in order of expected gain:
+1. Decode .olean straight into the store, in parallel, with no Term.t graph. The old load is 5s for Init on one domain and Store.of_env adds about 2s, sequentially. This needs inductive and quotient checking ported to Nbe first, or a way to give type_checker.ml only the declarations an inductive block needs.
+2. Walk the Pi chain of a function type in infer for a whole application spine instead of a closure per argument (slean DEC-6).
+3. Derived rules for hot matchers and casesOn (slean nbe/derive.rs), and its relevant-argument masks in conversion.
+4. Not yet done from Lean's rules: the same-head argument comparison is not remembered as a failure separately, and eagerReduce is not special-cased.
+5. The oracle tests (eval_command.py --oracle, ir_eval.py) and the Morrobay run have not been repeated on the final tree of this commit.
+
+lib/term.ml also changed: scratch terms are interned in an open-addressing array instead of Hashtbl (substitution kernel 57s to 50s on Init), and Term.recycle exists but is unused. No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Scalar layout in the bridge, and the slean speed gap
 
 abaa59a makes the #eval bridge build and read constructor objects in Lean's layout: usize fields, then scalars by decreasing size, enumerations in the smallest word. Types with computed fields (Name, Expr) go through their compiled _override constructors, and proofs in results become fresh locals. Runtest and both oracle tests passed on both Macs. The Morrobay batch probe now accepts 12 of 452 slean fixtures (was 5) and "unsupported or stuck result" fell from 74 to 60. Eight of the twelve were diffed against standard Lean locally and are identical. Not yet diffed: derived_expr_repr, derived_module_setup_json, derived_repr_containers, name_hash_set_filter.
