@@ -83,14 +83,14 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (66,150 declarations) | 1 | 62.4s | 5.61s | 3.48s |
-| Init | 8 | 12.9s (10 domains) | 1.13s | 1.14s |
-| Std (111,901) | 1 | | 9.09s | 5.90s |
-| Std | 8 | | 1.69s | 1.89s |
-| Lean (212,552) | 1 | 117.7s | 12.58s | 8.09s |
-| Lean | 8 | 23.2s (10 domains) | 2.49s | 2.76s |
+| Init (66,150 declarations) | 1 | 62.4s | 4.67s | 3.44s |
+| Init | 8 | 12.9s (10 domains) | 1.10s | 1.09s |
+| Std (111,901) | 1 | | 7.84s | 5.73s |
+| Std | 8 | | 1.74s | 1.94s |
+| Lean (212,552) | 1 | 117.7s | 9.86s | 7.83s |
+| Lean | 8 | 23.2s (10 domains) | 2.43s | 2.71s |
 
-Median of three interleaved runs, from `tools/bench_compare.py` (results and chart in `bench/`). Both check the same set: every constant of every module, unsafe, partial and internal ones included (slean reports 64,714, 109,203 and 204,450 because it counts an inductive block once). The first column checked the 59,979 and 175,539 safe constants reachable from exported ones.
+The thread count is the checking domains; both load the .olean files on every core. Median of three interleaved runs, from `tools/bench_compare.py` (results and chart in `bench/`). Both check the same set: every constant of every module, unsafe, partial and internal ones included (slean reports 64,714, 109,203 and 204,450 because it counts an inductive block once). The first column checked the 59,979 and 175,539 safe constants reachable from exported ones.
 
 On eight domains our loader is twice as fast as slean's and our kernel half as fast. Retired instructions on one domain: Lean 123G against slean's 76.5G. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
 
