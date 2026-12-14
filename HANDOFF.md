@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Nbe2 is the default store checker
+
+Kernel.run_store uses Nbe2 unless LEANOX_EVAL=1. Checked with Nbe2 as default: make test exit 0, make arena-store 223 exports 0 failures, Init, Std, Lean at eight domains 0 errors. One domain against Nbe: instructions about -5% on Init, Std and Lean, cycles about -3% on Init and Std. Against slean on Lean: 93.5G instructions against 76.5G (1.22x).
+
 ## 2026-12-14 · Environment pushes: counted; not interning them is ruinous
 
 Init, one domain, Nbe2: 24.8M pushes, 14.5M of them found already interned (59%), 80k collapse a full run into a frame; extend is 4.57M calls of 13.5M values (about 3 each); 3.0M trims miss their cache. Allocating every push without looking it up (closures stay canonical through trim) raised evaluations 20% (53.0M to 63.9M) as identical pushes stopped meeting in the evaluation cache, and instructions tenfold (table clustering): reverted. Interning pushes earns its probe.

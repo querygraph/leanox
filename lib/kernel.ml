@@ -106,7 +106,8 @@ let bridge : Store_bridge.t option Domain.DLS.key =
 
 (* The evaluation kernel the store is checked with. Two implementations
    share this interface so they can be compared in one binary:
-   LEANOX_EVAL=2 selects the redesigned one (lib/nbe2.ml). *)
+   The redesigned one (lib/nbe2.ml) is the default; LEANOX_EVAL=1
+   selects the earlier one (lib/nbe.ml). *)
 module type EVALUATOR = sig
   type worker
   val create : ?crowded:bool -> Store.t -> worker
@@ -232,7 +233,7 @@ end
 
 module Check1 = Store_check (struct include Nbe let store (w : worker) = w.store end)
 module Check2 = Store_check (struct include Nbe2 let store (w : worker) = w.store end)
-let second = Sys.getenv_opt "LEANOX_EVAL" = Some "2"
+let second = Sys.getenv_opt "LEANOX_EVAL" <> Some "1"
 let run_store ~jobs ~fuel store =
   if second then Check2.run_store ~jobs ~fuel store else Check1.run_store ~jobs ~fuel store
 let report_counts () = if second then Check2.report_counts () else Check1.report_counts ()
