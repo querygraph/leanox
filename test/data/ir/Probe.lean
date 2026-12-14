@@ -112,3 +112,32 @@ public def thunks (n : Nat) : String :=
   let f := fun (a b c : Nat) => a + b * c
   let g := f n
   toString (t.get + t.get) ++ toString ((List.range 4).map (g 2)) ++ toString (Function.comp (· + 1) (· * 2) n)
+
+/-- Signed machine words at every width: arithmetic that reads the sign,
+division and remainder by zero and at the minimum, shifts by negative and
+oversized amounts, and conversions between widths, to `Int` and to `Float`. -/
+public def signedWords (n : Nat) : String :=
+  let i : Int := (n : Int) - 40
+  let a8 := Int8.ofInt (i * 5)
+  let b8 := Int8.ofInt (i - 3)
+  let a16 := Int16.ofInt (i * 999)
+  let b16 := Int16.ofInt (7 - i)
+  let a32 := Int32.ofInt (i * 123456)
+  let b32 := Int32.ofInt (i % 5 - 2)
+  let a64 := Int64.ofInt (i * 1234567890123)
+  let b64 := Int64.ofInt (i - 1)
+  let az := ISize.ofInt (i * 77)
+  let bz := ISize.ofInt (i + 2)
+  let m8 := Int8.ofInt (-128 + (n : Int) % 2)
+  let s8 := [a8 + b8, a8 - b8, a8 * b8, a8 / b8, a8 % b8, a8 / 0, a8 % 0, -a8, a8.abs,
+             m8 / -1, m8.abs, a8 >>> b8, a8 <<< b8, a8 >>> Int8.ofInt (-1), a8 ^^^ b8, ~~~a8]
+  let s16 := [a16 / b16, a16 % b16, a16 >>> b16, a16 <<< (b16 + 20), a16 * b16]
+  let s32 := [a32 / b32, a32 % b32, a32 >>> b32, a32 * b32, a32 - b32]
+  let s64 := [a64 / b64, a64 % b64, a64 >>> b64, a64 * b64, -a64]
+  let sz := [az / bz, az % bz, az >>> bz, az * bz]
+  let cmp := [decide (a8 < b8), decide (a8 ≤ b8), decide (a16 < b16), decide (a32 ≤ b32),
+              decide (a64 < b64), decide (az ≤ bz), a8 == b8]
+  let conv := [a8.toInt16.toInt, a16.toInt8.toInt, a32.toInt64.toInt, a64.toInt32.toInt,
+               a8.toISize.toInt, az.toInt8.toInt, a64.toInt16.toInt]
+  s!"{s8.map (·.toInt)} {s16.map (·.toInt)} {s32.map (·.toInt)} {s64.map (·.toInt)} " ++
+  s!"{sz.map (·.toInt)} {cmp} {conv} {a8.toFloat} {a64.toFloat} {a32.toNatClampNeg}"

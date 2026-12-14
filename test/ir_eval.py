@@ -13,8 +13,8 @@ from tempfile import TemporaryDirectory
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 functions = ('sumTo ranges digits arrays lists refs big strings chars words hashing json '
-             'options names structures thunks').split()
-arguments = (0, 7, 64)
+             'options names structures thunks signedWords').split()
+arguments = (0, 7, 64, 41, 168, 300)
 
 with TemporaryDirectory() as tmp:
     package = Path(tmp) / 'package'

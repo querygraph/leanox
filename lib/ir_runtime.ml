@@ -2,45 +2,68 @@
    arrive without erased and void positions, in declaration order. Each
    entry follows the semantics of the corresponding Lean definition.
    Machine words wrap at their width and live in the same integer
-   representation as other scalars. *)
+   representation as other scalars. A signed word (Int8 to Int64, ISize)
+   is held as its unsigned bit pattern, as Lean lays it out; only the
+   operations that read its sign differ. *)
 open Ir_value
 
 type context = { apply : value -> value list -> value }
 
 let mask bits = Z.pred (Z.shift_left Z.one bits)
 let wrap bits n = Z.logand n (mask bits)
+(* The width of a word family, and whether it is signed. *)
 let width = function
-  | "UInt8" -> Some 8 | "UInt16" -> Some 16 | "UInt32" -> Some 32
-  | "UInt64" | "USize" -> Some 64 | _ -> None
+  | "UInt8" -> Some (8,false) | "UInt16" -> Some (16,false) | "UInt32" -> Some (32,false)
+  | "UInt64" | "USize" -> Some (64,false)
+  | "Int8" -> Some (8,true) | "Int16" -> Some (16,true) | "Int32" -> Some (32,true)
+  | "Int64" | "ISize" -> Some (64,true)
+  | _ -> None
 
-let word bits op args =
+(* The two's complement value of a bit pattern. *)
+let signed_value bits n =
+  if Z.testbit n (bits - 1) then Z.sub n (Z.shift_left Z.one bits) else n
+
+let word ~signed bits op args =
   let w n = Some (Int (wrap bits n)) and flag x = Some (of_bool x) in
-  let shift n = Z.to_int (Z.rem n (Z.of_int bits)) in
+  (* What the pattern stands for: its signed value for a signed word. *)
+  let v n = if signed then signed_value bits n else n in
+  (* Shift amounts are taken modulo the width, as a non-negative number. *)
+  let shift n = Z.to_int (Z.erem (v n) (Z.of_int bits)) in
   match op,args with
   | "add",[Int a;Int b] -> w (Z.add a b)
   | "sub",[Int a;Int b] -> w (Z.sub a b)
   | "mul",[Int a;Int b] -> w (Z.mul a b)
-  | "div",[Int a;Int b] -> w (Natural.div a b)
-  | "mod",[Int a;Int b] -> w (Natural.rem a b)
+  (* Division truncates toward zero and the remainder takes the sign of
+     the dividend (BitVec.sdiv, srem); by zero, the quotient is zero and
+     the remainder the dividend. For unsigned words these are Nat's. *)
+  | "div",[Int a;Int b] -> w (if Z.sign b = 0 then Z.zero else Z.div (v a) (v b))
+  | "mod",[Int a;Int b] -> w (if Z.sign b = 0 then a else Z.rem (v a) (v b))
+  | "abs",[Int a] -> w (Z.abs (v a))
   | "land",[Int a;Int b] -> w (Z.logand a b)
   | "lor",[Int a;Int b] -> w (Z.logor a b)
   | "xor",[Int a;Int b] -> w (Z.logxor a b)
   | "shiftLeft",[Int a;Int n] -> w (Z.shift_left a (shift n))
-  | "shiftRight",[Int a;Int n] -> w (Z.shift_right a (shift n))
+  | "shiftRight",[Int a;Int n] -> w (Z.shift_right (v a) (shift n))
   | "complement",[Int a] -> w (Z.lognot a)
   | "neg",[Int a] -> w (Z.neg a)
   | "decEq",[Int a;Int b] -> flag (Z.equal a b)
-  | "decLt",[Int a;Int b] -> flag (Z.lt a b)
-  | "decLe",[Int a;Int b] -> flag (Z.leq a b)
-  | "repr",[Int a] -> Some (Str (Z.to_string a))
-  | ("ofNat"|"ofNatLT"|"ofNat32"),[Int a] -> w a
+  | "decLt",[Int a;Int b] -> flag (Z.lt (v a) (v b))
+  | "decLe",[Int a;Int b] -> flag (Z.leq (v a) (v b))
+  | "repr",[Int a] -> Some (Str (Z.to_string (v a)))
+  | ("ofNat"|"ofNatLT"|"ofNat32"|"ofInt"),[Int a] -> w a
   | ("toNat"|"toBitVec"|"ofBitVec"),[Int a] -> Some (Int a)
+  | "toInt",[Int a] -> Some (Int (v a))
+  (* Conversions between signed words sign-extend or truncate. *)
+  | "toInt8",[Int a] -> Some (Int (wrap 8 (v a)))
+  | "toInt16",[Int a] -> Some (Int (wrap 16 (v a)))
+  | "toInt32",[Int a] -> Some (Int (wrap 32 (v a)))
+  | ("toInt64"|"toISize"),[Int a] -> Some (Int (wrap 64 (v a)))
   | "toUInt8",[Int a] -> Some (Int (wrap 8 a))
   | "toUInt16",[Int a] -> Some (Int (wrap 16 a))
   | "toUInt32",[Int a] -> Some (Int (wrap 32 a))
   | ("toUInt64"|"toUSize"),[Int a] -> Some (Int (wrap 64 a))
   | "log2",[Int a] -> Some (of_int (if Z.sign a = 0 then 0 else Z.numbits a - 1))
-  | ("toFloat"|"toFloat32"),[Int a] -> Some (Float (Z.to_float a))
+  | ("toFloat"|"toFloat32"),[Int a] -> Some (Float (Z.to_float (v a)))
   | _ -> None
 
 let char_at s i =
@@ -460,7 +483,7 @@ let resolve name =
       let family = String.sub name 0 i
       and op = String.sub name (i+1) (String.length name - i - 1) in
       match width family with
-      | Some bits -> Some (fun _ args -> word bits op args)
+      | Some (bits,signed) -> Some (fun _ args -> word ~signed bits op args)
       | None ->
           match family with
           | "Float" -> Some (fun _ args -> float_op op args)

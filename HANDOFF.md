@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Signed machine words in the IR runtime
+
+Int8, Int16, Int32, Int64 and ISize are the unsigned word family read through their sign (Lean stores them as bit patterns): `word ~signed bits`. Only division (truncating, by zero 0), remainder (sign of the dividend, by zero the dividend), abs, arithmetic right shift, shift amounts (modulo the width, non-negative), comparisons, toInt, toFloat, repr and widening conversions (sign-extending) read the sign. test/ir_eval.py gains `signedWords` (every width, minimum values, zero divisors, negative shifts, conversions) and arguments 41, 168, 300; it matches Lean byte for byte. Open externs: 485 of 1,029 (was 610); reached by the front end: 159 (was 235).
+
 ## 2026-12-14 · Toward elaborating Init: what Lean's own front end needs
 
 `leanox native` on Init/Prelude.lean stops at line 35 of 6,168 (`set_option bootstrap.inductiveCheckResultingUniverse false in`): the hand-written front end covers a subset, while Init depends on syntax, macros and tactics defined in Lean.

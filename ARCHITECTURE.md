@@ -467,12 +467,16 @@ without reference counts. Strings and byte arrays still copy on update.
 [Ir_runtime](lib/ir_runtime.ml) defines extern functions over these values.
 The evaluator removes erased and `void` arguments first, using the declared
 parameter types. Machine word, float and byte array operations share one
-implementation per family. For an extern without an OxCaml definition, the
+implementation per family; signed words (`Int8` to `Int64`, `ISize`) are
+the unsigned family read through their sign, since Lean lays them out as
+their bit patterns. For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 353 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 610 remain open. The open list is
+installed library, 478 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 485 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 159 of the open
+externs are reached. The open list is
 led by pointer identity, kernel expression operations, tasks and promises,
 and IO.
 
