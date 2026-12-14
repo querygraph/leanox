@@ -4,7 +4,7 @@
  "memory_gib": 64,
  "os": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
  "lean": "Lean (version 4.36.0, arm64-apple-darwin24.6.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
- "leanox": "23c50c4",
+ "leanox": "3d76e34",
  "slean": "b88a41db",
  "threads": 8,
  "olean": [
@@ -15,32 +15,32 @@
    "rows": [
     {
      "label": "Stock Lean (1T)",
-     "seconds": 42.24,
-     "rss": 554926080,
+     "seconds": 42.81,
+     "rss": 555171840,
      "runs": 1
     },
     {
      "label": "LeanOx (1T)",
-     "seconds": 6.05,
-     "rss": 948011008,
+     "seconds": 5.61,
+     "rss": 940802048,
      "runs": 3
     },
     {
      "label": "LeanOx (8T)",
-     "seconds": 1.18,
-     "rss": 1143308288,
+     "seconds": 1.13,
+     "rss": 1111900160,
      "runs": 3
     },
     {
      "label": "slean (1T)",
-     "seconds": 3.53,
-     "rss": 783351808,
+     "seconds": 3.48,
+     "rss": 784285696,
      "runs": 3
     },
     {
      "label": "slean (8T)",
-     "seconds": 1.16,
-     "rss": 1024589824,
+     "seconds": 1.14,
+     "rss": 1026277376,
      "runs": 3
     }
    ]
@@ -52,32 +52,32 @@
    "rows": [
     {
      "label": "Stock Lean (1T)",
-     "seconds": 67.53,
-     "rss": 926875648,
+     "seconds": 68.8,
+     "rss": 926777344,
      "runs": 1
     },
     {
      "label": "LeanOx (1T)",
-     "seconds": 9.45,
-     "rss": 1451130880,
+     "seconds": 9.09,
+     "rss": 1455882240,
      "runs": 3
     },
     {
      "label": "LeanOx (8T)",
-     "seconds": 1.78,
-     "rss": 1704574976,
+     "seconds": 1.69,
+     "rss": 1724661760,
      "runs": 3
     },
     {
      "label": "slean (1T)",
-     "seconds": 5.67,
-     "rss": 1263763456,
+     "seconds": 5.9,
+     "rss": 1259159552,
      "runs": 3
     },
     {
      "label": "slean (8T)",
-     "seconds": 1.86,
-     "rss": 1537294336,
+     "seconds": 1.89,
+     "rss": 1537736704,
      "runs": 3
     }
    ]
@@ -89,32 +89,32 @@
    "rows": [
     {
      "label": "Stock Lean (1T)",
-     "seconds": 87.16,
-     "rss": 1528725504,
+     "seconds": 88.81,
+     "rss": 1529233408,
      "runs": 1
     },
     {
      "label": "LeanOx (1T)",
-     "seconds": 13.05,
-     "rss": 3408953344,
+     "seconds": 12.58,
+     "rss": 3341369344,
      "runs": 3
     },
     {
      "label": "LeanOx (8T)",
-     "seconds": 2.6,
-     "rss": 3418701824,
+     "seconds": 2.49,
+     "rss": 3768762368,
      "runs": 3
     },
     {
      "label": "slean (1T)",
-     "seconds": 7.84,
-     "rss": 1959297024,
+     "seconds": 8.09,
+     "rss": 1948532736,
      "runs": 3
     },
     {
      "label": "slean (8T)",
-     "seconds": 2.69,
-     "rss": 2252144640,
+     "seconds": 2.76,
+     "rss": 2258518016,
      "runs": 3
     }
    ]
@@ -127,20 +127,20 @@
    "rows": [
     {
      "label": "Stock Lean (8T)",
-     "seconds": 1.17,
-     "rss": 463863808,
+     "seconds": 1.16,
+     "rss": 462848000,
      "runs": 3
     },
     {
      "label": "LeanOx (1T)",
      "seconds": 0.39,
-     "rss": 109035520,
+     "rss": 111017984,
      "runs": 3
     },
     {
      "label": "LeanOx (8T)",
      "seconds": 0.11,
-     "rss": 264142848,
+     "rss": 261128192,
      "runs": 3
     }
    ]
@@ -151,20 +151,20 @@
    "rows": [
     {
      "label": "Stock Lean (8T)",
-     "seconds": 1.62,
-     "rss": 541016064,
+     "seconds": 1.64,
+     "rss": 540966912,
      "runs": 3
     },
     {
      "label": "LeanOx (1T)",
      "seconds": 0.1,
-     "rss": 46399488,
+     "rss": 43991040,
      "runs": 3
     },
     {
      "label": "LeanOx (8T)",
      "seconds": 0.05,
-     "rss": 85819392,
+     "rss": 84606976,
      "runs": 3
     }
    ]
@@ -175,20 +175,20 @@
    "rows": [
     {
      "label": "Stock Lean (8T)",
-     "seconds": 0.28,
-     "rss": 415875072,
+     "seconds": 0.25,
+     "rss": 414351360,
      "runs": 3
     },
     {
      "label": "LeanOx (1T)",
      "seconds": 0.04,
-     "rss": 37748736,
+     "rss": 36945920,
      "runs": 3
     },
     {
      "label": "LeanOx (8T)",
      "seconds": 0.02,
-     "rss": 70582272,
+     "rss": 70139904,
      "runs": 3
     }
    ]
@@ -200,19 +200,19 @@
     {
      "label": "Stock Lean (8T)",
      "seconds": 0.29,
-     "rss": 418054144,
+     "rss": 417742848,
      "runs": 3
     },
     {
      "label": "LeanOx (1T)",
      "seconds": 0.04,
-     "rss": 36749312,
+     "rss": 36798464,
      "runs": 3
     },
     {
      "label": "LeanOx (8T)",
      "seconds": 0.02,
-     "rss": 70713344,
+     "rss": 70860800,
      "runs": 3
     }
    ]

@@ -83,12 +83,12 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (66,150 declarations) | 1 | 62.4s | 6.05s | 3.53s |
-| Init | 8 | 12.9s (10 domains) | 1.18s | 1.16s |
-| Std (111,901) | 1 | | 9.45s | 5.67s |
-| Std | 8 | | 1.78s | 1.86s |
-| Lean (212,552) | 1 | 117.7s | 13.05s | 7.84s |
-| Lean | 8 | 23.2s (10 domains) | 2.60s | 2.69s |
+| Init (66,150 declarations) | 1 | 62.4s | 5.61s | 3.48s |
+| Init | 8 | 12.9s (10 domains) | 1.13s | 1.14s |
+| Std (111,901) | 1 | | 9.09s | 5.90s |
+| Std | 8 | | 1.69s | 1.89s |
+| Lean (212,552) | 1 | 117.7s | 12.58s | 8.09s |
+| Lean | 8 | 23.2s (10 domains) | 2.49s | 2.76s |
 
 Median of three interleaved runs, from `tools/bench_compare.py` (results and chart in `bench/`). Both check the same set: every constant of every module, unsafe, partial and internal ones included (slean reports 64,714, 109,203 and 204,450 because it counts an inductive block once). The first column checked the 59,979 and 175,539 safe constants reachable from exported ones.
 
