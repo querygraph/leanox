@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-13 · General IR evaluator matching standard Lean
+
+lib/ir_eval.ml, ir_value.ml and ir_runtime.ml run decoded Lean IR with constructors, scalar fields, closures, join points, references, thunks, floats and byte arrays. test/ir_eval.py passed on both Macs. It compares 48 calls into test/data/ir/Probe.lean with standard Lean byte for byte on one and eight domains. Release runtest, ir_nat_test and the census also passed on both. See ARCHITECTURE.md under Running Lean IR for the design, commands and timings.
+
+A machine resolves each function once and runs tail calls in constant stack. Arrays are persistent with in-place update on linear use. Strings and byte arrays still copy. Externs without an OxCaml definition fall back to Lean code exported under the same C symbol. The census reports 353 externs covered natively or by family, 66 by exported Lean code and 610 open. Family coverage is by name prefix, so an unimplemented operation in a covered family fails when called.
+
+Lean.JsonNumber.lt runs correctly in the evaluator, but native #eval does not use it yet, so derived_from_ir.lean still stops at line 17. Next lower the #eval term to IR, run it in a machine and print through the compiled Repr or ToString instance, as Lean does. Then work down the open extern list: pointer identity, Lean.Expr and Level operations from our own kernel, Task and Promise on domains, IO. Persistent strings are the next data structure. No comparison with slean's interpreter has been measured. No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · IR in native #eval and a decoder for the whole library
 
 d724c39 lets native #eval run partial functions with Nat arguments and result from the IR companion of the compiled import that declares them. Only the renderer's checker carries the hook. Kernel and proof checkers never set it, and a theorem using rfl on such a call is still rejected. Ir_nat now requires a matching safe declaration in the defining module. test/eval_command.py --oracle matched standard Lean on a Lake-built module and covers budget exhaustion and a non-Nat signature.
