@@ -101,3 +101,40 @@ let init ?pool ~jobs ~grain n f =
       List.iter Domain.join workers);
     Iarray.init n (fun i -> match slots.(i) with Ok x -> x | Error ex -> raise ex)
   end
+
+(* Like [init] with grain 1, for items whose neighbours share work. The
+   first [singles] items are claimed one at a time from a common
+   cursor. The rest are cut into one contiguous share per domain, which
+   its domain takes in order; a domain that finishes its share helps
+   with the others', from their cursors. So neighbours mostly stay on
+   one domain and nothing waits while work is left. *)
+let init_near ?pool ~jobs ~singles n f =
+  if jobs < 1 || singles < 0 || singles > n then invalid_arg "invalid parallelism";
+  let count = min n (min jobs capacity) in
+  if count <= 1 then Iarray.init n f
+  else begin
+    let rest = n - singles in
+    let lo s = singles + s * rest / count in
+    let next = Array.init count (fun s -> Atomic.make (lo s)) in
+    let single = Atomic.make 0 and ids = Atomic.make 0 in
+    let slots = Array.make n (Error (Failure "unclaimed work item")) in
+    let run i = slots.(i) <- (try Ok (f i) with ex -> Error ex) in
+    let rec singles_ () =
+      let i = Atomic.fetch_and_add single 1 in
+      if i < singles then (run i; singles_ ()) in
+    let rec share s =
+      let i = Atomic.fetch_and_add next.(s) 1 in
+      if i < lo (s+1) then (run i; share s) in
+    let work () =
+      let me = Atomic.fetch_and_add ids 1 mod count in
+      singles_ ();
+      for k = 0 to count - 1 do share ((me + k) mod count) done in
+    (match pool with
+    | Some dispatch -> dispatch (count-1) work
+    | None ->
+      let spawn = (Domain.spawn [@alert "-do_not_spawn_domains-unsafe_multidomain"]) in
+      let workers = List.init (count-1) (fun _ -> spawn work) in
+      work ();
+      List.iter Domain.join workers);
+    Iarray.init n (fun i -> match slots.(i) with Ok x -> x | Error ex -> raise ex)
+  end

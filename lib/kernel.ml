@@ -179,7 +179,7 @@ let run_store ~jobs ~fuel (store : Store.t) =
     let rest = Array.of_seq (Seq.filter (fun i -> Bytes.get first i = '\000') (Seq.init n Fun.id)) in
     let singles = Array.length heavy and runs = Parallel.chunks ~grain (Array.length rest) in
     (* One task is a heavy declaration or a run of the others. *)
-    let done_ = Parallel.init ~jobs ~grain:1 (singles + runs) (fun k ->
+    let done_ = Parallel.init_near ~jobs ~singles (singles + runs) (fun k ->
       if k < singles then [|f heavy.(k)|]
       else begin
         let start = (k - singles) * grain in
