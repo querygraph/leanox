@@ -561,6 +561,8 @@ See [measurements](BENCHMARKS.md) and [implementation notes](ARCHITECTURE.md). T
 
 ### Lean Kernel Arena
 
+Development commit 68cf481 passed all 226 small and core exports and [all 46 performance exports](BENCHMARKS.md#finite-decisions) at the default kernel step budget. These figures cover the pinned suites below. The published alpha predates the performance work.
+
 To run the optional bugs, corner cases, other and tutorial suites, use the pinned [Arena revision](https://github.com/leanprover/lean-kernel-arena/tree/b26c629ba938b3b664b6efdbd772785ed0fe93b6) with `uv`, Python 3 and Lean installed. Building fixtures runs upstream Lean code. The local runner checks the expected outcome of each export and reports cases that allow either verdict separately.
 
 ```sh

@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Performance suite complete
+
+68cf481 passed release tests, make -j 2 prove-reductions JOBS=4, 226 alpha exports, all [46 performance exports](BENCHMARKS.md#finite-decisions) and the 175,539-declaration Lean.olean closure. All 43 earlier performance verdicts were preserved. The three finite magma exports now pass. A modified seven-element countermodel was rejected. No jobs remain active. The alpha tag is unchanged.
+
+Next audit wider Arena coverage and the remaining frontend port against slean. Check available exports and machine resources before starting large external libraries. The four reduction proof files still need native elaboration support. Their standard Lean exports replay successfully.
+
 ## 2026-12-13 · Field certificates
 
 2bad666 passed release tests, make -j 2 prove-reductions JOBS=4, 226 alpha exports and the 175,539-declaration Lean.olean closure. [Performance coverage](BENCHMARKS.md#ordering-and-field-certificates) reached 43/46. All 20 field certificates passed. A modified first certificate was rejected. No jobs remain active. The alpha tag is unchanged.

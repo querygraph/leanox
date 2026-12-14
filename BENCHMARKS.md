@@ -582,3 +582,17 @@ Comparing Boolean guards first can skip comparing suspended loop bodies when the
 At 2bad666, 35 expected accepts and eight expected rejections matched in the performance suite. Only the three magma pair exports exhausted the 500,000-step budget. The sole changed verdict was `grind-field-kernel-cancel`. Its 20 certificates passed in 27.47 seconds on three domains during concurrent tests. Replacing the right polynomial of the first certificate with a variable caused a type mismatch.
 
 The direct natural comparison requires the pinned standard instance and two concrete numerals. A regression test supplies a custom ordering that returns greater even on equal inputs. The [Lean equations](proofs/Ordering.lean) cover the standard comparison, ordering composition and conditional selection. Run `make prove-ordering JOBS=4` to replay 406 declarations with one axiom. This verifies the equations independently of the OxCaml implementation.
+
+## Finite decisions
+
+At 68cf481 all 46 performance exports matched the expected outcomes on three domains, with 38 accepts and eight rejections. The 500,000-step limit per declaration was unchanged. The only changes since 2bad666 were the three previously unresolved accepts.
+
+| Export | Wall time during concurrent testing |
+| --- | ---: |
+| magma-list-pair-n7 | 0.06 s |
+| magma-list-pair-n21 | 0.24 s |
+| magma-string-pair-n9 | 2.77 s |
+
+The checker enumerates domains of at most 128 elements for chains of standard finite universal decisions ending in standard Fin equality. It builds proofs for each index, applies the supplied decision lambdas and stops at the first false result. Other shapes fall back to ordinary reduction. Indexed list reads now include successful List.getD lookups.
+
+Changing the shared zero multiplier to one in the seven-element operation caused a type mismatch in the countermodel proof. The [finite decision proof](proofs/FiniteDecision.lean) and examples replayed with 834 declarations and two axioms. Run `make prove-finite JOBS=4` to reproduce that check. The proof establishes the enumeration equation independently of the implementation.
