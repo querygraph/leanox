@@ -1,0 +1,221 @@
+{
+ "machine": "Intel(R) Xeon(R) W-2191B CPU @ 2.30GHz",
+ "cores": 36,
+ "memory_gib": 128,
+ "os": "macOS-15.7.9-x86_64-i386-64bit-Mach-O",
+ "lean": "Lean (version 4.36.0, x86_64-apple-darwin24.6.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+ "leanox": "ac21019",
+ "slean": "b88a41db",
+ "threads": 8,
+ "olean": [
+  {
+   "name": "Init.olean",
+   "note": "Core prelude & Init closure",
+   "declarations": 66150,
+   "rows": [
+    {
+     "label": "Stock Lean (1T)",
+     "seconds": 70.93,
+     "rss": 482455552,
+     "runs": 1
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 6.56,
+     "rss": 1347932160,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 1.7,
+     "rss": 1459904512,
+     "runs": 3
+    },
+    {
+     "label": "slean (1T)",
+     "seconds": 5.0,
+     "rss": 894402560,
+     "runs": 3
+    },
+    {
+     "label": "slean (8T)",
+     "seconds": 1.53,
+     "rss": 1109245952,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Std.olean",
+   "note": "Standard library closure",
+   "declarations": 111901,
+   "rows": [
+    {
+     "label": "Stock Lean (1T)",
+     "seconds": 110.61,
+     "rss": 819945472,
+     "runs": 1
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 9.8,
+     "rss": 2033516544,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 2.52,
+     "rss": 2214068224,
+     "runs": 3
+    },
+    {
+     "label": "slean (1T)",
+     "seconds": 8.22,
+     "rss": 1372454912,
+     "runs": 3
+    },
+    {
+     "label": "slean (8T)",
+     "seconds": 2.61,
+     "rss": 1644154880,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Lean.olean",
+   "note": "212,552 declarations",
+   "declarations": 212552,
+   "rows": [
+    {
+     "label": "Stock Lean (1T)",
+     "seconds": 142.2,
+     "rss": 1268277248,
+     "runs": 1
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 13.19,
+     "rss": 4073267200,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 3.81,
+     "rss": 4017332224,
+     "runs": 3
+    },
+    {
+     "label": "slean (1T)",
+     "seconds": 11.52,
+     "rss": 2008432640,
+     "runs": 3
+    },
+    {
+     "label": "slean (8T)",
+     "seconds": 3.68,
+     "rss": 2300801024,
+     "runs": 3
+    }
+   ]
+  }
+ ],
+ "source": [
+  {
+   "name": "Cases.lean",
+   "note": "512 constructors + 48 proofs",
+   "rows": [
+    {
+     "label": "Stock Lean (8T)",
+     "seconds": 2.25,
+     "rss": 311283712,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 0.59,
+     "rss": 120934400,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 0.2,
+     "rss": 279502848,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Waves.lean",
+   "note": "128 \u00d7 16 = 2,048 simple defs",
+   "rows": [
+    {
+     "label": "Stock Lean (8T)",
+     "seconds": 3.04,
+     "rss": 388952064,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 0.13,
+     "rss": 44396544,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 0.09,
+     "rss": 83767296,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Patterns.lean",
+   "note": "Pattern matching example",
+   "rows": [
+    {
+     "label": "Stock Lean (8T)",
+     "seconds": 0.41,
+     "rss": 263241728,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 0.06,
+     "rss": 37519360,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 0.04,
+     "rss": 67657728,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Equations.lean",
+   "note": "Recursive equations example",
+   "rows": [
+    {
+     "label": "Stock Lean (8T)",
+     "seconds": 0.47,
+     "rss": 266768384,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 0.06,
+     "rss": 35262464,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 0.04,
+     "rss": 68460544,
+     "runs": 3
+    }
+   ]
+  }
+ ]
+}

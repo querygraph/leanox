@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Benchmark on Morrobay (Xeon W-2191B, 18 cores)
+
+bench/morrobay.json, at ac21019 with slean b88a41db built there; Talmud's replay paused for it, load about 5 from system daemons (Photos media analysis, analytics).
+
+| Seconds | LeanOx 1T | slean 1T | LeanOx 8T | slean 8T | LeanOx 16T | slean 16T |
+| --- | --: | --: | --: | --: | --: | --: |
+| Init | 6.56 | 5.00 | 1.70 | 1.53 | 1.27 | 1.29 |
+| Std | 9.80 | 8.22 | 2.52 | 2.61 | 1.80 | 2.24 |
+| Lean | 13.19 | 11.52 | 3.81 | 3.68 | 2.93 | 3.02 |
+
+Sixteen-thread figures are three runs each, all close (LeanOx 0 errors). On this Intel machine LeanOx trails at eight threads on Init and Lean, unlike on the M1 Max, and pulls ahead at sixteen: it scales further (Lean 4.5x from 1 to 16 threads against slean's 3.8x). Stock leanchecker on one thread: 70.9s, 110.6s, 142.2s.
+
 ## 2026-12-14 · Design review: what each kernel layer is worth
 
 Each layer switched off in turn; Init one domain instructions, and Lean (and Std) eight-domain kernel seconds, interleaved best and median of five against the same baseline build.
