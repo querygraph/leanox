@@ -144,11 +144,20 @@ about 1–2%.
 
 ## What could still close the gap
 
-- **Fewer mispredicted branches in evaluation.** Instruments can sample
-  call stacks at each misprediction (the CPU Counters template's
-  "discarded" sampling mode), which would show where they happen. The mode
-  is not selectable from `xctrace` on the command line; it needs a template
-  saved from the Instruments app.
+- **Fewer mispredicted branches in evaluation.** Misprediction sampling
+  works from the command line with a copy of the CPU Counters template
+  whose embedded JSON sets `"countingMode":"discarded_sampling"`; samples
+  land in the `pmi-sample` table with a program counter (find the load
+  offset by requiring the sampled addresses to be branch instructions).
+  On Init's checking thread, against slean's: evaluation about 3,100
+  samples against 1,820, building applications 870 against 320,
+  environments 900 against 390, trimming 370 against 145, while inference
+  is lower (1,630 against 1,860). The worst single sites are the
+  bound-variable test at the top of `eval`, the environment chain walk in
+  `lookup` (the same design as slean's), the spine loops in `eval_node`,
+  and the open-addressing probe loops of `intern_app` and `extend` (slean
+  probes SwissTable groups). Replacing one data-dependent branch in `eval`
+  with a mask cut mispredictions 2%.
 - **Less work per operation**: fewer table probes and hash computations per
   evaluation, inference and comparison. This is broad work across the hot
   path, with no single change worth more than a few percent.
