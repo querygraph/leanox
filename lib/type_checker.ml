@@ -695,6 +695,28 @@ and defeq c a b =
            | _ -> None)
       | _ -> None
     in
+    (* If unfolding one definition exposes the other head, compare its
+       arguments before reducing both sides (e.g. Int.bmod versus ite).
+       The body scan only selects a strategy. Check the actual instantiated
+       application, including dictionaries and the branches of the ite. *)
+    let rec zeta n t = match t.node with
+      | Let (_,v,b) when n > 0 -> zeta (n-1) (inst c.a b v)
+      | _ -> t in
+    let expose t target =
+      match (fst (spine t)).node,(fst (spine target)).node with
+      | Const (name,_),Const (goal,_) when name <> goal ->
+          (match (lookup c name).kind with
+           | Definition (_,body) ->
+               let rec head t = match t.node with
+                 | Lam (_,b) | Let (_,_,b) -> head b
+                 | App (f,_) -> head f
+                 | Const (n,_) -> n = goal
+                 | _ -> false in
+               head body && (match step t with
+                 | Some (_,f) -> congruent (zeta 8 (f ())) target
+                 | None -> false)
+           | _ -> false)
+      | _ -> false in
     let rec align n x y =
       if n = 0 then false else
       (* Recursor steps already charge reduce_head. The local depth
@@ -762,6 +784,15 @@ and defeq c a b =
       let y,m = offset 32 b b Z.zero in
       if x != a && y != b && (x == y || same x y) then Some (Z.equal n m)
       else None in
+    (* Compare symbolic sums and products before offset extraction can
+       force a large Nat.rec. No instance laws are assumed. *)
+    let methods_match = match (fst (spine a)).node,(fst (spine b)).node with
+      | Const (("HAdd.hAdd"|"HSub.hSub"|"HMul.hMul") as x,_),Const (y,_) -> x = y
+      | _ -> false in
+    methods_match && congruent a b ||
+    (match a.node,b.node with
+     | Let _,_ | _,Let _ -> eq (zeta 8 a) (zeta 8 b)
+     | _ -> expose a b || expose b a) ||
     let result = match a.node,b.node with
       | (App _|Proj _),(App _|Proj _) when arithmetic a || arithmetic b -> attempt None offsets
       | _ -> None in

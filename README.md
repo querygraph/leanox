@@ -598,3 +598,32 @@ python3 tools/arena.py _ref/arena _build/default/bin/main.exe --suite core -j 6
 (cd _ref/arena && uv run lka.py build-test 'perf/*')
 python3 tools/arena.py _ref/arena _build/default/bin/main.exe --suite perf -j 3
 ```
+
+### Cedar
+
+The development checker accepted the pinned Cedar formalization through both
+the compiled module and the Arena export with four domains and the default
+500,000 steps per declaration. The binary import reported 151,772 declarations,
+13 axioms and zero errors. Standard Lean compiled the source. These checks
+exercise the LeanOx kernel and importers.
+
+Run from the repository root with the Arena checkout above, Lean 4.36.0 and
+`leanexport` on PATH. The export alone needs about 905 MB.
+
+```sh
+L="$PWD/_build/default/bin/main.exe"
+arena="$PWD/_ref/arena/_build/tests"
+mkdir -p "$arena"
+git clone --no-checkout https://github.com/cedar-policy/cedar-spec _ref/cedar-spec
+git -C _ref/cedar-spec checkout 326d93c24490c90607a3e257318e9c6a049c8116
+(
+  set -e
+  cd _ref/cedar-spec/cedar-lean
+  lake build +Cedar:olean
+  "$L" check -j 4 -I .lake/build/lib/lean \
+    -I .lake/packages/batteries/.lake/build/lib/lean \
+    -I "$(lean --print-prefix)/lib/lean" .lake/build/lib/lean/Cedar.olean
+  lake env leanexport Cedar > "$arena/cedar.ndjson"
+)
+python3 tools/arena.py _ref/arena "$L" --suite cedar -j 4
+```

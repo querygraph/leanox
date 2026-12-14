@@ -19,6 +19,7 @@ lean --run ../bridge/Binders.lean Init.Prelude > "$tmp/prelude.binders"
 # UTF-8 strings. Check the same roots via both decoders.
 lean -R data -o "$tmp/Imported.olean" data/Imported.lean
 export LEAN_PATH="$tmp"
+"$checker" check -I "$lib" "$tmp/Imported.olean" balancedResidue
 set -- huge topScalar text checkTwice
 "$exporter" Imported -- "$@" > "$tmp/export.ndjson"
 LEAN_PATH="$tmp:$lib" "$compare" "$tmp/Imported.olean" "$tmp/export.ndjson" - "$@"
