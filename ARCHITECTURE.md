@@ -447,8 +447,13 @@ The conversion follows Lean's object layout. Types and proofs are erased. A
 structure with one relevant field is that field. A constructor without
 relevant fields is its index. `Nat`, `Int`, `String` and `Array` have their
 own forms. A function, such as the method of an instance, becomes a closure
-that reduces in the kernel when compiled code calls it. A constructor with
-packed scalar fields is not converted yet. If any argument or the result
+that reduces in the kernel when compiled code calls it. Scalar fields are
+packed as Lean packs them: `usize` fields first, then the others by
+decreasing size, each group in declaration order, with an enumeration
+stored in the smallest machine word that holds its constructors. A type
+with computed fields, such as `Name` with its hash, is built by calling its
+compiled `_override` constructors. A proof in a result becomes a fresh
+local of the proposition. Floats have no kernel form. If any argument or the result
 cannot be converted, the call is left to the kernel and the reason is added
 to the stuck diagnostic. An opaque constant whose result has no kernel form,
 such as a `Format`, returns a handle: a fresh local of the result type that
@@ -463,10 +468,10 @@ Declaration and proof checking build their checkers without the hook, so a
 theorem cannot observe compiled code. [The oracle test](test/eval_command.py)
 checks that `rfl` cannot prove a call to a partial function, compares
 partial functions from a Lake-built module with standard Lean, and compares
-eight evaluations over `import Lean` that need compiled code: a comparison
+thirteen evaluations over `import Lean` that need compiled code: a comparison
 whose loop sits behind a classical decision, derived instances that exist
-only as IR, an instance passed as a closure, and `Repr`, `ToJson` and
-`Format` output. The unchanged slean fixture `elab/derived_from_ir.lean`
+only as IR, an instance passed as a closure, `Repr`, `ToJson` and `Format`
+output, fill layout, names and machine words. The unchanged slean fixture `elab/derived_from_ir.lean`
 prints the same 30 lines as Lean 4.36.0.
 
 Instance resolution now treats a constant that is itself a type and is

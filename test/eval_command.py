@@ -161,8 +161,9 @@ public partial def label (n : Nat) : String := if n = 0 then "" else label (n - 
 
         # Library code that the kernel cannot reduce runs as compiled code:
         # a loop behind a classical decision, derived instances kept only as
-        # IR, an instance passed as a closure, and Format, Repr and ToString
-        # results printed by Lean's own compiled printers.
+        # IR, an instance passed as a closure, Format, Repr and ToString results
+        # printed by Lean's own compiled printers, constructors with packed
+        # scalar fields and names with computed hashes.
         path.write_text('''import Lean
 open Lean
 #eval compare (JsonRpc.RequestID.num 2) (.num 2)
@@ -173,9 +174,14 @@ open Lean
 #eval toJson (Lsp.MarkupKind.ofNat 1)
 #eval repr (Doc.Inline.emph #[.text "a", .code "b"] : Doc.Inline Empty)
 #eval compare (Doc.Inline.code "a" : Doc.Inline Nat) (.text "b")
+#eval repr ((List.range 40).map fun i => (i, i * 1000))
+#eval (Std.Format.fill (Std.Format.joinSep ((List.range 60).map fun i => repr (i*1000)) ("," ++ Std.Format.line)))
+#eval repr ((`a.b).append `c)
+#eval (Name.mkStr `x "y").hash == (`x.y).hash
+#eval repr (some (3 : UInt8), 'c', (7 : UInt64))
 ''')
         expected = run(['lean', path], text=True, capture_output=True, check=True).stdout
-        assert expected.count('\n') == 10, expected
+        assert expected.count('\n') > 15 and 'error' not in expected, expected
         result = run([checker, 'native', '-j', '4', '-I', installed, path],
                      text=True, capture_output=True, timeout=600)
         assert result.returncode == 0, result.stderr

@@ -18,11 +18,35 @@ type handles = (int,value) Hashtbl.t
 exception Unsupported of string
 let unsupported fmt = Printf.ksprintf (fun s -> raise (Unsupported s)) fmt
 
-type layout = Erased | Scalar | Boxed
+type layout = Erased | Scalar of Ir.ty | Boxed
 
-let scalar_types =
-  ["UInt8";"UInt16";"UInt32";"UInt64";"USize";"Char";"Bool";"Float";"Float32";
-   "Int8";"Int16";"Int32";"Int64";"ISize"]
+let scalar_type = function
+  | "UInt8" | "Int8" | "Bool" -> Some Ir.UInt8
+  | "UInt16" | "Int16" -> Some Ir.UInt16
+  | "UInt32" | "Int32" | "Char" -> Some Ir.UInt32
+  | "UInt64" | "Int64" -> Some Ir.UInt64
+  | "USize" | "ISize" -> Some Ir.USize
+  | "Float" -> Some Ir.Float
+  | "Float32" -> Some Ir.Float32
+  | _ -> None
+
+(* Lean stores object fields first, then usize fields, then the other
+   scalars by decreasing size, each group in declaration order. Offsets
+   here count from the end of the usize fields, as in sset and sproj. *)
+let scalar_bytes (t:Ir.ty) = match t with
+  | UInt8 -> 1 | UInt16 -> 2 | UInt32 | Float32 -> 4 | _ -> 8
+
+let scalar_offsets (types:Ir.ty list) =
+  let words = List.length (List.filter ((=) Ir.USize) types) in
+  let next = ref (8*words) and word = ref 0 in
+  let offsets = Hashtbl.create 8 in
+  List.iteri (fun i t -> if t = Ir.USize then (Hashtbl.add offsets i (8 * !word); incr word)) types;
+  List.iter (fun size ->
+    List.iteri (fun i (t:Ir.ty) ->
+      if t <> USize && scalar_bytes t = size then begin
+        Hashtbl.add offsets i !next; next := !next + size
+      end) types) [8;4;2;1];
+  List.mapi (fun i _ -> Hashtbl.find offsets i) types,!next
 
 let inductive c name = match Env.Names.find_opt name c.env.names with
   | Some ({kind=Inductive i;_} as d) -> Some (d,i.params,i.indices,i.ctors)
@@ -63,7 +87,7 @@ let rec layout c ty =
   if erased c ty then Erased else
   match spine (whnf c ty) with
   | {node=Pi _;_},[] -> Boxed
-  | {node=Const (name,_);_},_ when List.mem name scalar_types -> Scalar
+  | {node=Const (name,_);_},_ when scalar_type name <> None -> Scalar (Option.get (scalar_type name))
   | {node=Const (("Nat"|"Int"|"String"|"Array"),_);_},_ -> Boxed
   | {node=Const (name,us);_},targs ->
       (match inductive c name with
@@ -74,34 +98,47 @@ let rec layout c ty =
            let shapes = fields c ctor us targs count (fun i dom _ ->
              mk c (Proj (name,i,x)),layout c dom) in
            (match List.filter (fun (_,l) -> l <> Erased) shapes with
-            | [] -> Scalar
             | [_,l] -> l
             | _ -> Boxed)
        | Some (_,_,_,ctors) ->
-           if List.for_all (fun ctor -> let _,_,_,n = constructor c ctor in n = 0) ctors
-           then Scalar else Boxed
+           (* An enumeration is the smallest machine word for its size. *)
+           let n = List.length ctors in
+           if n > 1 && List.for_all (fun ctor -> let _,_,_,k = constructor c ctor in k = 0) ctors
+           then Scalar (if n <= 256 then UInt8 else if n <= 65536 then UInt16 else UInt32)
+           else Boxed
        | None -> unsupported "type %s" name)
   | _ -> unsupported "type %s" (show ty)
+
+type t = {
+  machine : Ir_eval.machine;
+  handles : handles;
+  unavailable : (string,unit) Hashtbl.t;
+  mutable note : string;
+}
+
+let create program = {machine=Ir_eval.machine ~fuel:0 program;
+                      unavailable=Hashtbl.create 64;note="";
+                      handles=Hashtbl.create 16}
 
 let string_of_chars cs =
   let b = Buffer.create 16 in
   List.iter (fun v -> Ir_runtime.push_char b (small "character" v)) cs;
   Str (Buffer.contents b)
 
-let rec encode (h:handles) c ty term =
+let rec encode t c ty term =
   let head,targs = spine (whnf c ty) in
   let value = whnf c term in
   match value.node with
-  | Local (id,_) when Hashtbl.mem h id -> Hashtbl.find h id
+  | Local (id,_) when Hashtbl.mem t.handles id -> Hashtbl.find t.handles id
   | _ ->
   match head.node,targs with
   | Const ("Nat",_),[] ->
       (match value.node with Nat n -> Int n | _ -> unsupported "stuck natural number")
   | Const ("Int",_),[] ->
       (match spine value with
-       | {node=Const ("Int.ofNat",_);_},[n] -> encode h c (const c "Nat") n
+       | {node=Const ("Int.ofNat",_);_},[n] -> encode t c (const c "Nat") n
        | {node=Const ("Int.negSucc",_);_},[n] ->
-           (match encode h c (const c "Nat") n with
+           (match encode t c (const c "Nat") n with
             | Int n -> Int (Z.neg (Z.succ n)) | _ -> assert false)
        | _ -> unsupported "stuck integer")
   | Const ("String",_),[] ->
@@ -109,13 +146,13 @@ let rec encode (h:handles) c ty term =
        | {node=Str s;_},[] -> Str s
        | {node=Const (("String.ofList"|"String.mk"),_);_},[cs] ->
            let list = mk c (App (mk c (Const ("List",[Level.Zero])),const c "Char")) in
-           string_of_chars (list_of "string" (encode h c list cs))
+           string_of_chars (list_of "string" (encode t c list cs))
        | _ -> unsupported "stuck string")
   | Const ("Array",us),[elt] ->
       (match spine value with
        | {node=Const ("Array.mk",_);_},[_;xs] ->
            let list = mk c (App (mk c (Const ("List",us)),elt)) in
-           Array (Varray.of_array (Array.of_list (list_of "array" (encode h c list xs))))
+           Array (Varray.of_array (Array.of_list (list_of "array" (encode t c list xs))))
        | _ -> unsupported "stuck array")
   | Const (name,us),_ ->
       let _,nparams,_,ctors = match inductive c name with
@@ -133,13 +170,24 @@ let rec encode (h:handles) c ty term =
         let l = layout c dom in
         given.(i),(dom,l,generic)) in
       let relevant = List.filter (fun (_,(_,l,_)) -> l <> Erased) stored in
+      let slot (_,(_,l,generic)) = match l with
+        | Scalar ty when not generic -> Some ty | _ -> None in
       (match ctors,relevant with
+       | _ when Hashtbl.mem t.machine.program.decls (ctor ^ "._override") ->
+           (* A type with computed fields builds its values in Lean code. *)
+           Ir_eval.call t.machine (ctor ^ "._override")
+             (List.map (fun (x,(dom,_,_)) -> encode t c dom x) relevant)
        | _,[] -> of_int index
-       | [_],[x,(dom,_,_)] -> encode h c dom x
+       | [_],[x,(dom,_,_)] -> encode t c dom x
        | _ ->
-           if List.exists (fun (_,(_,l,generic)) -> l = Scalar && not generic) relevant then
-             unsupported "packed scalar field in %s" ctor;
-           obj index (Array.of_list (List.map (fun (x,(dom,_,_)) -> encode h c dom x) relevant)))
+           let objects = List.filter (fun f -> slot f = None) relevant
+           and scalars = List.filter (fun f -> slot f <> None) relevant in
+           let offsets,size = scalar_offsets (List.filter_map slot scalars) in
+           let o = {tag=index;scalars=Bytes.make size '\000';
+                    fields=Array.of_list (List.map (fun (x,(dom,_,_)) -> encode t c dom x) objects)} in
+           List.iter2 (fun ((x,(dom,_,_)) as f) off ->
+             Ir_eval.write_scalar o off (Option.get (slot f)) (encode t c dom x)) scalars offsets;
+           Obj o)
   | Pi _,[] ->
       (* A function becomes a closure that reduces in the kernel. Its
          arguments and result cross the same conversion. *)
@@ -147,29 +195,25 @@ let rec encode (h:handles) c ty term =
         | Pi (_,b) -> arity b (n+1) | _ -> n in
       let run values =
         let rec apply f ty = function
-          | [] -> encode h c ty f
+          | [] -> encode t c ty f
           | v::rest ->
               let dom,body = pi c ty in
-              let x = if erased c dom then proof c else decode h c dom v in
+              let x = if erased c dom then fresh c.a dom else decode t c dom v in
               apply (mk c (App (f,x))) (inst c.a body x) rest in
         apply term ty values in
       Closure {fn=Host run;arity=arity ty 0;args=[]}
   | _ -> unsupported "type %s" (show ty)
 
-and proof c = match Env.Names.find_opt "lcProof" c.env.names with
-  | Some _ -> const c "lcProof"
-  | None -> unsupported "erased field in a result"
-
-and decode h c ty v =
-  try structural h c ty v
+and decode t c ty v =
+  try structural t c ty v
   with Unsupported _ ->
     let x = fresh c.a ty in
     (match x.node with
-     | Local (id,_) -> Hashtbl.replace h id v
+     | Local (id,_) -> Hashtbl.replace t.handles id v
      | _ -> assert false);
     x
 
-and structural h c ty v =
+and structural t c ty v =
   let head,targs = spine (whnf c ty) in
   match head.node,targs,v with
   | Const ("Nat",_),[],Int n when Z.sign n >= 0 -> nat c n
@@ -180,53 +224,62 @@ and structural h c ty v =
   | Const ("Array",us),[elt],Array a ->
       let nil = mk c (App (mk c (Const ("List.nil",us)),elt)) in
       let cons x rest = apps c.a (mk c (Const ("List.cons",us))) [elt;x;rest] in
-      let xs = Array.fold_right (fun x rest -> cons (structural h c elt x) rest)
+      let xs = Array.fold_right (fun x rest -> cons (structural t c elt x) rest)
           (Varray.to_array a) nil in
       apps c.a (mk c (Const ("Array.mk",us))) [elt;xs]
   | Const (name,us),_,_ when not (List.mem name ["Nat";"Int";"String";"Array"]) ->
       let _,nparams,_,ctors = match inductive c name with
         | Some i -> i | None -> unsupported "type %s" name in
       let params = List.take nparams targs in
-      let build ctor values =
+      let x0 = fresh c.a ty in
+      (* Layouts of the stored fields. A projection stands for a field
+         that a later field type mentions before its value is known. *)
+      let shape ctor =
         let _,_,_,count = constructor c ctor in
-        let rest = ref values in
-        let stored = fields c ctor us params count (fun _ dom _ ->
-          match layout c dom with
+        List.map snd (fields c ctor us params count (fun i dom generic ->
+          mk c (Proj (name,i,x0)),(match layout c dom with
+            | Scalar _ when generic -> Boxed | l -> l))) in
+      let relevant ctor = List.filter ((<>) Erased) (shape ctor) in
+      let build ctor objects scalars =
+        let _,_,_,count = constructor c ctor in
+        let layouts = Array.of_list (shape ctor) in
+        let types = List.filter_map (function Scalar ty -> Some ty | _ -> None)
+            (Array.to_list layouts) in
+        let offsets = ref (fst (scalar_offsets types)) and rest = ref objects in
+        let stored = fields c ctor us params count (fun i dom _ ->
+          match layouts.(i) with
           | Erased ->
-              if is_sort c dom then unsupported "type field in %s" ctor else proof c,()
-          | _ ->
+              if is_sort c dom then unsupported "type field in %s" ctor else fresh c.a dom,()
+          | Scalar ty ->
+              let off = List.hd !offsets in
+              offsets := List.tl !offsets;
+              (match scalars with
+               | Some o -> structural t c dom (Ir_eval.read_scalar o off ty),()
+               | None -> unsupported "missing scalar field of %s" ctor)
+          | Boxed ->
               (match !rest with
-               | x::more -> rest := more; structural h c dom x,()
+               | x::more -> rest := more; structural t c dom x,()
                | [] -> unsupported "missing field of %s" ctor)) in
         if !rest <> [] then unsupported "extra fields for %s" ctor;
         apps c.a (mk c (Const (ctor,us))) (params @ List.map fst stored) in
-      let relevant ctor =
-        let _,_,_,count = constructor c ctor in
-        let x = fresh c.a ty in
-        List.filter (fun (_,l) -> l <> Erased)
-          (fields c ctor us params count (fun i dom _ ->
-             (* Later field types may mention earlier fields. A projection
-                stands for a field that is not known yet. *)
-             mk c (Proj (name,i,x)),layout c dom)) in
       (match ctors,v with
-       | [ctor],_ when List.length (relevant ctor) = 1 -> build ctor [v]
+       | [ctor],_ when List.length (relevant ctor) = 1 ->
+           (match relevant ctor,v with
+            | [Scalar _],Int _ ->
+                (* A wrapped machine word: rebuild through its one field. *)
+                let _,_,_,count = constructor c ctor in
+                let stored = fields c ctor us params count (fun i dom _ ->
+                  match List.nth (shape ctor) i with
+                  | Erased -> fresh c.a dom,()
+                  | _ -> structural t c dom v,()) in
+                apps c.a (mk c (Const (ctor,us))) (params @ List.map fst stored)
+            | _ -> build ctor [v] None)
        | _,Int n when Z.fits_int n && Z.sign n >= 0 && Z.to_int n < List.length ctors ->
-           build (List.nth ctors (Z.to_int n)) []
-       | _,Obj o when o.tag < List.length ctors && Bytes.length o.scalars = 0 ->
-           build (List.nth ctors o.tag) (Array.to_list o.fields)
+           build (List.nth ctors (Z.to_int n)) [] None
+       | _,Obj o when o.tag < List.length ctors ->
+           build (List.nth ctors o.tag) (Array.to_list o.fields) (Some o)
        | _ -> unsupported "value of %s" name)
   | _ -> unsupported "result of type %s" (show ty)
-
-type t = {
-  machine : Ir_eval.machine;
-  handles : handles;
-  unavailable : (string,unit) Hashtbl.t;
-  mutable note : string;
-}
-
-let create program = {machine=Ir_eval.machine ~fuel:0 program;
-                      unavailable=Hashtbl.create 64;note="";
-                      handles=Hashtbl.create 16}
 
 (* Keep the first few distinct reasons for the stuck diagnostic. *)
 let remark t text =
@@ -243,7 +296,7 @@ let call t c (d:Env.decl) us args =
           | [] -> List.rev acc,ty
           | x::rest ->
               let dom,body = pi c ty in
-              let v = if erased c dom then unit else encode t.handles c dom x in
+              let v = if erased c dom then unit else encode t c dom x in
               convert (inst c.a body x) rest (v::acc) in
         let values,result = convert (apply_levels c d us d.ty) args [] in
         t.machine.fuel <- c.fuel;
@@ -252,8 +305,8 @@ let call t c (d:Env.decl) us args =
         (* The kernel can still unfold a definition whose result has no
            kernel form. Only an opaque constant needs a handle. *)
         Some (match d.kind with
-          | Opaque _ -> decode t.handles c result v
-          | _ -> structural t.handles c result v)
+          | Opaque _ -> decode t c result v
+          | _ -> structural t c result v)
       with
       | Unsupported why ->
           remark t (Printf.sprintf " (compiled %s unavailable: %s)" d.name why);
