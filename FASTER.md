@@ -6,17 +6,40 @@ Measured on Lean 4.36.0's libraries (Init, Std, Lean) on one checking thread.
 ## Where we stand
 
 On one checking thread LeanOx is about 1.25–1.4× slower than slean (Lean
-9.77s against 7.89s, Init 4.73s against 3.35s, Std 7.56s against 5.53s;
-`bench/compare.json`). On eight threads it is ahead on Std (1.68s against
-1.86s) and Lean (2.43s against 2.71s) and 4% behind on Init (1.11s against
-1.07s).
+10.06s against 7.92s, Std 7.64s against 5.77s; Init 4.7–4.9s against
+3.62s; `bench/compare.json`). On eight threads it is ahead on all three
+(Init 1.09s against 1.16s, Std 1.62s against 1.85s, Lean 2.35s against
+2.72s).
 
 The work done is about the same. On Std we make fewer comparison misses
 (2.41M against 2.51M) and fewer evaluation misses (20.1M against 23.1M), and
 with slean's derived rules turned off the two make about the same number of
-unfoldings (2.49M against 2.38M). The difference is cost per operation: we
-retire about 1.3× slean's instructions at about the same instructions per
-cycle, and the time sits in evaluation (term node loads, table probes).
+unfoldings (2.49M against 2.38M). The difference is cost per operation.
+
+## Where the cycles go
+
+Instruments' CPU Counters template ("CPU Bottlenecks" mode) splits each
+thread's time into useful work, backend stalls, and the two costs of a
+mispredicted branch (discarded work and refetching). The export does not
+label its four columns, so they were calibrated on small C programs:
+independent arithmetic is 52% useful; a random pointer chase is 98% backend
+stalls; a dependent multiply chain is 83% backend stalls; an unpredictable
+branch is 89% discarded work and refetching.
+
+The checking thread on Init, one domain:
+
+| | LeanOx | slean | difference |
+| --- | --: | --: | --: |
+| Useful work | 1.91s | 0.98s | +0.93s |
+| Mispredicted branches (discarded and refetching) | 1.73s | 1.13s | +0.60s |
+| Backend stalls (memory and latency) | 1.15s | 0.68s | +0.47s |
+| Total | 4.79s | 2.79s | +2.00s |
+
+Earlier notes here put the gap down to memory latency. The counters say
+otherwise: backend stalls are a quarter of it. Nearly half is more executed
+work (we retire about 1.4× slean's instructions on Init, and useful slots
+count micro-operations), and almost a third is branch misprediction. The gap
+is spread over the whole hot path, not one kind of stall.
 
 ## slean's derived rules
 
@@ -113,14 +136,20 @@ instructions per iteration against 12. Each loop iteration also carries a
 Before rewriting the hot path we measured what fewer instructions buy.
 Compiling the library with `-disable-poll-insertion` removes 4% of the
 instructions on Lean (95.7G against 99.4G) but only about 0.6% of the
-cycles (38.3G against 38.6G, three runs each), which is within noise. The
-extra instructions run in the shadow of memory stalls, so unboxing, which
-removes a similar share, would be worth about 1%. The one-thread gap is
-memory latency in evaluation (term loads, table probes, the extra
-indirection through each Bigarray's header), not instruction count.
+cycles (38.3G against 38.6G, three runs each), which is within noise. Polls
+and tagging are cheap, predictable arithmetic that a wide core runs in
+spare slots, so removing them buys little even though useful work is the
+largest part of the gap (see above). An unboxed rewrite would be worth
+about 1–2%.
 
 ## What could still close the gap
 
-- **Widen the parallel lead** instead: faster parallel loading, better
-  scheduling of declarations across workers, parallelism within a
-  declaration.
+- **Fewer mispredicted branches in evaluation.** Instruments can sample
+  call stacks at each misprediction (the CPU Counters template's
+  "discarded" sampling mode), which would show where they happen. The mode
+  is not selectable from `xctrace` on the command line; it needs a template
+  saved from the Instruments app.
+- **Less work per operation**: fewer table probes and hash computations per
+  evaluation, inference and comparison. This is broad work across the hot
+  path, with no single change worth more than a few percent.
+- **Widen the parallel lead**: parallelism within a declaration.
