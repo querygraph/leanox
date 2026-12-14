@@ -489,16 +489,16 @@ let resolve_named name : (context -> value list -> value option) option =
       | [v] -> Some v
       | _ -> ignore ctx; None)
   | "ST.Prim.mkRef" -> Some (fun ctx -> function
-      | [v] -> Some (Cell (ref v))
+      | [v] -> Some (Cell {contents=v;id=0})
       | _ -> ignore ctx; None)
   | ("ST.Prim.Ref.get"|"ST.Prim.Ref.take") -> Some (fun ctx -> function
-      | [Cell r] -> Some !r
+      | [Cell r] -> Some r.contents
       | _ -> ignore ctx; None)
   | "ST.Prim.Ref.put" -> Some (fun ctx -> function
-      | [Cell r;v] -> r := v; Some unit
+      | [Cell r;v] -> r.contents <- v; Some unit
       | _ -> ignore ctx; None)
   | "ST.Prim.Ref.swap" -> Some (fun ctx -> function
-      | [Cell r;v] -> let old = !r in r := v; Some old
+      | [Cell r;v] -> let old = r.contents in r.contents <- v; Some old
       | _ -> ignore ctx; None)
   | "ST.Prim.Ref.ptrEq" -> Some (fun ctx -> function
       | [Cell a;Cell b] -> bool (a == b)
@@ -616,6 +616,22 @@ let resolve_object name : (context -> value list -> value option) option =
       | [a;b] -> ok (of_bool (String.compare (slice name a) (slice name b) < 0)) | _ -> None)
   | "ByteSlice.beq" -> Some (fun _ -> function
       | [a;b] -> ok (of_bool (String.equal (slice name a) (slice name b))) | _ -> None)
+  | "ptrAddrUnsafe" -> Some (fun _ -> function [a] -> ok (Int (Z.of_int (address a))) | _ -> None)
+  (* For sharing common subterms: one level of structure, whose fields
+     must be the same objects. *)
+  | "ShareCommon.Object.eq" -> Some (fun _ -> function
+      | [Obj a;Obj b] ->
+          ok (of_bool (a == b || (a.tag = b.tag && Bytes.equal a.scalars b.scalars
+            && Array.length a.fields = Array.length b.fields
+            && Array.for_all2 (fun x y -> address x = address y) a.fields b.fields)))
+      | [a;b] -> ok (of_bool (address a = address b))
+      | _ -> None)
+  | "ShareCommon.Object.hash" -> Some (fun _ -> function
+      | [Obj o] ->
+          ok (Int (Z.of_int (Hashtbl.hash (o.tag, Bytes.to_string o.scalars,
+                                           Array.map address o.fields))))
+      | [a] -> ok (Int (Z.of_int (Hashtbl.hash (address a))))
+      | _ -> None)
   | "isExclusiveUnsafe" -> Some (fun _ _ -> ok (of_bool false))
   | "isScalarObj" -> Some (fun _ -> function
       | [Int n] -> ok (of_bool (Z.numbits n < 63)) | [_] -> ok (of_bool false) | _ -> None)

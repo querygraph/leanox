@@ -183,7 +183,7 @@ let rec encode t c ty term =
            let objects = List.filter (fun f -> slot f = None) relevant
            and scalars = List.filter (fun f -> slot f <> None) relevant in
            let offsets,size = scalar_offsets (List.filter_map slot scalars) in
-           let o = {tag=index;scalars=Bytes.make size '\000';
+           let o = {tag=index;scalars=Bytes.make size '\000';id=0;
                     fields=Array.of_list (List.map (fun (x,(dom,_,_)) -> encode t c dom x) objects)} in
            List.iter2 (fun ((x,(dom,_,_)) as f) off ->
              Ir_eval.write_scalar o off (Option.get (slot f)) (encode t c dom x)) scalars offsets;
@@ -201,7 +201,7 @@ let rec encode t c ty term =
               let x = if erased c dom then fresh c.a dom else decode t c dom v in
               apply (mk c (App (f,x))) (inst c.a body x) rest in
         apply term ty values in
-      Closure {fn=Host run;arity=arity ty 0;args=[]}
+      closure (Host run) (arity ty 0) []
   | _ -> unsupported "type %s" (show ty)
 
 and decode t c ty v =

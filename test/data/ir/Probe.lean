@@ -4,6 +4,7 @@ public import Std.Data.HashMap
 public import Std.Data.TreeMap
 public import Std.Sync.Mutex
 public import Std.Net.Addr
+public import Lean.Util.PtrSet
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
 and returns a string, so the same calls run under standard Lean. -/
@@ -326,3 +327,15 @@ public def runtimeMisc (n : Nat) : String :=
   s!"{Nat.powMod (n + 2) (n * 31 + 5) 1000003} {Nat.powMod 7 n 0} {Nat.powMod n 0 1} " ++
   s!"{positions} {sl.hash == sl.copy.hash} {decide (sl < sl2)} {decide (sl2 < sl)} " ++
   s!"{v6} {v4} {Lean.githash}"
+
+/-- Pointer identity: a value is the same object as itself and not as a
+different value, and a set keyed by address finds exactly its members. -/
+public unsafe def identities (n : Nat) : String :=
+  let xs := (List.range (n % 5 + 2)).map fun i => (i + n, s!"v{i}")
+  let a := xs.toArray
+  let b := a.map fun (i, s) => (i + 1, s)
+  let set := ((a.toList ++ b.toList).foldl (fun s x => s.insert x) (Lean.mkPtrSet : Lean.PtrSet (Nat × String)))
+  let found := a.toList.all set.contains && b.toList.all set.contains
+  let fresh := (n + 1000, s!"w{n}")
+  s!"{ptrEq a a} {ptrEq a b} {ptrEq xs xs} {ptrEq a[0]! b[0]!} {found} {set.contains fresh} " ++
+  s!"{ptrAddrUnsafe a == ptrAddrUnsafe a} {ptrAddrUnsafe a != ptrAddrUnsafe b}"

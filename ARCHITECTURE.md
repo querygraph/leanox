@@ -513,15 +513,21 @@ For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 701 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 262 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 71 of the open
+installed library, 704 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 259 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 68 of the open
 externs are reached. Apart from sockets, the SAT solver and Windows time
 zones, they are the bridge to Lean's own front end: expression and level
-operations, the kernel, environments, initializers, `.olean` regions and
-pointer identity. Lean's `ptrEq` compares `ptrAddrUnsafe` results, so an
-address must identify one object; OCaml's moving collector gives none, so
-`ptrAddrUnsafe` waits for objects to carry an identity of their own.
+operations, the kernel, environments, initializers and `.olean` regions.
+
+Pointer identity. Lean's `ptrEq`, `PtrSet` and its expression caches
+compare `ptrAddrUnsafe` results, so equal addresses must mean the same
+object. OCaml's collector moves objects, so constructor objects,
+closures, arrays and references carry an atomic identity word, zero until
+first asked and then claimed by compare-and-set (`Ir_value.address`).
+Strings and other leaves get addresses from a weak table keyed by
+content; an address there may change once the copy it was given for is
+collected, which costs a cache miss, never a wrong answer.
 
 ```sh
 dune build --profile release tools/ir_run.exe

@@ -32,7 +32,7 @@ let option = function Some s -> some (Str s) | None -> none
 let with_u32 tag fields n =
   let scalars = Bytes.make 4 '\000' in
   Bytes.set_int32_le scalars 0 (Int32.of_int n);
-  Obj {tag;fields;scalars}
+  with_scalars tag fields scalars
 
 (* The IO.Error for an errno, with the constructor and details Lean's
    runtime gives it. Some constructors name the file. *)
@@ -145,7 +145,7 @@ let mode_flags = function
   | 4 -> [O_WRONLY;O_CREAT;O_APPEND]
   | m -> fail "unknown file mode %d" m
 
-let host arity f = Closure {fn=Host f;arity;args=[]}
+let host arity f = closure (Host f) arity []
 
 (* An FS.Stream over a handle: flush, read, write, getLine, putStr, isTty. *)
 let stream h =
@@ -186,7 +186,7 @@ let metadata ~follow path =
   Bytes.set_int64_le scalars 0 (Int64.of_int size);
   Bytes.set_int64_le scalars 8 (Int64.of_int links);
   Bytes.set_uint8 scalars 16 kind;
-  Obj {tag=0;fields=[|time asec ansec; time msec mnsec|];scalars}
+  with_scalars 0 [|time asec ansec; time msec mnsec|] scalars
 
 let read_dir path =
   let d = Unix.opendir path in

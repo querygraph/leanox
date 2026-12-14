@@ -118,7 +118,7 @@ let write_scalar o off (t:Ir.ty) v =
 
 let construct (c:Ir.ctor) fields =
   if c.size = 0 && c.usize = 0 && c.ssize = 0 then of_int c.cidx
-  else Obj {tag=c.cidx;fields;scalars=Bytes.make (8*c.usize + c.ssize) '\000'}
+  else with_scalars c.cidx fields (Bytes.make (8*c.usize + c.ssize) '\000')
 
 let lookup m name = match Hashtbl.find_opt m.fns name with
   | Some f -> f
@@ -222,7 +222,7 @@ and apply m f args = match f,args with
       let enter args = match c.fn with
         | Named name -> invoke m (lookup m name) args
         | Host run -> run args in
-      if n < c.arity then Closure {c with args=all}
+      if n < c.arity then closure c.fn c.arity all
       else if n = c.arity then enter all
       else
         let now = List.filteri (fun i _ -> i < c.arity) all
@@ -248,7 +248,7 @@ and run m f frame params code args =
   let expr = function
     | Value v -> v
     | Call (g,ys) -> invoke m g (values ys)
-    | Partial (g,arity,ys) -> Closure {fn=Named g.name;arity;args=values ys}
+    | Partial (g,arity,ys) -> closure (Named g.name) arity (values ys)
     | Apply (x,ys) -> apply m vars.(x) (values ys)
     | Make (c,ys) -> construct c (Array.map arg ys)
     | Field (i,x) -> (the_obj x).fields.(i)
