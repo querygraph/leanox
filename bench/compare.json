@@ -1,0 +1,221 @@
+{
+ "machine": "Apple M1 Max",
+ "cores": 10,
+ "memory_gib": 64,
+ "os": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+ "lean": "Lean (version 4.36.0, arm64-apple-darwin24.6.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+ "leanox": "45ed496",
+ "slean": "b88a41db",
+ "threads": 8,
+ "olean": [
+  {
+   "name": "Init.olean",
+   "note": "Core prelude & Init closure",
+   "declarations": 66150,
+   "rows": [
+    {
+     "label": "Stock Lean (1T)",
+     "seconds": 42.1,
+     "rss": 554713088,
+     "runs": 1
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 5.83,
+     "rss": 947437568,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 1.19,
+     "rss": 1142161408,
+     "runs": 3
+    },
+    {
+     "label": "slean (1T)",
+     "seconds": 3.4,
+     "rss": 783056896,
+     "runs": 3
+    },
+    {
+     "label": "slean (8T)",
+     "seconds": 1.14,
+     "rss": 1021231104,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Std.olean",
+   "note": "Standard library closure",
+   "declarations": 111901,
+   "rows": [
+    {
+     "label": "Stock Lean (1T)",
+     "seconds": 68.63,
+     "rss": 926859264,
+     "runs": 1
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 10.27,
+     "rss": 1602748416,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 1.94,
+     "rss": 1861976064,
+     "runs": 3
+    },
+    {
+     "label": "slean (1T)",
+     "seconds": 5.53,
+     "rss": 1260716032,
+     "runs": 3
+    },
+    {
+     "label": "slean (8T)",
+     "seconds": 1.9,
+     "rss": 1531314176,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Lean.olean",
+   "note": "212,552 declarations",
+   "declarations": 212552,
+   "rows": [
+    {
+     "label": "Stock Lean (1T)",
+     "seconds": 87.39,
+     "rss": 1529053184,
+     "runs": 1
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 14.02,
+     "rss": 3450683392,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 2.89,
+     "rss": 3634380800,
+     "runs": 3
+    },
+    {
+     "label": "slean (1T)",
+     "seconds": 7.78,
+     "rss": 1945780224,
+     "runs": 3
+    },
+    {
+     "label": "slean (8T)",
+     "seconds": 2.73,
+     "rss": 2251063296,
+     "runs": 3
+    }
+   ]
+  }
+ ],
+ "source": [
+  {
+   "name": "Cases.lean",
+   "note": "512 constructors + 48 proofs",
+   "rows": [
+    {
+     "label": "Stock Lean (8T)",
+     "seconds": 1.17,
+     "rss": 462667776,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 0.38,
+     "rss": 99631104,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 0.11,
+     "rss": 266633216,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Waves.lean",
+   "note": "128 \u00d7 16 = 2,048 simple defs",
+   "rows": [
+    {
+     "label": "Stock Lean (8T)",
+     "seconds": 1.62,
+     "rss": 540901376,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 0.1,
+     "rss": 43909120,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 0.05,
+     "rss": 87769088,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Patterns.lean",
+   "note": "Pattern matching example",
+   "rows": [
+    {
+     "label": "Stock Lean (8T)",
+     "seconds": 0.26,
+     "rss": 414875648,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 0.04,
+     "rss": 36880384,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 0.02,
+     "rss": 69926912,
+     "runs": 3
+    }
+   ]
+  },
+  {
+   "name": "Equations.lean",
+   "note": "Recursive equations example",
+   "rows": [
+    {
+     "label": "Stock Lean (8T)",
+     "seconds": 0.29,
+     "rss": 418299904,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (1T)",
+     "seconds": 0.04,
+     "rss": 36798464,
+     "runs": 3
+    },
+    {
+     "label": "LeanOx (8T)",
+     "seconds": 0.02,
+     "rss": 70533120,
+     "runs": 3
+    }
+   ]
+  }
+ ]
+}

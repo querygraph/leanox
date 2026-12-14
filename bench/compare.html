@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><title>slean vs. Stock Lean vs. LeanOx</title>
+<style>
+body { margin:0; background:#fff; color:#0f172a; font:15px/1.35 Inter,-apple-system,"Helvetica Neue",Arial,sans-serif; }
+.page { width:1000px; padding:28px 38px 22px; }
+.kicker { color:#059669; font-weight:700; font-size:10px; letter-spacing:.14em; text-transform:uppercase; }
+h1 { margin:4px 0 14px; font-size:25px; letter-spacing:-.03em; }
+.legend { float:right; margin-top:-38px; font-size:11.5px; font-weight:600; }
+.legend i { display:inline-block; width:9px; height:9px; border-radius:2px; margin:0 5px 0 14px; }
+h2 { font-size:12.5px; margin:14px 0 6px; clear:both; }
+.pill { float:right; font-size:9.5px; font-weight:700; padding:3px 9px; border-radius:99px; }
+.good { color:#047857; background:#ecfdf5; border:1px solid #a7f3d0; }
+.warn { color:#b45309; background:#fffbeb; border:1px solid #fde68a; }
+hr { border:0; border-top:1px solid #e2e8f0; margin:10px 0; }
+.group { display:flex; align-items:center; padding:7px 0; border-bottom:1px solid #f1f5f9; }
+.what { width:150px; } .rows { flex:1; }
+.file { font:700 13px "SF Mono",Menlo,monospace; } .note { color:#64748b; font-size:10px; }
+.row { display:flex; align-items:center; height:20px; }
+.label { width:104px; text-align:right; padding-right:10px; font-size:10px; font-weight:600; }
+.track { flex:1; display:flex; align-items:center; border-left:1px solid #e2e8f0; white-space:nowrap; }
+.bar { height:12px; border-radius:2px; }
+.value { font-weight:700; font-size:10.5px; margin-left:7px; }
+.rss { color:#64748b; font-size:9.5px; margin-left:4px; }
+.win { color:#c2410c; background:#fff7ed; font-size:9.5px; font-weight:700; margin-left:8px; padding:1px 6px; border-radius:3px; }
+.caveat { background:#fffbeb; border:1px solid #fde68a; border-radius:5px; padding:7px 11px; font-size:10px; color:#78350f; }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:10px 18px; margin-top:9px; }
+.card { background:#f8fafc; border:1px solid #e2e8f0; border-radius:5px; padding:8px 11px; }
+.card .head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:3px; }
+.card .label { width:84px; } .card .track { border-left:0; }
+.foot { color:#64748b; font-size:9.5px; display:flex; justify-content:space-between; }
+.foot b { color:#0f172a; }
+</style>
+<div class="page">
+<div class="kicker">Lean 4.36.0 benchmark · Apple M1 Max (10-core, 64 GB) · lower is faster</div>
+<h1>slean vs. Stock Lean vs. LeanOx</h1>
+<div class="legend"><i style="background:#64748b"></i>Stock Lean<i style="background:#ea580c"></i>LeanOx<i style="background:#059669"></i>slean</div>
+<hr>
+<h2>1. Direct .olean Full-Closure Kernel Verification
+<span class="pill good">Like for like · the same stock v4.36.0 .olean files, every declaration</span></h2>
+<div class="group"><div class="what"><div class="file">Init.olean</div><div class="note">Core prelude &amp; Init closure</div></div><div class="rows"><div class="row"><div class="label" style="color:#475569">Stock Lean (1T)</div><div class="track"><div class="bar" style="width:36.50%;background:#64748b"></div><span class="value">42.10 s</span><span class="rss">(529 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#059669">slean (1T)</div><div class="track"><div class="bar" style="width:2.95%;background:#059669"></div><span class="value">3.40 s</span><span class="rss">(747 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#059669">slean (8T)</div><div class="track"><div class="bar" style="width:0.99%;background:#059669"></div><span class="value">1.14 s</span><span class="rss">(974 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (1T)</div><div class="track"><div class="bar" style="width:5.05%;background:#ea580c"></div><span class="value">5.83 s</span><span class="rss">(904 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (8T)</div><div class="track"><div class="bar" style="width:1.03%;background:#ea580c"></div><span class="value">1.19 s</span><span class="rss">(1.06 GiB)</span><span class="win">LeanOx 8T: 35.4× faster than Stock · 1.04× the time of slean 8T</span></div></div></div></div><div class="group"><div class="what"><div class="file">Std.olean</div><div class="note">Standard library closure</div></div><div class="rows"><div class="row"><div class="label" style="color:#475569">Stock Lean (1T)</div><div class="track"><div class="bar" style="width:59.49%;background:#64748b"></div><span class="value">68.63 s</span><span class="rss">(884 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#059669">slean (1T)</div><div class="track"><div class="bar" style="width:4.79%;background:#059669"></div><span class="value">5.53 s</span><span class="rss">(1.17 GiB)</span></div></div>
+<div class="row"><div class="label" style="color:#059669">slean (8T)</div><div class="track"><div class="bar" style="width:1.65%;background:#059669"></div><span class="value">1.90 s</span><span class="rss">(1.43 GiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (1T)</div><div class="track"><div class="bar" style="width:8.90%;background:#ea580c"></div><span class="value">10.27 s</span><span class="rss">(1.49 GiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (8T)</div><div class="track"><div class="bar" style="width:1.68%;background:#ea580c"></div><span class="value">1.94 s</span><span class="rss">(1.73 GiB)</span><span class="win">LeanOx 8T: 35.4× faster than Stock · 1.02× the time of slean 8T</span></div></div></div></div><div class="group"><div class="what"><div class="file">Lean.olean</div><div class="note">212,552 declarations</div></div><div class="rows"><div class="row"><div class="label" style="color:#475569">Stock Lean (1T)</div><div class="track"><div class="bar" style="width:75.76%;background:#64748b"></div><span class="value">87.39 s</span><span class="rss">(1.42 GiB)</span></div></div>
+<div class="row"><div class="label" style="color:#059669">slean (1T)</div><div class="track"><div class="bar" style="width:6.74%;background:#059669"></div><span class="value">7.78 s</span><span class="rss">(1.81 GiB)</span></div></div>
+<div class="row"><div class="label" style="color:#059669">slean (8T)</div><div class="track"><div class="bar" style="width:2.37%;background:#059669"></div><span class="value">2.73 s</span><span class="rss">(2.10 GiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (1T)</div><div class="track"><div class="bar" style="width:12.15%;background:#ea580c"></div><span class="value">14.02 s</span><span class="rss">(3.21 GiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (8T)</div><div class="track"><div class="bar" style="width:2.51%;background:#ea580c"></div><span class="value">2.89 s</span><span class="rss">(3.38 GiB)</span><span class="win">LeanOx 8T: 30.2× faster than Stock · 1.06× the time of slean 8T</span></div></div></div></div>
+<h2>2. Standalone .lean Source Files (from LeanOx's own examples)
+<span class="pill warn">Not like for like · different scope</span></h2>
+<div class="caveat"><b>Caveat:</b> <code>leanox native</code> runs a Lean subset with a small built-in prelude instead of importing <code>Init</code>, and does not generate code or run linters. The slean front end was not built on this machine, so it has no bars here.</div>
+<div class="grid"><div class="card"><div class="head"><span class="file">Cases.lean</span><span class="note">512 constructors + 48 proofs</span></div><div class="row"><div class="label" style="color:#475569">Stock Lean (8T)</div><div class="track"><div class="bar" style="width:68.97%;background:#64748b"></div><span class="value">1.170 s</span><span class="rss">(441 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (1T)</div><div class="track"><div class="bar" style="width:22.40%;background:#ea580c"></div><span class="value">0.380 s</span><span class="rss">(95 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (8T)</div><div class="track"><div class="bar" style="width:6.48%;background:#ea580c"></div><span class="value">0.110 s</span><span class="rss">(254 MiB)</span></div></div></div><div class="card"><div class="head"><span class="file">Waves.lean</span><span class="note">128 × 16 = 2,048 simple defs</span></div><div class="row"><div class="label" style="color:#475569">Stock Lean (8T)</div><div class="track"><div class="bar" style="width:68.97%;background:#64748b"></div><span class="value">1.620 s</span><span class="rss">(516 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (1T)</div><div class="track"><div class="bar" style="width:4.26%;background:#ea580c"></div><span class="value">0.100 s</span><span class="rss">(42 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (8T)</div><div class="track"><div class="bar" style="width:2.13%;background:#ea580c"></div><span class="value">0.050 s</span><span class="rss">(84 MiB)</span></div></div></div><div class="card"><div class="head"><span class="file">Patterns.lean</span><span class="note">Pattern matching example</span></div><div class="row"><div class="label" style="color:#475569">Stock Lean (8T)</div><div class="track"><div class="bar" style="width:68.97%;background:#64748b"></div><span class="value">0.260 s</span><span class="rss">(396 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (1T)</div><div class="track"><div class="bar" style="width:10.61%;background:#ea580c"></div><span class="value">0.040 s</span><span class="rss">(35 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (8T)</div><div class="track"><div class="bar" style="width:5.31%;background:#ea580c"></div><span class="value">0.020 s</span><span class="rss">(67 MiB)</span></div></div></div><div class="card"><div class="head"><span class="file">Equations.lean</span><span class="note">Recursive equations example</span></div><div class="row"><div class="label" style="color:#475569">Stock Lean (8T)</div><div class="track"><div class="bar" style="width:68.97%;background:#64748b"></div><span class="value">0.290 s</span><span class="rss">(399 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (1T)</div><div class="track"><div class="bar" style="width:9.51%;background:#ea580c"></div><span class="value">0.040 s</span><span class="rss">(35 MiB)</span></div></div>
+<div class="row"><div class="label" style="color:#ea580c">LeanOx (8T)</div><div class="track"><div class="bar" style="width:4.76%;background:#ea580c"></div><span class="value">0.020 s</span><span class="rss">(67 MiB)</span></div></div></div></div>
+<hr>
+<div class="foot"><span><b>slean</b> b88a41db (<code>slean-kcheck check --olean</code>) · <b>Stock Lean</b> v4.36.0 (<code>leanchecker --fresh</code>) · <b>LeanOx</b> 45ed496 (<code>leanox check</code>, OxCaml)</span>
+<span>Median of 3 interleaved runs (1 run for 1T stock baselines) · peak RSS in parentheses</span></div>
+</div>
