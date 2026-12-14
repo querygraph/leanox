@@ -544,3 +544,11 @@ Seven expected accepts and six expected rejections remain unresolved due to the 
 make build
 python3 tools/arena.py _ref/arena _build/default/bin/main.exe --suite perf -j 3
 ```
+
+## Shared natural number offsets
+
+At ab40c7e, the same 46 performance exports yielded 32 accepts and three rejections matching their expected outcomes. All 33 earlier verdicts were preserved. Six expected accepts and five expected rejections exhausted the unchanged kernel step budget.
+
+The new results were `unfold-before-literal-fallback` (accept) and `unfold-before-literal-bad` (reject). Both took about 0.01 seconds in the three-domain run. In a separate four-domain check, the invalid declaration failed with a type mismatch at `Eq.refl`. The valid companion includes a sum whose first element is a literal and whose tail contains the expensive term.
+
+When both sides reduce to the same base plus known natural offsets, the checker compares the offsets. It unfolds overloaded methods through their dictionaries before applying this rule. The [kernel model](proofs/Kernel.lean) proves the arithmetic implications for equal and unequal offsets. It does not establish that the executable always exposes the correct operands.

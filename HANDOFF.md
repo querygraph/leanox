@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Shared arithmetic expressions
+
+ab40c7e passed release tests, make prove-kernel with standard Lean replay, 226 alpha Arena exports and the 175,539-declaration Lean.olean closure. The [performance suite](BENCHMARKS.md#shared-natural-number-offsets) reached 35/46. All 33 previous verdicts were preserved. Eleven cases still exhausted the step budget. No jobs remain active.
+
+Next investigate the magma countermodels and the remaining rejection cases. Keep checking negative verdicts separately from timeouts and budget exhaustion. The alpha tag is unchanged.
+
 ## 2026-12-13 · Branch selection during conversion
 
 439f247 passed release tests, the 175,539-declaration Lean.olean closure and all 226 alpha Arena cases. The [extended suite](BENCHMARKS.md#comparing-branches-before-evaluation) improved from 29 to 33 out of 46 without losing any prior verdict. No jobs are active. Thirteen performance cases remain unresolved. Check the literal arithmetic fallback and negative companions next. Watch shared-subterm, args-before-unfold and Char.ofOrdinal_ordinal when changing speculative evaluation. Eager reduction of arbitrary recursor majors regressed library replay during development.
