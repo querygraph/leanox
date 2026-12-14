@@ -160,7 +160,9 @@ and infer_misses = 5 and comparisons = 6 and comparison_misses = 7 and unfolding
 and reductions = 9 and sessions = 10
 let count_names = [|"evaluations";"evaluation misses";"values";"environments";"inferences";
   "inference misses";"comparisons";"comparison misses";"unfoldings";"reductions";"sessions"|]
-let[@inline] count w k = Ints.set w.regs (8+k) (Ints.get w.regs (8+k) + 1)
+(* Counting is for LEANOX_STATS; otherwise it is one test of a constant. *)
+let counting = Sys.getenv_opt "LEANOX_STATS" <> None
+let[@inline] count w k = if counting then Ints.set w.regs (8+k) (Ints.get w.regs (8+k) + 1)
 let counted w k = Ints.get w.regs (8+k)
 
 exception Out_of_budget
@@ -1420,26 +1422,47 @@ and proposition w e doms =
 (* Unfold the side with the larger definitional height first, and both
    when the heights agree, comparing arguments before unfolding the
    same definition on both sides. *)
-and lazy_delta w t s =
+and lazy_delta w t s = delta_loop w t s []
+
+(* While one side is unfolded through regular definitions, up to four
+   of its earlier forms are kept, each with the side it came from. When
+   the other side lands on the head of one of them, that form reduces
+   to the side it came from, so equal arguments settle the comparison
+   (nano-lean's met_past, as slean has it). *)
+and delta_loop w t s past =
   let o = nat_offset w t s in
   if o >= 0 then o = 1 else
   let rt = if is_open w t then -1 else reduce_nat w t in
   if rt >= 0 then defeq w rt s else
   let rs = if is_open w s then -1 else reduce_nat w s in
   if rs >= 0 then defeq w t rs else
+  if past <> [] && met_past w t s past then true else
   let dt = rank w t and ds = rank w s in
   if dt < 0 && ds < 0 then finish w t s else begin
-    let next t s =
+    let next t s past =
       t = s || (match quick w t s with
-        | 1 -> true | 0 -> false | _ -> lazy_delta w t s) in
-    if ds < 0 || dt > ds then next (whnf_core w (unfold w t)) s
-    else if dt < 0 || ds > dt then next t (whnf_core w (unfold w s))
+        | 1 -> true | 0 -> false | _ -> delta_loop w t s past) in
+    let keep right v d past =
+      if d > 0 && d < max_int && tag w v = vapp && List.length past < 4 then (right,v) :: past else past in
+    if ds < 0 then next (whnf_core w (unfold w t)) s past
+    else if dt < 0 then next t (whnf_core w (unfold w s)) past
+    else if dt > ds then next (whnf_core w (unfold w t)) s (keep false t dt past)
+    else if ds > dt then next t (whnf_core w (unfold w s)) (keep true s ds past)
     else if same_head w t s
             && (if dt > 0 && dt < max_int then untried w t s && (same_args w t s || (tried w t s; false))
                 else probe_args w t s)
     then true
-    else next (whnf_core w (unfold w t)) (whnf_core w (unfold w s))
+    else next (whnf_core w (unfold w t)) (whnf_core w (unfold w s)) past
   end
+
+and met_past w t s past =
+  List.exists (fun (right,p) ->
+    let cur = if right then t else s in
+    tag w cur = vapp && vc w cur = vc w p
+    && (let f = va w cur and g = va w p in
+        tag w f = vconst && tag w g = vconst && va w f = va w g && list_eq w (vb w f) (vb w g))
+    && untried w cur p
+    && (attempt w 1024 (fun () -> same_args w cur p) = 1 || (tried w cur p; false))) past
 
 and untried w t s = Int_table.find w.equal (min t s) (max t s) 1 < 0
 and tried w t s = Int_table.add w.equal (min t s) (max t s) 1 0
