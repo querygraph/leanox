@@ -100,12 +100,27 @@ cross-module term sharing, wider fingerprints, an instantiation cache,
 session sizes, disabling the prefix-type cache, and the `irc`, `gi` and `ls`
 register allocators (`gi` and `ls` add 6–10% instructions).
 
+## Unboxed locals: tested, not worth it
+
+Every 32-bit load from an `Ints` array is followed by two instructions that
+tag it as an OCaml int (`orr #1`, `add … lsl #1`): about 10% of the static
+instructions in `eval`, `eval_node`, `extend`, `push` and `trim`. A probe of
+an env-chain walk written with `Stdlib_upstream_compatible.Int64_u` locals
+drops the pair and folds the address arithmetic into the load: 10
+instructions per iteration against 12. Each loop iteration also carries a
+3-instruction safepoint poll that Rust does not have.
+
+Before rewriting the hot path we measured what fewer instructions buy.
+Compiling the library with `-disable-poll-insertion` removes 4% of the
+instructions on Lean (95.7G against 99.4G) but only about 0.6% of the
+cycles (38.3G against 38.6G, three runs each), which is within noise. The
+extra instructions run in the shadow of memory stalls, so unboxing, which
+removes a similar share, would be worth about 1%. The one-thread gap is
+memory latency in evaluation (term loads, table probes, the extra
+indirection through each Bigarray's header), not instruction count.
+
 ## What could still close the gap
 
-- **Unboxed locals in the hot path.** Rewrite `eval`, `apply_from` and
-  `intern_app` with OxCaml's unboxed `int32#` locals and local copies of the
-  arrays, keeping the tables. Test on `eval` alone first and judge by
-  instruction count.
 - **Widen the parallel lead** instead: faster parallel loading, better
   scheduling of declarations across workers, parallelism within a
   declaration.
