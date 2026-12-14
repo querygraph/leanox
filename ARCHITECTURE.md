@@ -494,6 +494,17 @@ adds its own without touching the value type. Heartbeats are
 not counted: a domain's count changes only when set, so heartbeat limits
 never fire.
 
+Module initialization runs as a compiled program's does before `main`
+(`Ir_eval.initialize`): for the module of the called function, its
+imports first, then each `builtin_init` and `init` entry of the module in
+declaration order, read from the `.olean` and the `.ir` (the attributes
+preserve declaration order). An entry with an initializer function gives
+its declaration the function's result; an entry without one is an
+`IO Unit` action. The values live in the program, written once before any
+other domain runs, so an `IO.Ref` made by an initializer is one object
+everywhere. Lean's `Lean.Environment` imports 804 modules with 106
+initialized values, initialized in 14 ms.
+
 [Ir_async](lib/ir_async.ml) is Lean's event loop (`Std.Internal.UV`,
 libuv in Lean's runtime): one domain waits in `select` on watched
 descriptors and a wake pipe, with the nearest alarm as timeout. Its

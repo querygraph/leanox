@@ -58,7 +58,17 @@ type decl = {
   symbol : string option;
 }
 
-type t = { path : string; decls : decl iarray; exports : (string * string) list }
+(* A module's IR: its declarations, the symbols it exports, the modules
+   it imports, and its initializers in declaration order: a declaration
+   with the function whose result becomes its value, or alone for an
+   IO Unit action. *)
+type t = {
+  path : string;
+  decls : decl iarray;
+  exports : (string * string) list;
+  imports : string list;
+  inits : (string * string option) list;
+}
 
 let scalar p = if p land 1 = 1 then Some (p lsr 1) else None
 
@@ -182,6 +192,26 @@ let exports path =
       (Iarray.to_list (array image (field entry 1))))
     (Iarray.to_list (array image src.entries))
 
+(* The [builtin_init] and [init] entries of one module part, in
+   declaration order (the attributes preserve it). *)
+let init_entries image name entries =
+  List.concat_map (fun p ->
+    let entry = ctor image p 2 in
+    let n = name (field entry 0) in
+    if n <> "Lean.builtinInitAttr" && n <> "Lean.regularInitAttr" then [] else
+    List.map (fun p ->
+      let pair = ctor image p 2 in
+      let init = name (field pair 1) in
+      name (field pair 0),(if init = "" then None else Some init))
+      (Iarray.to_list (array image (field entry 1))))
+    (Iarray.to_list entries)
+
+let olean_inits path =
+  if not (Sys.file_exists path) then [] else
+  let image = [part path] in
+  let src = Olean_decode.read_root path image (ctor image (List.hd image).root 5) in
+  init_entries image (Olean_decode.name src.names) (array image src.entries)
+
 (* Read FILE.ir with its FILE.ir.sig. Report failures with the path. *)
 let load path =
   try
@@ -201,7 +231,13 @@ let load path =
       | [] -> [::]
       | [ds] -> ds
       | _ -> fail "repeated Lean.IR.declMapExt entry" in
-    {path;decls;exports=exports (Filename.chop_suffix path ".ir" ^ ".olean")},src.header
+    let olean = Filename.chop_suffix path ".ir" ^ ".olean" in
+    (* Lean keeps [init] entries in the .ir too; the lists may overlap. *)
+    let inits = olean_inits olean in
+    let inits = inits @ List.filter (fun e -> not (List.mem e inits))
+        (init_entries image name (array image src.entries)) in
+    {path;decls;exports=exports olean;inits;
+     imports=List.map (fun i -> i.Module_header.id) src.header},src.header
   with Failure msg -> fail "%s: %s" path msg
 
 (* Text close to Lean's own IR format, for diagnostics and tools. *)

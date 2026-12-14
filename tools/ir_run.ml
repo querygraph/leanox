@@ -46,6 +46,13 @@ let () =
   let start = Unix.gettimeofday () in
   let program = Ir_eval.link_dirs ~jobs:!jobs (List.rev !dirs) in
   let linked = Unix.gettimeofday () in
+  let init_program lines =
+    (* The modules of the called functions, with their imports, are
+       initialized first, on this domain. *)
+    let m = Ir_eval.machine ~fuel:max_int program in
+    Iarray.iter (function
+      | fn::_ -> Option.iter (Ir_eval.initialize m) (Hashtbl.find_opt program.Ir_eval.owner fn)
+      | [] -> ()) lines in
   let lines = match !calls,List.rev !rest with
     | Some file,[] ->
         List.filter (fun l -> String.trim l <> "")
@@ -54,6 +61,11 @@ let () =
     | None,(_::_ as call) -> [call]
     | _ -> failwith "expected one function or --calls FILE" in
   let lines = Iarray.of_list lines in
+  (try init_program lines with Failure msg -> print_endline ("error: " ^ msg); exit 1);
+  let initialized = Unix.gettimeofday () in
+  if Sys.getenv_opt "LEANOX_INIT_COUNT" <> None then
+    Printf.eprintf "initialized %d modules, %d values\n" (Hashtbl.length program.Ir_eval.started)
+      (Hashtbl.length program.Ir_eval.initialized);
   let results = Leanox_core.Parallel.init ~jobs:!jobs ~grain:1 (Iarray.length lines) (fun i ->
     match Iarray.get lines i with
     | fn::args ->
@@ -67,6 +79,6 @@ let () =
     match r with
     | Ok text -> print_endline text
     | Error msg -> incr failed; print_endline ("error: " ^ msg)) results;
-  Printf.eprintf "link %.3fs  run %.3fs  %d steps  %d calls  %d failed\n" (linked -. start)
-    (Unix.gettimeofday () -. linked) !steps (Iarray.length lines) !failed;
+  Printf.eprintf "link %.3fs  init %.3fs  run %.3fs  %d steps  %d calls  %d failed\n" (linked -. start)
+    (initialized -. linked) (Unix.gettimeofday () -. initialized) !steps (Iarray.length lines) !failed;
   if !failed > 0 then exit 1

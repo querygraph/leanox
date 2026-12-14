@@ -8,21 +8,42 @@ type program = {
   decls : (string,Ir.decl) Hashtbl.t;
   (* C symbol to the Lean definition exported under it. *)
   exported : (string,string) Hashtbl.t;
+  (* Modules by name, and the module of each declaration. *)
+  modules : (string,Ir.t) Hashtbl.t;
+  owner : (string,string) Hashtbl.t;
+  (* Values that module initializers gave to declarations, and the
+     modules initialized. Written only by [initialize], before the
+     program runs on other domains. *)
+  initialized : (string,value) Hashtbl.t;
+  started : (string,unit) Hashtbl.t;
 }
 
 (* Decode companions on separate domains, then index them once. The
    table is never written after this returns. *)
-let link ~jobs paths : program =
+(* A module's name from its path under one of the search directories. *)
+let module_name dirs path =
+  let path = Filename.chop_suffix path ".ir" in
+  match List.find_opt (fun d -> String.starts_with ~prefix:(Filename.concat d "") path) dirs with
+  | Some d ->
+      let rel = String.sub path (String.length d + 1) (String.length path - String.length d - 1) in
+      String.concat "." (String.split_on_char '/' rel)
+  | None -> path
+
+let link ?(dirs=[]) ~jobs paths : program =
   let paths = Iarray.of_list paths in
   let modules = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
     fst (Ir.load (Iarray.get paths i))) in
   let decls = Hashtbl.create (1 lsl 19) and exported = Hashtbl.create 256 in
+  let by_name = Hashtbl.create 1024 and owner = Hashtbl.create (1 lsl 19) in
   Iarray.iter (fun (m:Ir.t) ->
+    let name = module_name dirs m.path in
+    Hashtbl.replace by_name name m;
     List.iter (fun (symbol,name) -> Hashtbl.replace exported symbol name) m.exports;
     Iarray.iter (fun (d:Ir.decl) ->
       (* Specializations can repeat across modules with identical bodies. *)
-      if not (Hashtbl.mem decls d.id) then Hashtbl.add decls d.id d) m.decls) modules;
-  {decls;exported}
+      if not (Hashtbl.mem decls d.id) then (Hashtbl.add decls d.id d; Hashtbl.add owner d.id name))
+      m.decls) modules;
+  {decls;exported;modules=by_name;owner;initialized=Hashtbl.create 256;started=Hashtbl.create 256}
 
 let rec companions dir acc =
   Array.fold_left (fun acc entry ->
@@ -32,7 +53,7 @@ let rec companions dir acc =
     acc (Sys.readdir dir)
 
 let link_dirs ~jobs dirs =
-  link ~jobs (List.sort compare (List.fold_left (fun acc d -> companions d acc) [] dirs))
+  link ~dirs ~jobs (List.sort compare (List.fold_left (fun acc d -> companions d acc) [] dirs))
 
 (* A machine resolves each function once: names become direct references,
    reference counting disappears, join points get slots in the frame and
@@ -123,7 +144,9 @@ let construct (c:Ir.ctor) fields =
 let lookup m name = match Hashtbl.find_opt m.fns name with
   | Some f -> f
   | None ->
-      let f = {name;decl=Hashtbl.find_opt m.program.decls name;state=Pending} in
+      let state = match Hashtbl.find_opt m.program.initialized name with
+        | Some v -> Constant v | None -> Pending in
+      let f = {name;decl=Hashtbl.find_opt m.program.decls name;state} in
       Hashtbl.add m.fns name f; f
 
 let arity f = match f.decl with
@@ -289,3 +312,35 @@ and run m f frame params code args =
   body code
 
 let call m name args = invoke m (lookup m name) args
+
+(* Module initialization, as a compiled program does it before main:
+   the imports first, then each [builtin_init] and [init] entry of the
+   module in declaration order. An entry with an initializer function
+   gives the declaration the function's result; an entry without one is
+   an IO action run for its effect. Each module runs once. *)
+let initialize m root =
+  let p = m.program in
+  let fail_with action e =
+    let text = match e with
+      | Obj _ -> (try (match call m "IO.Error.toString" [e] with Str s -> s | _ -> "?") with _ -> "?")
+      | _ -> "?" in
+    fail "initializer %s failed: %s" action text in
+  let rec start name =
+    if not (Hashtbl.mem p.started name) then begin
+      Hashtbl.replace p.started name ();
+      Option.iter (fun (md:Ir.t) ->
+        List.iter start md.imports;
+        List.iter (fun (decl,init) ->
+          let action = Option.value init ~default:decl in
+          match call m action [unit] with
+          | Obj {tag=0;fields=[|v|];_} ->
+              if init <> None then begin
+                Hashtbl.replace p.initialized decl v;
+                (lookup m decl).state <- Constant v
+              end
+          | Obj {tag=1;fields=[|e|];_} -> fail_with action e
+          | v -> fail "initializer %s returned a %s" action (kind v)) md.inits)
+        (Hashtbl.find_opt p.modules name)
+    end in
+  Atomic.set Ir_os.initializing true;
+  Fun.protect ~finally:(fun () -> Atomic.set Ir_os.initializing false) (fun () -> start root)

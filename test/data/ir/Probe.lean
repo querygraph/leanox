@@ -562,3 +562,11 @@ public def sockets (n : Nat) : IO String := do
   let refused ← Socket.new
   let err ← try await (← refused.connect (.v4 ⟨loopback, 1⟩)); pure "connected" catch e => pure (toString e)
   return s!"{none?} {String.fromUTF8! got} | {String.fromUTF8! back} | {eof.isNone} {peer.addr} {decide (peer.port ≠ here.port)} {err}"
+
+/-- Values and effects of module initialization. -/
+initialize seeded : Nat ← pure (6 * 7)
+initialize registry : IO.Ref (Array String) ← IO.mkRef #["first"]
+initialize registry.modify (·.push s!"second {seeded}")
+
+public def initialized (n : Nat) : IO String := do
+  return s!"{seeded + n} {← registry.get} {← IO.initializing}"
