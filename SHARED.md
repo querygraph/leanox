@@ -61,7 +61,18 @@ local variables, the lossy caches, the stack.
    closures' environments shared.
 4. Published unfoldings and normal forms.
 
-## Expected gain
+## Measured bound (2026-12-14, before stage 2)
+
+Lean, Nbe2, whole run: one domain 99.4G instructions and 39.7G cycles;
+eight domains 108.5G instructions and 50.6G cycles. Eight domains repeat
+only 9% of the instructions (9G); the larger cost is 16% more cycles per
+instruction, from domains contending for caches and memory, which sharing
+does not remove and may worsen through coherence traffic on shared tables.
+Removing every repeated closed instruction would save at most about 7% of
+the eight-domain kernel (about 0.15s of 2.2s on Lean), before the cost of
+telling shared ids from private ones in every value access.
+
+## Expected gain (estimated before the bound above)
 
 At eight domains, most of the repeated closed work: about 0.3–0.4s of
 Lean's 1.6s kernel. On one domain, little: larger sessions, which keep

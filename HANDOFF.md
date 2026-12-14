@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Shared closed values: stage 1 in, bound measured
+
+b746bc1: Nbe2 reserves its arenas at full size and never moves them (neutral at one domain, 25MB less resident memory). Then measured what sharing could win: Lean at eight domains executes only 9% more instructions than at one (108.5G against 99.4G) but takes 27% more cycles (50.6G against 39.7G). Most of the eight-domain overhead is contention for caches and memory, not repeated work, so a shared closed-value store is bounded at about 7% of the eight-domain kernel. Stages 2-4 of SHARED.md are not started.
+
 ## 2026-12-14 · Duplicated work across domains is mostly closed
 
 Lean, Nbe2, one domain against eight: closed values 6.90M against 9.22M (+34%), open values 9.25M against 10.11M (+9%); unfoldings of closed values 1.97M against 2.61M (+32%), of open ones 1.01M against 1.11M (+10%). About three quarters of the values and 86% of the unfoldings that eight domains repeat are closed: they depend only on frozen store terms and a universe instantiation, so one domain could compute them for all. Closed values are 43% of all values on one domain too, and are rebuilt after each of 118 session resets. This is the case for a shared, append-only store of closed values with published unfoldings and weak head normal forms (monotone facts about the frozen store), with environments, locals and lossy caches staying per domain.
