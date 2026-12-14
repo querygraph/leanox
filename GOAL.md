@@ -31,6 +31,18 @@ changes, update it in the same commit.
 
 `AGENTS.md` has the working practices (measurement, checkpoints).
 
+## Strategy (decided 2026-12-14)
+
+LeanOx runs **Lean's own compiled front end** (parser, elaborator,
+tactics, compiler, all as the IR in Lean's `.ir` files) on the LeanOx
+runtime, with LeanOx's own kernel checking every declaration. The whole of
+Lean comes from Lean itself, so coverage is the runtime's job: every
+extern implemented once in OxCaml, each checked against Lean by the IR
+oracle test. What is ours, and where we aim to win, is the runtime,
+the evaluator, the kernel and the parallel scheduling of their work.
+The hand-written front end (`leanox native`) stays only while it is the
+comparison point; once Lean's front end runs on LeanOx, it goes.
+
 ## Where we stand (2026-12-14)
 
 **Kernel: done to the bar.** `leanox check` verifies Lean's `Init`, `Std`
@@ -50,20 +62,22 @@ at sixteen on the Xeon. Charts: `bench/compare.png`, data
 so kernel speed is a regression guard now, not the focus.
 
 **Coverage: the main gap.**
-- Front end: `leanox native` elaborates a Lean subset with a small built-in
-  prelude; it cannot yet import `Init` and elaborate real Lean source.
 - Runtime: 212 runtime externs are still open (751 covered natively or by
   family, 66 by exported Lean code); Lean's own front end reaches 25 of
   them (`tools/ir_reach`). Apart from the SAT solver (10) and Windows time
-  zones (2), they are the bridge to Lean's front end: the
-  kernel, environments, initializers, `.olean` regions and `mkCasesOn`. Pointer identity and the
-  expression and level operations are done.
-- Instance search lacks Lean's full discrimination tree, default instances
-  and source declarations with `extends`.
+  zones (2), they are the bridge to Lean's front end: the kernel
+  (`addDeclCore`, `Kernel.check`), environment evaluation, `.olean`
+  regions and `mkCasesOn`. Module initializers, pointer identity and the
+  expression, level and metavariable operations are done; Lean's
+  `mkEmptyEnvironment` runs on LeanOx.
+- Speed of the IR evaluator: not yet measured on front-end work.
 
 ## Next milestone
 
-Elaborate `Init` from source, in parallel, producing `.olean` files that
-LeanOx and Lean both accept. It is the largest coverage step and the
-largest parallel workload, so it tests the architecture where it matters
-next.
+1. The kernel bridge: Lean's `Environment.addDecl` checked by LeanOx's
+   kernel, one decoder for Lean's `Expr` shared by `.olean` regions and
+   runtime values.
+2. Lean's `importModules` and `.olean` reading on the runtime.
+3. Lean's `runFrontend` elaborating a file that imports `Init`, output
+   equal to Lean's; then `Init` itself, in parallel, producing `.olean`
+   files Lean accepts.
