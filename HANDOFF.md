@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Compiled code in native #eval
+
+Native #eval now falls back to compiled library code when kernel reduction sticks. lib/ir_bridge.ml converts closed terms of first-order data to runtime values and back, passes functions as closures that reduce in the kernel, and carries values without a kernel form as handles. Format results print through the compiled Format.pretty, and undisplayable values are retried through repr and toString. See ARCHITECTURE.md under Compiled code in native #eval. Proof checkers never get the hook. The Nat-only Ir_nat prototype, its tool and test are removed.
+
+elab/derived_from_ir.lean, blocked at line 17 since the start of this work, prints the same 30 lines as Lean 4.36.0. The installed-library batch probe on Morrobay with 16 domains gave 447 diagnostics and five accepts in 384s. All five print exactly what standard Lean prints: elab/derived_dec_eq_ord, elab/derived_eliminators, elab/derived_from_ir, env/finish_line_constants and meta/monad_simp_have. Release runtest, test/ir_eval.py and test/eval_command.py --oracle passed on both Macs before the prototype was removed, and runtest and both oracle tests passed locally afterwards.
+
+Instance resolution no longer sees through a type synonym written with def. This fixed Repr Nat resolving to the instance for Lean.SubExpr.Pos. It is an approximation: decode reducibilityCore from imports and use real reducibility instead.
+
+Open in the bridge: constructors with packed scalar fields, handles for results of ordinary definitions, modules whose IR is stored in the .olean, and linking only the modules a call needs instead of the whole import closure (about 1.1s for import Lean). The proper design is still to lower the #eval term to IR and run it whole. Next triage the 447 probe diagnostics by first blocker now that evaluation reaches further. No slean timing comparison yet. No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · General IR evaluator matching standard Lean
 
 lib/ir_eval.ml, ir_value.ml and ir_runtime.ml run decoded Lean IR with constructors, scalar fields, closures, join points, references, thunks, floats and byte arrays. test/ir_eval.py passed on both Macs. It compares 48 calls into test/data/ir/Probe.lean with standard Lean byte for byte on one and eight domains. Release runtest, ir_nat_test and the census also passed on both. See ARCHITECTURE.md under Running Lean IR for the design, commands and timings.
