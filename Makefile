@@ -99,13 +99,18 @@ prove-scheduler: build
 	mv _build/scheduler.ndjson.tmp _build/scheduler.ndjson
 	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude _build/scheduler.ndjson proofs/Scheduler.lean
 
-# Check the prefix equation in standard Lean, then replay its proof.
-.PHONY: prove-list-lookup
-prove-list-lookup: build
-	mkdir -p _build/list-lookup
-	lean -o _build/list-lookup/ListLookup.olean proofs/ListLookup.lean
-	LEAN_PATH=_build/list-lookup "$$(lean --print-prefix)/bin/leanexport" ListLookup -- Leanox.lookup_prefix > _build/list-lookup/proof.ndjson
-	_build/default/bin/main.exe check -j $(JOBS) _build/list-lookup/proof.ndjson
+# Check each equation with Lean before replaying its declaration closure.
+.PHONY: prove-list-lookup prove-function-square prove-reductions
+prove-reductions: prove-list-lookup prove-function-square
+prove-list-lookup: PROOF = ListLookup
+prove-list-lookup: THEOREM = Leanox.lookup_prefix
+prove-function-square: PROOF = FunctionSquare
+prove-function-square: THEOREM = Leanox.square_translation
+prove-list-lookup prove-function-square: build
+	mkdir -p _build/$@
+	lean -o _build/$@/$(PROOF).olean proofs/$(PROOF).lean
+	LEAN_PATH=_build/$@ "$$(lean --print-prefix)/bin/leanexport" $(PROOF) -- $(THEOREM) > _build/$@/proof.ndjson
+	_build/default/bin/main.exe check -j $(JOBS) _build/$@/proof.ndjson
 
 .PHONY: prove-kernel
 prove-kernel: build

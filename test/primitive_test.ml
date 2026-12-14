@@ -129,6 +129,18 @@ let () =
   let u = fresh c.a nat and v = fresh c.a nat in
   let lit n = mk (Nat (Z.of_int n)) in
   let eq = Type_checker.defeq c in
+  let square k depth seed twice =
+    let fn = mk (Pi (nat,nat)) in
+    let lam t b = mk (Lam (t,b)) in
+    let call x = mk (App (var 1,x)) in
+    let body = call (var 0) in
+    let step = lam nat (lam fn (lam nat (if twice then call body else body))) in
+    apps c.a (mk (Const ("Nat.rec",[Succ Zero])))
+      [lam nat fn;lam nat (add (var 0) (lit k));step;lit depth;seed] in
+  check_result (square 3 19 (lit 7) true) nat (lit (7 + 3 * (1 lsl 19)));
+  check_result (square 3 5 (lit 7) false) nat (lit 10);
+  check_result (square 0 21 (lit 7) true) nat (lit 7);
+  require (eq (square 1 2 u true) (add u (lit 4))) "symbolic seed";
   let poly name args = apps c.a (mk (Const (name,[Zero]))) (nat::args) in
   let cons x xs = poly "List.cons" [x;xs] in
   let pair x y = cons x (cons y (poly "List.nil" [])) in

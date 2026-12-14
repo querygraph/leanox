@@ -131,6 +131,42 @@ let rec whnf c e =
   | Local _ when c.local_defs=None -> e
   | _ -> memo_id c.reduced e.id (fun () -> reduce_head c e (whnf c))
 
+(* Recognize iteration by function squaring. A fresh variable lets us
+   verify that the base function reduces to successors of its argument,
+   without assuming anything about overloaded operations. *)
+and squared_translation c args =
+  match args with
+  | [motive;base;step;count;arg] ->
+      let is_nat t = match t.node with Const ("Nat",[]) -> true | _ -> false in
+      let nat_function = match motive.node with
+        | Lam (n,{node=Pi (a,b);_}) -> is_nat n && is_nat a && is_nat b
+        | _ -> false in
+      let square = match step.node with
+        | Lam (_,{node=Lam (_,{node=Lam (_,body);_});_}) ->
+            (match body.node with
+             | App ({node=Bound 1;_},{node=App ({node=Bound 1;_},{node=Bound 0;_});_}) -> true
+             | _ -> false)
+        | _ -> false in
+      if not (nat_function && square) then None else
+      let x = fresh c.a (const c "Nat") in
+      let rec distance k t =
+        let v = whnf c t in
+        if v == x then Some k else match v.node with
+        | App ({node=Const ("Nat.succ",[]);_},prev) when k < 32 ->
+            distance (k+1) prev
+        | _ -> None
+      in
+      (match (whnf c count).node with
+       | Nat n when Z.sign n >= 0 && Z.compare n (Z.of_int Natural.max_bits) < 0 ->
+           (match distance 0 (beta c.a base [x]) with
+            | None -> None
+            | Some k ->
+                (match (whnf c arg).node with
+                 | Nat a -> Some (nat c (Natural.add a (Z.shift_left (Z.of_int k) (Z.to_int n))))
+                 | _ -> None))
+       | _ -> None)
+  | _ -> None
+
 (* Conversion can stop immediately after a recursor selects a branch.
    Only full weak head reductions may populate c.reduced. *)
 and reduce_head c e finish =
@@ -163,6 +199,9 @@ and reduce_head c e finish =
           in
           (match d.kind with
            | Recursor r when List.length args > r.prefix + r.indices ->
+               (match (if name = "Nat.rec" then squared_translation c args else None) with
+                | Some value -> finish value
+                | None ->
                let major_pos = r.prefix + r.indices in
                let major = List.nth args major_pos in
                (* Recognize a constructor before reducing the major.
@@ -221,7 +260,7 @@ and reduce_head c e finish =
                 | Some rule ->
                     let rhs = apply_levels c d us rule.rhs in
                     let data = List.drop (List.length fields - rule.fields) fields in
-                    resume rhs (List.take r.prefix args @ data @ List.drop (major_pos+1) args))
+                    resume rhs (List.take r.prefix args @ data @ List.drop (major_pos+1) args)))
            | Quotient when name = "Quot.lift" || name = "Quot.ind" ->
                let pos = if name = "Quot.lift" then 5 else 4 in
                if List.length args <= pos then e else
