@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Direct .olean loader, flat spines, Arena on the evaluation kernel
+
+leanox check FILE.olean now decodes modules straight into the flat store (lib/olean_store.ml) and never builds the Term graph. Inductive blocks and quotients still go to type_checker.ml through lib/store_bridge.ml, which converts a declaration to terms when Env.find first asks for it (new Env.fallback field). Kernel.run_store drives it. Explicit roots, --oracle and LEANOX_KERNEL=subst use the old loader and Kernel.run. Application values are flat spines and a spine is checked in one walk of the head type's Pi chain.
+
+Lean.olean here: 22.0s total on one domain and 5.2s on ten, from 117.7s and 23.2s this morning. slean-kcheck on this Mac: 7.9s and 2.8s. Init: 9.0s and 1.9s against slean's 3.6s and 1.2s. All 175,539 and 59,979 declarations accepted, counts identical to the old path. Morrobay, 16 domains: Lean in 6.2s, zero errors; release runtest passes there and here. make arena: 223 exports, 0 failures. See the table in ARCHITECTURE.md under The evaluation kernel.
+
+Not re-run on this tree: test/eval_command.py --oracle and test/ir_eval.py (they do not touch the changed paths except Env.find's fallback). The Arena perf suite and the three core exports (init, std, cedar ndjson) have not been run with the new kernel. Kernel.run on an Env (ndjson and native paths) still builds the store sequentially with Store.of_env.
+
+Next for parity with slean, by expected gain:
+1. Worker interference: summed kernel time is 17.6s on one domain and 31.3s on ten for Lean. Find out how much is the two efficiency cores, how much is stop-the-world minor collections (Store_bridge, Zarith and closures in reduce_rec allocate), and how much is memory bandwidth.
+2. Derived rules for hot matchers and casesOn (slean nbe/derive.rs), then relevant-argument masks in conversion, then namespace-order scheduling.
+3. Port inductive and quotient checking to Nbe so type_checker.ml is the elaborator's checker only.
+4. A decoder that avoids Compact.locate's record per object, and environments as frames so lookup is not a list walk.
+5. Unsafe and partial constants are still skipped. slean checks them.
+
+No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Evaluation kernel
 
 lib/nbe.ml is a new kernel that evaluates terms to hash-consed values instead of substituting, after slean's nbe kernel. lib/store.ml flattens the environment into off-heap 32-bit arrays. See ARCHITECTURE.md under The evaluation kernel for the design and the measurement table. Kernel.run sends definitions, theorems, opaque constants and axioms to it. Inductive blocks and quotients still use type_checker.ml. LEANOX_KERNEL=subst restores the old path. LEANOX_SLOWEST=N prints the N slowest declarations.
