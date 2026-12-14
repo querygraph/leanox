@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Duplicated work across domains is mostly closed
+
+Lean, Nbe2, one domain against eight: closed values 6.90M against 9.22M (+34%), open values 9.25M against 10.11M (+9%); unfoldings of closed values 1.97M against 2.61M (+32%), of open ones 1.01M against 1.11M (+10%). About three quarters of the values and 86% of the unfoldings that eight domains repeat are closed: they depend only on frozen store terms and a universe instantiation, so one domain could compute them for all. Closed values are 43% of all values on one domain too, and are rebuilt after each of 118 session resets. This is the case for a shared, append-only store of closed values with published unfoldings and weak head normal forms (monotone facts about the frozen store), with environments, locals and lossy caches staying per domain.
+
 ## 2026-12-14 · Nbe2: joined applications; shared checked terms measured
 
 7b01314: Nbe2 interns an application of an application in place (head's arguments in the spine arena, new ones on the stack), copying only new values. Init one domain: cycles about -2% against Nbe.
