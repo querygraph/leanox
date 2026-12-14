@@ -22,7 +22,11 @@ let word data offset =
   Int64.to_int x
 
 let part path =
-  let data = In_channel.with_open_bin path In_channel.input_all in
+  (* One read of the known size: input_all grows its buffer by copying. *)
+  let data = In_channel.with_open_bin path (fun ic ->
+    match In_channel.really_input_string ic (Int64.to_int (In_channel.length ic)) with
+    | Some s -> s
+    | None -> fail "truncated %s" path) in
   let size = String.length data in
   if size < 96 || String.sub data 0 5 <> "olean" then fail "invalid olean header in %s" path;
   let flags = String.get_uint8 data 6 in
