@@ -48,15 +48,15 @@ type worker = {
   regs : Ints.t;
   store : S.t;
   nodes : Ints.t;
-  mutable vals : Ints.t;        (* eight words a value, see val_width *)
+  vals : Ints.t;        (* eight words a value, see val_width *)
   (* An application holds its head, where its arguments start in the
      spine pool, and how many there are. Its head is never an application. *)
   mutable vtab : Ints.t;        (* value id + 1 by hash, 0 when free *)
-  mutable spine : Ints.t;       (* the arguments of every application *)
+  spine : Ints.t;       (* the arguments of every application *)
   (* Environments, described where they are made, and the pool that
      holds the values of frames. *)
-  mutable envs : Ints.t;
-  mutable slots : Ints.t;
+  envs : Ints.t;
+  slots : Ints.t;
   trims : Memo_cache.t;
   mutable etab : Ints.t;
   mutable lvls : int array;     (* three words: kind, two operands *)
@@ -93,7 +93,7 @@ type worker = {
   session : int;                (* values held before a new session starts *)
   masks : Int_table.t;          (* by constant and argument count, for every session *)
   wides : Int_table.t;          (* wide supports by term, two halves, for every session *)
-  mutable stack : Ints.t;       (* argument spines being applied *)
+  stack : Ints.t;       (* argument spines being applied *)
   mutable limit : int;
   mutable mode : int;           (* the safety of the declaration being checked *)
   mutable scope : int;
@@ -118,12 +118,19 @@ let[@inline] set_nenvs w v = Ints.set w.regs 6 v
 (* A worker that shares the processor's cache with others keeps less:
    on eight domains the smaller tables cost a few percent more
    operations and save more than that in time. *)
+(* An arena reserved at full size and never moved, so its field is
+   immutable and the compiler need not reload it after a call. The
+   memory is untouched until used: the system commits pages as they are
+   written. A session needs a twentieth of it on Lean. *)
+let reserved n : Ints.t = Bigarray.Array1.create Bigarray.Int32 Bigarray.C_layout n
+let exhausted what = failwith ("evaluation arena exhausted: " ^ what)
+
 let create ?(crowded=false) store = {
   regs = (let r = Ints.make 32 0 in Ints.set r 6 1; Ints.set r 2 unlimited; r);
   store; nodes = store.S.nodes;
-  vals = Ints.make (val_width * 4096) 0; 
-  vtab = Ints.make 8192 0; spine = Ints.make 8192 0;
-  envs = Ints.make (env_width * 1024) 0; slots = Ints.make 4096 0; trims = Memo_cache.create 13; etab = Ints.make 2048 0;
+  vals = reserved (1 lsl 26); 
+  vtab = Ints.make 8192 0; spine = reserved (1 lsl 24);
+  envs = reserved (1 lsl 26); slots = reserved (1 lsl 24); trims = Memo_cache.create 13; etab = Ints.make 2048 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
   lists = Array.make (2 * 256) 0; nlists = 1; list_ids = Int_table.create 8;
   subs = Array.make (2 * 256) 0; nsubs = 1; sub_ids = Int_table.create 8;
@@ -137,7 +144,7 @@ let create ?(crowded=false) store = {
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
   seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
   masks = Int_table.create 10; wides = Int_table.create 8; collapsed = Int_table.create 8;
-  stack = Ints.make 1024 0;
+  stack = reserved (1 lsl 20);
   limit = 0; mode = S.safe; scope = 0; params = [||];
 }
 
@@ -315,7 +322,7 @@ let hash_value w id =
 
 let add_value w slot t a b c opened =
   let id = (get_nvals w) in
-  if val_width * id + val_width > Ints.length w.vals then w.vals <- Ints.grow w.vals val_width 0;
+  if val_width * id + val_width > Ints.length w.vals then exhausted "values";
   let p = val_width * id in
   Ints.set w.vals p (t lor (if opened then 16 else 0));
   Ints.set w.vals (p+1) a; Ints.set w.vals (p+2) b; Ints.set w.vals (p+3) c;
@@ -423,7 +430,7 @@ let intern_join w f lo m first stop =
     for j = lo to lo + m - 1 do if is_open w (Ints.get spine j) then opened := true done;
     for j = first to stop - 1 do if is_open w (Ints.get stack j) then opened := true done;
     let start = (get_nspine w) in
-    if start + n > Ints.length w.spine then w.spine <- Ints.grow w.spine n 0;
+    if start + n > Ints.length w.spine then exhausted "spines";
     let spine = w.spine in
     for j = 0 to m - 1 do Ints.set spine (start + j) (Ints.get spine (lo + j)) done;
     for j = 0 to k - 1 do Ints.set spine (start + m + j) w.stack.%(first + j) done;
@@ -435,7 +442,7 @@ let intern_app w f first stop = intern_join w f 0 0 first stop
 
 let reserve w n =
   let base = (get_sp w) in
-  if base + n > Ints.length w.stack then w.stack <- Ints.grow w.stack n 0;
+  if base + n > Ints.length w.stack then exhausted "stack";
   set_sp w (base + n);
   base
 
@@ -481,7 +488,7 @@ let env_hash w id =
 
 let add_env w slot tail head len marks base =
   let id = (get_nenvs w) in
-  if env_width * id + env_width > Ints.length w.envs then w.envs <- Ints.grow w.envs env_width 0;
+  if env_width * id + env_width > Ints.length w.envs then exhausted "environments";
   let envs = w.envs in
   let p = env_width * id in
   Ints.set envs p tail; Ints.set envs (p+1) head; Ints.set envs (p+2) len;
@@ -558,7 +565,7 @@ let frame_at w n =
   end
 
 let[@inline] slot_room w n =
-  if (get_nslots w) + n > Ints.length w.slots then w.slots <- Ints.grow w.slots n 0
+  if (get_nslots w) + n > Ints.length w.slots then exhausted "slots"
 
 (* One more variable. *)
 let[@inline] push w env v =
