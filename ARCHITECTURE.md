@@ -59,20 +59,26 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Loading.** `leanox check FILE.olean` does not build a term graph. [Olean_store.load](lib/olean_store.ml) numbers every constant name first, then decodes each module on its own domain into a segment with segment-local term ids, using an array indexed by object address as the memo, and collects each constant's dependencies with a stamp walk. The segments are laid end to end in one array in parallel. The coordinator then resolves duplicate constants by Lean's `subsumesInfo` rule, groups inductive blocks and orders the constants so each follows its dependencies. `store.order` is that order, and a constant's position in it is its `line`. The substitution checker still verifies inductive blocks and quotients. [Store_bridge](lib/store_bridge.ml) gives it an environment whose `Env.find` converts a declaration to terms the first time it is named (`Env.fallback`), so a block materializes only what it mentions. Checking with explicit roots, `--oracle` or `LEANOX_KERNEL=subst` uses the old loader.
 
-**Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` as load + kernel, one run each. The first column is the tree before this work. slean is `slean-kcheck check --olean` built from `_ref/slean` on the same machine.
+**Work the kernel skips.** These follow rules the fastest independent checkers publish, and each changes time, never the verdict. Two applications of one definition are compared argument by argument within a step budget before either is unfolded (`attempt`, `probe_args`), and a pair not found equal is remembered. Only the arguments a constant's body mentions are compared, and no proof whose proposition is already compared (`relevant`). A value that is certainly data is not asked for its type before proof irrelevance (`surely_data`). A lambda is checked against the function type it must have, binder by binder, without building or comparing its own type (`check_lam`). An application whose prefix other applications share starts from the prefix's recorded type. Each value remembers the unfolding of its head.
+
+**Scheduling.** Declarations are independent once the store is frozen, so order is free. The 512 largest bodies go first and one at a time, the rest in runs of 64 neighbours so a worker's session stays warm, all in one batch. Wall time on eight domains is within a few percent of the summed work divided by eight.
+
+**Counters.** `LEANOX_STATS=1` prints loader phases, collector counts and each worker's operation counts summed, in the terms slean's `nbe-stats` feature uses, so the two can be compared count for count. `LEANOX_SLOWEST=N` prints per-declaration times.
+
+**Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` in total (load + kernel), one run each. The first column is the tree before this work. slean is `slean-kcheck check --olean` built from `_ref/slean` on the same machine.
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (59,979 declarations) | 1 | 5.1s + 57.3s | 1.5s + 7.4s | 0.6s + 3.0s |
-| Init | 10 (slean 8) | 1.5s + 11.4s | 0.4s + 1.6s | 0.6s + 0.5s |
-| Lean (175,539 declarations) | 1 | 10.9s + 106.8s | 4.4s + 17.7s | 1.6s + 6.3s |
-| Lean | 10 (slean 8) | 2.9s + 20.3s | 1.0s + 4.2s | 1.7s + 1.1s |
+| Init (59,979 declarations) | 1 | 62.4s | 6.9s (1.4 + 5.5) | 3.6s |
+| Init | 8 | 12.9s (10 domains) | 1.34s (0.31 + 1.03) | 1.15s |
+| Lean (175,539 declarations) | 1 | 117.7s | 16.1s (3.9 + 12.2) | 7.9s |
+| Lean | 8 | 23.2s (10 domains) | 3.16s (0.98 + 2.18) | 2.75s |
 
-Both of our columns accept every declaration, and the declaration, axiom and inductive counts agree. slean also checks unsafe and partial constants (64,714 for Init, 204,450 for Lean) and decodes on all cores even with one checking thread. Peak memory for Lean on one domain fell from 5.2 GB to 4.3 GB (slean 1.9 GB). On Morrobay (x86, 16 domains) Lean takes 1.5s + 4.7s.
+Retired instructions on one domain: Lean 138G against slean's 76.5G, Init 62G against 33G. Both of our columns accept every declaration, and the declaration, axiom and inductive counts agree. slean also checks unsafe and partial constants (64,714 for Init, 204,450 for Lean). `make arena` runs the Lean Kernel Arena suites through this kernel: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures.
 
-`make arena` runs the Lean Kernel Arena suites through this kernel: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures.
+Operation counts for Lean on one domain, ours and slean's: evaluation misses 29.6M and 28.4M, values 17.4M and 12.9M, environments 17.4M and 16.2M, inference misses 10.8M and 7.4M (plus 1.4M that slean answers from an environment that agrees on the variables read), comparison misses 4.2M and 2.9M, unfoldings 3.0M and 2.0M. With the counts this close, most of the remaining 1.8x on one domain is cost per operation: tagged integers and two loads per array read. Eight independent single-domain processes each slow down 1.39x on this machine, the same as slean's summed time, so that part is hardware.
 
-The remaining gap to slean is about 2.5x in the kernel on one domain and more on many. Known causes: time summed over domains nearly doubles from one domain to ten, so workers interfere (two of the ten cores are efficiency cores, and the bridge and Zarith still allocate on the shared heap); slean compiles rules for hot matchers and `casesOn` after 32 unfoldings; it skips arguments a definition never reads when comparing applications; and it schedules declarations by namespace so that a worker's session is reused more.
+Tried and not kept: trimming the environment for the inference cache key (38% fewer application misses, more instructions overall), environments in canonical frames of 32 (fewer environments, more copying), larger lossy caches (no change), a larger minor heap and space overhead (no change).
 
 ## Binary import
 

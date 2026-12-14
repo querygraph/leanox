@@ -1,5 +1,28 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Kernel within 1.15x of slean on eight domains, 2x on one
+
+Commits 2f70522, 403b427, 58ebc7e and the check_lam commit after it. Lean.olean: 16.1s on one domain, 3.16s on eight (slean-kcheck 7.9s and 2.75s). Init: 6.9s and 1.34s (slean 3.6s and 1.15s). Zero errors, make test passes, make arena 223 exports and 0 failures. ARCHITECTURE.md, The evaluation kernel, has the table, the list of work-skipping rules, operation counts beside slean's, and what was tried and dropped.
+
+How to compare with slean count for count: LEANOX_STATS=1 on our side. On theirs, `cargo build --release -p slean-kcheck --features slean-kernel/nbe-stats --target-dir target-stats` in _ref/slean (already built), then SLEAN_NBE_STATS=1 target-stats/release/slean-kcheck check --olean --roots=Lean -j 1 --stats "$(lean --print-libdir)". `--roots=Init.Prelude` gives a 2,300-declaration case that is quick to compare.
+
+Findings that should steer the next step:
+- Evaluation misses now equal slean's. The 1.8x in instructions on one domain is mostly cost per operation, not extra operations.
+- The largest declaration (Std.Tactic.BVDecide.BVExpr.bitblast.goCache_Inv_of_Inv._mutual, about 1s) is the floor on many domains. No checker on the Arena parallelises inside a declaration.
+- Inductive blocks and quotients take 1.1s of 12s on one domain through type_checker.ml and Store_bridge, and they are the only heap allocation left in the check path (150M words on Lean).
+- A survey of OxCaml features and the checker literature found no better term representation. Unboxed int32 arrays are no faster than Bigarray here, arrays of unboxed records are not packed, SIMD is x86 only. `[@zero_alloc]` and unboxed tuple returns are the useful parts. The Arena's fastest checkers are in Julia and Common Lisp, about 2.6s for Init.
+
+Next, by expected gain:
+1. Check the arguments of one application in parallel for the heaviest declarations (fork-join, per-domain workers, results are verdicts only).
+2. Port inductive and quotient checking to Nbe, then put `[@@@zero_alloc all]` on nbe.ml.
+3. Rules still missing from slean's list: derived rules for hot matchers and casesOn (nbe/derive.rs), infer-only instantiation of a lambda's type (we evaluate the body), a recorded domain value on Pi values, the "met past" check in lazy delta, eagerReduce.
+4. The loader on one domain is 3.9s against slean's 1.9s: Compact.locate allocates a record per object (323M words).
+5. Unsafe and partial constants are still skipped. slean checks them.
+
+Not re-run on this tree: test/eval_command.py --oracle, test/ir_eval.py, Morrobay, the Arena perf suite and the three core exports through Kernel.run (which still builds the store sequentially with Store.of_env).
+
+No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Direct .olean loader, flat spines, Arena on the evaluation kernel
 
 leanox check FILE.olean now decodes modules straight into the flat store (lib/olean_store.ml) and never builds the Term graph. Inductive blocks and quotients still go to type_checker.ml through lib/store_bridge.ml, which converts a declaration to terms when Env.find first asks for it (new Env.fallback field). Kernel.run_store drives it. Explicit roots, --oracle and LEANOX_KERNEL=subst use the old loader and Kernel.run. Application values are flat spines and a spine is checked in one walk of the head type's Pi chain.
