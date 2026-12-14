@@ -1641,23 +1641,13 @@ let rec infer w t env =
     tick w; count w infer_misses;
     let r =
       if k = S.app then begin
-        (* Check the whole spine against the Pi chain of the head's type.
-           A prefix of the spine that other applications share may have
-           its type on record, and then checking starts after it. *)
-        let n = ref 1 and f = ref (node w t 1) and known = ref (-1) in
-        while !known < 0 && node w !f 0 land 15 = S.app do
-          let fh = node w !f 0 in
-          if fh land S.shared <> 0 then known := prefix_type w !f fh env;
-          if !known < 0 then begin incr n; f := node w !f 1 end
-        done;
-        let n = !n in
-        let base = reserve w (2 * n) in
+        (* Check the whole spine against the Pi chain of the head's type;
+           the store keeps the spine's length. *)
+        let n = node w t 3 in
+        let base = reserve w n in
         let u = ref t in
-        for i = n - 1 downto 0 do
-          w.stack.%(base+i) <- node w !u 2; w.stack.%(base+n+i) <- !u; u := node w !u 1
-        done;
-        let head = if !known >= 0 then !known else infer w !f env in
-        let r = check_args w head env base (base + n) n in
+        for i = n - 1 downto 0 do w.stack.%(base+i) <- node w !u 2; u := node w !u 1 done;
+        let r = check_args w (infer w !u env) env base (base + n) in
         set_sp w (base); r
       end else if k = S.const then begin
         let n = node w t 1 in
@@ -1751,53 +1741,31 @@ and check_lam w t env want =
   r
 
 (* The type on record for an application node, or -1. *)
-and prefix_type w t h env =
-  Memo_cache.find w.infers t (if h lsr S.range_shift = 0 then 0 else env)
-    (ikey w h)
-
-(* The argument terms are in stack slots i to stop-1, and the
-   application nodes that end at each of them in the slots after. *)
-and check_args w ty env i stop n =
+(* The argument terms are in stack slots i to stop-1. *)
+and check_args w ty env i stop =
   if i = stop then ty else begin
     let p = ensure_pi w ty in
     let x = w.stack.%(i) in
     if not (check_arg w x env (pi_dom w p)) then fail "type mismatch in an application";
     if tag w p = vpit then begin
-      let r = pi_apply w p (eval w x env 0) in
-      record w i stop n env r;
-      check_args w r env (i+1) stop n
+      check_args w (pi_apply w p (eval w x env 0)) env (i+1) stop
     end else begin
       let body = node w (va w p) 2 in
       let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
-      check_chain w body (push w (vb w p) v) (vc w p) env (i+1) stop n
+      check_chain w body (push w (vb w p) v) (vc w p) env (i+1) stop
     end
   end
 
-and check_chain w t tenv sub env i stop n =
-  if i < stop && node w (w.stack.%(i-1+n)) 0 land S.shared <> 0 then begin
-    let r = eval w t tenv sub in
-    record w (i-1) stop n env r;
-    check_args w r env i stop n
-  end
-  else if i = stop then eval w t tenv sub
+and check_chain w t tenv sub env i stop =
+  if i = stop then eval w t tenv sub
   else if node w t 0 land 15 = S.pi then begin
     let x = w.stack.%(i) in
     if not (check_arg w x env (eval w (node w t 1) tenv sub)) then
       fail "type mismatch in an application";
     let body = node w t 2 in
     let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
-    check_chain w body (push w tenv v) sub env (i+1) stop n
-  end else check_args w (eval w t tenv sub) env i stop n
-
-(* The spine up to argument i has type ty. *)
-and record w i stop n env ty =
-  if i + 1 < stop then begin
-    let t = w.stack.%(i+n) in
-    let h = node w t 0 in
-    if h land S.shared <> 0 then
-      Memo_cache.add w.infers t (if h lsr S.range_shift = 0 then 0 else env)
-        (ikey w h) ty
-  end
+    check_chain w body (push w tenv v) sub env (i+1) stop
+  end else check_args w (eval w t tenv sub) env i stop
 
 and validate w l =
   if l <> 0 then begin

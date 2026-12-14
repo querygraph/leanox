@@ -58,7 +58,6 @@ type t = {
 let bound = 0 and sort = 1 and const = 2 and app = 3 and lam = 4 and pi = 5
 and let_ = 6 and nat = 7 and str = 8 and proj = 9
 let width = 5
-let shared = 32
 let range_shift = 6
 let beyond = 1 lsl 30
 (* The support of a binder body seen from outside the binder. *)
@@ -133,10 +132,9 @@ let of_env (env : Env.t) =
   let nat_line = line_of "Nat" and string_line = line_of "String" in
   let seen = Ids.create 65536 in
   let support i = nodes.data.%(width*i+4) in
-  let mark i = nodes.data.%(width*i) <- nodes.data.%(width*i) lor shared in
   let rec term (e : Term.t) =
     match Ids.find_opt seen e.id with
-    | Some i -> mark i; i
+    | Some i -> i
     | None ->
         let last i = latest.data.%(i) in
         let late = ref 0 in
@@ -152,10 +150,10 @@ let of_env (env : Env.t) =
               app,f,x,len,support f lor support x
           | Lam (d,body) ->
               let d = term d in let body = term body in
-              mark body; lam,d,body,0,support d lor under (support body)
+              lam,d,body,0,support d lor under (support body)
           | Pi (d,body) ->
               let d = term d in let body = term body in
-              mark body; pi,d,body,0,support d lor under (support body)
+              pi,d,body,0,support d lor under (support body)
           | Let (ty,v,body) ->
               let ty = term ty in let v = term v in let body = term body in
               let_,ty,v,body,support ty lor support v lor under (support body)
@@ -174,7 +172,7 @@ let of_env (env : Env.t) =
     let scope = match Hashtbl.find_opt scopes params with
       | Some s -> s
       | None -> let s = Hashtbl.length scopes + 1 in Hashtbl.add scopes params s; s in
-    let root e = let i = term e in mark i; i in
+    let root e = term e in
     let ty = root d.ty in
     let kind = match d.kind with
       | Env.Axiom -> Axiom

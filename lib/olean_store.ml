@@ -175,10 +175,8 @@ let rec expr d p =
   let img = d.src.names.image in
   let at = where d p in
   let m = recall d at in
-  if m > 0 then begin
-    let data = d.seg_nodes.data in
-    data.S.%(S.width*(m-1)) <- data.S.%(S.width*(m-1)) lor S.shared; m - 1
-  end else begin
+  if m > 0 then m - 1
+  else begin
     (* The object is read in place: no record is made for it. *)
     let part = d.parts.(at lsr 40) and pos = at land 0xFFFFFFFFFF in
     let data = part.data in
@@ -201,7 +199,6 @@ let rec expr d p =
     let nodes = d.seg_nodes in
     let head i = nodes.data.S.%(S.width*i) and support i = nodes.data.S.%(S.width*i+4) in
     let loose i = head i lsr S.range_shift and poly i = head i land 16 in
-    let mark i = nodes.data.S.%(S.width*i) <- nodes.data.S.%(S.width*i) lor S.shared in
     let add k a b c range flag mask =
       let i = nodes.len / S.width in
       S.push5 nodes (k lor flag lor (range lsl S.range_shift)) a b c mask; i in
@@ -225,7 +222,6 @@ let rec expr d p =
           if byte 8 > 3 then fail "invalid binder info";
           let dom = expr d (field 1) in
           let body = expr d (field 2) in
-          mark body;
           add (if tag = 6 then S.lam else S.pi) dom body 0
             (max (loose dom) (loose body - 1)) (poly dom lor poly body)
             (support dom lor S.under (support body))
@@ -270,7 +266,7 @@ let entry d owner (key,ptr,internal) =
     if List.length params <> List.length (List.sort_uniq String.compare params) then
       fail "duplicate universe parameter";
     let params = Array.of_list (List.map (param_of d) params) in
-    let root p = let i = expr d p in d.seg_nodes.data.S.%(S.width*i) <- d.seg_nodes.data.S.%(S.width*i) lor S.shared; i in
+    let root p = expr d p in
     let ty = root (field cv 2) in
     let nat = small v in
     let kind,all = match h.tag with
