@@ -585,11 +585,58 @@ let resolve_named name : (context -> value list -> value option) option =
       | _ -> ignore ctx; None)
   | _ -> None
 
+(* Lean's object model as far as LeanOx has one, and string and number
+   operations outside the families. Values are immutable once built and
+   the collector owns them, so no object is exclusive, and sharing common
+   subterms (ShareCommon) may leave values as they are. *)
+let resolve_object name : (context -> value list -> value option) option =
+  let ok = Option.some in
+  let slice what = function
+    | Obj {fields=[|(Str s | Bytes s);Int b;Int e|];_} ->
+        let n = String.length s in
+        let b = min n (Z.to_int b) and e = min n (Z.to_int e) in
+        String.sub s b (max 0 (e - b))
+    | v -> fail "%s: expected a slice, found a %s" what (kind v) in
+  let boundary s i = i = String.length s || (i < String.length s && Char.code s.[i] land 0xc0 <> 0x80) in
+  match name with
+  | "Nat.powMod" -> Some (fun _ -> function
+      | [Int b;Int e;Int m] -> ok (Int (if Z.sign m = 0 then Z.pow b (Z.to_int e) else Z.powm b e m))
+      | _ -> None)
+  | "String.Pos.Raw.isValid" -> Some (fun _ -> function
+      | [Str s;Int i] -> ok (of_bool (Z.fits_int i && boundary s (Z.to_int i))) | _ -> None)
+  | "String.get?" | "String.Pos.Raw.get?" -> Some (fun _ -> function
+      | [Str s;Int i] ->
+          ok (match if Z.fits_int i then char_at s (Z.to_int i) else None with
+              | Some (c,_) when boundary s (Z.to_int i) -> obj 1 [|of_int c|]
+              | _ -> unit)
+      | _ -> None)
+  | "String.Slice.hash" -> Some (fun _ -> function
+      | [v] -> ok (Int (wrap 64 (Z.of_int64 (Hash64.string (slice name v))))) | _ -> None)
+  | "String.Slice.instDecidableLt" -> Some (fun _ -> function
+      | [a;b] -> ok (of_bool (String.compare (slice name a) (slice name b) < 0)) | _ -> None)
+  | "ByteSlice.beq" -> Some (fun _ -> function
+      | [a;b] -> ok (of_bool (String.equal (slice name a) (slice name b))) | _ -> None)
+  | "isExclusiveUnsafe" -> Some (fun _ _ -> ok (of_bool false))
+  | "isScalarObj" -> Some (fun _ -> function
+      | [Int n] -> ok (of_bool (Z.numbits n < 63)) | [_] -> ok (of_bool false) | _ -> None)
+  | "ShareCommon.shareCommon'" -> Some (fun _ -> function [a] -> ok a | _ -> None)
+  | "ShareCommon.State.shareCommon" -> Some (fun _ -> function
+      | [_;s;a] -> ok (obj 0 [|a;s|]) | _ -> None)
+  | "Void.mk" -> Some (fun _ _ -> ok unit)
+  | "sorryAx" -> Some (fun _ _ -> fail "executed 'sorry'")
+  | "Lean.BinderInfo.toUInt64" -> Some (fun _ -> function [Int b] -> ok (Int b) | _ -> None)
+  | "Lean.closureMaxArgsFn" -> Some (fun _ _ -> ok (of_int 16))
+  | "Lean.getMaxCtorTag" -> Some (fun _ _ -> ok (of_int 243))
+  | "Lean.getMaxCtorNumObjs" -> Some (fun _ _ -> ok (of_int 255))
+  | "Lean.getMaxCtorScalarsSize" -> Some (fun _ _ -> ok (of_int 1023))
+  | "Lean.getUSizeSize" -> Some (fun _ _ -> ok (of_int 8))
+  | _ -> None
+
 (* Choose the definition once for each function, or none. Word, float and byte
    array families share one implementation across their widths. *)
 let resolve name =
   let named name =
-    List.find_map (fun resolve -> resolve name) [resolve_named;Ir_os.resolve;Ir_task.resolve] in
+    List.find_map (fun resolve -> resolve name) [resolve_named;resolve_object;Ir_os.resolve;Ir_task.resolve] in
   match String.index_opt name '.' with
   | None -> named name
   | Some i ->

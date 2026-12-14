@@ -513,11 +513,15 @@ For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 672 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 291 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 86 of the open
-externs are reached, led by kernel expression operations, sockets and
-the SAT solver.
+installed library, 701 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 262 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 71 of the open
+externs are reached. Apart from sockets, the SAT solver and Windows time
+zones, they are the bridge to Lean's own front end: expression and level
+operations, the kernel, environments, initializers, `.olean` regions and
+pointer identity. Lean's `ptrEq` compares `ptrAddrUnsafe` results, so an
+address must identify one object; OCaml's moving collector gives none, so
+`ptrAddrUnsafe` waits for objects to carry an identity of their own.
 
 ```sh
 dune build --profile release tools/ir_run.exe

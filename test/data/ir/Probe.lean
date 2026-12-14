@@ -3,6 +3,7 @@ public import Lean.Data.Json
 public import Std.Data.HashMap
 public import Std.Data.TreeMap
 public import Std.Sync.Mutex
+public import Std.Net.Addr
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
 and returns a string, so the same calls run under standard Lean. -/
@@ -303,3 +304,25 @@ public def processes (n : Nat) : IO String := do
   let lost ← IO.Process.output { cmd := "echo", cwd := some "/leanox-no-such-directory" }
   return s!"{shown echo} {shown shell} [{shown fed}] {here} {shown env} {shown clean} " ++
     s!"{running} {killed} [{shown missing}] [{shown lost}]"
+
+/-- Odds and ends of the runtime: modular powers, positions in UTF-8
+text, slices, network addresses as libuv parses and prints them, and the
+build's constants. -/
+public def runtimeMisc (n : Nat) : String :=
+  let s := s!"aé𝔸{n}"
+  let positions := (List.range (s.utf8ByteSize + 2)).map fun i =>
+    let p : String.Pos.Raw := ⟨i⟩
+    (p.isValid s, p.get? s)
+  let sl := (s.toSlice.drop 1)
+  let sl2 := ("xy" ++ s).toSlice.drop 3
+  let v6 := ["::", "::1", "::2", "::ffff:1.2.3.4", "::1.2.3.4", "1::", "1:0:0:2:0:0:0:3",
+    "1:0:0:0:2:0:0:3", "0:0:1:0:0:0:0:0", "fe80::1%eth0", "ABCD:EF01::", "1:2:3:4:5:6:7:8",
+    "1:2:3:4:5:6:7::", "::1:2:3:4:5:6:7", "1:2:3:4:5:6:1.2.3.4", ":::", "1:::2", "1::2::3",
+    "12345::", "1:2:3:4:5:6:7:8:9", ":1::", "1::2:", "", "g::", "::ffff:01.2.3.4",
+    s!"{n % 7}::{n}"].map fun a => (Std.Net.IPv6Addr.ofString a).map toString
+  let v4 := ["1.2.3.4", "0.0.0.0", "255.255.255.255", "256.0.0.1", "1.2.3", "1.2.3.4.5",
+    "01.2.3.4", "1..2.3", "", "a.b.c.d", s!"{n % 256}.{n % 13}.0.1"].map fun a =>
+      (Std.Net.IPv4Addr.ofString a).map toString
+  s!"{Nat.powMod (n + 2) (n * 31 + 5) 1000003} {Nat.powMod 7 n 0} {Nat.powMod n 0 1} " ++
+  s!"{positions} {sl.hash == sl.copy.hash} {decide (sl < sl2)} {decide (sl2 < sl)} " ++
+  s!"{v6} {v4} {Lean.githash}"

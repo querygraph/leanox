@@ -270,6 +270,91 @@ let process = function
   | Obj {fields=[|_;_;_;Foreign (Process p)|];_} -> p
   | v -> fail "expected a child process, found a %s" (kind v)
 
+(* Network addresses as libuv reads and writes them (inet_pton and
+   inet_ntop), which Lean uses. An IPv4 address is its four octets, an
+   IPv6 address its eight 16-bit segments. *)
+let ipv4_of_string s =
+  let parts = String.split_on_char '.' s in
+  let octet p =
+    let n = String.length p in
+    if n = 0 || n > 3 || (n > 1 && p.[0] = '0') || not (String.for_all (fun c -> c >= '0' && c <= '9') p)
+    then None else let v = int_of_string p in if v > 255 then None else Some v in
+  match List.map octet parts with
+  | [Some a;Some b;Some c;Some d] -> Some [|a;b;c;d|]
+  | _ -> None
+
+let ipv6_of_string s =
+  let s = match String.index_opt s '%' with Some i -> String.sub s 0 i | None -> s in
+  let hex c = match c with
+    | '0'..'9' -> Some (Char.code c - 48) | 'a'..'f' -> Some (Char.code c - 87)
+    | 'A'..'F' -> Some (Char.code c - 55) | _ -> None in
+  (* Groups before and after "::", the last of which may be dotted IPv4. *)
+  let group g =
+    if String.length g = 0 || String.length g > 4 then None
+    else String.fold_left (fun acc c -> match acc,hex c with
+      | Some v,Some d -> Some (v * 16 + d) | _ -> None) (Some 0) g in
+  let groups part =
+    if part = "" then Some [] else
+    let gs = String.split_on_char ':' part in
+    let rec go = function
+      | [] -> Some []
+      | [last] when String.contains last '.' ->
+          Option.map (fun o -> [o.(0) * 256 + o.(1); o.(2) * 256 + o.(3)]) (ipv4_of_string last)
+      | g :: rest -> (match group g,go rest with Some v,Some r -> Some (v :: r) | _ -> None) in
+    go gs in
+  let words = match String.split_on_char ':' s with
+    | _ when String.length s >= 2 && String.sub s 0 1 = ":" && String.sub s 0 2 <> "::" -> None
+    | _ ->
+        let n = String.length s in
+        let rec find i = if i + 1 >= n then None
+          else if s.[i] = ':' && s.[i+1] = ':' then Some i else find (i + 1) in
+        match find 0 with
+        | None -> (match groups s with Some w when List.length w = 8 -> Some w | _ -> None)
+        | Some i ->
+            let before = String.sub s 0 i and after = String.sub s (i + 2) (n - i - 2) in
+            if (after <> "" && after.[0] = ':') || (before <> "" && before.[String.length before - 1] = ':')
+               || (String.length after >= 1 && after.[String.length after - 1] = ':') then None else
+            match groups before,groups after with
+            | Some b,Some a when List.length b + List.length a <= 7 ->
+                Some (b @ List.init (8 - List.length b - List.length a) (fun _ -> 0) @ a)
+            | _ -> None in
+  Option.map Array.of_list words
+
+let ipv6_to_string w =
+  (* The longest run of two or more zero segments, the first if tied. *)
+  let best = ref (-1,0) and cur = ref (-1,0) in
+  for i = 0 to 7 do
+    if w.(i) = 0 then begin
+      let b,l = !cur in cur := (if b < 0 then (i,1) else (b,l+1));
+      if snd !cur > snd !best then best := !cur
+    end else cur := (-1,0)
+  done;
+  let base,len = if snd !best < 2 then (-1,0) else !best in
+  let b = Buffer.create 40 in
+  (try for i = 0 to 7 do
+    if base >= 0 && i >= base && i < base + len then (if i = base then Buffer.add_char b ':')
+    else begin
+      if i <> 0 then Buffer.add_char b ':';
+      if i = 6 && base = 0 && (len = 6 || (len = 7 && w.(7) <> 1) || (len = 5 && w.(5) = 0xffff))
+      then begin
+        Printf.bprintf b "%d.%d.%d.%d" (w.(6) lsr 8) (w.(6) land 255) (w.(7) lsr 8) (w.(7) land 255);
+        raise Exit
+      end;
+      Printf.bprintf b "%x" w.(i)
+    end
+  done with Exit -> ());
+  if base >= 0 && base + len = 8 then Buffer.add_char b ':';
+  Buffer.contents b
+
+let words what = function
+  | Array a -> Array.map (small what) (Varray.to_array a)
+  | v -> fail "%s: expected an address, found a %s" what (kind v)
+let address ws = some (Array (Varray.of_array (Array.map of_int ws)))
+
+(* How long a computation took, as Lean's profiler prints it. *)
+let elapsed seconds =
+  if seconds < 1. then Printf.sprintf "%.3gms" (seconds *. 1000.) else Printf.sprintf "%.3gs" seconds
+
 let version = Array.of_list (List.map int_of_string (String.split_on_char '.' Compact.version))
 
 let resolve name : (context -> value list -> value option) option =
@@ -407,6 +492,32 @@ let resolve name : (context -> value list -> value option) option =
   | "Lean.Internal.hasLLVMBackend" | "Lean.Internal.isStage0" -> constant (of_bool false)
   | "_private.Lean.Shell.0.Lean.Internal.isMultiThread" -> constant (of_bool true)
   | "Lean.maxSmallNatFn" -> constant (Int (Z.pred (Z.shift_left Z.one 63)))
+  | "Lean.getGithash" -> constant (Str Compact.commit)
+  (* The libraries Lean's runtime links, as Lean 4.36 reports them. *)
+  | "Lean.libUVVersionFn" -> constant (nat 78849)
+  | "Lean.openSSLVersionFn" -> constant (nat 811597840)
+  | "Std.Net.IPv4Addr.toString" -> Some (fun _ -> function
+      | [a] -> ok (Str (String.concat "." (List.map string_of_int (Array.to_list (words name a)))))
+      | _ -> None)
+  | "Std.Net.IPv4Addr.ofString" -> Some (fun _ -> function
+      | [Str s] -> ok (match ipv4_of_string s with Some o -> address o | None -> none) | _ -> None)
+  | "Std.Net.IPv6Addr.toString" -> Some (fun _ -> function
+      | [a] -> ok (Str (ipv6_to_string (words name a))) | _ -> None)
+  | "Std.Net.IPv6Addr.ofString" -> Some (fun _ -> function
+      | [Str s] -> ok (match ipv6_of_string s with Some w -> address w | None -> none) | _ -> None)
+  (* timeit reports on the current standard error stream. *)
+  | "timeit" -> Some (fun ctx -> function
+      | [Str msg;f] ->
+          let start = mono_nanos () in
+          let r = ctx.apply f [unit] in
+          let seconds = float_of_int (mono_nanos () - start) /. 1e9 in
+          (match (Domain.DLS.get streams).(2) with
+           | Obj {fields;_} -> ignore (ctx.apply fields.(4) [Str (msg ^ " " ^ elapsed seconds ^ "\n"); unit])
+           | _ -> ());
+          ok r
+      | _ -> None)
+  | "allocprof" -> then_call (fun ctx -> function [_;f] -> ctx.apply f [unit] | _ -> fail "allocprof")
+  | "Lean.displayCumulativeProfilingTimes" -> constant unit
   (* Debugging and profiling run the computation they wrap. *)
   | "dbgTrace" -> then_call (fun ctx -> function
       | [Str msg;f] -> prerr_endline msg; ctx.apply f [unit] | _ -> fail "dbgTrace")
