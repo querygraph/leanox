@@ -624,15 +624,25 @@ let trim w env range support =
   end
 
 
-(* Whether two environments hold the same value for every variable in
-   the support mask. *)
-let agree w a b support =
+(* Whether two environments hold the same value for every variable a
+   term reads. The support mask says which of the first thirty it reads;
+   past them, when it reads any, every variable below its loose range
+   is taken to be read. *)
+let agree w a b support range =
   a = b || begin
-    let ok = ref true and m = ref support and i = ref 0 in
-    while !ok && !m <> 0 do
+    let ok = ref true and m = ref (support land (S.beyond - 1)) and i = ref 0 in
+    (* Past a wide term's range the mask is only an upper bound. *)
+    while !ok && !m <> 0 && !i < range do
       if !m land 1 <> 0 && lookup w a !i <> lookup w b !i then ok := false;
       m := !m lsr 1; incr i
     done;
+    if support land S.beyond <> 0 then begin
+      let i = ref 30 in
+      while !ok && !i < range do
+        if lookup w a !i <> lookup w b !i then ok := false;
+        incr i
+      done
+    end;
     !ok
   end
 
@@ -708,6 +718,48 @@ let field w s i v =
 let proj w s i v =
   let r = field w s i v in
   if r >= 0 then r else intern w vproj s i v (is_open w v)
+
+(* Two terms, each in its environment, that are the same term once
+   every free variable is replaced by its value. Nothing is evaluated.
+   The same type written at two binder depths is such a pair: its
+   indices are shifted and its environments are laid out differently,
+   so the two closures are different values that only a comparison
+   level by level, under a fresh variable each, would find equal.
+   False says nothing; `room` bounds the walk. *)
+let rec alike w room t e ts s f ss depth =
+  decr room;
+  !room >= 0 && begin
+    let h = node w t 0 and g = node w s 0 in
+    let k = h land 15 in
+    k = g land 15 && begin
+      if k = S.bound then begin
+        let i = node w t 1 and j = node w s 1 in
+        if i < depth || j < depth then i = j
+        else begin
+          let x = lookup w e (i - depth) in
+          x = lookup w f (j - depth) && tag w x <> vdummy
+        end
+      end
+      else if t = s && h lsr S.range_shift <= depth && (h land 16 = 0 || ts = ss) then true
+      else if k = S.app then
+        alike w room (node w t 1) e ts (node w s 1) f ss depth
+        && alike w room (node w t 2) e ts (node w s 2) f ss depth
+      else if k = S.lam || k = S.pi then
+        alike w room (node w t 1) e ts (node w s 1) f ss depth
+        && alike w room (node w t 2) e ts (node w s 2) f ss (depth + 1)
+      else if k = S.const then
+        node w t 1 = node w s 1 && sub_list w (node w t 2) ts = sub_list w (node w s 2) ss
+      else if k = S.sort then sub_level w (node w t 1) ts = sub_level w (node w s 1) ss
+      else if k = S.let_ then
+        alike w room (node w t 1) e ts (node w s 1) f ss depth
+        && alike w room (node w t 2) e ts (node w s 2) f ss depth
+        && alike w room (node w t 3) e ts (node w s 3) f ss (depth + 1)
+      else if k = S.proj then
+        node w t 1 = node w s 1 && node w t 2 = node w s 2
+        && alike w room (node w t 3) e ts (node w s 3) f ss depth
+      else false
+    end
+  end
 
 let rec eval w t env sub =
   let h = node w t 0 in
@@ -1134,14 +1186,17 @@ and defeq w a b =
     if m >= 0 then m = 1 else begin
       tick w; count w comparison_misses;
       let r = defeq_core w a b in
-      Int_table.add w.equal lo hi 0 (if r then 1 else 0); r
+      Int_table.add w.equal lo hi 0 (if r then 1 else 0);
+      r
     end
   end
 
 (* 1 yes, 0 no, -1 undecided. *)
 and quick w a b =
   let s = tag w a and t = tag w b in
-  if s = vlam && t = vlam then (if binding w a b then 1 else 0)
+  if s = t && (s = vlam || s = vpi)
+     && alike w (ref 256) (va w a) (vb w a) (vc w a) (va w b) (vb w b) (vc w b) 0 then 1
+  else if s = vlam && t = vlam then (if binding w a b then 1 else 0)
   else if (s = vpi || s = vpit) && (t = vpi || t = vpit) then (if binding w a b then 1 else 0)
   else if s = vsort && t = vsort then (if level_eq w (va w a) (va w b) then 1 else 0)
   else if (s = vnat || s = vbig || s = vstr) && (t = vnat || t = vbig || t = vstr) then 0
@@ -1447,12 +1502,15 @@ let rec infer w t env =
   count w infers;
   let m = Memo_cache.find w.infers t env key in
   if m >= 0 then m else
+  (* Behind the lossy cache, everything checked in this session. A
+     large declaration checks the same subterms many times over, and
+     far more of them than the cache holds. *)
   (* An open application checked before in an environment that agrees
      with this one on every variable it reads has the same type. *)
-  let support = if env <> 0 && k = S.app then node w t 4 else S.beyond in
-  let before = if support land S.beyond = 0 then Memo_cache.find w.seen_in t key 0 else -1 in
+  let before = if env <> 0 then Memo_cache.find w.seen_in t key 0 else -1 in
   let known =
-    if before >= 0 && agree w before env support then Memo_cache.find w.seen_ty t key 0 else -1 in
+    if before >= 0 && agree w before env (node w t 4) (h lsr S.range_shift)
+    then Memo_cache.find w.seen_ty t key 0 else -1 in
   if known >= 0 then begin Memo_cache.add w.infers t env key known; known end
   else begin
     tick w; count w infer_misses;
@@ -1520,7 +1578,7 @@ let rec infer w t env =
         mk_const w n 0
       end in
     Memo_cache.add w.infers t env key r;
-    if support land S.beyond = 0 then begin
+    if env <> 0 then begin
       Memo_cache.add w.seen_in t key 0 env; Memo_cache.add w.seen_ty t key 0 r
     end;
     r
