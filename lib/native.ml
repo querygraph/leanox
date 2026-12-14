@@ -65,6 +65,11 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
   let infer_binder id body = Quantifier.domain c ctx ~resolve ~elab:probe id body in
   let required name = match resolve name with
     | Some n -> n | None -> fail "unknown constant %s" name in
+  let generalized ctx ids =
+    List.fold_left (fun xs id ->
+      match List.assoc_opt id ctx with
+      | Some ({node=Local _;_} as x) when not (Matcher.member x xs) -> x::xs
+      | _ -> fail "invalid generalizing variable %s" id) [] ids in
   let synth = elab ?call c ctx None in
   let check ty = elab ?call c ctx (Some ty) in
   let expected_type () = match expected with
@@ -466,16 +471,16 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
               | Scripts [] -> fail "missing case proof"
               | Scripts (script::rest) -> remaining := Scripts rest; script in
             elab ?call c ctx (Some goal) script
-        | (induction,x)::rest ->
+        | (induction,x,ids)::rest ->
             let major = elab ?call c ctx None x in
-            Matcher.cases ~scope ~induction c ~ctx ~call ~expected:goal major
+            Matcher.cases ~scope ~induction ~forced:(generalized ctx ids) c ~ctx ~call ~expected:goal major
               (fun ctx call goal _ columns ->
                 let ctx = List.fold_left (fun ctx x -> ("$case",x)::ctx) ctx columns in
                 split ctx call goal rest)
       in
       let proof = split ctx call (expected_type ()) steps in
       (match !remaining with Scripts (_::_) -> fail "extra case proof" | _ -> proof)
-  | Cases (induction,x,alts) ->
+  | Cases (induction,x,ids,alts) ->
       let leaf ctx call goal rhs = elab ?call c ctx (Some goal) rhs in
       let major = synth x in
       let _,parent,_,ctors,_ = Matcher.family c major in
@@ -498,7 +503,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
         List.iter (function
           | [Parser.Pattern (s,_)],_ when List.mem (parent ^ "." ^ s) ctors -> ()
           | _ -> fail "expected a case name for %s" parent) alts;
-        Matcher.compile ~scope ~induction c ~leaf ~ctx ~root:None ~call
+        Matcher.compile ~scope ~induction ~forced:(generalized ctx ids) c ~leaf ~ctx ~root:None ~call
           ~expected:(expected_type ()) [major] alts
       end
   | ListLit _ | Cons _ ->
@@ -747,7 +752,12 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
   | Unfold (id,next) ->
       check (Tactic.unfold c (required id) (expected_type ())) next
   | Change (ty,next) ->
-      let goal = synth ty in
+      let goal = match ty with
+        | Equality ((Ref ("_",[]) as l),r) | Equality (l,(Ref ("_",[]) as r)) ->
+            let u,a,x,y = Tactic.equality c (expected_type ()) in
+            let side old = function Parser.Ref ("_",[]) -> old | t -> check a t in
+            Recursor.app c "Eq" [u] [a;side x l;side y r]
+        | _ -> synth ty in
       ignore (sort c (infer c true goal));
       if not (defeq c goal (expected_type ())) then fail "change requires a definitionally equal goal";
       check goal next

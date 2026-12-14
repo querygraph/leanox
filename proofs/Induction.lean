@@ -20,3 +20,15 @@ theorem moreCongr (a b : Steps) (h : a = b) : Steps.more a = Steps.more b :=
 theorem copyIdentity (s : Steps) : copySteps s = s :=
   @Steps.rec.{0} (fun x => copySteps x = x) copyDone
     (fun x ih => moreCongr (copySteps x) x ih) s
+
+theorem generalPair (n x y : Nat) (h : x = y) : x = y := by
+  induction n generalizing x y with
+  | zero => exact h
+  | succ n ih => exact ih x y h
+
+theorem generalEach (n x : Nat) : x = x := by
+  induction n generalizing x <;> rfl
+
+theorem changeLeft (x : Nat) : x = x := by
+  change _ = x + 0
+  rfl

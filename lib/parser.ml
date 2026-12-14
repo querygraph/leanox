@@ -51,7 +51,7 @@ and term =
   | Dot of string
   | ListLit of term list
   | Cons of term * term
-  | Cases of bool * term * (pattern list * term) list
+  | Cases of bool * term * string list * (pattern list * term) list
   | Contradiction
   | Injection of string * string list * term option
   | Simp of bool * simp_arg list * (string * bool) option * term
@@ -65,7 +65,7 @@ and term =
   | ProofBlock of string * term
   | Refine of term * goals
   | Intros of term
-  | CaseGoals of (bool * term) list * goals
+  | CaseGoals of (bool * term * string list) list * goals
   | SplitIf of (string * term) option * term * term
   | Unfold of string * term
   | Rename of string * term
@@ -929,8 +929,18 @@ and tactic st =
       let sub = block st start in
       let major = term sub in
       st.pos <- sub.pos;
+      let generalized =
+        if induction && eat st "generalizing" then begin
+          let rec names acc =
+            if st.pos < sub.stop && peek st <> "with" && ident (peek st) then
+              let id = name st in names (id::acc)
+            else List.rev acc in
+          let ids = names [] in
+          if ids = [] then error st "expected a variable to generalize";
+          ids
+        end else [] in
       if not (eat st "with") then begin
-        let first = induction,major in
+        let first = induction,major,generalized in
         match subgoals st start with
         | Each (CaseGoals (rest,Scripts [])) ->
             CaseGoals (first::rest,subgoals st start)
@@ -951,7 +961,7 @@ and tactic st =
       in
       let alts = loop [] in
       if alts = [] then error st "missing tactic alternatives";
-      Cases (induction,major,alts)
+      Cases (induction,major,generalized,alts)
   | "rw" ->
       ignore (pop st); need st "[";
       let rules = comma_sep st (fun st ->
@@ -1065,7 +1075,7 @@ and binary ?first st min_prec =
         app (Apply (f,Named (id,value)))
     | "do" | "fun" | "λ" -> Apply (f,term st)
     | "·" when st.dots<>None -> app (Apply (f,argument ()))
-    | "∈" | "∉" | "∣" | "∘" | "←" | "<-" | "×" | "×'" | "⊕" | "⊕'" | "→" | "->" | "with" | "in" | "where" | "inductive" | "end"
+    | "∈" | "∉" | "∣" | "∘" | "←" | "<-" | "×" | "×'" | "⊕" | "⊕'" | "→" | "->" | "with" | "generalizing" | "in" | "where" | "inductive" | "end"
     | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "⦄" | "▸" | "·" | "then" | "else" -> f
     | s when s = "(" || s = "{" || s = "[" || s = "#[" || s = "." || s = "@" || s = "?_" || literal s || ident s || number s -> app (Apply (f,argument ()))
     | _ -> f
@@ -1494,7 +1504,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
     | Unfold (id,x) -> max (reference id) (rank x)
     | Intros x | ProofBlock (_,x) | Rename (_,x) | Complete x -> rank x
     | CaseGoals (steps,goals) ->
-        let k = List.fold_left (fun n (_,x) -> max n (rank x)) 0 steps in
+        let k = List.fold_left (fun n (_,x,_) -> max n (rank x)) 0 steps in
         let xs = match goals with Each y -> [y] | Scripts xs -> xs in
         List.fold_left (fun n y -> max n (rank y)) k xs
     | Refine (x,goals) ->
@@ -1530,7 +1540,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
     | Rewrite (rules,next) ->
         List.fold_left (fun k (_,x) -> max k (rank x)) (rank next) rules
     | Anonymous xs | ListLit xs -> List.fold_left (fun k x -> max k (rank x)) 0 xs
-    | Cases (_,x,alts) ->
+    | Cases (_,x,_,alts) ->
         List.fold_left (fun k (ps,rhs) -> max k (branch ps rhs)) (rank x) alts
     | Match (_,xs,alts) ->
         let k = List.fold_left (fun k x -> max k (rank x)) 0 xs in

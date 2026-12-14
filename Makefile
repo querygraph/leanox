@@ -116,6 +116,12 @@ prove-list-lookup prove-function-square prove-ordering prove-finite: build
 	LEAN_PATH=_build/$@ "$$(lean --print-prefix)/bin/leanexport" $(PROOF) -- $(THEOREM) > _build/$@/proof.ndjson
 	_build/default/bin/main.exe check -j $(JOBS) _build/$@/proof.ndjson
 
+.PHONY: native-function-square
+native-function-square: build
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude "$$(lean --print-prefix)/lib/lean/Init.olean" \
+	  --prelude-root Nat.pow_zero --prelude-root Nat.mul_one --prelude-root Nat.pow_succ \
+	  --prelude-root Nat.mul_assoc --prelude-root Nat.mul_two --prelude-root Nat.add_assoc proofs/FunctionSquare.lean
+
 .PHONY: native-ordering
 native-ordering: build
 	sh tools/prelude.sh Ord.compare instOrdNat Ordering.then > _build/ordering-prelude.ndjson

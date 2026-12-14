@@ -217,14 +217,14 @@ let result_type ~scope c ~synth ctx values alternatives =
    on d must also abstract x : F d and the locals whose types depend
    on x, in telescope order. The minor premises then reintroduce them
    at the constructor-specific types. *)
-let generalize ~fixed ~targets xs =
+let generalize ?(forced=[]) ~fixed ~targets xs =
   let rec loop acc = function
     | [] -> List.rev acc
     | x::rest ->
         let depends y = y.top < x.top && occurs y (local_type x) in
         if (match x.node with Local _ -> true | _ -> false) &&
            not (member x targets || member x acc || member x fixed) &&
-           (List.exists depends targets || List.exists depends acc)
+           (member x forced || List.exists depends targets || List.exists depends acc)
         then loop (x::acc) rest else loop acc rest
   in loop [] xs
 
@@ -234,7 +234,7 @@ let decision_cases c parent induction =
   | Some d -> d.line < c.decl.line
   | None -> false
 
-let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches c ~leaf ~ctx ~root ~call ~expected values alternatives =
+let compile ~scope ?(forced=[]) ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches c ~leaf ~ctx ~root ~call ~expected values alternatives =
   let rows = List.map (fun (patterns,rhs) ->
     {patterns;rhs;bindings=[];used=ref false}) alternatives in
   let rec solve induction ctx root call expected values rows =
@@ -319,7 +319,10 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
       | _ -> None
     in
     let dependents xs =
-      if generalizing then generalize ~fixed ~targets:(local::indices) xs else [] in
+      let forced = if induction then forced else [] in
+      if List.exists (fun x -> member x (local::indices) || occurs x ty) forced then
+        fail "cannot generalize the induction target or its parameters";
+      if generalizing then generalize ~forced ~fixed ~targets:(local::indices) xs else [] in
     let changing = match recursive with
       | None ->
           (* Later columns may be constructor fields which depend on
@@ -465,6 +468,6 @@ let compile ~scope ?(fixed=[]) ?(generalizing=true) ?(induction=false) ?branches
 
 (* Case tactics consume each minor premise under its specialized motive,
    in constructor order. No pattern-matrix rows are used on this path. *)
-let cases ~scope ?fixed ?induction c ~ctx ~call ~expected major branches =
-  compile ~scope ?fixed ?induction ~branches c ~leaf:(fun _ _ _ _ -> assert false)
+let cases ~scope ?fixed ?forced ?induction c ~ctx ~call ~expected major branches =
+  compile ~scope ?fixed ?forced ?induction ~branches c ~leaf:(fun _ _ _ _ -> assert false)
     ~ctx ~root:None ~call ~expected [major] []
