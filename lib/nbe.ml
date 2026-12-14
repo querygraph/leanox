@@ -78,6 +78,7 @@ type worker = {
   equal : Int_table.t;
   counts : int array;           (* operations, for LEANOX_STATS *)
   collapsed : Int_table.t;      (* full runs that became frames *)
+  session : int;                (* values held before a new session starts *)
   masks : Int_table.t;          (* by constant and argument count, for every session *)
   mutable stack : int array;    (* argument spines being applied *)
   mutable sp : int;
@@ -87,7 +88,10 @@ type worker = {
   mutable params : int array;
 }
 
-let create store = {
+(* A worker that shares the processor's cache with others keeps less:
+   on eight domains the smaller tables cost a few percent more
+   operations and save more than that in time. *)
+let create ?(crowded=false) store = {
   store; nodes = store.S.nodes;
   vals = Ints.make (4 * 4096) 0; memo = Ints.make (memo_width * 4096) (-1); nvals = 0;
   vtab = Ints.make 8192 0; spine = Ints.make 8192 0; nspine = 0;
@@ -100,7 +104,9 @@ let create store = {
   canon = Int_table.create 8; live = Array.make 64 0; nlive = 0; budget = max_int;
   bigs = Dynarray.create (); big_ids = Hashtbl.create 16;
   strs = Dynarray.create (); str_ids = Hashtbl.create 16;
-  evals = Memo_cache.create 16; infers = Memo_cache.create 15; equal = Int_table.create 11;
+  evals = Memo_cache.create (if crowded then 14 else 16);
+  infers = Memo_cache.create (if crowded then 13 else 15);
+  session = (if crowded then 1 lsl 16 else 1 lsl 17); equal = Int_table.create 11;
   masks = Int_table.create 10; collapsed = Int_table.create 8; counts = Array.make 16 0;
   stack = Array.make 1024 0; sp = 0;
   fuel = 0; limit = 0; scope = 0; params = [||];
@@ -1546,12 +1552,10 @@ and validate w l =
     end
   end
 
-(* Values a worker may hold before it starts a new session. *)
-let session = 1 lsl 17
 
 let check w ~fuel i =
   let d = w.store.decls.(i) in
-  if w.nvals > session then reset w;
+  if w.nvals > w.session then reset w;
   while w.nlive > 0 do
     w.nlive <- w.nlive - 1;
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'

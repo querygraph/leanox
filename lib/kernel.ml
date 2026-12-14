@@ -134,7 +134,7 @@ let run_store ~jobs ~fuel (store : Store.t) =
            let w = match (Domain.DLS.get [@alert "-unsafe_multidomain"]) worker with
              | Some w when w.Nbe.store == store -> w
              | _ ->
-                 let w = Nbe.create store in
+                 let w = Nbe.create ~crowded:(jobs > 2) store in
                  Mutex.protect workers_lock (fun () -> workers := w :: !workers);
                  (Domain.DLS.set [@alert "-unsafe_multidomain"]) worker (Some w); w in
            (try Nbe.check w ~fuel:(40 * fuel) c with e -> Nbe.reset w; raise e)
