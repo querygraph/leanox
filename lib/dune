@@ -7,6 +7,7 @@
  (name leanox)
  (modules (:standard \ level term env record parallel reader))
  (flags (:standard -open Leanox_core))
+ (ocamlopt_flags (:standard -O3))
  (libraries leanox_core unix yojson zarith))
 
 (ocamllex lexer)

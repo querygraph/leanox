@@ -4,10 +4,12 @@
 
    A term takes five words: a head, three operands and a support mask.
    The head packs the kind in bits 0-3, a flag in bit 4 that is set when
-   the term mentions a universe level, and above it the loose bound
-   variable range (zero for a closed term). Bit i of the support mask
-   is set when the term mentions loose bound variable i. Bit 30 stands
-   for every variable from 30 up. Every word fits in 32 bits. *)
+   the term mentions a universe level, a flag in bit 5 that is set when
+   the term has several parents or is where an evaluation starts (so its
+   value is worth remembering), and above them the loose bound variable
+   range (zero for a closed term). Bit i of the support mask is set when
+   the term mentions loose bound variable i. Bit 30 stands for every
+   variable from 30 up. Every word fits in 32 bits. *)
 type rule = { ctor : int; fields : int; rhs : int }
 type kind =
   | Axiom
@@ -46,6 +48,8 @@ type t = {
 let bound = 0 and sort = 1 and const = 2 and app = 3 and lam = 4 and pi = 5
 and let_ = 6 and nat = 7 and str = 8 and proj = 9
 let width = 5
+let shared = 32
+let range_shift = 6
 let beyond = 1 lsl 30
 (* The support of a binder body seen from outside the binder. *)
 let under m = if m land beyond <> 0 then (m lsr 1) lor beyond lor (beyond lsr 1) else m lsr 1
@@ -106,9 +110,10 @@ let of_env (env : Env.t) =
   let nodes = buffer () and nats = Dynarray.create () and strs = Dynarray.create () in
   let seen = Ids.create 65536 in
   let support i = nodes.data.(width*i+4) in
+  let mark i = nodes.data.(width*i) <- nodes.data.(width*i) lor shared in
   let rec term (e : Term.t) =
     match Ids.find_opt seen e.id with
-    | Some i -> i
+    | Some i -> mark i; i
     | None ->
         let k,a,b,c,m = match e.node with
           | Bound i -> bound,i,0,0,(if i >= 30 then beyond else 1 lsl i)
@@ -117,10 +122,10 @@ let of_env (env : Env.t) =
           | App (f,x) -> let f = term f in let x = term x in app,f,x,0,support f lor support x
           | Lam (d,body) ->
               let d = term d in let body = term body in
-              lam,d,body,0,support d lor under (support body)
+              mark body; lam,d,body,0,support d lor under (support body)
           | Pi (d,body) ->
               let d = term d in let body = term body in
-              pi,d,body,0,support d lor under (support body)
+              mark body; pi,d,body,0,support d lor under (support body)
           | Let (ty,v,body) ->
               let ty = term ty in let v = term v in let body = term body in
               let_,ty,v,body,support ty lor support v lor under (support body)
@@ -129,7 +134,7 @@ let of_env (env : Env.t) =
           | Proj (s,i,x) -> let x = term x in proj,constant s,i,x,support x
           | Local _ -> failwith "local constant in a declaration" in
         let i = nodes.len / width in
-        push nodes (k lor (if e.poly then 16 else 0) lor (e.loose lsl 5));
+        push nodes (k lor (if e.poly then 16 else 0) lor (e.loose lsl range_shift));
         push nodes a; push nodes b; push nodes c; push nodes m;
         Ids.add seen e.id i; i in
   let scopes = Hashtbl.create 64 in
@@ -139,12 +144,13 @@ let of_env (env : Env.t) =
     let scope = match Hashtbl.find_opt scopes params with
       | Some s -> s
       | None -> let s = Hashtbl.length scopes + 1 in Hashtbl.add scopes params s; s in
-    let ty = term d.ty in
+    let root e = let i = term e in mark i; i in
+    let ty = root d.ty in
     let kind = match d.kind with
       | Env.Axiom -> Axiom
-      | Definition (rank,v) -> Defn { value = term v; rank }
-      | Theorem v -> Thm (term v)
-      | Opaque v -> Opaque (term v)
+      | Definition (rank,v) -> Defn { value = root v; rank }
+      | Theorem v -> Thm (root v)
+      | Opaque v -> Opaque (root v)
       | Inductive k ->
           Induct { params = k.params; indices = k.indices; recursive = k.recursive;
                    ctors = Array.of_list (List.map constant k.ctors);
@@ -154,7 +160,7 @@ let of_env (env : Env.t) =
           Ctor { parent = constant k.parent; index = k.index; params = k.params; fields = k.fields }
       | Recursor r ->
           let rules = Array.of_list (List.map (fun (x : Env.rule) ->
-            { ctor = constant x.ctor; fields = x.fields; rhs = term x.rhs }) r.rules) in
+            { ctor = constant x.ctor; fields = x.fields; rhs = root x.rhs }) r.rules) in
           let major = match r.rules with
             | [] -> -1
             | x::_ ->

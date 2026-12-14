@@ -145,13 +145,17 @@ let rec expr d p =
   let o = locate img p in
   let memo = d.memo.(part_index d o.region) and slot = o.pos lsr 3 in
   let m = Ints.get memo slot in
-  if m > 0 then m - 1 else begin
+  if m > 0 then begin
+    let data = d.seg_nodes.data in
+    data.(S.width*(m-1)) <- data.(S.width*(m-1)) lor S.shared; m - 1
+  end else begin
     let nodes = d.seg_nodes in
     let head i = nodes.data.(S.width*i) and support i = nodes.data.(S.width*i+4) in
-    let loose i = head i lsr 5 and poly i = head i land 16 in
+    let loose i = head i lsr S.range_shift and poly i = head i land 16 in
+    let mark i = nodes.data.(S.width*i) <- nodes.data.(S.width*i) lor S.shared in
     let add k a b c range flag mask =
       let i = nodes.len / S.width in
-      S.push nodes (k lor flag lor (range lsl 5));
+      S.push nodes (k lor flag lor (range lsl S.range_shift));
       S.push nodes a; S.push nodes b; S.push nodes c; S.push nodes mask; i in
     let r = match o.tag,o.fields with
       | 0,1 ->
@@ -170,6 +174,7 @@ let rec expr d p =
           if byte o 8 > 3 then fail "invalid binder info";
           let dom = expr d (field o 1) in
           let body = expr d (field o 2) in
+          mark body;
           add (if o.tag = 6 then S.lam else S.pi) dom body 0
             (max (loose dom) (loose body - 1)) (poly dom lor poly body)
             (support dom lor S.under (support body))
@@ -216,15 +221,16 @@ let entry d owner (key,ptr,internal) =
     if List.length params <> List.length (List.sort_uniq String.compare params) then
       fail "duplicate universe parameter";
     let params = Array.of_list (List.map (param_of d) params) in
-    let ty = expr d (field cv 2) in
+    let root p = let i = expr d p in d.seg_nodes.data.(S.width*i) <- d.seg_nodes.data.(S.width*i) lor S.shared; i in
+    let ty = root (field cv 2) in
     let nat = small v in
     let kind,all = match h.tag with
       | 0 -> S.Axiom,[||]
       | 1 ->
-          let value = expr d (field v 1) in
+          let value = root (field v 1) in
           S.Defn { value; rank = hints s.image (field v 2) },consts (field v 3)
-      | 2 -> S.Thm (expr d (field v 1)),consts (field v 2)
-      | 3 -> S.Opaque (expr d (field v 1)),consts (field v 2)
+      | 2 -> S.Thm (root (field v 1)),consts (field v 2)
+      | 3 -> S.Opaque (root (field v 1)),consts (field v 2)
       | 4 ->
           let q = byte v 0 in
           let expected = match q with
@@ -241,7 +247,7 @@ let entry d owner (key,ptr,internal) =
       | 7 ->
           let rule ptr =
             let o = ctor s.image ptr 3 in
-            { S.ctor = const_at d (field o 0); fields = small o 1; rhs = expr d (field o 2) } in
+            { S.ctor = const_at d (field o 0); fields = small o 1; rhs = root (field o 2) } in
           let params = nat 2 and motives = nat 4 and minors = nat 5 in
           S.Rec { params; indices = nat 3; motives; minors; prefix = params + motives + minors;
                   k = bool v 0; rules = Array.of_list (list s.image rule (field v 6));
@@ -319,9 +325,13 @@ let same (nodes : Ints.t) levels lists nats strs x y =
   term x y
 
 let load ~jobs ?(includes=[]) path =
+  let t0 = Unix.gettimeofday () in
+  let phase = if Sys.getenv_opt "LEANOX_STATS" = None then fun _ -> () else
+    let last = ref t0 in fun what -> let now = Unix.gettimeofday () in Printf.eprintf "  %-10s %.3fs\n" what (now -. !last); last := now in
   let path = Unix.realpath path in
   let graph = Olean.closure ~jobs ~dirs:(Olean.search_path path includes) [path] in
   let sources = graph.sources in
+  phase "open";
   let count = Iarray.length sources in
   let ids = Hashtbl.create 262144 and declared = Dynarray.create () in
   Iarray.iter (fun (src : source) ->
@@ -332,7 +342,9 @@ let load ~jobs ?(includes=[]) path =
   let names = { ids; declared = Dynarray.length declared; extra = Hashtbl.create 16;
                 extra_names = Dynarray.create (); params = Hashtbl.create 64;
                 param_names = Dynarray.create (); lock = Mutex.create () } in
+  phase "names";
   let segments = Parallel.init ~jobs ~grain:1 count (fun i -> decode names i (Iarray.get sources i)) in
+  phase "decode";
   (* Lay the segments end to end. *)
   let bases f =
     let b = Array.make (count + 1) 0 in
@@ -377,6 +389,7 @@ let load ~jobs ?(includes=[]) path =
     Dynarray.iteri (fun i xs -> if i > 0 then lists.(ub + i) <- Array.map lvl xs) s.lists;
     Dynarray.iteri (fun i n -> nats.(nat_base.(m) + i) <- n) s.nats;
     Dynarray.iteri (fun i x -> strs.(str_base.(m) + i) <- x) s.strs));
+  phase "assemble";
   let total = names.declared + Dynarray.length names.extra_names in
   let name_of i =
     if i < names.declared then Dynarray.get declared i
@@ -425,6 +438,7 @@ let load ~jobs ?(includes=[]) path =
     | Some old ->
         if subsumes e old then chosen.(e.id) <- Some e
         else if not (subsumes old e) then fail "conflicting imported declaration %s" (name_of e.id)) s.entries) segments;
+  phase "choose";
   let find i = match chosen.(i) with
     | None -> fail "unknown olean declaration %s" (name_of i)
     | Some { safety = Unsafe; _ } -> fail "%s: unsafe declaration" (name_of i)
@@ -496,6 +510,7 @@ let load ~jobs ?(includes=[]) path =
             if not (List.exists (fun (m : entry) -> m.id = dep) group) then visit dep) x.deps) group;
         if quot then List.iter (fun x -> emit [x]) group else emit group in
   Dynarray.iter visit roots;
+  phase "order";
   let scopes = Hashtbl.create 64 in
   let decls = Array.init total (fun i ->
     match chosen.(i) with
@@ -513,6 +528,7 @@ let load ~jobs ?(includes=[]) path =
         { S.name = name_of i; params = e.params; scope; ty = e.ty; kind; line = lines.(i) }
     | Some _ -> { S.name = name_of i; params = [||]; scope = 0; ty = 0; kind = Unusable "unsafe declaration"; line = max_int }
     | None -> { S.name = name_of i; params = [||]; scope = 0; ty = 0; kind = Unusable "unknown constant"; line = max_int }) in
+  phase "decls";
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
   { S.nodes; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
     order = Dynarray.to_array order; ids; ops = S.operations decls; known = S.known constant }

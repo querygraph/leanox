@@ -162,6 +162,11 @@ let main () =
       (* Decode straight into the flat store and check from there. *)
       let store = Olean_store.load ~jobs ~includes file in
       let loaded = Unix.gettimeofday () in
+      if Sys.getenv_opt "LEANOX_STATS" <> None then begin
+        let g = Gc.quick_stat () in
+        Printf.eprintf "  after load: minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
+          g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6)
+      end;
       let results = Kernel.run_store ~jobs ~fuel store in
       let finish = Unix.gettimeofday () in
       let errors = ref 0 and assumptions = ref 0 and imports = ref 0 in
@@ -182,6 +187,11 @@ let main () =
         (Array.length store.order) !errors !assumptions !imports;
       Printf.eprintf "load %.4fs  kernel %.4fs  total %.4fs  max domains %d\n%!"
         (loaded -. start) (finish -. loaded) (finish -. start) jobs;
+      if Sys.getenv_opt "LEANOX_STATS" <> None then begin
+        let g = Gc.quick_stat () in
+        Printf.eprintf "  minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
+          g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6)
+      end;
       if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
   | "check"::file::roots when binary file -> compiled_module file roots ignore
   | "export"::file::roots when binary file -> compiled_module ~export:true file roots ignore

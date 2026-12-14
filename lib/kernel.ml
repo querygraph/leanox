@@ -107,7 +107,9 @@ let run_store ~jobs ~fuel (store : Store.t) =
     | _ ->
         let b = Store_bridge.create store in
         (Domain.DLS.set [@alert "-unsafe_multidomain"]) bridge (Some b); b in
+  let t0 = Unix.gettimeofday () in
   let required = Primitive.required (bridge_here ()).env in
+  if Sys.getenv_opt "LEANOX_STATS" <> None then Printf.eprintf "  %-10s %.3fs\n" "primitives" (Unix.gettimeofday () -. t0);
   let term_decl c = match Store_bridge.decl (bridge_here ()) c with
     | Some d -> d
     | None -> fail "unusable declaration %s" store.decls.(c).name in
