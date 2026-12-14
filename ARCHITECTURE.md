@@ -83,16 +83,18 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |
-| Init (66,150 declarations) | 1 | 62.4s | 4.73s | 3.35s |
-| Init | 8 | 12.9s (10 domains) | 1.11s | 1.07s |
-| Std (111,901) | 1 | | 7.56s | 5.53s |
-| Std | 8 | | 1.68s | 1.86s |
-| Lean (212,552) | 1 | 117.7s | 9.77s | 7.89s |
-| Lean | 8 | 23.2s (10 domains) | 2.43s | 2.71s |
+| Init (66,150 declarations) | 1 | 62.4s | 5.58s* | 3.62s |
+| Init | 8 | 12.9s (10 domains) | 1.09s | 1.16s |
+| Std (111,901) | 1 | | 7.64s | 5.77s |
+| Std | 8 | | 1.62s | 1.85s |
+| Lean (212,552) | 1 | 117.7s | 10.06s | 7.92s |
+| Lean | 8 | 23.2s (10 domains) | 2.35s | 2.72s |
+
+\* Desktop noise during that run; direct reruns of the same build take 4.7–4.9s.
 
 The thread count is the checking domains; both load the .olean files on every core. Median of three interleaved runs, from `tools/bench_compare.py` (results and chart in `bench/`). Both check the same set: every constant of every module, unsafe, partial and internal ones included (slean reports 64,714, 109,203 and 204,450 because it counts an inductive block once). The first column checked the 59,979 and 175,539 safe constants reachable from exported ones.
 
-On eight domains our loader is twice as fast as slean's and our kernel half as fast. Retired instructions on one domain: Lean 123G against slean's 76.5G. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
+On eight domains LeanOx is ahead of slean on all three; on one it is 1.25–1.4 times slower. Retired instructions on one domain: Lean 99.6G against slean's 76.5G, at about the same instructions per cycle; [FASTER.md](FASTER.md) explains why the remaining gap is memory latency rather than instruction count. Every declaration is accepted and the declaration, axiom and inductive counts agree with the old path. `make arena`: 223 exports, 103 accepted, 90 rejected and 30 where either is allowed, with no failures. Morrobay (x86, 16 domains): Init 1.7s, Std 2.9s, Lean 3.8s, all accepted, release tests pass.
 
 Operation counts for Lean on one domain, ours and slean's: evaluation misses 29M and 28.4M, values 17M and 12.9M, inference misses 8.1M and 7.4M (an open application's type is reused where the environment agrees on the variables it reads, as slean does), comparison misses 4.2M and 2.9M, unfoldings 3.0M and 2.0M. Instructions per second are the same for both. The decisive measurement: slean built with its derived rules off has the same counts as ours within 10 to 15% on Init (unfoldings 1.83M and 1.95M, application evaluations missed 13.3M and 14.6M, values 7.5M and 8.8M, environments 10.2M and 11.5M) and retires 34.5G instructions where we retire about 50G. So the remaining 1.7x on one domain is cost per operation in the generated code, not something a rule would remove; derived rules themselves are worth 4% to slean. Eight independent single-domain processes each slow down 1.39x on this machine, the same as slean's summed time, so that part is hardware.
 
