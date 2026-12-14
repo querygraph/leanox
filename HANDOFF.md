@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Native pure #eval and slean output
+
+e9a49f9 passed dune runtest --profile release and python3 test/eval_command.py _build/default/bin/main.exe --oracle. The entry module emits ordered results after checking. Temporary declarations are checked in their dependency layer and discarded. The data renderer uses whnf and host word size for the evaluation of USize. No kernel change. General Repr, IO, MetaM and nested formatting remain incomplete.
+
+sh tools/check_big_nat.sh matched all stdout bytes on the unchanged compiler/big_nat_literals.lean from the pinned slean checkout on one and four domains. This uses a generated expanded Init environment with 1582 declarations including fixture code and two axioms. Keep it distinct from the default probe.
+
+The unchanged default probe with --oracle still gives 450 diagnostics and two reference rejections. 139 of the original 257 #eval first blockers now report missing Lean. Supplying -I "$(lean --print-prefix)/lib/lean" for meta/whnf_nat_value.lean got past import and show syntax, then reported an expected type is required at line 8. Next prioritize imported environment reuse across probes, metaprogram elaboration, diagnostic matching and further external Arena suites. No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Cedar passes at default fuel
 
 8739c58 cleared all four failures by comparing arithmetic arguments early and exposing matching heads through definition and let reduction. No new primitive or budget change. Standard Lean and the binary checker accepted the balancedResidue regression in test/data/Imported.lean. Before reducing outer lets in the comparison, this regression exhausted fuel.
