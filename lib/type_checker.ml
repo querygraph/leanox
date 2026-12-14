@@ -307,6 +307,28 @@ and reduce_head c e finish =
                     (match spine (whnf c fin) with
                      | {node=Const ("Fin.mk",_);_},[_;i;_] -> index xs i (fun x -> resume x rest)
                      | _ -> unfold ())
+                (* Count only an exposed, complete spine. Preserve the
+                   original equations when a tail or index is stuck. *)
+                | "List.length",[_;xs] ->
+                    let rec count n xs =
+                      match spine (whnf c xs) with
+                      | {node=Const ("List.nil",_);_},[_] -> nat c (Z.of_int n)
+                      | {node=Const ("List.cons",_);_},[_;_;tail] ->
+                          tick c;
+                          count (n+1) tail
+                      | _ -> unfold ()
+                    in count 0 xs
+                | "List.set",[ty;xs;i;value] ->
+                    (match spine (whnf c xs) with
+                     | {node=Const ("List.nil",_);_},[_] -> finish xs
+                     | ({node=Const ("List.cons",_);_} as cons),[_;x;tail] ->
+                         (match (whnf c i).node with
+                          | Nat n when Z.equal n Z.zero -> resume cons [ty;value;tail]
+                          | Nat n when Z.sign n > 0 ->
+                              let rest = apps c.a h [ty;tail;nat c (Z.pred n);value] in
+                              resume cons [ty;x;rest]
+                          | _ -> unfold ())
+                     | _ -> unfold ())
                 | "List.concat",[ty;xs;last] ->
                     let cons x tail = resume (mk c (Const ("List.cons",us))) [ty;x;tail] in
                     (match spine (whnf c xs) with
@@ -525,7 +547,13 @@ and defeq c a b =
         | Const (s,us),Const (t,vs) -> s = t && List.equal Level.equal us vs
         | Proj (s,i,x),Proj (t,j,y) -> s = t && i = j && eq x y
         | _ -> false
-      in heads && List.equal eq xs ys
+      in
+      (* The final argument selects the branch. A mismatch there can
+         spare us comparing two entire suspended loop bodies. *)
+      heads && (match f.node,xs,ys with
+        | Const ("Bool.rec",_),[m;a;b;x],[n;d;e;y] ->
+            eq x y && eq m n && eq a d && eq b e
+        | _ -> List.equal eq xs ys)
     in
     let eta_struct a b =
       let h,args = spine a in

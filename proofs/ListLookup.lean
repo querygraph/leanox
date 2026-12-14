@@ -15,6 +15,18 @@ theorem lookup_prefix {α : Type u} [Inhabited α] (prefixCells : List α)
     exact ⟨ih.1, ih.2.1, fun h => ih.2.2.1 (Nat.le_of_succ_le_succ h),
       congrArg (List.cons a) ih.2.2.2⟩
 
+/-- A write at the end of a known prefix changes just that cell.
+    Writing beyond a complete list leaves the list unchanged. -/
+theorem update_prefix {α : Type u} (xs : List α) (x y : α) (tail : List α) (n : Nat) :
+    (xs ++ x :: tail).set xs.length y = xs ++ y :: tail ∧
+    xs.set (n + xs.length) y = xs ∧
+    (xs ++ tail).length = tail.length + xs.length := by
+  induction xs with
+  | nil => exact ⟨rfl, rfl, rfl⟩
+  | cons a xs ih =>
+    exact ⟨congrArg (List.cons a) ih.1, congrArg (List.cons a) ih.2.1,
+      congrArg Nat.succ ih.2.2⟩
+
 /-- Exercise the full path from a string literal to an indexed digit. -/
 private def digits (s : String) : List Nat :=
   s.toList.filterMap fun c =>

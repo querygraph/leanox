@@ -42,6 +42,7 @@ let roots = List.map fst operations @ [
   "Char"; "Char.ofNat"; "String"; "String.ofList"; "String.ofByteArray";
   "Lean.Name"; "Lean.Name.anonymous"; "Lean.Name.str"; "Lean.Name.num";
   "List"; "List.nil"; "List.cons"; "List.get!Internal"; "List.get"; "List.concat"; "List.get?Internal";
+  "List.length"; "List.set";
   "Array"; "Array.mk"; "Prod"; "Prod.mk"
 ]
 

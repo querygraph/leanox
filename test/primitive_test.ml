@@ -151,6 +151,24 @@ let () =
   check_result (get (pair (lit 1) (lit 2)) zero) nat (lit 1);
   require (not (eq (get xs u) (lit 7))) "symbolic list index";
   require (not (eq (get xs (lit 2)) (lit 9))) "past end of list";
+  let length xs = poly "List.length" [xs] in
+  let set xs i = poly "List.set" [xs;i;lit 4] in
+  check_result (length xs) nat (lit 2);
+  check_result (length (poly "List.nil" [])) nat zero;
+  require (eq (set xs zero) (pair (lit 4) (lit 9))) "update first";
+  require (eq (set xs (lit 1)) (pair (lit 7) (lit 4))) "update second";
+  require (eq (set xs (lit 2)) xs) "past end update";
+  require (not (eq (set xs u) xs)) "symbolic update";
+  let tail = fresh c.a (poly "List" []) in
+  require (eq (length (cons u tail)) (add (length tail) (lit 1))) "open list length";
+  let bool = mk (Const ("Bool",[])) in
+  let guard = fresh c.a bool and other = fresh c.a bool in
+  let branch x y z = apps c.a (mk (Const ("Bool.rec",[Succ Zero])))
+      [mk (Lam (bool,bool));x;y;z] in
+  let t = mk (Const ("Bool.true",[])) and f = mk (Const ("Bool.false",[])) in
+  require (not (eq (branch f t guard) (branch f t other))) "different guards";
+  require (not (eq (branch f t guard) (branch f f guard))) "different branches";
+  require (eq (branch f t t) (branch t f f)) "different guards with equal values";
   let appended = poly "List.concat" [xs;lit 11] in
   let optional xs n = poly "List.get?Internal" [xs;lit n] in
   require (eq (optional appended 2) (poly "Option.some" [lit 11])) "appended value";
