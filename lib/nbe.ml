@@ -35,6 +35,9 @@ let core_memo = 4 and whnf_memo = 5 and type_memo = 6 and unfold_memo = 7
 
 let ( .%() ) = Ints.get and ( .%()<- ) = Ints.set
 
+(* Slots in the table of closed terms met lately, less one. *)
+let front_mask = (1 lsl 15) - 1
+
 (* A budget that is not counted down. *)
 let unlimited = 0x3FFFFFFF
 
@@ -82,6 +85,7 @@ type worker = {
   evals : Memo_cache.t;
   infers : Memo_cache.t;
   equal : Int_table.t;
+  front : Ints.t;               (* three words: closed term, substitution, value *)
   closed : Int_table.t;         (* the value of a closed term, by term and substitution *)
   collapsed : Int_table.t;      (* full runs that became frames *)
   seen_in : Memo_cache.t;       (* open applications: the environment last checked in *)
@@ -130,7 +134,7 @@ let create ?(crowded=false) store = {
   evals = Memo_cache.create (if crowded then 14 else 16);
   infers = Memo_cache.create (if crowded then 13 else 15);
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
-  seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12;
+  seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
   masks = Int_table.create 10; collapsed = Int_table.create 8;
   stack = Ints.make 1024 0;
   limit = 0; mode = S.safe; scope = 0; params = [||];
@@ -145,7 +149,7 @@ let reset w =
   Memo_cache.clear w.level_memo;
   Memo_cache.clear w.evals; Memo_cache.clear w.infers; Memo_cache.clear w.trims;
   Memo_cache.clear w.seen_in; Memo_cache.clear w.seen_ty;
-  Ints.fill w.vtab 0; Ints.fill w.etab 0;
+  Ints.fill w.vtab 0; Ints.fill w.etab 0; Ints.fill w.front (-1);
   Dynarray.clear w.bigs; Hashtbl.reset w.big_ids;
   Dynarray.clear w.strs; Hashtbl.reset w.str_ids
 
@@ -707,48 +711,65 @@ let proj w s i v =
 
 let rec eval w t env sub =
   let h = node w t 0 in
-  let env = if h lsr S.range_shift = 0 then 0 else env in
-  let sub = if h land 16 = 0 then 0 else sub in
   let k = h land 15 in
-  if k = S.bound then lookup w env (node w t 1)
-  else if (count w evals; k = S.lam) then closure w vlam t (trim w env (h lsr S.range_shift) (node w t 4)) sub
+  if k = S.bound then lookup w env (node w t 1) else begin
+    count w evals;
+    let sub = if h land 16 = 0 then 0 else sub in
+    if h lsr S.range_shift = 0 then begin
+      (* A closed term has one value in a session. A table indexed by
+         the term's low bits answers for the ones met lately, constants
+         and closures included, without hashing. *)
+      let front = w.front and p = 3 * (t land front_mask) in
+      if Ints.get front p = t && Ints.get front (p+1) = sub then Ints.get front (p+2)
+      else begin
+        let r =
+          if k = S.app || k = S.let_ || k = S.proj then begin
+            (* Applications are kept exactly behind it. *)
+            let r = Int_table.find w.closed t sub 0 in
+            if r >= 0 then r else begin
+              let r = eval_node w t h k 0 sub in
+              Int_table.add w.closed t sub 0 r; r
+            end
+          end else eval_node w t h k 0 sub in
+        Ints.set front p t; Ints.set front (p+1) sub; Ints.set front (p+2) r; r
+      end
+    end
+    else if k = S.app || k = S.let_ || k = S.proj then begin
+      (* An open term has the lossy cache alone. *)
+      let r = Memo_cache.find w.evals t env sub in
+      if r >= 0 then r else begin
+        let r = eval_node w t h k env sub in
+        Memo_cache.add w.evals t env sub r; r
+      end
+    end
+    else eval_node w t h k env sub
+  end
+
+and eval_node w t h k env sub =
+  if k = S.lam then closure w vlam t (trim w env (h lsr S.range_shift) (node w t 4)) sub
   else if k = S.pi then closure w vpi t (trim w env (h lsr S.range_shift) (node w t 4)) sub
   else if k = S.const then mk_const w (node w t 1) (sub_list w (node w t 2) sub)
   else if k = S.sort then mk_sort w (sub_level w (node w t 1) sub)
   else if k = S.nat then of_z w w.store.nats.(node w t 1)
   else if k = S.str then of_string w w.store.strs.(node w t 1)
   else begin
-    (* A closed term has one value in a session, kept exactly; the
-       lossy cache stands in front of that table and is all an open
-       term has. *)
-    let r = Memo_cache.find w.evals t env sub in
-    let r = if r < 0 && env = 0 then begin
-        let r = Int_table.find w.closed t sub 0 in
-        if r >= 0 then Memo_cache.add w.evals t 0 sub r; r
-      end else r in
-    if r >= 0 then r else begin
-      count w eval_misses;
-      let r =
-        if k = S.app then begin
-          (* Evaluate the whole spine at once. *)
-          let n = ref 1 and f = ref (node w t 1) in
-          while node w !f 0 land 15 = S.app do incr n; f := node w !f 1 done;
-          let base = reserve w !n in
-          let u = ref t in
-          for i = !n - 1 downto 0 do
-            let x = eval w (node w !u 2) env sub in
-            w.stack.%(base+i) <- x; u := node w !u 1
-          done;
-          let r = apply_from w (eval w !f env sub) base (base + !n) in
-          set_sp w (base); r
-        end else if k = S.let_ then begin
-          let v = eval w (node w t 2) env sub in
-          eval w (node w t 3) (push w env v) sub
-        end else proj w (node w t 1) (node w t 2) (eval w (node w t 3) env sub) in
-      Memo_cache.add w.evals t env sub r;
-      if env = 0 then Int_table.add w.closed t sub 0 r;
-      r
-    end
+    count w eval_misses;
+    if k = S.app then begin
+      (* Evaluate the whole spine at once. *)
+      let n = ref 1 and f = ref (node w t 1) in
+      while node w !f 0 land 15 = S.app do incr n; f := node w !f 1 done;
+      let base = reserve w !n in
+      let u = ref t in
+      for i = !n - 1 downto 0 do
+        let x = eval w (node w !u 2) env sub in
+        w.stack.%(base+i) <- x; u := node w !u 1
+      done;
+      let r = apply_from w (eval w !f env sub) base (base + !n) in
+      set_sp w (base); r
+    end else if k = S.let_ then begin
+      let v = eval w (node w t 2) env sub in
+      eval w (node w t 3) (push w env v) sub
+    end else proj w (node w t 1) (node w t 2) (eval w (node w t 3) env sub)
   end
 
 and apply w f x =
