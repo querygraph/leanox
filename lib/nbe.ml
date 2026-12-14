@@ -1618,7 +1618,15 @@ let start w ~fuel (d : S.decl) =
   set_budget w (unlimited);
   set_sp w (0); set_fuel w (min fuel unlimited); w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
 
-let closed w t = if node w t 0 lsr S.range_shift <> 0 then fail "loose bound variable"
+(* A term of the declaration must be closed and mention only what is
+   visible. Inference repeats the second test for each constant it
+   meets, but it answers from memory for a term it has seen under
+   another declaration, so the whole term is tested here. *)
+let closed w t =
+  if node w t 0 lsr S.range_shift <> 0 then fail "loose bound variable";
+  let latest = w.store.latest in
+  if Ints.length latest > 0 && Ints.get latest t >= w.limit then
+    fail "forward or recursive reference"
 
 let check w ~fuel i =
   let d = w.store.decls.(i) in
@@ -1626,7 +1634,7 @@ let check w ~fuel i =
   closed w d.ty;
   let u = ensure_sort w (infer w d.ty 0) in
   let expect v =
-    if node w v 0 lsr S.range_shift <> 0 then fail "loose bound variable";
+    closed w v;
     if not (check_arg w v 0 (eval w d.ty 0 0)) then fail "type mismatch for %s" d.name in
   match d.kind with
   | S.Thm v ->

@@ -128,6 +128,21 @@ let () =
 {"ie":4,"sort":2}
 {"axiom":{"name":2,"type":4,"levelParams":[],"isUnsafe":false}}
 |}) (fun f -> check f ["B"]);
+  (* A worker that has met a constant under a later declaration must
+     still refuse it under an earlier one. *)
+  with_input (header ^ {|{"in":3,"str":{"pre":0,"str":"C"}}
+{"def":{"name":1,"type":9,"value":3,"safety":"safe","levelParams":[]}}
+{"axiom":{"name":2,"type":9,"levelParams":[],"isUnsafe":false}}
+{"def":{"name":3,"type":9,"value":3,"safety":"safe","levelParams":[]}}
+|}) (fun f ->
+    check f ["A"];
+    let store = Store.of_env (Export.file ~jobs:1 f) in
+    let w = Nbe.create store in
+    let index name = Hashtbl.find store.ids name in
+    Nbe.check w ~fuel:1000 (index "C");
+    match Nbe.check w ~fuel:1000 (index "A") with
+    | exception Failure _ -> ()
+    | () -> failwith "forward reference accepted from memory");
   print_endline "Leanox tests passed"
 
 let () =

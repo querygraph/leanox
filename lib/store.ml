@@ -33,6 +33,10 @@ type known = {
 
 type t = {
   nodes : Ints.t;
+  (* By term, the last line on which a constant it mentions is declared.
+     Empty when the lines were derived from the mentions themselves, as
+     for a store loaded from .olean files, where a cycle fails the load. *)
+  latest : Ints.t;
   levels : int array;               (* three words: kind, two operands *)
   lists : int array array;          (* level lists *)
   nats : Z.t array;
@@ -116,6 +120,11 @@ let of_env (env : Env.t) =
         Dynarray.add_last lists (Array.of_list key); Hashtbl.add list_ids key i; i in
   ignore (level_list []);
   let nodes = buffer () and nats = Dynarray.create () and strs = Dynarray.create () in
+  let latest = buffer () in
+  let line_of name = match Hashtbl.find_opt ids name with
+    | Some i -> (Iarray.get env.decls i).line
+    | None -> 0x3FFFFFFF in
+  let nat_line = line_of "Nat" and string_line = line_of "String" in
   let seen = Ids.create 65536 in
   let support i = nodes.data.%(width*i+4) in
   let mark i = nodes.data.%(width*i) <- nodes.data.%(width*i) lor shared in
@@ -123,10 +132,13 @@ let of_env (env : Env.t) =
     match Ids.find_opt seen e.id with
     | Some i -> mark i; i
     | None ->
+        let last i = latest.data.%(i) in
+        let late = ref 0 in
+        let term e = let i = term e in late := Stdlib.max !late (last i); i in
         let k,a,b,c,m = match e.node with
           | Bound i -> bound,i,0,0,(if i >= 30 then beyond else 1 lsl i)
           | Sort u -> sort,level u,0,0,0
-          | Const (s,us) -> const,constant s,level_list us,0,0
+          | Const (s,us) -> late := line_of s; const,constant s,level_list us,0,0
           | App (f,x) -> let f = term f in let x = term x in app,f,x,0,support f lor support x
           | Lam (d,body) ->
               let d = term d in let body = term body in
@@ -137,12 +149,13 @@ let of_env (env : Env.t) =
           | Let (ty,v,body) ->
               let ty = term ty in let v = term v in let body = term body in
               let_,ty,v,body,support ty lor support v lor under (support body)
-          | Nat n -> Dynarray.add_last nats n; nat,Dynarray.length nats - 1,0,0,0
-          | Str s -> Dynarray.add_last strs s; str,Dynarray.length strs - 1,0,0,0
-          | Proj (s,i,x) -> let x = term x in proj,constant s,i,x,support x
+          | Nat n -> late := nat_line; Dynarray.add_last nats n; nat,Dynarray.length nats - 1,0,0,0
+          | Str s -> late := string_line; Dynarray.add_last strs s; str,Dynarray.length strs - 1,0,0,0
+          | Proj (s,i,x) -> let x = term x in late := Stdlib.max !late (line_of s); proj,constant s,i,x,support x
           | Local _ -> failwith "local constant in a declaration" in
         let i = nodes.len / width in
         push5 nodes (k lor (if e.poly then 16 else 0) lor (e.loose lsl range_shift)) a b c m;
+        push latest (Stdlib.min !late 0x3FFFFFFF);
         Ids.add seen e.id i; i in
   let scopes = Hashtbl.create 64 in
   let decls = Array.init count (fun i ->
@@ -180,7 +193,7 @@ let of_env (env : Env.t) =
           Quot (match d.name with
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind; line = d.line }) in
-  { nodes = Ints.sub nodes.data nodes.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
+  { nodes = Ints.sub nodes.data nodes.len; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
     lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
     params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
     ops = operations decls; known = known constant }
