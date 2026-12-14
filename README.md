@@ -563,6 +563,24 @@ leanchecker --from-export _build/lean.ndjson
 
 See [measurements](BENCHMARKS.md) and [implementation notes](ARCHITECTURE.md). The template revision is [slean b88a41d](https://github.com/vjeux/slean/tree/b88a41db64449c185dfcbd6ad9344b8466340dfc). See [NOTICE](NOTICE) for source and fixture attribution.
 
+### Probing the slean frontend fixtures
+
+Run this on a trusted checkout. The optional `--oracle` invokes standard Lean on
+sources accepted by the native frontend and can execute code in the fixtures.
+
+```sh
+git clone https://github.com/vjeux/slean _ref/slean
+git -C _ref/slean checkout b88a41db64449c185dfcbd6ad9344b8466340dfc
+python3 tools/probe_slean.py _ref/slean _build/default/bin/main.exe -j 3 --oracle > _build/slean-probe.jsonl
+```
+
+At LeanOx `759cb20`, 450 of 452 unchanged files produced native diagnostics.
+For 257 the first diagnostic pointed at a line containing `#eval`. The two
+accepted files tested Verso docstrings with invalid embedded code. Standard
+Lean rejected both. Some fixtures deliberately trigger diagnostics, so these
+counts measure where parsing and elaboration stop. Checking expected messages
+and evaluation output remains separate work.
+
 ### Lean Kernel Arena
 
 Development commit 68cf481 passed all 226 small and core exports and [all 46 performance exports](BENCHMARKS.md#finite-decisions) at the default kernel step budget. These figures cover the pinned suites below. The published alpha predates the performance work.

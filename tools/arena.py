@@ -80,6 +80,7 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("checker", type=Path)
     parser.add_argument("-j", "--jobs", type=int, default=4)
+    parser.add_argument("--fuel", type=int, help="override kernel steps per declaration")
     parser.add_argument("--suite", action="append", choices=[
         "small", "core", "perf", *CORE, "mathlib", "cedar", "con-leche",
         "cslib", "navier-stokes-euler", "reachability"])
@@ -87,6 +88,12 @@ def main():
     if args.jobs < 1:
         parser.error("jobs must be positive")
     root, checker = args.root, args.checker
+    command = [checker, "check", "-j", str(args.jobs)]
+    if args.fuel is not None:
+        if args.fuel < 1:
+            parser.error("fuel must be positive")
+        command.extend(["--fuel", str(args.fuel)])
+        print(f"Kernel budget per declaration = {args.fuel} steps", flush=True)
     counts = Counter()
     failed = 0
     for path, expected, timeout in fixtures(root, args.suite or ["small"]):
@@ -97,7 +104,7 @@ def main():
             continue
         start = time.monotonic()
         try:
-            result = subprocess.run([checker, "check", "-j", str(args.jobs), path],
+            result = subprocess.run([*command, path],
                                     capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             print(f"TIMEOUT {name}")
