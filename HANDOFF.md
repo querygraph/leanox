@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · importModules runs
+
+With compacted regions read in place, Lean's own `importModules` runs on the IR runtime unchanged: `Init.Prelude` (2,352 constants), `Init` (66,150 constants, 668 modules) and `Lean` (212,552 constants, 2,419 modules) give the same constants, types and module counts as Lean. Time: `Lean` 9.4 s of evaluation, 95 M steps, 1.5 GB RSS; Lean's whole `lean R.lean` run takes 2.0 s. Probe gains `imported` (import `Init.Prelude`, the n-th constant by name with its type and module index), equal to Lean. Next: the kernel bridge (`Kernel.Environment.addDeclCore`) and `runFrontend`.
+
 ## 2026-12-14 · Compacted regions read in place
 
 Decision recorded in GOAL.md (user, 2026-12-14): run Lean's own compiled front end on the LeanOx runtime with LeanOx's kernel.
