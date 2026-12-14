@@ -1980,14 +1980,48 @@ let elim_name params =
     if List.mem p params then choose (i+1) else p in
   choose 0
 
+(* Whether a value mentions a free variable outside [allowed], looking
+   through applications, projections and closures' environments. *)
+let foreign_locals w allowed v =
+  let seen = Hashtbl.create 16 in
+  let rec value v =
+    is_open w v && not (Hashtbl.mem seen v) && begin
+      Hashtbl.add seen v ();
+      let t = tag w v in
+      if t = vfvar then not (Array.exists (( = ) v) allowed)
+      else if t = vapp then begin
+        value (va w v) || begin
+          let found = ref false and i = ref 0 in
+          while not !found && !i < vc w v do found := value (arg w v !i); incr i done;
+          !found
+        end
+      end
+      else if t = vproj then value (vc w v)
+      else if t = vlam || t = vpi || t = vpit then begin
+        let range = node w (va w v) 0 lsr S.range_shift and env = vb w v in
+        let found = ref false and i = ref 0 in
+        while not !found && !i < range do
+          let x = lookup w env !i in
+          if tag w x <> vdummy && value x then found := true;
+          incr i
+        done;
+        !found
+      end
+      else false
+    end in
+  value v
+
+type family = { owner : int; levels : int; arguments : int array; findices : int array;
+                universe : int; rec_name : string }
+
 let check_recursors w ~fuel i =
   let decls = w.store.decls in
   let d = decls.(i) in
   let all = match d.kind with S.Rec r -> r.all | _ -> invalid_arg "Nbe.check_recursors" in
   start w ~fuel d;
   w.limit <- d.line + 1;
-  let m = Array.length all in
-  if m = 0 then fail "recursor of no inductive type";
+  let members = Array.length all in
+  if members = 0 then fail "recursor of no inductive type";
   let main = decls.(all.(0)) in
   let np = match main.kind with S.Induct k -> k.params | _ -> fail "expected an inductive type" in
   let opened = Dynarray.create () in
@@ -1996,51 +2030,105 @@ let check_recursors w ~fuel i =
   let mentions v = mentions_block w d.line v in
   let ps,_ = binders w (eval w main.ty 0 0) np in
   keep ps;
-  let family c =
-    let rec find j = if j = m then -1 else if all.(j) = c then j else find (j+1) in find 0 in
-  (* Each member, its indices and universe. *)
-  let indices = Array.make m [||] and universes = Array.make m 0 in
-  Array.iteri (fun j c ->
-    let dj = decls.(c) in
-    let nidx = match dj.kind with
-      | S.Induct k when dj.line = d.line && k.params = np && k.all = all && dj.params = main.params ->
-          if k.nested <> 0 then raise Nested; k.indices
-      | _ -> fail "incorrect inductive metadata for %s" dj.name in
-    let ty = ref (eval w dj.ty 0 0) in
-    Array.iter (fun x -> ty := applied w !ty x) ps;
+  let member c = Array.exists (( = ) c) all in
+  let families = Dynarray.create () in
+  (* A family: an inductive type at levels, applied to arguments for its
+     parameters. Its indices are opened and its sort is read. *)
+  let add owner levels arguments rec_name =
+    let od = decls.(owner) in
+    let nidx,npar = match od.kind with
+      | S.Induct k -> k.indices,k.params
+      | _ -> fail "expected an inductive type" in
+    if npar <> Array.length arguments then fail "bad inductive arity: %s" od.name;
+    let ty = ref (const_type w owner levels) in
+    Array.iter (fun x -> ty := applied w !ty x) arguments;
     let is,rest = binders w !ty nidx in
     keep is;
-    indices.(j) <- is; universes.(j) <- ensure_sort w rest) all;
-  let universe = universes.(0) in
-  Array.iteri (fun j u ->
-    if not (level_eq w u universe) then fail "mutual universe mismatch for %s" decls.(all.(j)).name) universes;
-  (* An application of a member to the block's own parameters: its
-     family and indices. Anything else that mentions the block is a
-     nested occurrence. *)
+    Dynarray.add_last families
+      { owner; levels; arguments; findices = is; universe = ensure_sort w rest; rec_name } in
+  Array.iter (fun c ->
+    let dc = decls.(c) in
+    (match dc.kind with
+     | S.Induct k when dc.line = d.line && k.params = np && k.all = all && dc.params = main.params -> ()
+     | _ -> fail "incorrect inductive metadata for %s" dc.name);
+    add c own ps (dc.name ^ ".rec")) all;
+  let universe = (Dynarray.get families 0).universe in
+  (* Member occurrences take the block's own levels and parameters. *)
+  let rec uniform v =
+    if mentions v then begin
+      let t = tag w v in
+      if t = vapp then begin
+        let head = va w v in
+        if tag w head = vconst && member (va w head) then begin
+          if not (list_eq w (vb w head) own) then fail "nonuniform universe levels";
+          if vc w v < np then fail "nonuniform parameters";
+          for j = 0 to np - 1 do if arg w v j <> ps.(j) then fail "nonuniform parameters" done;
+          for j = np to vc w v - 1 do uniform (arg w v j) done
+        end else begin
+          uniform head;
+          for j = 0 to vc w v - 1 do uniform (arg w v j) done
+        end
+      end
+      (* Under a binder the occurrences are in terms: left to the
+         substitution checker. *)
+      else if t = vlam || t = vpi || t = vpit then raise Nested
+      else if t = vproj then uniform (vc w v)
+    end in
+  (* An occurrence of the block: its family, created for a nested
+     occurrence the first time it is met, and its indices. *)
   let resolve v =
     let head = if tag w v = vapp then va w v else v in
     let n = if tag w v = vapp then vc w v else 0 in
     if tag w head <> vconst then fail "invalid recursive occurrence";
-    let t = family (va w head) in
-    if t < 0 then raise Nested;
-    if not (list_eq w (vb w head) own) then fail "nonuniform universe levels";
-    let nidx = Array.length indices.(t) in
-    if n <> np + nidx then fail "invalid recursive occurrence";
-    for j = 0 to np - 1 do if arg w v j <> ps.(j) then fail "nonuniform parameters" done;
-    let idx = Array.init nidx (fun j -> arg w v (np + j)) in
+    let owner = va w head and levels = vb w head in
+    let od = decls.(owner) in
+    let npar,nidx,block = match od.kind with
+      | S.Induct k -> k.params,k.indices,k.all
+      | _ -> fail "invalid recursive occurrence" in
+    if n <> npar + nidx then fail "invalid recursive occurrence";
+    let arguments = Array.init npar (fun j -> arg w v j) in
+    let idx = Array.init nidx (fun j -> arg w v (npar + j)) in
     if Array.exists mentions idx then fail "recursive occurrence in an index";
+    let find () =
+      let r = ref (-1) in
+      Dynarray.iteri (fun j (f : family) ->
+        if !r < 0 && f.owner = owner && list_eq w f.levels levels
+           && Array.length f.arguments = npar
+           && Array.for_all2 (fun a b -> a = b) f.arguments arguments then r := j) families;
+      !r in
+    let t = find () in
+    let t =
+      if t >= 0 then t
+      else begin
+        if member owner then fail "nonuniform parameters";
+        if od.line >= d.line || not (Array.exists mentions arguments) then
+          fail "invalid recursive application of %s" od.name;
+        if Array.exists (foreign_locals w ps) arguments then
+          fail "nested parameters depend on local fields of %s" main.name;
+        Array.iter uniform arguments;
+        Array.iter (fun nested ->
+          let k = Dynarray.length families - members + 1 in
+          add nested levels arguments (Printf.sprintf "%s.rec_%d" main.name k)) block;
+        let t = find () in
+        if t < 0 then fail "missing family %s" od.name;
+        t
+      end in
     t,idx in
   let recursive = ref false and reflexive = ref false in
   let cases = Dynarray.create () in
-  Array.iteri (fun j c ->
-    let ctors = match decls.(c).kind with S.Induct k -> k.ctors | _ -> [||] in
+  let j = ref 0 in
+  while !j < Dynarray.length families do
+    let f = Dynarray.get families !j in
+    if not (level_eq w f.universe universe) then
+      fail "mutual universe mismatch for %s" decls.(f.owner).name;
+    let ctors = match decls.(f.owner).kind with S.Induct k -> k.ctors | _ -> [||] in
     Array.iteri (fun index ctor ->
       let dc = decls.(ctor) in
       let nf = match dc.kind with
-        | S.Ctor k when k.index = index && k.parent = c -> k.fields
+        | S.Ctor k when k.index = index && k.parent = f.owner -> k.fields
         | _ -> fail "wrong constructor metadata for %s" dc.name in
-      let ty = ref (eval w dc.ty 0 0) in
-      Array.iter (fun x -> ty := applied w !ty x) ps;
+      let ty = ref (const_type w ctor f.levels) in
+      Array.iter (fun x -> ty := applied w !ty x) f.arguments;
       let fs,res = binders w !ty nf in
       keep fs;
       let recs = List.filter_map (fun x ->
@@ -2064,16 +2152,24 @@ let check_recursors w ~fuel i =
           if Array.exists (fun h -> mentions (type_of w h)) hyps then
             fail "negative occurrence in %s" dc.name;
           if not (mentions res) then None else begin
+            uniform res;
             let target,rindices = resolve res in
             Some { field = x; hyps; target; rindices }
           end
         end) (Array.to_list fs) in
-      let t,result = resolve (whnf w res) in
-      if t <> j then fail "bad result for %s" dc.name;
-      Dynarray.add_last cases { family = j; ctor; fields = fs; result; recursive = recs }) ctors) all;
+      let res = whnf w res in
+      uniform res;
+      let t,result = resolve res in
+      if t <> !j then fail "bad result for %s" dc.name;
+      Dynarray.add_last cases { family = !j; ctor; fields = fs; result; recursive = recs }) ctors;
+    incr j
+  done;
+  let fams = Dynarray.to_array families in
+  let m = Array.length fams in
+  let nested = m - members in
   let cases = Dynarray.to_array cases in
   Array.iter (fun c -> match decls.(c).kind with
-    | S.Induct k when k.recursive = !recursive && k.reflexive = !reflexive -> ()
+    | S.Induct k when k.recursive = !recursive && k.reflexive = !reflexive && k.nested = nested -> ()
     | _ -> fail "incorrect inductive metadata for %s" decls.(c).name) all;
   let large =
     positive w universe
@@ -2092,16 +2188,21 @@ let check_recursors w ~fuel i =
   let nminors = Array.length cases in
   let motives = Array.make m 0 and minors = Array.make nminors 0 in
   let elim = ref 0 in
-  let major_type j = apps w (mk_const w all.(j) own) (Array.append ps indices.(j)) in
+  let major_type j =
+    let f = fams.(j) in
+    apps w (mk_const w f.owner f.levels) (Array.append f.arguments f.findices) in
+  let recursor j =
+    match Hashtbl.find_opt w.store.ids fams.(j).rec_name with
+    | Some x -> x | None -> fail "missing recursor %s" fams.(j).rec_name in
   (* One recursor of the block: type, metadata and rules. *)
   let check_one first j =
-    let name = decls.(all.(j)).name ^ ".rec" in
-    let ri = match Hashtbl.find_opt w.store.ids name with
-      | Some x -> x | None -> fail "missing recursor %s" name in
+    let f = fams.(j) in
+    let name = f.rec_name in
+    let ri = recursor j in
     let rd = decls.(ri) in
     let rules = match rd.kind with
       | S.Rec rr ->
-          if rr.params <> np || rr.indices <> Array.length indices.(j) || rr.k <> kflag
+          if rr.params <> np || rr.indices <> Array.length f.findices || rr.k <> kflag
              || rr.motives <> m || rr.minors <> nminors || rr.prefix <> np + m + nminors
              || rr.all <> all then fail "incorrect recursor metadata for %s" name;
           rr.rules
@@ -2113,23 +2214,23 @@ let check_recursors w ~fuel i =
     let rec_levels = own_levels w rd in
     let t = ref (eval w rd.ty 0 0) in
     Array.iter (fun x -> t := applied w !t x) ps;
-    (* Motives: a function of a member's indices and an element to a sort. *)
-    for f = 0 to m - 1 do
+    (* Motives: a function of a family's indices and an element to a sort. *)
+    for g = 0 to m - 1 do
       if first then begin
         let p = ensure_pi w !t in
         let dom = pi_dom w p in
         let v = ref dom in
-        Array.iter (fun x -> v := applied w !v x) indices.(f);
+        Array.iter (fun x -> v := applied w !v x) fams.(g).findices;
         let q = ensure_pi w !v in
-        if not (defeq w (pi_dom w q) (major_type f)) then fail "incorrect motive in %s" name;
+        if not (defeq w (pi_dom w q) (major_type g)) then fail "incorrect motive in %s" name;
         let x = open_local w (pi_dom w q) in
         let s = whnf w (pi_apply w q x) in
         close_local w x;
         if tag w s <> vsort || not (level_eq w (va w s) !elim) then fail "incorrect motive in %s" name;
         let mv = open_local w dom in
-        Dynarray.add_last opened mv; motives.(f) <- mv;
+        Dynarray.add_last opened mv; motives.(g) <- mv;
         t := pi_apply w p mv
-      end else t := applied w !t motives.(f)
+      end else t := applied w !t motives.(g)
     done;
     (* Minor premises: one per constructor, over its fields and an
        induction hypothesis per recursive field. *)
@@ -2149,7 +2250,8 @@ let check_recursors w ~fuel i =
           if not (defeq w !u expected) then fail "incorrect minor premise in %s" name;
           let ih = open_local w e in
           v := pi_apply w q ih; ih) c.recursive in
-        let intro = apps w (mk_const w c.ctor own) (Array.append ps c.fields) in
+        let cf = fams.(c.family) in
+        let intro = apps w (mk_const w c.ctor cf.levels) (Array.append cf.arguments c.fields) in
         let goal = apps w motives.(c.family) (Array.append c.result [| intro |]) in
         if not (defeq w !v goal) then fail "incorrect minor premise in %s" name;
         List.iter (close_local w) (List.rev ihs);
@@ -2158,11 +2260,11 @@ let check_recursors w ~fuel i =
         t := pi_apply w p nv
       end else t := applied w !t minors.(ci)) cases;
     (* Indices and the major premise, then the motive applied to them. *)
-    Array.iter (fun x -> t := applied w !t x) indices.(j);
+    Array.iter (fun x -> t := applied w !t x) f.findices;
     let p = ensure_pi w !t in
     if not (defeq w (pi_dom w p) (major_type j)) then fail "incorrect major premise in %s" name;
     let x = open_local w (major_type j) in
-    let goal = apps w motives.(j) (Array.append indices.(j) [| x |]) in
+    let goal = apps w motives.(j) (Array.append f.findices [| x |]) in
     if not (defeq w (pi_apply w p x) goal) then fail "incorrect recursor type for %s" name;
     close_local w x;
     (* Rules: the minor premise applied to the fields and to the
@@ -2189,10 +2291,7 @@ let check_recursors w ~fuel i =
       List.iteri (fun q (rf : rfield) ->
         let b = ref (arg w v (nf + q)) in
         Array.iter (fun h -> b := apply w !b h) rf.hyps;
-        let target = decls.(all.(rf.target)).name ^ ".rec" in
-        let tr = match Hashtbl.find_opt w.store.ids target with
-          | Some x -> x | None -> fail "missing recursor %s" target in
-        let expected = apps w (mk_const w tr rec_levels)
+        let expected = apps w (mk_const w (recursor rf.target) rec_levels)
             (Array.concat [prefix; rf.rindices; [| apps w rf.field rf.hyps |]]) in
         if not (defeq w !b expected) then fail "incorrect recursor rules for %s" name) c.recursive)
       own_cases in
