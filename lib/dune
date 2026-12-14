@@ -1,6 +1,7 @@
 (library
  (name leanox_core)
  (modules level term env record parallel reader)
+ (ocamlopt_flags (:standard -O3))
  (libraries yojson zarith))
 
 (library

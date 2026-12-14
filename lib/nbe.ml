@@ -24,6 +24,7 @@ let small_limit = 1 lsl 30
 
 (* Beside each value: what it reduces to without unfolding, its weak
    head normal form, its type and the unfolding of its head. *)
+let bits name default = match Sys.getenv_opt name with Some b -> int_of_string b | None -> default
 let memo_width = 4
 let core_memo = 0 and whnf_memo = 1 and type_memo = 2 and unfold_memo = 3
 
@@ -63,7 +64,11 @@ type worker = {
   mutable fv_live : Bytes.t;
   mutable nfv : int;
   canon : Int_table.t;
-  opened : int Dynarray.t;
+  (* The free variables in scope, innermost last. *)
+  mutable live : int array;
+  mutable nlive : int;
+  (* Steps left to a comparison that is only being tried, or max_int. *)
+  mutable budget : int;
   bigs : Z.t Dynarray.t;
   big_ids : (Z.t,int) Hashtbl.t;
   strs : string Dynarray.t;
@@ -89,10 +94,10 @@ let create store = {
   subs = Array.make (2 * 256) 0; nsubs = 1; sub_ids = Int_table.create 8;
   level_memo = Memo_cache.create 13; level_eqs = Int_table.create 6;
   fv_ty = Array.make 256 0; fv_live = Bytes.make 256 '\000'; nfv = 0;
-  canon = Int_table.create 8; opened = Dynarray.create ();
+  canon = Int_table.create 8; live = Array.make 64 0; nlive = 0; budget = max_int;
   bigs = Dynarray.create (); big_ids = Hashtbl.create 16;
   strs = Dynarray.create (); str_ids = Hashtbl.create 16;
-  evals = Memo_cache.create 16; infers = Memo_cache.create 15; equal = Int_table.create 11;
+  evals = Memo_cache.create (bits "LEANOX_EVALS" 16); infers = Memo_cache.create (bits "LEANOX_INFERS" 15); equal = Int_table.create 11;
   stack = Array.make 1024 0; sp = 0;
   fuel = 0; limit = 0; scope = 0; params = [||];
 }
@@ -105,12 +110,18 @@ let reset w =
   Memo_cache.clear w.level_memo;
   Memo_cache.clear w.evals; Memo_cache.clear w.infers; Memo_cache.clear w.trims;
   Ints.fill w.vtab 0; Ints.fill w.etab 0;
-  Dynarray.clear w.opened; Dynarray.clear w.bigs; Hashtbl.reset w.big_ids;
+  Dynarray.clear w.bigs; Hashtbl.reset w.big_ids;
   Dynarray.clear w.strs; Hashtbl.reset w.str_ids
+
+exception Out_of_budget
 
 let tick w =
   w.fuel <- w.fuel - 1;
-  if w.fuel < 0 then fail "kernel step budget exhausted"
+  if w.fuel < 0 then fail "kernel step budget exhausted";
+  if w.budget <> max_int then begin
+    w.budget <- w.budget - 1;
+    if w.budget < 0 then raise_notrace Out_of_budget
+  end
 
 let grow a n fill =
   let b = Array.make (2 * Array.length a + n) fill in
@@ -537,9 +548,41 @@ let open_local w ty =
     end else if Bytes.get w.fv_live (va w v) <> '\000' then pick (k+1) else v in
   let v = pick 0 in
   Bytes.set w.fv_live (va w v) '\001';
-  Dynarray.add_last w.opened (va w v);
+  if w.nlive = Array.length w.live then w.live <- grow w.live 1 0;
+  w.live.(w.nlive) <- v; w.nlive <- w.nlive + 1;
   v
-let close_local w v = Bytes.set w.fv_live (va w v) '\000'
+
+(* Scopes nest, so the variable is the innermost one. *)
+let close_local w v =
+  Bytes.set w.fv_live (va w v) '\000';
+  if w.nlive > 0 && w.live.(w.nlive - 1) = v then w.nlive <- w.nlive - 1
+  else fail "free variable closed out of order"
+
+(* Try a comparison within a number of steps: 1 yes, 0 no, -1 when the
+   steps ran out, which says nothing. An attempt that is cut short
+   leaves only finished facts behind: the tables are written when a
+   result is known. Running out of an enclosing attempt's steps ends
+   that attempt too. *)
+let attempt w steps f =
+  let outer = w.budget in
+  let mine = if steps < outer then steps else outer in
+  let depth = w.nlive and sp = w.sp in
+  w.budget <- mine;
+  match f () with
+  | r ->
+      if outer <> max_int then w.budget <- outer - (mine - w.budget) else w.budget <- max_int;
+      if r then 1 else 0
+  | exception Out_of_budget ->
+      while w.nlive > depth do
+        w.nlive <- w.nlive - 1;
+        Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
+      done;
+      w.sp <- sp;
+      if outer = max_int then (w.budget <- max_int; -1)
+      else begin
+        w.budget <- outer - mine;
+        if w.budget <= 0 then raise_notrace Out_of_budget else -1
+      end
 
 let[@inline] node w t k = Ints.get w.nodes (5*t+k)
 
@@ -982,11 +1025,66 @@ and defeq_core w a b =
   let k = w.store.known in
   if k.bool_true >= 0 && tag w b = vconst && va w b = k.bool_true && not (is_open w a)
      && whnf w a = b then true else
+  (* Two applications of one definition to arguments that agree are
+     equal whatever it unfolds to. Try that first, within a budget. *)
+  if same_head w a b && probe_args w a b then true else
   let a' = whnf_core w a and b' = whnf_core w b in
   if a' <> a || b' <> b then defeq w a' b' else
-  let ta = type_of w a in
-  if is_prop w ta then defeq w ta (type_of w b) else
+  if not (surely_data w a) && is_prop w (type_of w a) then defeq w (type_of w a) (type_of w b) else
   lazy_delta w a b
+
+and same_head w a b =
+  tag w a = vapp && tag w b = vapp && vc w a = vc w b && begin
+    let f = va w a and g = va w b in
+    tag w f = vconst && tag w g = vconst && va w f = va w g
+    && (match w.store.decls.(va w f).kind with S.Defn _ -> true | _ -> false)
+    && list_eq w (vb w f) (vb w g)
+  end
+
+(* The pair is remembered when the arguments are not found equal. *)
+and probe_args w a b =
+  let lo = min a b and hi = max a b in
+  Int_table.find w.equal lo hi 1 < 0 && begin
+    let steps = match w.store.decls.(va w (va w a)).kind with
+      | S.Defn { rank; _ } when rank < max_int -> 16384
+      | _ -> 1024 in
+    attempt w steps (fun () -> same_args w a b) = 1
+    || (Int_table.add w.equal lo hi 1 0; false)
+  end
+
+(* Whether a value is certainly not a proof, decided without its type:
+   a type former or a literal, or an application of a constant whose
+   type, past the arguments, is a sort or an application of a constant
+   that lives in a sort above Prop. *)
+and surely_data w v =
+  let t = tag w v in
+  t = vsort || t = vpi || t = vpit || t = vnat || t = vbig || t = vstr
+  || ((t = vconst || t = vapp) && begin
+    let h = head w v in
+    tag w h = vconst && begin
+      let ty = strip_pis w w.store.decls.(va w h).ty (nargs w v) in
+      ty >= 0 && begin
+        let k = node w ty 0 land 15 in
+        k = S.sort || begin
+          let f = ref ty and n = ref 0 in
+          while node w !f 0 land 15 = S.app do incr n; f := node w !f 1 done;
+          node w !f 0 land 15 = S.const && node w !f 1 >= 0 && begin
+            let s = strip_pis w w.store.decls.(node w !f 1).ty !n in
+            s >= 0 && node w s 0 land 15 = S.sort
+            && (let l = node w s 1 in l <> 0 && w.store.levels.(3*l) = S.succ)
+          end
+        end
+      end
+    end
+  end)
+
+(* The term under n Pi binders, or -1. *)
+and strip_pis w ty n =
+  let ty = ref ty and n = ref n in
+  while !n > 0 && !ty >= 0 do
+    if node w !ty 0 land 15 = S.pi then (ty := node w !ty 2; decr n) else ty := -1
+  done;
+  !ty
 
 and nat_offset w t s =
   let k = w.store.known in
@@ -1028,12 +1126,15 @@ and lazy_delta w t s =
         | 1 -> true | 0 -> false | _ -> lazy_delta w t s) in
     if ds < 0 || dt > ds then next (whnf_core w (unfold w t)) s
     else if dt < 0 || ds > dt then next t (whnf_core w (unfold w s))
-    else if tag w t = vapp && tag w s = vapp && va w (va w t) = va w (va w s)
-            && vc w t = vc w s && dt > 0 && dt < max_int
-            && list_eq w (vb w (va w t)) (vb w (va w s)) && same_args w t s
+    else if same_head w t s
+            && (if dt > 0 && dt < max_int then untried w t s && (same_args w t s || (tried w t s; false))
+                else probe_args w t s)
     then true
     else next (whnf_core w (unfold w t)) (whnf_core w (unfold w s))
   end
+
+and untried w t s = Int_table.find w.equal (min t s) (max t s) 1 < 0
+and tried w t s = Int_table.add w.equal (min t s) (max t s) 1 0
 
 and finish w t s =
   let a = tag w t and b = tag w s in
@@ -1095,13 +1196,23 @@ let rec infer w t env =
     tick w;
     let r =
       if k = S.app then begin
-        (* Check the whole spine against the Pi chain of the head's type. *)
-        let n = ref 1 and f = ref (node w t 1) in
-        while node w !f 0 land 15 = S.app do incr n; f := node w !f 1 done;
-        let base = reserve w !n in
+        (* Check the whole spine against the Pi chain of the head's type.
+           A prefix of the spine that other applications share may have
+           its type on record, and then checking starts after it. *)
+        let n = ref 1 and f = ref (node w t 1) and known = ref (-1) in
+        while !known < 0 && node w !f 0 land 15 = S.app do
+          let fh = node w !f 0 in
+          if fh land S.shared <> 0 then known := prefix_type w !f fh env;
+          if !known < 0 then begin incr n; f := node w !f 1 end
+        done;
+        let n = !n in
+        let base = reserve w (2 * n) in
         let u = ref t in
-        for i = !n - 1 downto 0 do w.stack.(base+i) <- node w !u 2; u := node w !u 1 done;
-        let r = check_args w (infer w !f env) env base (base + !n) in
+        for i = n - 1 downto 0 do
+          w.stack.(base+i) <- node w !u 2; w.stack.(base+n+i) <- !u; u := node w !u 1
+        done;
+        let head = if !known >= 0 then !known else infer w !f env in
+        let r = check_args w head env base (base + n) n in
         w.sp <- base; r
       end else if k = S.const then begin
         let n = node w t 1 in
@@ -1147,30 +1258,54 @@ let rec infer w t env =
     Memo_cache.add w.infers t env key r; r
   end
 
-(* The argument terms are in stack slots i to stop-1. *)
-and check_args w ty env i stop =
+(* The type on record for an application node, or -1. *)
+and prefix_type w t h env =
+  Memo_cache.find w.infers t (if h lsr S.range_shift = 0 then 0 else env)
+    (if h land 16 <> 0 then w.scope else 0)
+
+(* The argument terms are in stack slots i to stop-1, and the
+   application nodes that end at each of them in the slots after. *)
+and check_args w ty env i stop n =
   if i = stop then ty else begin
     let p = ensure_pi w ty in
     let x = w.stack.(i) in
     if not (defeq w (infer w x env) (pi_dom w p)) then fail "type mismatch in an application";
-    if tag w p = vpit then check_args w (pi_apply w p (eval w x env 0)) env (i+1) stop
-    else begin
+    if tag w p = vpit then begin
+      let r = pi_apply w p (eval w x env 0) in
+      record w i stop n env r;
+      check_args w r env (i+1) stop n
+    end else begin
       let body = node w (va w p) 2 in
       let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
-      check_chain w body (push w (vb w p) v) (vc w p) env (i+1) stop
+      check_chain w body (push w (vb w p) v) (vc w p) env (i+1) stop n
     end
   end
 
-and check_chain w t tenv sub env i stop =
-  if i = stop then eval w t tenv sub
+and check_chain w t tenv sub env i stop n =
+  if i < stop && node w (w.stack.(i-1+n)) 0 land S.shared <> 0 then begin
+    let r = eval w t tenv sub in
+    record w (i-1) stop n env r;
+    check_args w r env i stop n
+  end
+  else if i = stop then eval w t tenv sub
   else if node w t 0 land 15 = S.pi then begin
     let x = w.stack.(i) in
     if not (defeq w (infer w x env) (eval w (node w t 1) tenv sub)) then
       fail "type mismatch in an application";
     let body = node w t 2 in
     let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
-    check_chain w body (push w tenv v) sub env (i+1) stop
-  end else check_args w (eval w t tenv sub) env i stop
+    check_chain w body (push w tenv v) sub env (i+1) stop n
+  end else check_args w (eval w t tenv sub) env i stop n
+
+(* The spine up to argument i has type ty. *)
+and record w i stop n env ty =
+  if i + 1 < stop then begin
+    let t = w.stack.(i+n) in
+    let h = node w t 0 in
+    if h land S.shared <> 0 then
+      Memo_cache.add w.infers t (if h lsr S.range_shift = 0 then 0 else env)
+        (if h land 16 <> 0 then w.scope else 0) ty
+  end
 
 and validate w l =
   if l <> 0 then begin
@@ -1191,8 +1326,11 @@ let session = 1 lsl 17
 let check w ~fuel i =
   let d = w.store.decls.(i) in
   if w.nvals > session then reset w;
-  Dynarray.iter (fun serial -> Bytes.set w.fv_live serial '\000') w.opened;
-  Dynarray.clear w.opened;
+  while w.nlive > 0 do
+    w.nlive <- w.nlive - 1;
+    Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
+  done;
+  w.budget <- max_int;
   w.sp <- 0; w.fuel <- fuel; w.limit <- d.line; w.scope <- d.scope; w.params <- d.params;
   if node w d.ty 0 lsr S.range_shift <> 0 then fail "loose bound variable";
   let u = ensure_sort w (infer w d.ty 0) in

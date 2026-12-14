@@ -132,10 +132,13 @@ let run_store ~jobs ~fuel (store : Store.t) =
     | Stack_overflow -> Some "kernel stack exhausted"
     | Not_found -> Some "invalid substitution" in
   let n = Array.length store.order in
+  (* A worker takes a run of neighbours. They come from the same module
+     and share most of what they mention, so its session stays warm. *)
+  let grain = 64 in
   match slowest with
-  | None -> Parallel.init ~jobs ~grain:1 n (fun i -> check store.order.(i))
+  | None -> Parallel.init ~jobs ~grain n (fun i -> check store.order.(i))
   | Some count ->
-      let timed = Parallel.init ~jobs ~grain:1 n (fun i ->
+      let timed = Parallel.init ~jobs ~grain n (fun i ->
         let start = Unix.gettimeofday () in
         let v = check store.order.(i) in
         v,Unix.gettimeofday () -. start) in
@@ -143,6 +146,11 @@ let run_store ~jobs ~fuel (store : Store.t) =
       let ranked = List.sort (fun (a,_) (b,_) -> compare b a)
           (List.mapi (fun i (_,t) -> t,store.decls.(store.order.(i)).name) (Iarray.to_list timed)) in
       Printf.eprintf "kernel time summed over declarations: %.2fs\n" total;
+      let old_path = ref 0. in
+      Iarray.iteri (fun i (_,t) -> match store.decls.(store.order.(i)).kind with
+        | Store.Axiom | Defn _ | Thm _ | Opaque _ -> ()
+        | _ -> old_path := !old_path +. t) timed;
+      Printf.eprintf "of which inductive blocks and quotients: %.2fs\n" !old_path;
       List.iteri (fun i (t,name) -> if i < count then Printf.eprintf "%8.3fs  %s\n" t name) ranked;
       Iarray.map fst timed
 
