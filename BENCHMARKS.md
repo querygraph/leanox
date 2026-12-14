@@ -552,3 +552,9 @@ At ab40c7e, the same 46 performance exports yielded 32 accepts and three rejecti
 The new results were `unfold-before-literal-fallback` (accept) and `unfold-before-literal-bad` (reject). Both took about 0.01 seconds in the three-domain run. In a separate four-domain check, the invalid declaration failed with a type mismatch at `Eq.refl`. The valid companion includes a sum whose first element is a literal and whose tail contains the expensive term.
 
 When both sides reduce to the same base plus known natural offsets, the checker compares the offsets. It unfolds overloaded methods through their dictionaries before applying this rule. The [kernel model](proofs/Kernel.lean) proves the arithmetic implications for equal and unequal offsets. It does not establish that the executable always exposes the correct operands.
+
+## Indexed list lookups
+
+At 3c4fe2e, the three-domain performance run preserved all 35 previous verdicts and accepted two additional cases. The magma-list-deep-n21 and n36 checks finished in 0.26 and 0.90 seconds respectively. Of 46 exports, 34 matched an expected accept and three matched an expected rejection. Four expected accepts and five expected rejections still exhausted the 500,000-step budget.
+
+Each checker retains the demanded prefix of its last list. Symbolic indices and missing cells fall back to the pinned Lean definition. Run `make prove-list-lookup` to check the [prefix equation](proofs/ListLookup.lean) in standard Lean and replay the export in LeanOx. The closure contains 574 declarations including propext. The equation covers successful selection. It does not verify the mutable cache implementation.

@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Indexed list lookups
+
+3c4fe2e passed release tests, make prove-list-lookup, the 226 alpha Arena exports and the 175,539-declaration Lean.olean closure. The [performance suite](BENCHMARKS.md#indexed-list-lookups) reached 37/46. Nine cases exhausted the unchanged step budget. No jobs remain active.
+
+Next profile the finite quantifier enumeration in magma-list-pair-n7 and n21. These use a constant operation despite their names. The string case uses List.get and List.concat. Track the five pending negative cases separately. The alpha tag is unchanged.
+
 ## 2026-12-13 · Shared arithmetic expressions
 
 ab40c7e passed release tests, make prove-kernel with standard Lean replay, 226 alpha Arena exports and the 175,539-declaration Lean.olean closure. The [performance suite](BENCHMARKS.md#shared-natural-number-offsets) reached 35/46. All 33 previous verdicts were preserved. Eleven cases still exhausted the step budget. No jobs remain active.
