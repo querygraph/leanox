@@ -110,3 +110,9 @@ end
             result = invoke('native', '--prelude', prelude, '-j', jobs)
             assert result.returncode == 0, result.stderr
             assert result.stdout == expected, result.stdout
+
+    path.write_text('axiom hidden : Nat\n#eval hidden + 1\n')
+    for jobs in ('1', '4'):
+        result = invoke('native', '-j', jobs)
+        assert result.returncode == 2 and not result.stdout
+        assert 'opaque constants or axioms including hidden' in result.stderr

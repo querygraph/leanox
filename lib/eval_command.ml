@@ -3,6 +3,26 @@
 open Term
 open Type_checker
 
+(* Report only constants actually reached by reduction. The names are
+   hints, not a claim that every observed dependency blocked the result.
+   Never substitute a partial worker or an extern's logical fallback. *)
+let stuck c x =
+  let result = whnf c x in
+  let observed = Ids.fold (fun _ t names ->
+    match (fst (spine t)).node with
+    | Const (name,_) ->
+        (match Env.Names.find_opt name c.env.names with
+         | Some {kind=(Opaque _ | Axiom);_} -> Env.Names.add name () names
+         | _ -> names)
+    | _ -> names) c.reduced Env.Names.empty in
+  let hint = match Env.Names.bindings observed with
+    | [] -> ""
+    | entries ->
+        let names = List.map fst (List.take 4 entries) in
+        " (reduction encountered opaque constants or axioms including " ^
+        String.concat ", " names ^ ")" in
+  fail "unsupported or stuck result%s %s" hint (show result)
+
 let run ~fuel env (d:Env.decl) =
   let c = checker ~fuel env d in
   (* The kernel must stay architecture independent. Only the evaluator
@@ -57,7 +77,7 @@ let run ~fuel env (d:Env.decl) =
         "(" ^ String.concat sep items ^ ")"
     | Const (("List.nil"|"List.cons"),_),_ -> list x
     | Const ("Array.mk",_),[_;xs] -> "#" ^ list xs
-    | _ -> fail "unsupported or stuck result %s" (show (whnf c x))
+    | _ -> stuck c x
   and list xs =
     let rec loop acc xs =
       tick c;
