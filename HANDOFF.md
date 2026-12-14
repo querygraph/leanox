@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Field certificates
+
+2bad666 passed release tests, make -j 2 prove-reductions JOBS=4, 226 alpha exports and the 175,539-declaration Lean.olean closure. [Performance coverage](BENCHMARKS.md#ordering-and-field-certificates) reached 43/46. All 20 field certificates passed. A modified first certificate was rejected. No jobs remain active. The alpha tag is unchanged.
+
+Only magma-list-pair-n7, magma-list-pair-n21 and magma-string-pair-n9 exhaust the default budget. Investigate repeated finite decisions. Keep the actual instance dictionaries in the reduction path, especially for custom DecidablePred and Ord instances. The two list pair sources use zero multiplication, which can remain stuck on a symbolic right operand.
+
 ## 2026-12-13 · All performance negatives rejected
 
 f110401 passed release tests, make -j 2 prove-reductions JOBS=4, 226 alpha exports and the 175,539-declaration Lean.olean closure. [Performance coverage](BENCHMARKS.md#boolean-guards-and-list-updates) reached 42/46. All eight expected rejections now give rejections. Four expected accepts exhaust the unchanged step budget. No jobs remain active. The alpha tag is unchanged.

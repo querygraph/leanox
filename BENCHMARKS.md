@@ -576,3 +576,9 @@ At e401208 the three-domain performance suite recorded 34 expected accepts and s
 At f110401, 34 valid and all eight invalid performance exports matched their expected verdicts. The only changes were `ite-taken-branch-bad` and `loop-unfolded-once-bad`, rejected in 0.67 and 0.17 seconds respectively with three domains. Single-domain checks confirmed type mismatches. The field cancellation and three magma pair exports still exhausted the 500,000-step budget.
 
 Comparing Boolean guards first can skip comparing suspended loop bodies when the guards differ. Ordinary reduction still handles distinct guards that select equal values. The checker also counts concrete list spines and reduces list updates one cell at a time. The [list proof](proofs/ListLookup.lean) now covers replacement after a prefix, out-of-range writes and length under append. Its combined replay checked 3,523 declarations with three axioms.
+
+## Ordering and field certificates
+
+At 2bad666, 35 expected accepts and eight expected rejections matched in the performance suite. Only the three magma pair exports exhausted the 500,000-step budget. The sole changed verdict was `grind-field-kernel-cancel`. Its 20 certificates passed in 27.47 seconds on three domains during concurrent tests. Replacing the right polynomial of the first certificate with a variable caused a type mismatch.
+
+The direct natural comparison requires the pinned standard instance and two concrete numerals. A regression test supplies a custom ordering that returns greater even on equal inputs. The [Lean equations](proofs/Ordering.lean) cover the standard comparison, ordering composition and conditional selection. Run `make prove-ordering JOBS=4` to replay 406 declarations with one axiom. This verifies the equations independently of the OxCaml implementation.
