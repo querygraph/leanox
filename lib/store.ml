@@ -1,0 +1,162 @@
+(* The frozen terms of an environment as flat integer arrays. Every
+   domain reads them without synchronization and the collector never
+   traces them. A term, level, level list or constant is an index.
+
+   A term takes five words: a head, three operands and a support mask.
+   The head packs the kind in bits 0-3, a flag in bit 4 that is set when
+   the term mentions a universe level, and above it the loose bound
+   variable range (zero for a closed term). Bit i of the support mask
+   is set when the term mentions loose bound variable i. Bit 30 stands
+   for every variable from 30 up. Every word fits in 32 bits. *)
+type rule = { ctor : int; fields : int; rhs : int }
+type kind =
+  | Axiom
+  | Defn of { value : int; rank : int }
+  | Thm of int
+  | Opaque of int
+  | Induct of { params : int; indices : int; ctors : int array; recursive : bool }
+  | Ctor of { parent : int; params : int; fields : int }
+  | Rec of { params : int; indices : int; prefix : int; k : bool; rules : rule array; major : int }
+  | Quot of int
+type decl = { name : string; params : int array; scope : int; ty : int; kind : kind; line : int }
+
+type known = {
+  nat : int; nat_zero : int; nat_succ : int; string : int; string_of_list : int;
+  char : int; char_of_nat : int; list_nil : int; list_cons : int;
+  bool_true : int; bool_false : int;
+}
+
+type t = {
+  nodes : Ints.t;
+  levels : int array;               (* three words: kind, two operands *)
+  lists : int array array;          (* level lists *)
+  nats : Z.t array;
+  strs : string array;
+  params : string array;            (* universe parameter names *)
+  decls : decl array;
+  ops : Primitive.operation option array;   (* native Nat operations by constant *)
+  known : known;
+}
+
+let bound = 0 and sort = 1 and const = 2 and app = 3 and lam = 4 and pi = 5
+and let_ = 6 and nat = 7 and str = 8 and proj = 9
+let width = 5
+let beyond = 1 lsl 30
+(* The support of a binder body seen from outside the binder. *)
+let under m = if m land beyond <> 0 then (m lsr 1) lor beyond lor (beyond lsr 1) else m lsr 1
+let zero = 0 and succ = 1 and max = 2 and imax = 3 and param = 4
+
+type buffer = { mutable data : int array; mutable len : int }
+let buffer () = { data = Array.make 1024 0; len = 0 }
+let push b x =
+  if b.len = Array.length b.data then begin
+    let data = Array.make (2 * b.len) 0 in
+    Array.blit b.data 0 data 0 b.len; b.data <- data
+  end;
+  b.data.(b.len) <- x; b.len <- b.len + 1
+
+let of_env (env : Env.t) =
+  let open Term in
+  let count = Iarray.length env.decls in
+  let ids = Hashtbl.create (2 * count) in
+  Iarray.iteri (fun i (d : Env.decl) -> Hashtbl.replace ids d.name i) env.decls;
+  let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
+  let params = Hashtbl.create 64 and param_names = Dynarray.create () in
+  let param_id s = match Hashtbl.find_opt params s with
+    | Some i -> i
+    | None ->
+        let i = Dynarray.length param_names in
+        Hashtbl.add params s i; Dynarray.add_last param_names s; i in
+  let levels = buffer () and level_ids = Hashtbl.create 256 in
+  let level_node k a b = match Hashtbl.find_opt level_ids (k,a,b) with
+    | Some i -> i
+    | None ->
+        let i = levels.len / 3 in
+        push levels k; push levels a; push levels b;
+        Hashtbl.add level_ids (k,a,b) i; i in
+  ignore (level_node zero 0 0);
+  let rec level = function
+    | Level.Zero -> 0
+    | Succ a -> level_node succ (level a) 0
+    | Max (a,b) -> let a = level a in level_node max a (level b)
+    | Imax (a,b) -> let a = level a in level_node imax a (level b)
+    | Param p -> level_node param (param_id p) 0 in
+  let lists = Dynarray.create () and list_ids = Hashtbl.create 256 in
+  let level_list us =
+    let key = List.map level us in
+    match Hashtbl.find_opt list_ids key with
+    | Some i -> i
+    | None ->
+        let i = Dynarray.length lists in
+        Dynarray.add_last lists (Array.of_list key); Hashtbl.add list_ids key i; i in
+  ignore (level_list []);
+  let nodes = buffer () and nats = Dynarray.create () and strs = Dynarray.create () in
+  let seen = Ids.create 65536 in
+  let support i = nodes.data.(width*i+4) in
+  let rec term (e : Term.t) =
+    match Ids.find_opt seen e.id with
+    | Some i -> i
+    | None ->
+        let k,a,b,c,m = match e.node with
+          | Bound i -> bound,i,0,0,(if i >= 30 then beyond else 1 lsl i)
+          | Sort u -> sort,level u,0,0,0
+          | Const (s,us) -> const,constant s,level_list us,0,0
+          | App (f,x) -> let f = term f in let x = term x in app,f,x,0,support f lor support x
+          | Lam (d,body) ->
+              let d = term d in let body = term body in
+              lam,d,body,0,support d lor under (support body)
+          | Pi (d,body) ->
+              let d = term d in let body = term body in
+              pi,d,body,0,support d lor under (support body)
+          | Let (ty,v,body) ->
+              let ty = term ty in let v = term v in let body = term body in
+              let_,ty,v,body,support ty lor support v lor under (support body)
+          | Nat n -> Dynarray.add_last nats n; nat,Dynarray.length nats - 1,0,0,0
+          | Str s -> Dynarray.add_last strs s; str,Dynarray.length strs - 1,0,0,0
+          | Proj (s,i,x) -> let x = term x in proj,constant s,i,x,support x
+          | Local _ -> failwith "local constant in a declaration" in
+        let i = nodes.len / width in
+        push nodes (k lor (if e.poly then 16 else 0) lor (e.loose lsl 5));
+        push nodes a; push nodes b; push nodes c; push nodes m;
+        Ids.add seen e.id i; i in
+  let scopes = Hashtbl.create 64 in
+  let decls = Array.init count (fun i ->
+    let d : Env.decl = Iarray.get env.decls i in
+    let params = Array.of_list (List.map param_id d.params) in
+    let scope = match Hashtbl.find_opt scopes params with
+      | Some s -> s
+      | None -> let s = Hashtbl.length scopes + 1 in Hashtbl.add scopes params s; s in
+    let ty = term d.ty in
+    let kind = match d.kind with
+      | Env.Axiom -> Axiom
+      | Definition (rank,v) -> Defn { value = term v; rank }
+      | Theorem v -> Thm (term v)
+      | Opaque v -> Opaque (term v)
+      | Inductive k ->
+          Induct { params = k.params; indices = k.indices; recursive = k.recursive;
+                   ctors = Array.of_list (List.map constant k.ctors) }
+      | Constructor k -> Ctor { parent = constant k.parent; params = k.params; fields = k.fields }
+      | Recursor r ->
+          let rules = Array.of_list (List.map (fun (x : Env.rule) ->
+            { ctor = constant x.ctor; fields = x.fields; rhs = term x.rhs }) r.rules) in
+          let major = match r.rules with
+            | [] -> -1
+            | x::_ ->
+                (match Env.Names.find_opt x.ctor env.names with
+                 | Some { kind = Constructor k; _ } -> constant k.parent
+                 | _ -> -1) in
+          Rec { params = r.params; indices = r.indices; prefix = r.prefix; k = r.k; rules; major }
+      | Quotient ->
+          Quot (match d.name with
+            | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
+    { name = d.name; params; scope; ty; kind; line = d.line }) in
+  let ops = Array.map (fun d -> Option.map snd (Primitive.binary d.name)) decls in
+  let known = {
+    nat = constant "Nat"; nat_zero = constant "Nat.zero"; nat_succ = constant "Nat.succ";
+    string = constant "String"; string_of_list = constant "String.ofList";
+    char = constant "Char"; char_of_nat = constant "Char.ofNat";
+    list_nil = constant "List.nil"; list_cons = constant "List.cons";
+    bool_true = constant "Bool.true"; bool_false = constant "Bool.false" } in
+  { nodes = Ints.of_array nodes.data nodes.len; levels = Array.sub levels.data 0 levels.len;
+    lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
+    params = Dynarray.to_array param_names; decls; ops; known }

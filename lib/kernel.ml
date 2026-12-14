@@ -25,10 +25,61 @@ let verdict ~required ~fuel env d =
   | Stack_overflow -> Some (d,"kernel stack exhausted")
   | Not_found -> Some (d,"invalid substitution")
 
+(* With LEANOX_SLOWEST=N, report the N declarations that took longest.
+   Each worker times its own declarations, so the report costs two clock
+   reads per declaration and nothing when the variable is unset. *)
+let slowest = Option.bind (Sys.getenv_opt "LEANOX_SLOWEST") int_of_string_opt
+
+(* Definitions, theorems, opaque constants and axioms go through the
+   evaluation kernel. Each domain keeps one worker, and with it what it
+   learnt from the earlier declarations it checked. Inductive blocks and
+   quotients still use the substitution checker. LEANOX_KERNEL=subst
+   selects that checker for everything. *)
+let evaluating = Sys.getenv_opt "LEANOX_KERNEL" <> Some "subst"
+let worker : Nbe.worker option Domain.DLS.key = (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> None)
+
+let verdict_in store ~required ~fuel env d i =
+  match d.kind with
+  | Theorem _ | Definition _ | Opaque _ | Axiom when evaluating ->
+      (try
+         Primitive.check required d;
+         let w = match (Domain.DLS.get [@alert "-unsafe_multidomain"]) worker with
+           | Some w when w.Nbe.store == store -> w
+           | _ -> let w = Nbe.create store in (Domain.DLS.set [@alert "-unsafe_multidomain"]) worker (Some w); w in
+         (* An evaluation step is much smaller than a substitution step. *)
+         (try Nbe.check w ~fuel:(40 * fuel) i with e -> Nbe.reset w; raise e);
+         None
+       with
+       | Failure msg | Invalid_argument msg -> Some (d,msg)
+       | Stack_overflow -> Some (d,"kernel stack exhausted")
+       | Not_found -> Some (d,"invalid substitution"))
+  | _ -> verdict ~required ~fuel env d
+
 let run ~jobs ~fuel env =
   let required = Primitive.required env in
-  Parallel.init ~jobs ~grain:1 (Iarray.length env.decls) (fun i ->
-    verdict ~required ~fuel env (Iarray.get env.decls i))
+  let verdict =
+    if not evaluating then fun ~required ~fuel env d _ -> verdict ~required ~fuel env d
+    else verdict_in (Store.of_env env) in
+  match slowest with
+  | None ->
+      Parallel.init ~jobs ~grain:1 (Iarray.length env.decls) (fun i ->
+        verdict ~required ~fuel env (Iarray.get env.decls i) i)
+  | Some count ->
+      let timed = Parallel.init ~jobs ~grain:1 (Iarray.length env.decls) (fun i ->
+        let start = Unix.gettimeofday () in
+        let v = verdict ~required ~fuel env (Iarray.get env.decls i) i in
+        v,Unix.gettimeofday () -. start) in
+      let total = Iarray.fold_left (fun acc (_,t) -> acc +. t) 0. timed in
+      let ranked = List.sort (fun (a,_) (b,_) -> compare b a)
+          (List.mapi (fun i (_,t) -> t,(Iarray.get env.decls i).name) (Iarray.to_list timed)) in
+      Printf.eprintf "kernel time summed over declarations: %.2fs\n" total;
+      let shown = ref 0. in
+      List.iteri (fun i (t,name) -> if i < count then begin
+        shown := !shown +. t;
+        Printf.eprintf "%8.3fs  %s\n" t name
+      end) ranked;
+      Printf.eprintf "these %d declarations: %.2fs (%.0f%%)\n" count !shown (100. *. !shown /. total);
+      Iarray.map fst timed
 
 (* Evaluate a closed application in the same, fully checked environment. *)
 let evaluate ~fuel env name args =

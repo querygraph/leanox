@@ -1,0 +1,21 @@
+(* Flat arrays of 32-bit integers outside the OCaml heap. The collector
+   never scans them and an element takes half the space of a word, so
+   twice as much of a worker's state stays in the processor cache. *)
+type t = (int32, Bigarray.int32_elt, Bigarray.c_layout) Bigarray.Array1.t
+
+let make n fill : t =
+  let a = Bigarray.Array1.create Bigarray.Int32 Bigarray.C_layout n in
+  Bigarray.Array1.fill a (Int32.of_int fill); a
+let[@inline] length (a : t) = Bigarray.Array1.dim a
+let[@inline] get (a : t) i = Int32.to_int (Bigarray.Array1.unsafe_get a i)
+let[@inline] set (a : t) i v = Bigarray.Array1.unsafe_set a i (Int32.of_int v)
+let fill (a : t) v = Bigarray.Array1.fill a (Int32.of_int v)
+
+(* A copy at least [extra] longer and at least twice as long. *)
+let grow (a : t) extra fill =
+  let b = make (2 * length a + extra) fill in
+  Bigarray.Array1.blit a (Bigarray.Array1.sub b 0 (length a)); b
+
+let of_array (xs : int array) n : t =
+  let a = Bigarray.Array1.create Bigarray.Int32 Bigarray.C_layout n in
+  for i = 0 to n - 1 do Bigarray.Array1.unsafe_set a i (Int32.of_int xs.(i)) done; a

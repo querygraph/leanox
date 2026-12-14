@@ -14,8 +14,8 @@ module Node_key = struct
   type t = node
   let equal a b = match a,b with
     | Bound i,Bound j | Local (i,_),Local (j,_) -> i = j
-    | Sort l,Sort r -> l = r
-    | Const (s,u),Const (t,v) -> s = t && u = v
+    | Sort l,Sort r -> l == r || l = r
+    | Const (s,u),Const (t,v) -> (s == t || String.equal s t) && (u == v || u = v)
     | Nat m,Nat n -> Z.equal m n
     | Str s,Str t -> s = t
     | App (f,x),App (g,y) | Pi (f,x),Pi (g,y) | Lam (f,x),Lam (g,y) ->
@@ -32,7 +32,6 @@ module Node_key = struct
     | Local (i,_) -> i
     | n -> Hashtbl.hash n
 end
-module Nodes = Hashtbl.Make(Node_key)
 
 (* Most keys are consecutive ids. Mix pairs before masking off the low
    bits to avoid the cost of polymorphic hashing in substitution. *)
@@ -48,9 +47,33 @@ module Ids = Hashtbl.Make(struct
   let hash i = i
 end)
 
-type arena = { mutable next : int; step : int; mutable locals : int; nodes : t Nodes.t }
+(* The scratch interning set is an open-addressing table of the terms
+   themselves. A lookup allocates nothing, and a worker empties and
+   reuses one table for every declaration it checks. *)
+type arena = {
+  mutable next : int; step : int; mutable locals : int;
+  mutable slots : t array; mutable used : int;
+}
+let vacant = { id = 0; loose = 0; top = 0; poly = false; node = Bound (-1) }
+let small_table = 256
 let arena ~shared =
-  { next = 0; step = if shared then 1 else -1; locals = 0; nodes = Nodes.create 128 }
+  { next = 0; step = if shared then 1 else -1; locals = 0;
+    slots = Array.make (if shared then 1 else small_table) vacant; used = 0 }
+
+(* Forget every scratch term. Ids restart, so nothing built before the
+   call may be used after it. A table that grew large is dropped. *)
+let recycle a =
+  if a.step > 0 then invalid_arg "recycle: shared arena";
+  a.next <- 0; a.locals <- 0;
+  if a.used > 0 then begin
+    if Array.length a.slots > 1 lsl 14 then a.slots <- Array.make small_table vacant
+    else Array.fill a.slots 0 (Array.length a.slots) vacant;
+    a.used <- 0
+  end
+
+let spread h =
+  let h = h * 0x9E3779B97F4A7C1 in
+  h lxor (h lsr 29)
 
 let allocate a node =
   if a.step > 0 && a.next > max_int - a.step then failwith "term id space exhausted";
@@ -70,13 +93,37 @@ let allocate a node =
   in
   { id = a.next; node; loose; top; poly }
 
+let grow a =
+  let old = a.slots in
+  let slots = Array.make (2 * Array.length old) vacant in
+  let mask = Array.length slots - 1 in
+  Array.iter (fun t ->
+    if t != vacant then begin
+      let i = ref (spread (Node_key.hash t.node) land mask) in
+      while Array.unsafe_get slots !i != vacant do i := (!i + 1) land mask done;
+      Array.unsafe_set slots !i t
+    end) old;
+  a.slots <- slots
+
 let make a node =
-  if a.step > 0 then allocate a node else
-  match Nodes.find_opt a.nodes node with
-  | Some t -> t
-  | None ->
+  if a.step > 0 then allocate a node else begin
+    let slots = a.slots in
+    let mask = Array.length slots - 1 in
+    let i = ref (spread (Node_key.hash node) land mask) and found = ref vacant in
+    while
+      let t = Array.unsafe_get slots !i in
+      if t == vacant then false
+      else if Node_key.equal t.node node then (found := t; false)
+      else (i := (!i + 1) land mask; true)
+    do () done;
+    if !found != vacant then !found else begin
       let t = allocate a node in
-      Nodes.add a.nodes node t; t
+      Array.unsafe_set slots !i t;
+      a.used <- a.used + 1;
+      if 2 * a.used > mask then grow a;
+      t
+    end
+  end
 
 let fresh a ty =
   a.locals <- a.locals + 1;
