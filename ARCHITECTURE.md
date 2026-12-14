@@ -350,3 +350,23 @@ For `--cases` the kernel compares applications to constructor arguments with sym
 - `make compare-olean MODULE=Lean` compares binary declarations against `leanexport` and checks argument binders independently against the Lean environment. The smaller oracle suite covers `Init.Prelude` and a freshly compiled three-part module. [Compacted region tests](test/compact_test.ml) exercise malformed inputs without Lean.
 - `make compare-extensions MODULE=Lean` compares decoded aliases, protected names, classes with output positions, structure fields and parents, global instance priorities and synthesis orders, and inline attributes with the environment loaded by [Extensions.lean](bridge/Extensions.lean). The reference program enables Lean initializers. Use only trusted modules. [Mixed project tests](test/mixed.py) exercise import order, shadowing, cache invalidation, compilation, replay and sibling isolation.
 - Further kernel work includes proving arithmetic shortcuts, conversion corner cases and connecting the Lean models to the executable algorithms. Full native elaboration, runtime and compiler coverage, complete phase and visibility checks, remaining environment extensions, persistent incremental builds and the language server remain separate substantial ports.
+
+### Reading executable Lean IR
+
+The experimental Ir_nat interpreter reads Lean 4.36 companion .ir and .ir.sig
+files using the compact object decoder. It supports a scalar subset with
+natural literals, direct calls, numeric primitives, case selection, reference
+count operations and returns. OxCaml manages storage for these immutable
+numbers. A shared instruction budget covers nested calls. Only use the tool
+with trusted artifacts and functions known to take and return natural numbers.
+It does not infer source types from erased IR or run as part of kernel checking.
+
+```sh
+dune build --profile release tools/ir_nat.exe
+_build/default/tools/ir_nat.exe "$(lean --print-prefix)/lib/lean/Lean/Data/Json/Basic.ir" \
+  _private.Lean.Data.Json.Basic.0.Lean.JsonNumber.countDigits 12345678901234567890
+```
+
+This executes the installed partial function and returns 20. Connecting IR
+to source evaluation still needs a validated argument and result convention
+and a way to select the companion for each imported declaration.
