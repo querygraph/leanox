@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Fixed arenas do not help
+
+Commits since the last entry: "Load .olean files on every core; -j sets the checking domains" (slean's -j sets only its checking threads; its loader decodes with rayon on every core; LEANOX_LOAD_JOBS overrides ours) and the rerun chart: one checking domain Init 4.67s vs slean 3.44s, Std 7.84s vs 5.73s, Lean 9.86s vs 7.83s; eight: 1.10s vs 1.09s, 1.74s vs 1.94s, 2.43s vs 2.71s.
+
+The test for the proposed rewrite of the evaluator around fixed-capacity arenas: worker arrays made immutable and preallocated (growth turned into a failure), first over Bigarrays, then with Ints as `int32_u array` so an access is one load from a pointer the compiler can keep. Lean.olean, one checking domain, kernel phase: 9.3-9.5s before, 9.7s immutable, 9.5-9.6s both. No gain: the cost is not the loads that reach the arrays. Reverted.
+
 ## 2026-12-14 · Inductive blocks in the evaluation kernel
 
 Commits "Check inductive types and constructors with the evaluation kernel", "Check the recursors of non-nested blocks ...", "Check nested blocks' recursors ...", "Check recursors nested under a binder too". Nbe.check_inductive and Nbe.check_recursors (see ARCHITECTURE.md, Recursors) replace Inductive.check and Recursor.generate on the .olean path: no recursor is generated, each declared one is walked and compared up to definitional equality. Only the four quotient signatures still use type_checker.ml there. `make arena-store` runs the Arena suites through the flat store (LEANOX_STORE=1): 223 exports, 0 failures. A probe that rejects every recursor there fails 72 tests, so the path is exercised.
