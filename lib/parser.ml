@@ -1593,7 +1593,7 @@ let helper_names value =
 (* Lean keeps auxiliaries of non-exposed public declarations private.
    A private parent already carries the module's private prefix. *)
 let helper_parent (cmd:command) =
-  if cmd.scope.public && not cmd.scope.expose && cmd.kind<>"instance" then
+  if cmd.scope.owner<>None && cmd.scope.public && not cmd.scope.expose && cmd.kind<>"instance" then
     Scope.private_name cmd.scope cmd.name
   else cmd.name
 
@@ -2028,8 +2028,6 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
         if List.exists (fun p -> List.mem p !scope.universes) cmd.params then
           failwith "duplicate universe parameter";
         let public = Option.value ~default:!scope.public cmd.visibility in
-        if owner=None && (cmd.visibility<>None || not public) then
-          failwith "visibility modifier requires module";
         if cmd.expose && cmd.kind<>"def" && cmd.kind<>"instance" then
           failwith "expose requires a definition";
         let context = {!scope with public;expose=cmd.expose || !scope.expose} in
@@ -2041,9 +2039,10 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
           failwith "macro_inline requires an exposed definition";
         let check s =
           let n = Scope.qualify context s in
-          if Hashtbl.mem declared n then failwith ("duplicate declaration " ^ n);
+          if Hashtbl.mem declared n || (not public && Env.Names.mem n env.names) then
+            failwith ("duplicate declaration " ^ n);
           Hashtbl.add declared n () in
-        if owner<>None then (match cmd.inductives with
+        (match cmd.inductives with
           | [] -> check cmd.name
           | ts -> List.iter (fun t -> check t.type_name; List.iter (fun (s,_) -> check s) t.constructors) ts);
         let qualify n =

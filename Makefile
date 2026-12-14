@@ -116,6 +116,16 @@ prove-list-lookup prove-function-square prove-ordering prove-finite: build
 	LEAN_PATH=_build/$@ "$$(lean --print-prefix)/bin/leanexport" $(PROOF) -- $(THEOREM) > _build/$@/proof.ndjson
 	_build/default/bin/main.exe check -j $(JOBS) _build/$@/proof.ndjson
 
+FINITE_ROOTS = Nat.decidableForallFin instDecidableEqFin List.all_eq_true List.getD \
+  List.instAppend Bool.eq_iff_iff Iff.mpr instDecidableNot Fin.instOfNat Nat.instNeZeroSucc \
+  inferInstance of_decide_eq_true List.mem_finRange HAppend.hAppend instHAppendOfAppend \
+  eq_true true_implies forall_congr propext
+
+.PHONY: native-finite
+native-finite: build
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude "$$(lean --print-prefix)/lib/lean/Init.olean" \
+	  $(foreach decl,$(FINITE_ROOTS),--prelude-root $(decl)) proofs/FiniteDecision.lean
+
 .PHONY: native-function-square
 native-function-square: build
 	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude "$$(lean --print-prefix)/lib/lean/Init.olean" \

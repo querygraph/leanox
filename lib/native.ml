@@ -200,6 +200,24 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
           fields (recursive_call ~receiver:v c (Option.get call) check args) rest []
         else if rest = [] then method_ expected name [] args
         else fields (method_ None name [] []) rest args in
+  let projected ?(complete=false) args n part =
+    (* Postpone the receiver's implicit arguments until
+       the argument of the implication is available. *)
+    let d = lookup c n in
+    let xs,ty = Recursor.binders c ~reduce:false d.ty in
+    (match spine ty with
+     | {node=Const ("Iff",_);_},[a;b] when xs<>[] ->
+         let us = List.map (fun p -> Level.Param p) d.params in
+         let value = Recursor.app c n us xs in
+         let field = match part with "1" -> "mp" | "2" -> "mpr" | _ -> part in
+         let fn = Recursor.app c ("Iff." ^ field) [] [a;b;value] in
+         let head = close c.a ~lambda:true xs fn in
+         let ty = close c.a ~lambda:false xs (infer c true fn) in
+         let synth hints = elab ?call ~hints c ctx None in
+         Application.elaborate c ctx ~synth ~check ~expected ~head ~complete
+           ~explicit:false {d with ty} [] args
+     | _ when complete -> local_apply ~complete:true (fields (global None n [] []) [part] []) args
+     | _ -> fields (global None n [] []) [part] args) in
   match syntax with
   | Parser.Lift _ -> fail "nested action outside a do element"
   | (DoPure _ | DoAction _ | DoBind _ | DoAssign _ | DoFor _ | DoStep _ | DoJoin _ | DoJump _) ->
@@ -251,7 +269,14 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let head,args = unapply [] x in
       (match head with
        | Ref (name,us) when Option.is_none (local ctx name) ->
-           global ~complete:true expected (required name) us args
+           (match resolve name,String.rindex_opt name '.' with
+            | Some n,_ -> global ~complete:true expected n us args
+            | None,Some i when us=[] ->
+                let part = String.sub name (i+1) (String.length name-i-1) in
+                if part="mp" || part="mpr" then
+                  projected ~complete:true args (required (String.sub name 0 i)) part
+                else fail "unknown constant %s" name
+            | _ -> fail "unknown constant %s" name)
        | Explicit (name,us) -> global ~complete:true ~explicit:true expected (required name) us args
        | _ -> local_apply ~complete:true (synth head) args)
   | Anonymous _ | Select _ ->
@@ -541,23 +566,6 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
   | Ref _ | Explicit _ | Dot _ | Apply _ | Field _ ->
       let head,args = unapply [] syntax in
       let apply fn = Application.apply c ctx check fn args in
-      let projected n part =
-        (* Postpone the receiver's implicit arguments until
-           the argument of the implication is available. *)
-        let d = lookup c n in
-        let xs,ty = Recursor.binders c ~reduce:false d.ty in
-        (match spine ty with
-         | {node=Const ("Iff",_);_},[a;b] when xs<>[] ->
-             let us = List.map (fun p -> Level.Param p) d.params in
-             let value = Recursor.app c n us xs in
-             let field = match part with "1" -> "mp" | "2" -> "mpr" | _ -> part in
-             let fn = Recursor.app c ("Iff." ^ field) [] [a;b;value] in
-             let head = close c.a ~lambda:true xs fn in
-             let ty = close c.a ~lambda:false xs (infer c true fn) in
-             let synth hints = elab ?call ~hints c ctx None in
-             Application.elaborate c ctx ~synth ~check ~expected ~head
-               ~explicit:false {d with ty} [] args
-         | _ -> fields (global None n [] []) [part] args) in
       let v = match head,call with
        | Ref (s,[]),Some info when Scope.self scope c.decl.name s && Option.is_none (local ctx s) ->
            recursive_call c info check args
@@ -585,7 +593,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
                 let rec receiver prefix parts = match resolve prefix,parts with
                   | Some n,[] -> global expected n [] args
                   | Some n,[("mp" | "mpr") as part] ->
-                      projected n part
+                      projected args n part
                   | Some n,_ -> fields (global None n [] []) parts args
                   | None,_ ->
                       match String.rindex_opt prefix '.' with
@@ -603,7 +611,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
        | Explicit (s,us),_ -> global ~explicit:true expected (required s) us args
        | Field ((Ref (s,[]) as r),(("1"|"2") as part)),_ when local ctx s=None ->
            (match resolve s with
-            | Some n -> projected n part
+            | Some n -> projected args n part
             | None -> fields (synth r) [part] args)
        | Field (r,part),_ -> fields (synth r) [part] args
        | Dot name,_ ->

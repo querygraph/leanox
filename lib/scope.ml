@@ -22,9 +22,11 @@ let absolute name = String.starts_with ~prefix:"_root_." name
 let strip name = String.sub name 7 (String.length name - 7)
 let qualify s name = if absolute name then strip name else prefix s ^ name
 
-let private_name s name = match s.owner with
-  | None -> name
-  | Some id -> "_private." ^ id ^ ".0." ^ name
+(* Legacy files also have file-local private names. Keep owner for
+   module-system export semantics, which do not apply to those files. *)
+let private_name s name =
+  let id = Option.value ~default:s.module_name s.owner in
+  if id = "" then name else "_private." ^ id ^ ".0." ^ name
 
 let local_aliases s n = Option.value ~default:[] (Env.Names.find_opt n s.aliases)
 let export s (name,target) =
@@ -46,7 +48,8 @@ let opened name ~simple ~explicit = function
 let rank s reference name =
   let one n =
     let k = reference n in
-    match s.owner with None -> k | Some _ -> max k (reference (private_name s n)) in
+    let hidden = private_name s n in
+    if hidden = n then k else max k (reference hidden) in
   let qualified n =
     List.fold_left (fun k target -> max k (reference target)) (one n) (local_aliases s n) in
   if absolute name then one (strip name) else

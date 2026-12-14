@@ -78,6 +78,12 @@ let unfold c t =
 let rec constrain s p t =
   let f,ps = spine p and g,ts = spine t in
   match f.node,g.node with
+  | Pi (dom,{node=App (({node=Local _;_} as pred),{node=Bound 0;_});_}),
+    Pi (actual,body) when ps=[] && ts=[] && List.exists ((==) pred) s.vars ->
+      (* A quantified instance conclusion can determine its predicate
+         even when the target body is not a simple application. *)
+      constrain s dom actual;
+      collect s pred (mk s.c (Lam (actual,body)))
   | Const (n,_),Const (m,_) when n<>m ->
       (match unfold s.c t with
        | Some t -> constrain s p t
@@ -196,6 +202,10 @@ let candidate c solve q d accept =
 (* A local family has fixed universe levels. Only its freshly opened
    arguments may be assigned. Check the specialized dictionary before
    passing it to the caller, including for queries with unknown outputs. *)
+let decision_family = function
+  | "DecidableEq" | "DecidablePred" | "DecidableRel" | "DecidableLT" | "DecidableLE" -> true
+  | _ -> false
+
 let local_family c q x ty =
   if head_name (result_type ty)<>Some q.cls then raise Mismatch;
   let vars,result = Recursor.binders c ~reduce:false ty in
@@ -239,6 +249,9 @@ let create ~candidates c ctx =
           let ty = infer c true x in
           if agrees c q ty then (try accept x with Mismatch -> locals rest)
           else (Option.iter (constrain_section c ty) q.exact;
+            let ty = if q.cls = "Decidable" &&
+                Option.fold ~none:false ~some:decision_family (head_name ty)
+              then whnf c ty else ty in
             match ty.node,q.exact with
             | Pi _,Some {node=Pi _;_} -> locals rest
             | Pi _,_ ->
@@ -259,8 +272,31 @@ let create ~candidates c ctx =
     (* DecidableEq is a class-valued abbreviation. Look for a dictionary
        at the carrier type, then specialize both sides. *)
     match q.cls,q.args,q.exact with
+    | "NeZero",_,Some goal when Option.is_some (Env.find c.env "Nat.instNeZeroSucc") ->
+        (* The successor instance has a non-invertible addition in its
+           result. Recover the predecessor only for concrete naturals. *)
+        (match spine goal with
+         | _,[{node=Const ("Nat",[]);_};_;value] ->
+             (match (whnf c value).node with
+              | Nat n when Z.sign n > 0 ->
+                  let v = Recursor.app c "Nat.instNeZeroSucc" [] [nat c (Z.pred n)] in
+                  if not (agrees c q (infer c true v)) then raise Mismatch;
+                  v
+              | _ -> raise Mismatch)
+         | _ -> raise Mismatch)
+    | ("DecidablePred"|"DecidableRel"),_,Some ty ->
+        (match whnf c ty with
+         | {node=Pi _;_} as family ->
+             let xs,body = Recursor.binders c ~reduce:false family in
+             let v = search (q::seen) (known body) Fun.id in
+             let fn = close c.a ~lambda:true xs v in
+             expect c fn ty; fn
+         | _ -> raise Mismatch)
     | "Decidable",[Some p],Some goal ->
         (match spine p with
+         | ({node=Lam _;_} as fn),(_::_ as args) ->
+             let prop = beta c.a fn args in
+             search (q::seen) (known (Recursor.app c "Decidable" [] [prop])) Fun.id
          | {node=Const ("Ne",us);_},[ty;x;y] ->
              let eq = apps c.a (mk c (Const ("Eq",us))) [ty;x;y] in
              let ne = mk c (App (const c "Not",eq)) in

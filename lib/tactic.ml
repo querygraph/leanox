@@ -779,11 +779,16 @@ let simplify c ctx ~only ~resolve ~synth ids hyp goal finish =
             head [] t) ids;
   if not only then List.iter (fun id ->
     if not (List.mem id !erased) then Option.iter (global false) (Env.find c.env id))
-    ["Nat.zero_max";"Nat.max_self";"Nat.add_zero";"Nat.zero_add";"ite_self"];
-  let rules = List.rev !lemmas in
+    ["Nat.zero_max";"Nat.max_self";"Nat.add_zero";"Nat.zero_add";"ite_self";"true_implies";
+     "List.mem_finRange"];
   let facts = List.filter_map (function
     | false,_,Lemma (d,[]) when Simp_index.equation d.ty=None -> Some d
-    | _ -> None) rules in
+    | _ -> None) (List.rev !lemmas) in
+  (* Exported environments can omit generated simp lemmas. A closed
+     theorem without universe parameters can use the local fact path. *)
+  List.iter (fun (d:Env.decl) ->
+    if d.params=[] && d.line<c.decl.line then local false (const c d.name)) facts;
+  let rules = List.rev !lemmas in
   let rec search goal =
     let attempt (backward,perm,rule) =
       try_rule ~facts c ctx ~context:goal ~root_only:false ~backward ~perm rule goal in

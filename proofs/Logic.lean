@@ -98,4 +98,22 @@ theorem decisionGuard (p : Prop) [d : Decidable p] :
     (if p then true else false) = decide p := by
   cases d <;> rfl
 
+theorem swapPair {p q : Prop} : p ∧ q ↔ q ∧ p := iffPair p q
+
+theorem reversedPair (p q : Prop) (h : q ∧ p) : p ∧ q := by
+  apply swapPair.mpr
+  exact h
+
 end Logic
+
+namespace Decisions
+
+private def bit (P : Nat → Prop) [DecidablePred P] (x : Nat) : Bool := decide (P x)
+
+theorem applyBit (P : Nat → Prop) [d : DecidablePred P] (x : Nat) :
+    bit P x = @decide (P x) (d x) := rfl
+
+theorem rel (P : Nat → Nat → Prop) [d : DecidableRel P] (x y : Nat) :
+    decide (P x y) = @decide (P x y) (d x y) := rfl
+
+end Decisions

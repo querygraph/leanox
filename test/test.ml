@@ -211,6 +211,8 @@ let () =
   rejects "def f (n : Nat) := n\ndef bad := f (m := 1)";
   rejects "def f (n : Nat) := n\ndef bad := f (n := 1) (n := 2)";
   rejects "theorem bad (p q : Prop) (h : p ∨ q) : p := by cases h <;> assumption";
+  rejects "def missing (P Q : Nat → Prop) [DecidablePred P] (i : Nat) : Bool := decide (Q i)";
+  rejects "def missing (P : Nat → Nat → Prop) [DecidableRel P] (Q : Nat → Prop) (i : Nat) : Bool := decide (Q i)";
   rejects "theorem bad (p : Prop) (h : p ∨ p) : p := by cases h <;> rename_i hp; exact hp";
   rejects "theorem bad (n : Nat) : n = 0 := by cases n <;> rfl";
   rejects "theorem bad (n : Nat) : n = n := by induction n generalizing n <;> rfl";

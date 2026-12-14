@@ -8,9 +8,10 @@ open Type_checker
 
 include Constraints
 
-(* DecidableEq unfolds to a telescope ending in the Decidable class. *)
+(* Init aliases for telescopes ending in the Decidable class. *)
 let is_class env name = Env.is_class env name ||
-  (name="DecidableEq" && Env.is_class env "Decidable" && Option.is_some (Env.find env name))
+  (Synth_instance.decision_family name && Env.is_class env "Decidable" &&
+   Option.is_some (Env.find env name))
 
 (* A local dictionary can be a family, e.g. [∀ i, C (F i)]. *)
 let rec class_type env ty = match ty.node with
@@ -121,6 +122,7 @@ let index_one env d =
     | _ -> env in
   (* Init exports these aliases, which the kernel interchange omits. *)
   let env = match d.name with
+    | "Decidable.decide" -> {env with aliases=Names.add "decide" [d.name] env.aliases}
     | "Ord.compare" -> {env with aliases=Names.add "compare" [d.name] env.aliases}
     | "Decidable.isFalse" -> {env with aliases=Names.add "isFalse" [d.name] env.aliases}
     | "Decidable.isTrue" -> {env with aliases=Names.add "isTrue" [d.name] env.aliases}

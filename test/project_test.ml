@@ -30,6 +30,16 @@ let () =
         (String.sub s i (String.length msg) = msg || contains (i+1)) in
       require (contains 0) ("expected " ^ msg ^ ", got " ^ s)
     in
+    source "Secret" "namespace A\nprivate def hidden := 7\npublic def shown := hidden\nend A";
+    source "Second" "namespace A\nprivate def hidden := 9\ndef other := hidden\nend A";
+    reject "import Secret\ndef leak := A.hidden" "unknown constant A.hidden";
+    reject "import Secret\nprivate def A.shown := 9" "duplicate declaration A.shown";
+    reject "private def twice := 1\ndef twice := 2" "duplicate declaration twice";
+    write path "import Secret\nimport Second\ntheorem intact : A.shown + A.other = 16 := rfl";
+    List.iter (fun jobs ->
+      let env = checked jobs path in
+      List.iter (fun id -> require (Env.Names.mem id env.names) id)
+        ["_private.Secret.0.A.hidden";"_private.Second.0.A.hidden"]) [1;4];
     source "WithoutInit" "prelude\ndef leak (p : Prop) : Prop := p = p";
     reject "import WithoutInit" "unavailable generated dependency Eq";
     source "Left" "import Base\ndef hidden := 12";
