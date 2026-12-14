@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Stuck evaluation diagnostics
+
+The unchanged derived_from_ir fixture reached the private partial Lean.JsonNumber.countDigits.loop when comparing numeric request IDs. The new #eval diagnostic lists up to four opaque constants or axioms observed during reduction. Release runtest and eval_command.py --oracle passed. The fixture remains unsupported. Next investigate loading executable Lean IR for partial workers outside kernel reduction. Do not use logical fallback bodies for runtime externs. No jobs remain. Alpha unchanged.
+
 ## 2026-12-13 · Derived comparisons
 
 2823d10 passed release runtest and test/eval_command.py --oracle on one and four domains. The unchanged elab/derived_dec_eq_ord.lean accepted on four domains with installed Lean imports (179375 declarations, four axioms). All 17 lines matched standard Lean exactly. See README. No full batch rerun after this change. elab/derived_from_ir.lean now stops on line 17 comparing numeric JsonRpc.RequestID values. Next trace the stuck computation and continue with Repr. No active jobs. Published alpha unchanged.
