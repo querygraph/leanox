@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Environment pushes: counted; not interning them is ruinous
+
+Init, one domain, Nbe2: 24.8M pushes, 14.5M of them found already interned (59%), 80k collapse a full run into a frame; extend is 4.57M calls of 13.5M values (about 3 each); 3.0M trims miss their cache. Allocating every push without looking it up (closures stay canonical through trim) raised evaluations 20% (53.0M to 63.9M) as identical pushes stopped meeting in the evaluation cache, and instructions tenfold (table clustering): reverted. Interning pushes earns its probe.
+
 ## 2026-12-14 · Nbe2 profile; placeholder cached
 
 Time Profiler, Init, one domain, Nbe2 (self time): eval 10.6%, infer 8.2%, intern_join 5.1%, eval_node 4.4%, Olean_store.expr 3.9%, extend 3.4%, check_chain 3.1%, trim 3.1%, frame_at 2.4%, check_args 2.2%, apply_from 2.2%, alike 2.1%. Environment work together (extend, trim, frame_at, add_env, agree, dummy) is about 12%.
