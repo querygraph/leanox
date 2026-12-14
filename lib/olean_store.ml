@@ -303,11 +303,22 @@ let entry d owner (key,ptr,internal) =
   end
 
 (* The constants a declaration mentions, in order of first mention. *)
-let dependencies d stamp serial (e : entry) =
+(* Per domain: by constant, the serial of the last declaration that
+   found it, and the last serial handed out. Serials only grow, so the
+   table is never cleared. *)
+let mentions : (Ints.t ref * int ref) Domain.DLS.key =
+  (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> ref (Ints.make 4096 0),ref 0)
+
+let dependencies d stamp mentioned literal serial (e : entry) =
   let nodes = d.seg_nodes.data and found = Dynarray.create () in
-  let seen = Hashtbl.create 16 in
-  let add c = if not (Hashtbl.mem seen c) then (Hashtbl.add seen c (); Dynarray.add_last found c) in
-  let known s = add (constant d.names s) in
+  (* A constant is found once per declaration: mentioned.(c) holds the
+     serial of the last declaration that found it. *)
+  let add c =
+    if c >= Ints.length !mentioned then mentioned := Ints.grow !mentioned (c + 1) 0;
+    if Ints.get !mentioned c <> serial then begin
+      Ints.set !mentioned c serial; Dynarray.add_last found c
+    end in
+  let known s = add (literal s) in
   let rec visit t =
     if Ints.get stamp t <> serial then begin
       Ints.set stamp t serial;
@@ -334,7 +345,14 @@ let decode names owner (src : source) =
       let (key,_,_) as c = Iarray.get src.constants i in
       try entry d owner c with Failure msg -> fail "%s: %s" key msg) in
     let stamp = Ints.make (d.seg_nodes.len / S.width + 1) 0 in
-    Array.iteri (fun i e -> dependencies d stamp (i+1) e) entries;
+    let mentioned,serials = (Domain.DLS.get [@alert "-unsafe_multidomain"]) mentions in
+    let first = !serials in
+    serials := first + Array.length entries;
+    let ids = Hashtbl.create 8 in
+    let literal s = match Hashtbl.find_opt ids s with
+      | Some i -> i
+      | None -> let i = constant d.names s in Hashtbl.add ids s i; i in
+    Array.iteri (fun i e -> dependencies d stamp mentioned literal (first + i + 1) e) entries;
     { nodes = d.seg_nodes; levels = d.seg_levels; lists = d.seg_lists; nats = d.seg_nats;
       strs = d.seg_strs; entries })
 
