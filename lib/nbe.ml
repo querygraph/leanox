@@ -1350,6 +1350,48 @@ let rec infer w t env =
     Memo_cache.add w.infers t env key r; r
   end
 
+(* Whether a term has the given type. *)
+and check_arg w x env ty =
+  if node w x 0 land 15 = S.lam && tag w ty = vpi then check_lam w x env ty
+  else defeq w (infer w x env) ty
+
+(* A lambda against a function type, binder by binder: each binder's
+   type must be a type equal to the expected domain, and the body must
+   have the codomain at the same variable. This decides what inferring
+   the lambda's type and comparing it would, without making that type.
+   The expected type's Pi chain is walked as a term and an environment. *)
+and check_lam w t env want =
+  let depth = w.nlive in
+  let h = node w t 0 in
+  let t = ref t and env = ref (trim w env (h lsr S.range_shift) (node w t 4)) in
+  let want = ref want and ok = ref true in
+  while !ok && node w !t 0 land 15 = S.lam && tag w !want = vpi do
+    let p = !want in
+    let wt = ref (va w p) and wenv = ref (vb w p) and ws = vc w p in
+    let wd = ref (pi_dom w p) and walking = ref true in
+    while !ok && !walking do
+      let dom = node w !t 1 in
+      ignore (ensure_sort w (infer w dom !env));
+      let d = eval w dom !env 0 in
+      if not (defeq w d !wd) then ok := false
+      else begin
+        let x = open_local w d in
+        env := push w !env x;
+        let wbody = node w !wt 2 in
+        wenv := push w !wenv (if node w wbody 4 land 1 <> 0 then x else dummy w);
+        t := node w !t 2;
+        if node w wbody 0 land 15 = S.pi && node w !t 0 land 15 = S.lam then begin
+          wt := wbody; wd := eval w (node w wbody 1) !wenv ws
+        end else begin
+          want := eval w wbody !wenv ws; walking := false
+        end
+      end
+    done
+  done;
+  let r = !ok && check_arg w !t !env !want in
+  while w.nlive > depth do close_local w w.live.(w.nlive - 1) done;
+  r
+
 (* The type on record for an application node, or -1. *)
 and prefix_type w t h env =
   Memo_cache.find w.infers t (if h lsr S.range_shift = 0 then 0 else env)
@@ -1361,7 +1403,7 @@ and check_args w ty env i stop n =
   if i = stop then ty else begin
     let p = ensure_pi w ty in
     let x = w.stack.(i) in
-    if not (defeq w (infer w x env) (pi_dom w p)) then fail "type mismatch in an application";
+    if not (check_arg w x env (pi_dom w p)) then fail "type mismatch in an application";
     if tag w p = vpit then begin
       let r = pi_apply w p (eval w x env 0) in
       record w i stop n env r;
@@ -1382,7 +1424,7 @@ and check_chain w t tenv sub env i stop n =
   else if i = stop then eval w t tenv sub
   else if node w t 0 land 15 = S.pi then begin
     let x = w.stack.(i) in
-    if not (defeq w (infer w x env) (eval w (node w t 1) tenv sub)) then
+    if not (check_arg w x env (eval w (node w t 1) tenv sub)) then
       fail "type mismatch in an application";
     let body = node w t 2 in
     let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
@@ -1428,8 +1470,7 @@ let check w ~fuel i =
   let u = ensure_sort w (infer w d.ty 0) in
   let expect v =
     if node w v 0 lsr S.range_shift <> 0 then fail "loose bound variable";
-    let tv = infer w v 0 in
-    if not (defeq w tv (eval w d.ty 0 0)) then fail "type mismatch for %s" d.name in
+    if not (check_arg w v 0 (eval w d.ty 0 0)) then fail "type mismatch for %s" d.name in
   match d.kind with
   | S.Thm v ->
       if not (level_is_zero w u) then fail "theorem must have type Prop";
