@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Squared translations
+
+04008e2 passed release tests, make -j 2 prove-reductions JOBS=4, all 226 alpha exports and the 175,539-declaration Lean.olean closure. [Performance coverage](BENCHMARKS.md#squared-translations) reached 39/46 with two new rejections. Seven cases exhaust the default budget. No jobs remain active.
+
+The magma-list-pair-n7 profile spent 500,000 steps after about 7,805 calls to Fin equality. It enumerates five variables over Fin 7. The n21 source has four variables over Fin 21. Both implement a constant operation through Nat.mul 0 x.val, which needs care because a symbolic right operand can block reduction. Investigate sharing repeated decisions and keep negative tests separate. The alpha tag is unchanged.
+
 ## 2026-12-13 · Indexed list lookups
 
 3c4fe2e passed release tests, make prove-list-lookup, the 226 alpha Arena exports and the 175,539-declaration Lean.olean closure. The [performance suite](BENCHMARKS.md#indexed-list-lookups) reached 37/46. Nine cases exhausted the unchanged step budget. No jobs remain active.

@@ -558,3 +558,9 @@ When both sides reduce to the same base plus known natural offsets, the checker 
 At 3c4fe2e, the three-domain performance run preserved all 35 previous verdicts and accepted two additional cases. The magma-list-deep-n21 and n36 checks finished in 0.26 and 0.90 seconds respectively. Of 46 exports, 34 matched an expected accept and three matched an expected rejection. Four expected accepts and five expected rejections still exhausted the 500,000-step budget.
 
 Each checker retains the demanded prefix of its last list. Symbolic indices and missing cells fall back to the pinned Lean definition. Run `make prove-list-lookup` to check the [prefix equation](proofs/ListLookup.lean) in standard Lean and replay the export in LeanOx. The closure contains 574 declarations including propext. The equation covers successful selection. It does not verify the mutable cache implementation.
+
+## Squared translations
+
+At 04008e2 the three-domain performance run matched 34 expected accepts and five expected rejections. Only two outcomes changed. Both `proj-applied-struct-arg-bad` and `proj-applied-struct-bad` went from budget exhaustion to rejection. A separate four-domain run confirmed type mismatches for all four invalid declarations. Four expected accepts and three expected rejections still exhausted the 500,000-step budget.
+
+For a natural function that adds k, squaring it n times adds k times 2ⁿ. The checker recognizes the exact composition step and checks that the base reduces to at most 32 successors of a fresh variable. Other shapes use ordinary reduction. Run `make -j 2 prove-reductions JOBS=4` to check and replay both reduction proofs. The [squaring proof](proofs/FunctionSquare.lean) establishes the equation given the translation hypothesis. It does not verify the OxCaml recognizer.
