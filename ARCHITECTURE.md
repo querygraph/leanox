@@ -82,7 +82,7 @@ On eight domains our loader is twice as fast as slean's and our kernel half as f
 
 Operation counts for Lean on one domain, ours and slean's: evaluation misses 29M and 28.4M, values 17M and 12.9M, inference misses 10.6M and 7.4M (plus 1.4M that slean answers from an environment that agrees on the variables read), comparison misses 4.2M and 2.9M, unfoldings 3.0M and 2.0M. Instructions per second are the same for both, so the remaining 1.7x on one domain is instructions per operation (tagged integers, two loads per array read, checked OCaml arrays) and the 20 to 40% of extra operations. Eight independent single-domain processes each slow down 1.39x on this machine, the same as slean's summed time, so that part is hardware.
 
-Tried and not kept: trimming the environment for the inference cache key (38% fewer application misses, more instructions), environments as frames of 32 copied on push (fewer lookups, more copying), larger lossy caches (no change), a larger minor heap or space overhead (no change), one store with equal terms shared across modules (22% fewer terms, 8% fewer kernel operations, 1.5s of sequential work at load; kept as `olean_store.dedupe.ml` in no tree, to redo in parallel if wanted).
+Tried and not kept: trimming the environment for the inference cache key (38% fewer application misses, more instructions), environments as frames of 32 copied on push (fewer lookups, more copying), larger lossy caches (no change), a larger minor heap or space overhead (no change), one store with equal terms shared across modules (22% fewer terms, 8% fewer kernel operations, 1.5s of sequential work at load; worth redoing in parallel).
 
 ## Binary import
 
