@@ -23,7 +23,7 @@ and vpit = 6 and vconst = 7 and vfvar = 8 and vproj = 9 and vapp = 10 and vdummy
 let small_limit = 1 lsl 30
 
 (* Words in an environment record. *)
-let env_width = 5
+let env_width = 6
 
 (* A value is eight words, half a cache line: its tag and three
    operands, then what it reduces to without unfolding, its weak head
@@ -121,7 +121,7 @@ let[@inline] set_nenvs w v = Ints.set w.regs 6 v
 let create ?(crowded=false) store = {
   regs = (let r = Ints.make 32 0 in Ints.set r 6 1; Ints.set r 2 unlimited; r);
   store; nodes = store.S.nodes;
-  vals = Ints.make (val_width * 4096) 0; 
+  vals = Ints.make (val_width * 4096) 0;
   vtab = Ints.make 8192 0; spine = Ints.make 8192 0;
   envs = Ints.make (env_width * 1024) 0; slots = Ints.make 4096 0; trims = Memo_cache.create 13; etab = Ints.make 2048 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
@@ -144,6 +144,7 @@ let create ?(crowded=false) store = {
 (* Start a new session: forget every value and every fact about one. *)
 let reset w =
   Ints.set w.regs 18 (Ints.get w.regs 18 + 1);
+  Ints.set w.regs 30 0;   (* the placeholder value, made again on demand *)
   set_nvals w (0); set_nspine w (0); set_nslots w (0); set_nenvs w (1); w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
   List.iter Int_table.clear
     [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed; w.closed];
@@ -258,7 +259,8 @@ let sub_of w n ls =
 
 let rec sub_level w l sub =
   if l = 0 then 0 else
-  let m = Memo_cache.find w.level_memo l sub 0 in
+  let lp = Memo_cache.slot w.level_memo l sub 0 in
+  let m = Memo_cache.find_at w.level_memo lp l sub 0 in
   if m >= 0 then m else begin
     let levels = w.store.levels in
     let k = levels.(3*l) and a = levels.(3*l+1) and b = levels.(3*l+2) in
@@ -274,17 +276,18 @@ let rec sub_level w l sub =
           else if params.(i) = a then w.lists.(2*l) else nth (i+1) w.lists.(2*l+1) in
         nth 0 w.subs.(2*sub+1)
       end in
-    Memo_cache.add w.level_memo l sub 0 r; r
+    Memo_cache.add_at w.level_memo lp l sub 0 r; r
   end
 
 let sub_list w list sub =
   if list = 0 then 0 else
-  let m = Memo_cache.find w.level_memo list sub 1 in
+  let lp = Memo_cache.slot w.level_memo list sub 1 in
+  let m = Memo_cache.find_at w.level_memo lp list sub 1 in
   if m >= 0 then m else begin
     let xs = w.store.lists.(list) in
     let r = ref 0 in
     for i = Array.length xs - 1 downto 0 do r := cons w (sub_level w xs.(i) sub) !r done;
-    Memo_cache.add w.level_memo list sub 1 !r; !r
+    Memo_cache.add_at w.level_memo lp list sub 1 !r; !r
   end
 
 (* Values. *)
@@ -381,11 +384,18 @@ let[@inline] arg w v i = Ints.get w.spine (vb w v + i)
 
 (* The application of a head that is not itself an application to the
    arguments in stack slots first to stop-1. *)
-let intern_app w f first stop =
-  let n = stop - first in
+(* The application of a head that is not itself an application to the
+   arguments spine[lo..lo+m-1] then stack slots first to stop-1: an
+   application of an application is hashed and compared where its two
+   runs are, and copied into the spine arena only when it is new. *)
+let intern_join w f lo m first stop =
+  let k = stop - first in
+  let n = m + k in
+  let spine = w.spine and stack = w.stack in
   let h = ref 0 in
-  for i = first to stop - 1 do h := roll !h (Ints.get w.stack i) done;
-  let tab = w.vtab and vals = w.vals and spine = w.spine in
+  for i = lo to lo + m - 1 do h := roll !h (Ints.get spine i) done;
+  for i = first to stop - 1 do h := roll !h (Ints.get stack i) done;
+  let tab = w.vtab and vals = w.vals in
   let mask = Ints.length tab - 1 in
   let i = ref (mix (vapp lor (f lsl 4)) n !h land mask) and found = ref (-1) in
   while
@@ -396,8 +406,13 @@ let intern_app w f first stop =
       if Ints.get vals p land 15 = vapp && Ints.get vals (p+1) = f && Ints.get vals (p+3) = n
          && begin
            let start = Ints.get vals (p+2) and same = ref true and j = ref 0 in
-           while !same && !j < n do
-             if Ints.get spine (start + !j) <> Ints.get w.stack (first + !j) then same := false;
+           while !same && !j < m do
+             if Ints.get spine (start + !j) <> Ints.get spine (lo + !j) then same := false;
+             incr j
+           done;
+           let j = ref 0 in
+           while !same && !j < k do
+             if Ints.get spine (start + m + !j) <> Ints.get stack (first + !j) then same := false;
              incr j
            done;
            !same
@@ -407,16 +422,19 @@ let intern_app w f first stop =
     end
   do () done;
   if !found >= 0 then !found else begin
-    (* Whether it mentions a free variable is read only for a new
-       value: most applications are found. *)
     let opened = ref (is_open w f) in
-    for j = first to stop - 1 do if is_open w (Ints.get w.stack j) then opened := true done;
+    for j = lo to lo + m - 1 do if is_open w (Ints.get spine j) then opened := true done;
+    for j = first to stop - 1 do if is_open w (Ints.get stack j) then opened := true done;
     let start = (get_nspine w) in
     if start + n > Ints.length w.spine then w.spine <- Ints.grow w.spine n 0;
-    for j = 0 to n - 1 do Ints.set w.spine (start + j) w.stack.%(first + j) done;
+    let spine = w.spine in
+    for j = 0 to m - 1 do Ints.set spine (start + j) (Ints.get spine (lo + j)) done;
+    for j = 0 to k - 1 do Ints.set spine (start + m + j) w.stack.%(first + j) done;
     set_nspine w (start + n);
     add_value w !i vapp f start n !opened
   end
+
+let intern_app w f first stop = intern_join w f 0 0 first stop
 
 let reserve w n =
   let base = (get_sp w) in
@@ -437,14 +455,7 @@ let spread w v =
 let mk_apps w f first stop =
   if first >= stop then f
   else if tag w f <> vapp then intern_app w f first stop
-  else begin
-    let base = spread w f in
-    let n = stop - first in
-    let extra = reserve w n in
-    Ints.blit w.stack first w.stack extra n;
-    let r = intern_app w (va w f) base (extra + n) in
-    set_sp w (base); r
-  end
+  else intern_join w (va w f) (vb w f) (vc w f) first stop
 
 let mk_app w f x =
   let base = reserve w 1 in
@@ -460,8 +471,10 @@ let mk_app w f x =
    run becomes a frame. Pushing is one small record. Record words:
    tail, head (for a frame, where its values start), number of
    variables, marks (bit 0 a free variable inside, bit 1 a frame, above
-   them the position in the run), and the frame below the run (for a
-   frame, the hash of its values). *)
+   them the position in the run), the frame below the run (for a frame,
+   the hash of its values), and where in the slot pool a run node keeps
+   the run's values side by side, innermost first, so a variable in the
+   run is one read. *)
 let env_run = 8
 
 let[@inline] roll30 h x = roll h x land 0x3FFFFFFF
@@ -471,13 +484,13 @@ let env_hash w id =
   if Ints.get w.envs (q+3) land 2 <> 0 then mix (Ints.get w.envs (q+4)) (Ints.get w.envs (q+2)) 2
   else mix (Ints.get w.envs (q+1)) (Ints.get w.envs q) 1
 
-let add_env w slot tail head len marks base =
+let add_env w slot tail head len marks base values =
   let id = (get_nenvs w) in
   if env_width * id + env_width > Ints.length w.envs then w.envs <- Ints.grow w.envs env_width 0;
   let envs = w.envs in
   let p = env_width * id in
   Ints.set envs p tail; Ints.set envs (p+1) head; Ints.set envs (p+2) len;
-  Ints.set envs (p+3) marks; Ints.set envs (p+4) base;
+  Ints.set envs (p+3) marks; Ints.set envs (p+4) base; Ints.set envs (p+5) values;
   set_nenvs w (id + 1); count w frames;
   Ints.set w.etab slot (id + 1);
   if 2 * (get_nenvs w) > Ints.length w.etab - 1 then begin
@@ -496,20 +509,20 @@ let[@inline] lookup w env i =
   let envs = w.envs in
   let q = env_width * env in
   let marks = Ints.get envs (q+3) in
-  let e = ref env and k = ref i in
-  if marks land 2 = 0 && i >= marks lsr 2 then begin k := i - (marks lsr 2); e := Ints.get envs (q+4) end;
-  let result = ref (-1) in
-  while !result < 0 do
-    let q = env_width * !e in
-    if Ints.get envs (q+3) land 2 <> 0 then begin
-      if !k < Ints.get envs (q+2) then result := Ints.get w.slots (Ints.get envs (q+1) + !k)
+  if marks land 2 <> 0 then begin
+    if i < Ints.get envs (q+2) then Ints.get w.slots (Ints.get envs (q+1) + i)
+    else fail "loose bound variable"
+  end else begin
+    (* No walk down the run: its values are side by side. *)
+    let depth = marks lsr 2 in
+    if i < depth then Ints.get w.slots (Ints.get envs (q+5) + i)
+    else begin
+      let qb = env_width * Ints.get envs (q+4) and k = i - depth in
+      if Ints.get envs (qb+3) land 2 <> 0 && k < Ints.get envs (qb+2)
+      then Ints.get w.slots (Ints.get envs (qb+1) + k)
       else fail "loose bound variable"
     end
-    else if Ints.get envs (q+2) = 0 then fail "loose bound variable"
-    else if !k = 0 then result := Ints.get envs (q+1)
-    else begin decr k; e := Ints.get envs q end
-  done;
-  !result
+  end
 
 (* The frame of the n values at the end of the slot pool, variable 0
    first. If there is one already, the values are dropped. *)
@@ -545,7 +558,7 @@ let frame_at w n =
     else begin
       let opened = ref false in
       for j = start to start + n - 1 do if is_open w (Ints.get slots j) then opened := true done;
-      add_env w !i 0 start n (2 lor (if !opened then 1 else 0)) h
+      add_env w !i 0 start n (2 lor (if !opened then 1 else 0)) h 0
     end
   end
 
@@ -587,7 +600,12 @@ let[@inline] push w env v =
     end else begin
       let base = if on_frame then env else Ints.get envs (q+4) in
       let opened = marks land 1 <> 0 || is_open w v in
-      add_env w !i env v (len + 1) ((depth lsl 2) lor (if opened then 1 else 0)) base
+      slot_room w depth;
+      let at = get_nslots w and slots = w.slots in
+      Ints.set slots at v;
+      if depth > 1 then Ints.blit slots (Ints.get envs (q+5)) slots (at + 1) (depth - 1);
+      set_nslots w (at + depth);
+      add_env w !i env v (len + 1) ((depth lsl 2) lor (if opened then 1 else 0)) base at
     end
   end
 
@@ -604,7 +622,12 @@ let extend w env first stop =
 let[@inline] ikey w h = ((if h land 16 <> 0 then w.scope else 0) lsl 2) lor w.mode
 
 (* A placeholder for a variable its scope never mentions. *)
-let dummy w = intern w vdummy 0 0 0 false
+let dummy w =
+  let d = Ints.get w.regs 30 in
+  if d > 0 then d - 1 else begin
+    let d = intern w vdummy 0 0 0 false in
+    Ints.set w.regs 30 (d + 1); d
+  end
 
 (* The environment a term actually reads: one frame as long as its
    loose range, with a placeholder in every slot the support mask leaves
@@ -668,7 +691,8 @@ let trim w env t =
     let full = (1 lsl range) - 1 in
     if Ints.get w.envs (env_width*env+2) = range && support land full = full then env
     else begin
-      let m = Memo_cache.find w.trims env range support in
+      let tp = Memo_cache.slot w.trims env range support in
+      let m = Memo_cache.find_at w.trims tp env range support in
       if m >= 0 then m else begin
         slot_room w range;
         let at = (get_nslots w) in
@@ -678,7 +702,7 @@ let trim w env t =
         done;
         set_nslots w (at + range);
         let r = frame_at w range in
-        Memo_cache.add w.trims env range support r; r
+        Memo_cache.add_at w.trims tp env range support r; r
       end
     end
   end
@@ -852,10 +876,11 @@ let rec eval w t env sub =
     else begin
       (* An open term has the lossy cache alone: closures included, so
          a lambda met again is one probe, not a trim and a lookup. *)
-      let r = Memo_cache.find w.evals t env sub in
+      let p = Memo_cache.slot w.evals t env sub in
+      let r = Memo_cache.find_at w.evals p t env sub in
       if r >= 0 then r else begin
         let r = eval_node w t h k env sub in
-        Memo_cache.add w.evals t env sub r; r
+        Memo_cache.add_at w.evals p t env sub r; r
       end
     end
   end
@@ -1597,18 +1622,21 @@ let rec infer w t env =
   if k = S.bound then type_of w (lookup w env (node w t 1)) else
   let key = ikey w h in
   count w infers;
-  let m = Memo_cache.find w.infers t env key in
+  let ip = Memo_cache.slot w.infers t env key in
+  let m = Memo_cache.find_at w.infers ip t env key in
   if m >= 0 then m else
   (* Behind the lossy cache, everything checked in this session. A
      large declaration checks the same subterms many times over, and
      far more of them than the cache holds. *)
   (* An open application checked before in an environment that agrees
      with this one on every variable it reads has the same type. *)
-  let before = if env <> 0 then Memo_cache.find w.seen_in t key 0 else -1 in
+  (* seen_in and seen_ty are the same size, so one slot serves both. *)
+  let sp = Memo_cache.slot w.seen_in t key 0 in
+  let before = if env <> 0 then Memo_cache.find_at w.seen_in sp t key 0 else -1 in
   let known =
     if before >= 0 && agree w before env (node w t 4) (h lsr S.range_shift)
-    then Memo_cache.find w.seen_ty t key 0 else -1 in
-  if known >= 0 then begin Memo_cache.add w.infers t env key known; known end
+    then Memo_cache.find_at w.seen_ty sp t key 0 else -1 in
+  if known >= 0 then begin Memo_cache.add_at w.infers ip t env key known; known end
   else begin
     tick w; count w infer_misses;
     let r =
@@ -1674,9 +1702,9 @@ let rec infer w t env =
           fail "invalid UTF-8 in string literal";
         mk_const w n 0
       end in
-    Memo_cache.add w.infers t env key r;
+    Memo_cache.add_at w.infers ip t env key r;
     if env <> 0 then begin
-      Memo_cache.add w.seen_in t key 0 env; Memo_cache.add w.seen_ty t key 0 r
+      Memo_cache.add_at w.seen_in sp t key 0 env; Memo_cache.add_at w.seen_ty sp t key 0 r
     end;
     r
   end

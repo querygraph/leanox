@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-14 · One evaluator again; design review against AGENTS.md
+
+The user set the bar (AGENTS.md): beauty that enables performance; many threads are what count (losing to slean on one thread is acceptable if we win on many); sound and DRY over many small brittle optimizations.
+
+Done under it:
+- 62d9c33: fixed arena reservations (stage 1 of SHARED.md, neutral) reverted to growable arrays, since they added an "arena exhausted" failure on larger declarations; the run-values position moved out of packed bits in the marks word (silent overflow past 2^25 slots) into a sixth environment word. +0.4% instructions.
+- Nbe2 merged into lib/nbe.ml, the duplicate (about 2,300 lines, 161 differing) deleted, the evaluator functor and LEANOX_EVAL removed; the export path and tests now use the improved evaluator too. tools/ab.sh compares two executables. Checks: make test, make arena and make arena-store (223 each, 0 failures), Init, Std, Lean at eight domains 0 errors.
+- Not kept: counting compiled out (-1.2% instructions, but LEANOX_STATS would be lost).
+- SHARED.md marked shelved.
+
+Still to review against the bar (each a layer that needs its own invariant; measure what each is worth before keeping or removing): two caches for closed terms (front table and the exact closed table); seen_in/seen_ty with agree; the prefix-type cache in infer; per-value memo words; wide supports in two halves; the counters kept in a Bigarray (regs) to avoid write barriers, read through numbered accessors; crowded (smaller) tables above two domains.
+
 ## 2026-12-14 · Benchmark 4; operation counts against slean; compiler flags
 
 ed1041e: chart rerun with Nbe2 (iCloud slean-vs-leanox-4.png). One domain against slean: Init 4.83s/3.38s (1.43x), Std 7.04s/5.75s (1.22x), Lean 10.94s/9.20s (1.19x); eight: Init 1.02/1.13, Std 1.57/1.88, Lean 2.51/2.89 (the machine was busier than for chart 3, slean included).

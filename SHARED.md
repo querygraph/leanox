@@ -1,7 +1,9 @@
 # Shared closed values: design
 
-A redesign of the evaluation kernel in `lib/nbe2.ml` (`LEANOX_EVAL=2`),
-compared with `lib/nbe.ml` in the same binary.
+Status (2026-12-14): shelved. The measured bound below is about 7% of the
+eight-domain kernel, and stage 1 (fixed arenas) was reverted as a failure
+mode without a gain. The redesign was prototyped in a second evaluator,
+since merged back into `lib/nbe.ml`.
 
 ## Why
 
