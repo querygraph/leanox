@@ -1960,9 +1960,7 @@ let check_inductive w ~fuel ~positivity i =
    recursor's type is walked binder by binder and each rule applied to
    variables, and every part is compared with what the block gives.
    Parts are compared up to definitional equality, which is what makes
-   a declared recursor as good as the generated one. Blocks with nested
-   occurrences raise Nested and are left to the substitution checker. *)
-exception Nested
+   a declared recursor as good as the generated one. *)
 
 type rfield = { field : int; hyps : int array; target : int; rindices : int array }
 type rcase = { family : int; ctor : int; fields : int array; result : int array;
@@ -2069,9 +2067,14 @@ let check_recursors w ~fuel i =
           for j = 0 to vc w v - 1 do uniform (arg w v j) done
         end
       end
-      (* Under a binder the occurrences are in terms: left to the
-         substitution checker. *)
-      else if t = vlam || t = vpi || t = vpit then raise Nested
+      (* Under a binder: the domain, and the body applied to a variable. *)
+      else if t = vlam || t = vpi || t = vpit then begin
+        let dom = pi_dom w v in
+        uniform dom;
+        let x = open_local w dom in
+        uniform (if t = vlam then apply w v x else pi_apply w v x);
+        close_local w x
+      end
       else if t = vproj then uniform (vc w v)
     end in
   (* An occurrence of the block: its family, created for a nested

@@ -35,9 +35,9 @@ let slowest = Option.bind (Sys.getenv_opt "LEANOX_SLOWEST") int_of_string_opt
 
 (* Definitions, theorems, opaque constants and axioms go through the
    evaluation kernel. Each domain keeps one worker, and with it what it
-   learnt from the earlier declarations it checked. Inductive types and
-   constructors go through it too; a block's recursors are regenerated
-   and quotients checked by the substitution checker. LEANOX_KERNEL=subst
+   learnt from the earlier declarations it checked. Inductive types,
+   constructors and recursors go through it too; only quotients, whose
+   signatures are compared syntactically, use the substitution checker. LEANOX_KERNEL=subst
    selects that checker for everything. *)
 let evaluating = Sys.getenv_opt "LEANOX_KERNEL" <> Some "subst"
 let worker : Nbe.worker option Domain.DLS.key = (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> None)
@@ -145,16 +145,9 @@ let run_store ~jobs ~fuel (store : Store.t) =
            if Names.mem d.name required then Primitive.check required (term_decl c);
            nbe Nbe.check c
        | Rec r ->
-           (* The evaluation kernel checks all the recursors of a block
-              at its first one. A block whose nested occurrences pass
-              under a binder is left to the substitution checker,
-              which regenerates its recursors. *)
+           (* All the recursors of a block are checked at its first. *)
            let first = Array.length r.all = 0 || store.decls.(r.all.(0)).name ^ ".rec" = d.name in
-           if first then
-             (try nbe Nbe.check_recursors c with Nbe.Nested ->
-                if Sys.getenv_opt "LEANOX_STATS" <> None then Printf.eprintf "  regenerated %s\n" d.name;
-                check_decl ~rules:false ~positive:(d.safety <> Store.unsafe) ~required ~fuel
-                  (bridge_here ()).env (term_decl c));
+           if first then nbe Nbe.check_recursors c;
            nbe Nbe.check_recursor c
        | Induct _ | Ctor _ ->
            if Names.mem d.name required then Primitive.check required (term_decl c);
