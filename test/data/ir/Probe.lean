@@ -7,6 +7,7 @@ public import Std.Net.Addr
 public import Lean.Util.PtrSet
 public import Lean.Util.FindExpr
 public import Lean.Util.ReplaceExpr
+public import Lean.MetavarContext
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
 and returns a string, so the same calls run under standard Lean. -/
@@ -416,3 +417,56 @@ public def printed (n : Nat) : String :=
     mkMVar ⟨.num `m n⟩, mkMVar ⟨`a.b⟩, mkFVar ⟨.str .anonymous ""⟩, mkConst (.num `c 3),
     mkLambda `f .default nat (mkLambda `f .default nat (mkApp (mkConst `f) (.bvar 1)))]
   "\n".intercalate (es.map toString)
+
+open Lean in
+/-- Metavariable instantiation (instantiateMVars) over a hand-built
+context: direct assignments, assigned heads applied to arguments, level
+metavariables, and delayed assignments, resolvable or not, under
+binders. -/
+public def metavariables (n : Nat) : String :=
+  let m (s : String) : MVarId := ⟨Name.mkSimple s⟩
+  let fv (s : String) : Expr := .fvar ⟨Name.mkSimple s⟩
+  let c (s : String) : Expr := .const (Name.mkSimple s) []
+  let lv (s : String) : LMVarId := ⟨Name.mkSimple s⟩
+  let nat := c "Nat"
+  let mctx : MetavarContext := {}
+  let eA := [
+    (m "a", mkApp (c "f") (.mvar (m "b"))),
+    (m "b", mkApp2 (c "k") (mkNatLit n) (.mvar (m "free"))),
+    (m "g", mkLambda `x .default nat (mkLambda `y .default nat (mkApp2 (c "g") (.bvar 1) (.bvar 0)))),
+    (m "p", mkApp3 (c "h") (fv "x1") (fv "x2") (.mvar (m "a"))),
+    (m "lam", mkLambda `t .default nat (mkApp2 (c "plus") (.bvar 0) (fv "x1"))),
+    (m "s", .sort (.mvar (lv "u"))),
+    (m "p2", mkLambda `r .default nat (mkApp3 (c "h") (fv "x2") (.bvar 0) (mkApp (fv "x1") (.mvar (m "b2"))))),
+    (m "b2", mkApp (c "B") (fv "x2"))]
+  let mctx := eA.foldl (fun m (k, v) => { m with eAssignment := m.eAssignment.insert k v }) mctx
+  let mctx := { mctx with lAssignment := mctx.lAssignment.insert (lv "u") (.succ (.mvar (lv "v")))
+                                         |>.insert (lv "v") (.max (.param `w) (.succ .zero)) }
+  let d (fvars : Array Expr) (p : String) : DelayedMetavarAssignment := { fvars, mvarIdPending := m p }
+  let mctx := { mctx with dAssignment := mctx.dAssignment.insert (m "d") (d #[fv "x1", fv "x2"] "p")
+                                        |>.insert (m "d2") (d #[fv "x1"] "q")
+                                        |>.insert (m "d3") (d #[fv "x1"] "lam")
+                                        |>.insert (m "d4") (d #[fv "x1", fv "x2"] "p2") }
+  let es : List Expr := [
+    .mvar (m "a"),
+    mkApp2 (.mvar (m "g")) (mkNatLit 1) (.mvar (m "a")),
+    mkApp (.mvar (m "g")) (fv "z"),
+    .mvar (m "s"),
+    .const `C [.mvar (lv "u"), .param `p, .imax (.mvar (lv "v")) .zero],
+    mkApp3 (.mvar (m "d")) (c "u1") (c "u2") (c "u3"),
+    mkLambda `z .default nat (mkApp2 (.mvar (m "d")) (.bvar 0) (mkApp (c "s") (.bvar 0))),
+    mkApp (.mvar (m "d")) (c "only"),
+    mkApp (.mvar (m "d2")) (c "u"),
+    mkApp2 (.mvar (m "d3")) (mkLambda `q .default nat (.bvar (n % 2))) (mkNatLit 5),
+    mkLet `l nat (.mvar (m "a")) (mkApp (.bvar 0) (.mvar (m "b"))),
+    mkProj `P 0 (mkMData MData.empty (.mvar (m "free"))),
+    mkLambda `z .default nat (mkApp2 (.mvar (m "d4")) (.bvar 0) (mkApp (c "s") (.bvar 0))),
+    mkLambda `z .default nat (mkLambda `w .default nat
+      (mkApp3 (.mvar (m "d4")) (mkLambda `t .default nat (mkApp2 (.bvar 0) (.bvar 2) (.bvar 1))) (.bvar 0) (mkNatLit n))),
+    mkApp2 (.mvar (m "d4")) (mkApp2 (.mvar (m "d4")) (c "i") (c "j")) (fv "x1")]
+  let (out, mctx') := es.foldl (fun (acc, mctx) e =>
+    let (e', mctx) := instantiateMVarsCore mctx e
+    (acc ++ [toString e'], mctx)) ([], mctx)
+  let after := ["a", "b", "p"].map fun s => (mctx'.eAssignment.find? (m s)).map toString
+  let lafter := ["u", "v"].map fun s => (mctx'.lAssignment.find? (lv s)).map toString
+  "\n".intercalate out ++ s!"\n{after}\n{lafter}"

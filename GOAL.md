@@ -52,12 +52,11 @@ so kernel speed is a regression guard now, not the focus.
 **Coverage: the main gap.**
 - Front end: `leanox native` elaborates a Lean subset with a small built-in
   prelude; it cannot yet import `Init` and elaborate real Lean source.
-- Runtime: 236 runtime externs are still open (727 covered natively or by
-  family, 66 by exported Lean code); Lean's own front end reaches 45 of
+- Runtime: 234 runtime externs are still open (729 covered natively or by
+  family, 66 by exported Lean code); Lean's own front end reaches 43 of
   them (`tools/ir_reach`). Apart from sockets (18), the SAT solver (10) and
-  Windows time zones (2), they are the bridge to Lean's front end:
-  metavariable instantiation, the kernel, environments, initializers and
-  `.olean` regions. Pointer identity and the
+  Windows time zones (2), they are the bridge to Lean's front end: the
+  kernel, environments, initializers, `.olean` regions and `mkCasesOn`. Pointer identity and the
   expression and level operations are done.
 - Instance search lacks Lean's full discrimination tree, default instances
   and source declarations with `extends`.
