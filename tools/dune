@@ -34,3 +34,13 @@
  (name ir_census)
  (modules ir_census)
  (libraries leanox unix))
+
+(executable
+ (name ir_show)
+ (modules ir_show)
+ (libraries leanox))
+
+(executable
+ (name ir_run)
+ (modules ir_run)
+ (libraries leanox unix))

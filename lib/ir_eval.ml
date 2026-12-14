@@ -1,0 +1,272 @@
+(* Evaluator for decoded Lean IR. A program is the immutable union of
+   the modules' declarations. Any number of machines can run over one
+   program on separate domains. Each machine owns its step budget and its
+   cache of evaluated constants. *)
+open Ir_value
+
+type program = {
+  decls : (string,Ir.decl) Hashtbl.t;
+  (* C symbol to the Lean definition exported under it. *)
+  exported : (string,string) Hashtbl.t;
+}
+
+(* Decode companions on separate domains, then index them once. The
+   table is never written after this returns. *)
+let link ~jobs paths : program =
+  let paths = Iarray.of_list paths in
+  let modules = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
+    fst (Ir.load (Iarray.get paths i))) in
+  let decls = Hashtbl.create (1 lsl 19) and exported = Hashtbl.create 256 in
+  Iarray.iter (fun (m:Ir.t) ->
+    List.iter (fun (symbol,name) -> Hashtbl.replace exported symbol name) m.exports;
+    Iarray.iter (fun (d:Ir.decl) ->
+      (* Specializations can repeat across modules with identical bodies. *)
+      if not (Hashtbl.mem decls d.id) then Hashtbl.add decls d.id d) m.decls) modules;
+  {decls;exported}
+
+let rec companions dir acc =
+  Array.fold_left (fun acc entry ->
+    let path = Filename.concat dir entry in
+    if Sys.is_directory path then companions path acc
+    else if Filename.check_suffix entry ".ir" then path::acc else acc)
+    acc (Sys.readdir dir)
+
+let link_dirs ~jobs dirs =
+  link ~jobs (List.sort compare (List.fold_left (fun acc d -> companions d acc) [] dirs))
+
+(* A machine resolves each function once: names become direct references,
+   reference counting disappears, join points get slots in the frame and
+   literals become values. Resolution is lazy and private to the machine,
+   so the shared program stays immutable. *)
+type fn = {
+  name : string;
+  decl : Ir.decl option;
+  mutable state : state;
+}
+and state =
+  | Pending
+  | Code of { frame : int; params : int array; code : code }
+  | Constant of value
+  | Extern of (value list -> value)
+and code =
+  | Let of int * expr * code
+  | Join of int * int array * code * code
+  | Jump of int * Ir.arg array
+  | Set of int * int * Ir.arg * code
+  | SetTag of int * int * code
+  | SSet of int * int * Ir.ty * int * code
+  | Case of int * int array * code array * code option
+  | Ret of Ir.arg
+  (* A call whose result is returned at once runs in constant stack. *)
+  | Tail of expr
+  | Unreachable
+and expr =
+  | Value of value
+  | Call of fn * Ir.arg array
+  | Partial of fn * int * Ir.arg array
+  | Apply of int * Ir.arg array
+  | Make of Ir.ctor * Ir.arg array
+  | Field of int * int
+  | Scalar of int * Ir.ty * int
+  | Copy of int
+
+type machine = {
+  program : program;
+  fns : (string,fn) Hashtbl.t;
+  mutable fuel : int;
+}
+
+let machine ~fuel program = {program;fns=Hashtbl.create 1024;fuel}
+
+let relevant (p:Ir.param) = match p.ty with Erased | Void -> false | _ -> true
+
+let bytes_of (t:Ir.ty) = match t with
+  | UInt8 -> 1 | UInt16 -> 2 | UInt32 | Float32 -> 4 | UInt64 | USize | Float -> 8
+  | _ -> fail "unsupported scalar field type"
+
+let read_scalar o off (t:Ir.ty) =
+  if off < 0 || off + bytes_of t > Bytes.length o.scalars then fail "scalar field out of range";
+  match t with
+  | UInt8 -> of_int (Bytes.get_uint8 o.scalars off)
+  | UInt16 -> of_int (Bytes.get_uint16_le o.scalars off)
+  | UInt32 -> Int (Z.of_int32_unsigned (Bytes.get_int32_le o.scalars off))
+  | UInt64 | USize -> Int (Z.of_int64_unsigned (Bytes.get_int64_le o.scalars off))
+  | Float -> Float (Int64.float_of_bits (Bytes.get_int64_le o.scalars off))
+  | Float32 -> Float (Int32.float_of_bits (Bytes.get_int32_le o.scalars off))
+  | _ -> fail "unsupported scalar field type"
+
+let write_scalar o off (t:Ir.ty) v =
+  if off < 0 || off + bytes_of t > Bytes.length o.scalars then fail "scalar field out of range";
+  match t,v with
+  | UInt8,Int n -> Bytes.set_uint8 o.scalars off (Z.to_int n)
+  | UInt16,Int n -> Bytes.set_uint16_le o.scalars off (Z.to_int n)
+  | UInt32,Int n -> Bytes.set_int32_le o.scalars off (Z.to_int32_unsigned n)
+  | (UInt64|USize),Int n -> Bytes.set_int64_le o.scalars off (Z.to_int64_unsigned n)
+  | Float,Float f -> Bytes.set_int64_le o.scalars off (Int64.bits_of_float f)
+  | Float32,Float f -> Bytes.set_int32_le o.scalars off (Int32.bits_of_float f)
+  | _ -> fail "unsupported scalar field write"
+
+let construct (c:Ir.ctor) fields =
+  if c.size = 0 && c.usize = 0 && c.ssize = 0 then of_int c.cidx
+  else Obj {tag=c.cidx;fields;scalars=Bytes.make (8*c.usize + c.ssize) '\000'}
+
+let lookup m name = match Hashtbl.find_opt m.fns name with
+  | Some f -> f
+  | None ->
+      let f = {name;decl=Hashtbl.find_opt m.program.decls name;state=Pending} in
+      Hashtbl.add m.fns name f; f
+
+let arity f = match f.decl with
+  | Some d -> Iarray.length d.params
+  | None -> fail "unknown IR function %s" f.name
+
+let resolve m (d:Ir.decl) body =
+  let top = ref 0 in
+  let see x = if x > !top then top := x; x in
+  let vars ps = Array.map (fun (p:Ir.param) -> see p.x) (Iarray.to_array ps) in
+  let params = vars d.params in
+  let args = Iarray.to_array in
+  let expr (t:Ir.ty) = function
+    | Ir.Num n -> Value (Int n)
+    | Str s -> Value (Str s)
+    | Fap (f,ys) -> Call (lookup m f,args ys)
+    | Pap (f,ys) -> let f = lookup m f in Partial (f,arity f,args ys)
+    | Ap (x,ys) -> Apply (x,args ys)
+    | Ctor (c,ys) | Reuse (_,c,_,ys) -> Make (c,args ys)
+    | Proj (i,x) -> Field (i,x)
+    | UProj (i,x) -> Scalar (8*i,USize,x)
+    | SProj (n,off,x) -> Scalar (8*n + off,t,x)
+    | Box (_,x) | Unbox x -> Copy x
+    (* Every value counts as shared, so a reset never yields a cell. *)
+    | IsShared _ -> Value (of_bool true)
+    | Reset _ -> Value unit in
+  let rec code = function
+    | Ir.Let (x,t,(Fap _ | Ap _ as e),Ret (Var y)) when x = y -> ignore (see x); Tail (expr t e)
+    | Ir.Let (x,t,e,k) -> Let (see x,expr t e,code k)
+    | Join (j,ps,v,k) -> let ps = vars ps in Join (see j,ps,code v,code k)
+    | Jump (j,ys) -> Jump (j,args ys)
+    | Set (x,i,y,k) -> Set (x,i,y,code k)
+    | SetTag (x,c,k) -> SetTag (x,c,code k)
+    | USet (x,i,y,k) -> SSet (x,8*i,USize,y,code k)
+    | SSet (x,n,off,y,t,k) -> SSet (x,8*n + off,t,y,code k)
+    | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> code k
+    | Case (_,x,_,alts) ->
+        let tags = ref [] and bodies = ref [] and default = ref None in
+        Iarray.iter (function
+          | Ir.Alt (c,k) -> tags := c.cidx :: !tags; bodies := code k :: !bodies
+          | Default k -> default := Some (code k)) alts;
+        Case (x,Array.of_list (List.rev !tags),Array.of_list (List.rev !bodies),!default)
+    | Ret x -> Ret x
+    | Unreachable -> Unreachable in
+  let code = code body in
+  Code {frame = !top + 1;params;code}
+
+let rec invoke m f (args:value list) =
+  match f.state with
+  | Code c -> run m f c.frame c.params c.code args
+  | Constant v -> v
+  | Extern run -> run args
+  | Pending ->
+      let d = match f.decl with
+        | Some d -> d | None -> fail "unknown IR function %s" f.name in
+      (match d.code with
+       | Some body when Iarray.length d.params = 0 ->
+           (match resolve m d body with
+            | Code c ->
+                let v = run m f c.frame c.params c.code [] in
+                f.state <- Constant v; v
+            | _ -> assert false)
+       | Some body -> f.state <- resolve m d body; invoke m f args
+       | None ->
+           let keep = Array.map relevant (Iarray.to_array d.params) in
+           let rec strip i = function
+             | [] -> if i = Array.length keep then [] else fail "IR arity mismatch for %s" f.name
+             | v::rest ->
+                 if i >= Array.length keep then fail "IR arity mismatch for %s" f.name
+                 else if keep.(i) then v :: strip (i+1) rest else strip (i+1) rest in
+           let native = Ir_runtime.resolve f.name and context = {Ir_runtime.apply=apply m} in
+           (* Lean implements some externs itself and exports them. *)
+           let exported = match Option.bind d.symbol (Hashtbl.find_opt m.program.exported) with
+             | Some target when target <> f.name -> Some (lookup m target)
+             | _ -> None in
+           f.state <- Extern (match native,exported with
+             | Some run,_ -> (fun args ->
+                 match run context (strip 0 args) with
+                 | Some v -> v
+                 | None -> fail "runtime function %s rejected its arguments" f.name)
+             | None,Some target -> (fun args -> invoke m target args)
+             | None,None -> (fun _ -> fail "missing runtime function %s" f.name));
+           invoke m f args)
+
+and apply m f args = match f,args with
+  | _,[] -> f
+  | Closure c,_ ->
+      let all = c.args @ args in
+      let n = List.length all in
+      if n < c.arity then Closure {c with args=all}
+      else if n = c.arity then invoke m (lookup m c.fn) all
+      else
+        let now = List.filteri (fun i _ -> i < c.arity) all
+        and later = List.filteri (fun i _ -> i >= c.arity) all in
+        apply m (invoke m (lookup m c.fn) now) later
+  | v,_ -> fail "applied a %s" (kind v)
+
+and run m f frame params code args =
+  let vars = Array.make frame unit in
+  let joins = Array.make frame ([||],Unreachable) in
+  let rec bind i = function
+    | [] -> if i <> Array.length params then fail "IR arity mismatch for %s" f.name
+    | v::rest ->
+        if i >= Array.length params then fail "IR arity mismatch for %s" f.name;
+        vars.(params.(i)) <- v; bind (i+1) rest in
+  bind 0 args;
+  let arg = function Ir.Var x -> vars.(x) | Irrelevant -> unit in
+  let values ys =
+    let rec loop i acc = if i < 0 then acc else loop (i-1) (arg ys.(i) :: acc) in
+    loop (Array.length ys - 1) [] in
+  let the_obj x = match vars.(x) with
+    | Obj o -> o | v -> fail "%s: expected a constructor, found a %s" f.name (kind v) in
+  let expr = function
+    | Value v -> v
+    | Call (g,ys) -> invoke m g (values ys)
+    | Partial (g,arity,ys) -> Closure {fn=g.name;arity;args=values ys}
+    | Apply (x,ys) -> apply m vars.(x) (values ys)
+    | Make (c,ys) -> construct c (Array.map arg ys)
+    | Field (i,x) -> (the_obj x).fields.(i)
+    | Scalar (off,t,x) -> let o = the_obj x in read_scalar o (off - 8*Array.length o.fields) t
+    | Copy x -> vars.(x) in
+  let rec body b =
+    if m.fuel <= 0 then fail "IR step budget exhausted";
+    m.fuel <- m.fuel - 1;
+    match b with
+    | Let (x,e,k) -> vars.(x) <- expr e; body k
+    | Join (j,ps,v,k) -> joins.(j) <- (ps,v); body k
+    | Jump (j,ys) ->
+        let ps,v = joins.(j) in
+        (* Read every argument before assigning any parameter. *)
+        let vs = Array.map arg ys in
+        Array.iteri (fun i v -> vars.(ps.(i)) <- v) vs;
+        body v
+    | Set (x,i,y,k) -> (the_obj x).fields.(i) <- arg y; body k
+    | SetTag (x,c,k) -> (the_obj x).tag <- c; body k
+    | SSet (x,off,t,y,k) ->
+        let o = the_obj x in
+        write_scalar o (off - 8*Array.length o.fields) t vars.(y); body k
+    | Case (x,tags,bodies,default) ->
+        let tag = match vars.(x) with
+          | Int n when Z.fits_int n -> Z.to_int n
+          | Obj o -> o.tag
+          | v -> fail "%s: case on a %s" f.name (kind v) in
+        let rec choose i =
+          if i = Array.length tags then
+            (match default with Some k -> k | None -> fail "%s: missing IR branch" f.name)
+          else if tags.(i) = tag then bodies.(i) else choose (i+1) in
+        body (choose 0)
+    | Ret x -> arg x
+    | Tail (Call (g,ys)) -> invoke m g (values ys)
+    | Tail (Apply (x,ys)) -> apply m vars.(x) (values ys)
+    | Tail e -> expr e
+    | Unreachable -> fail "%s: reached unreachable code" f.name in
+  body code
+
+let call m name args = invoke m (lookup m name) args

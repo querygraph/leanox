@@ -1,0 +1,114 @@
+module
+public import Lean.Data.Json
+public import Std.Data.HashMap
+public import Std.Data.TreeMap
+
+/-! Entry points for the IR evaluator test. Each takes one natural number
+and returns a string, so the same calls run under standard Lean. -/
+
+public def sumTo (n : Nat) : String := Id.run do
+  let mut s := 0
+  for i in [0:n] do s := s + i
+  return toString s
+
+public def ranges (n : Nat) : String := Id.run do
+  let mut s := 0
+  for i in *...n do
+    if i % 3 = 0 then continue
+    if i > 40 then break
+    s := s + i * i
+  return toString s
+
+public def digits (n : Nat) : String :=
+  toString n ++ "!" ++ toString (n.toDigits 2 |>.length) ++ s!" {n * n} {(n : Int) - 1000}"
+
+public def arrays (n : Nat) : String :=
+  let a := (Array.range n).map (· * 7 % 13)
+  toString (a.qsort (· < ·)) ++ toString (a.foldl (· + ·) 0) ++ toString (a.filter (· > 5)).size
+
+public def lists (n : Nat) : String :=
+  let xs := (List.range n).map fun i => (i, s!"v{i}")
+  toString (xs.reverse.take 3) ++ toString (xs.lookup 2) ++ String.intercalate "," (xs.map (·.2))
+
+public def refs (n : Nat) : IO String := do
+  let r ← IO.mkRef n
+  for _ in [0:n] do r.modify (· + 2)
+  return toString (← r.get)
+
+public def factorial : Nat → Nat
+  | 0 => 1
+  | k + 1 => (k + 1) * factorial k
+
+public def big (n : Nat) : String :=
+  toString (2 ^ n + 1) ++ " " ++ toString ((3 ^ n) % (2 ^ 61 - 1)) ++ " " ++
+    toString (-(7 : Int) ^ n / 13) ++ " " ++ toString (Nat.gcd (factorial n) (10 ^ 9))
+
+public def strings (n : Nat) : String :=
+  let s := String.join ((List.range n).map fun i => s!"é{i}λ ")
+  s!"{s.length} {s.utf8ByteSize} {s.toUpper.take 9} {s.splitOn " " |>.length} {s.contains 'λ'} {(s.drop 3).take 4} {"a,b,,c".splitOn ","} {s.trimAscii.toString.endsWith "λ"} {"hello".capitalize} {"x".isPrefixOf "xy"} {String.ofList ['a', 'β']} {"abc".toList.reverse} {decide ("zebra" < "apple")} {s.hash % 1000}"
+
+public def chars (n : Nat) : String :=
+  let c := Char.ofNat (n + 955)
+  s!"{c} {c.toNat} {c.isAlpha} {'q'.toUpper} {c.toString.utf8ByteSize} {repr c} {'7'.isDigit}"
+
+public def words (n : Nat) : String :=
+  let a : UInt8 := n.toUInt8 * 200
+  let b : UInt64 := n.toUInt64 * 0x9e3779b97f4a7c15
+  let c : UInt32 := (n.toUInt32 <<< 30) ^^^ 12345
+  let d : USize := n.toUSize - 5
+  s!"{a} {b} {c} {b >>> 60} {a.toNat + 1} {hash n} {hash (n, "x")} {b.toUInt8} {d % 1000} {mixHash 3 b}"
+
+public def hashing (n : Nat) : String := Id.run do
+  let mut m : Std.HashMap String Nat := {}
+  for i in [0:n] do m := m.insert s!"k{i % 17}" (i * i)
+  let mut t : Std.TreeMap Nat String := {}
+  for i in [0:n] do t := t.insert ((i * 37) % 101) s!"v{i}"
+  return s!"{m.size} {m.get? "k3"} {m.getD "zz" 9} {t.size} {t.toList.take 4} {m.contains "k16"}"
+
+public def json (n : Nat) : String :=
+  let j := Lean.Json.mkObj [("n", Lean.toJson n), ("xs", Lean.toJson (List.range (n % 5))),
+    ("s", "a\"b\n"), ("f", Lean.Json.num ⟨31415, 4⟩), ("o", Lean.Json.null), ("b", true)]
+  let back := match Lean.Json.parse j.compress with
+    | .ok v => toString (v.getObjValD "n") ++ toString (v == j)
+    | .error e => e
+  j.compress ++ back ++ toString (compare (Lean.JsonNumber.mk 2 0) ⟨3, 0⟩ == .lt) ++ j.pretty
+
+public def options (n : Nat) : String :=
+  let f (k : Nat) : Except String Nat := if k % 2 = 0 then pure (k / 2) else throw s!"odd {k}"
+  let g : Except String Nat := do let a ← f n; let b ← f a; return a + b
+  let h : Option Nat := do let x ← (List.range n).find? (· > 3); guard (x < 100); pure (x * 2)
+  s!"{repr g} {h} {(f 7).toOption} {repr (n, some "x", [1.5, 2.25], #[(1 : Int), -2])}"
+
+public def names (n : Nat) : String :=
+  let nm := (`Lean.Meta).str s!"x{n}" |>.num n
+  s!"{nm} {nm.getPrefix} {nm.isAtomic} {nm.hash % 997} {repr nm} {nm == nm.getPrefix} {nm.components.length}"
+
+public structure Point where
+  x : Nat
+  y : Int
+  tag : UInt8
+  ok : Bool
+  deriving Repr, BEq, Hashable, Ord
+
+public inductive Tree where
+  | leaf
+  | node (l : Tree) (v : Point) (r : Tree)
+  deriving Repr, BEq
+
+public def build : Nat → Tree
+  | 0 => .leaf
+  | k + 1 => .node (build (k / 2)) ⟨k, 3 - k, k.toUInt8, k % 2 = 0⟩ (build (k / 3))
+
+public def structures (n : Nat) : String :=
+  let t := build n
+  let rec size : Tree → Nat
+    | .leaf => 0
+    | .node l _ r => size l + 1 + size r
+  let p : Point := ⟨n, -4, 9, true⟩
+  s!"{size t} {repr (build 2)} {t == build n} {t == build (n + 1)} {repr { p with y := 5 }} {hash p % 1009} {repr (compare p { p with ok := false })}"
+
+public def thunks (n : Nat) : String :=
+  let t := Thunk.mk fun _ => (List.range n).foldl (· + ·) 0
+  let f := fun (a b c : Nat) => a + b * c
+  let g := f n
+  toString (t.get + t.get) ++ toString ((List.range 4).map (g 2)) ++ toString (Function.comp (· + 1) (· * 2) n)

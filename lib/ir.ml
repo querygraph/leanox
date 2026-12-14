@@ -52,11 +52,13 @@ type decl = {
   id : string;
   params : param iarray;
   result : ty;
-  (* An extern has no body here. The runtime must supply it. *)
+  (* An extern has no body here. The runtime supplies it, or a Lean
+     definition exported under the same symbol does. *)
   code : body option;
+  symbol : string option;
 }
 
-type t = { path : string; decls : decl iarray }
+type t = { path : string; decls : decl iarray; exports : (string * string) list }
 
 let scalar p = if p land 1 = 1 then Some (p lsr 1) else None
 
@@ -149,12 +151,36 @@ let decode_decls image name entries =
     | 0 ->
         check o 0 5;
         {id=name (field o 0);params=many param (field o 1);result=ty (field o 2);
-         code=Some (body (field o 3))}
+         code=Some (body (field o 3));symbol=None}
     | 1 ->
         check o 1 4;
-        {id=name (field o 0);params=many param (field o 1);result=ty (field o 2);code=None}
+        let entries = list image (fun p -> match scalar p with
+          | Some _ -> None
+          | None ->
+              let e = locate image p in
+              if e.tag = 2 then (check e 2 2; Some (string image (field e 1))) else None)
+            (* ExternAttrData has one field and is stored as that list. *)
+            (field o 3) in
+        {id=name (field o 0);params=many param (field o 1);result=ty (field o 2);code=None;
+         symbol=List.find_map Fun.id entries}
     | t -> fail "unknown IR declaration %d" t in
   many decl entries
+
+(* Symbols a module exports with the export attribute, with the Lean
+   definition behind each. They live in the module's main part. *)
+let exports path =
+  if not (Sys.file_exists path) then [] else
+  let image = [part path] in
+  let src = Olean_decode.read_root path image (ctor image (List.hd image).root 5) in
+  let name = Olean_decode.name src.names in
+  List.concat_map (fun p ->
+    let entry = ctor image p 2 in
+    if name (field entry 0) <> "Lean.exportAttr" then [] else
+    List.map (fun p ->
+      let pair = ctor image p 2 in
+      name (field pair 1),name (field pair 0))
+      (Iarray.to_list (array image (field entry 1))))
+    (Iarray.to_list (array image src.entries))
 
 (* Read FILE.ir with its FILE.ir.sig. Report failures with the path. *)
 let load path =
@@ -175,5 +201,71 @@ let load path =
       | [] -> [::]
       | [ds] -> ds
       | _ -> fail "repeated Lean.IR.declMapExt entry" in
-    {path;decls},src.header
+    {path;decls;exports=exports (Filename.chop_suffix path ".ir" ^ ".olean")},src.header
   with Failure msg -> fail "%s: %s" path msg
+
+(* Text close to Lean's own IR format, for diagnostics and tools. *)
+let show (d:decl) =
+  let b = Buffer.create 256 in
+  let pr fmt = Printf.bprintf b fmt in
+  let rec ty = function
+    | Float -> "float" | Float32 -> "float32" | UInt8 -> "u8" | UInt16 -> "u16"
+    | UInt32 -> "u32" | UInt64 -> "u64" | USize -> "usize" | Erased -> "◾"
+    | Object -> "obj" | TObject -> "tobj" | Tagged -> "tagged" | Void -> "void"
+    | Struct (_,ts) -> "struct{" ^ types ts ^ "}"
+    | Union (_,ts) -> "union{" ^ types ts ^ "}"
+  and types ts = String.concat "," (List.map ty (Iarray.to_list ts)) in
+  let arg = function Var x -> Printf.sprintf "x_%d" x | Irrelevant -> "◾" in
+  let args ys = String.concat " " (List.map arg (Iarray.to_list ys)) in
+  let info c = Printf.sprintf "ctor_%d[%s]%s" c.cidx c.name
+      (if c.usize=0 && c.ssize=0 then "" else Printf.sprintf ".%d.%d" c.usize c.ssize) in
+  let params ps = String.concat " " (List.map (fun p ->
+    Printf.sprintf "(x_%d : %s%s)" p.x (if p.borrow then "@& " else "") (ty p.ty))
+    (Iarray.to_list ps)) in
+  let expr = function
+    | Ctor (c,ys) -> info c ^ " " ^ args ys
+    | Reset (n,x) -> Printf.sprintf "reset[%d] x_%d" n x
+    | Reuse (x,c,_,ys) -> Printf.sprintf "reuse x_%d in %s %s" x (info c) (args ys)
+    | Proj (i,x) -> Printf.sprintf "proj[%d] x_%d" i x
+    | UProj (i,x) -> Printf.sprintf "uproj[%d] x_%d" i x
+    | SProj (n,o,x) -> Printf.sprintf "sproj[%d, %d] x_%d" n o x
+    | Fap (f,ys) -> f ^ " " ^ args ys
+    | Pap (f,ys) -> "pap " ^ f ^ " " ^ args ys
+    | Ap (x,ys) -> Printf.sprintf "x_%d %s" x (args ys)
+    | Box (_,x) -> Printf.sprintf "box x_%d" x
+    | Unbox x -> Printf.sprintf "unbox x_%d" x
+    | Num n -> Z.to_string n
+    | Str s -> Printf.sprintf "%S" s
+    | IsShared x -> Printf.sprintf "isShared x_%d" x in
+  let rec body pad = function
+    | Let (x,t,e,k) -> pr "%slet x_%d : %s := %s;\n" pad x (ty t) (expr e); body pad k
+    | Join (j,ps,v,k) ->
+        pr "%sblock_%d %s :=\n" pad j (params ps); body (pad ^ "  ") v; body pad k
+    | Set (x,i,y,k) -> pr "%sset x_%d[%d] := %s;\n" pad x i (arg y); body pad k
+    | SetTag (x,c,k) -> pr "%ssetTag x_%d := %d;\n" pad x c; body pad k
+    | USet (x,i,y,k) -> pr "%suset x_%d[%d] := x_%d;\n" pad x i y; body pad k
+    | SSet (x,n,o,y,t,k) -> pr "%ssset x_%d[%d, %d] : %s := x_%d;\n" pad x n o (ty t) y; body pad k
+    | Inc (x,n,k) -> pr "%sinc[%d] x_%d;\n" pad n x; body pad k
+    | Dec (x,n,k) -> pr "%sdec[%d] x_%d;\n" pad n x; body pad k
+    | Del (x,k) -> pr "%sdel x_%d;\n" pad x; body pad k
+    | Case (_,x,t,alts) ->
+        pr "%scase x_%d : %s of\n" pad x (ty t);
+        Iarray.iter (function
+          | Alt (c,k) -> pr "%s%s →\n" pad c.name; body (pad ^ "  ") k
+          | Default k -> pr "%sdefault →\n" pad; body (pad ^ "  ") k) alts
+    | Ret x -> pr "%sret %s\n" pad (arg x)
+    | Jump (j,ys) -> pr "%sjmp block_%d %s\n" pad j (args ys)
+    | Unreachable -> pr "%s⊥\n" pad in
+  (match d.code with
+   | Some code -> pr "def %s %s : %s :=\n" d.id (params d.params) (ty d.result); body "  " code
+   | None -> pr "extern %s %s : %s\n" d.id (params d.params) (ty d.result));
+  Buffer.contents b
+
+(* Names and sizes of the extension entries in one module part. *)
+let entries path =
+  let image = [part path] in
+  let src = Olean_decode.read_root path image (ctor image (List.hd image).root 5) in
+  Iarray.to_list (Iarray.map (fun p ->
+    let entry = ctor image p 2 in
+    Olean_decode.name src.names (field entry 0),Iarray.length (array image (field entry 1)))
+    (array image src.entries))

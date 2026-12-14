@@ -30,4 +30,7 @@ module Lean_ir = Lean_ir
 
 module Module_header = Module_header
 module Ir = Ir
+module Ir_eval = Ir_eval
 module Ir_nat = Ir_nat
+module Ir_runtime = Ir_runtime
+module Ir_value = Ir_value

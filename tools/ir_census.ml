@@ -5,6 +5,8 @@ open Leanox
 open Leanox_core
 
 type summary = {
+  exports : (string * string) list;
+  symbols : (string * string) list; (* extern name, C symbol *)
   defined : (string * bool) list; (* name, has a body *)
   shapes : (string * int) list;
   calls : (string * int) list;
@@ -35,7 +37,11 @@ let summarize (m:Ir.t) =
     | Unreachable -> bump shapes "unreachable" in
   Iarray.iter (fun (d:Ir.decl) -> Option.iter body d.code) m.decls;
   let list table = List.of_seq (Hashtbl.to_seq table) in
-  {defined=Iarray.to_list (Iarray.map (fun (d:Ir.decl) -> d.id,d.code<>None) m.decls);
+  {exports=m.exports;
+   symbols=List.filter_map (fun (d:Ir.decl) ->
+     if d.code=None then Option.map (fun c -> d.id,c) d.symbol else None)
+     (Iarray.to_list m.decls);
+   defined=Iarray.to_list (Iarray.map (fun (d:Ir.decl) -> d.id,d.code<>None) m.decls);
    shapes=list shapes;calls=list calls}
 
 let rec companions dir acc =
@@ -63,11 +69,14 @@ let () =
   let add table (key,n) = Hashtbl.replace table key
     (n + Option.value ~default:0 (Hashtbl.find_opt table key)) in
   let failures = ref [] in
+  let exported = Hashtbl.create 256 and symbols = Hashtbl.create 1024 in
   Iarray.iter (function
     | Error msg -> failures := msg :: !failures
     | Ok s ->
         List.iter (fun (name,body) ->
           Hashtbl.replace (if body then bodies else externs) name ()) s.defined;
+        List.iter (fun (c,name) -> Hashtbl.replace exported c name) s.exports;
+        List.iter (fun (name,c) -> Hashtbl.replace symbols name c) s.symbols;
         List.iter (add shapes) s.shapes;
         List.iter (add calls) s.calls) results;
   let ranked table keep =
@@ -82,9 +91,23 @@ let () =
     (Hashtbl.length bodies) (Hashtbl.length externs);
   Printf.printf "%d called functions without a body, %d of them undeclared\n"
     (List.length runtime) (List.length undeclared);
+  let native = ref 0 and lean = ref 0 in
+  Hashtbl.iter (fun name () ->
+    if Ir_runtime.resolve name <> None then incr native
+    else match Option.bind (Hashtbl.find_opt symbols name) (Hashtbl.find_opt exported) with
+      | Some target when target <> name -> incr lean
+      | _ -> ()) externs;
+  Printf.printf "externs with an OxCaml definition or family: %d, implemented by exported Lean code: %d, open: %d\n"
+    !native !lean (Hashtbl.length externs - !native - !lean);
   print_endline "constructs:";
   List.iter (fun (n,k) -> Printf.printf "  %9d %s\n" n k) (ranked shapes (fun _ -> true));
   Printf.printf "most called functions without a body (top %d):\n" top;
   List.iteri (fun i (n,f) -> if i<top then
     Printf.printf "  %9d %s%s\n" n f (if Hashtbl.mem externs f then "" else "  (undeclared)")) runtime;
+  let open_ = List.filter (fun (_,f) ->
+    Ir_runtime.resolve f = None
+    && (match Option.bind (Hashtbl.find_opt symbols f) (Hashtbl.find_opt exported) with
+        | Some target -> target = f | None -> true)) runtime in
+  Printf.printf "most called externs still open (top %d):\n" top;
+  List.iteri (fun i (n,f) -> if i<top then Printf.printf "  %9d %s\n" n f) open_;
   if !failures<>[] then exit 1

@@ -373,7 +373,66 @@ Those 1,029 names are the runtime an interpreter needs before it can run
 arbitrary compiled Lean code. The census lists them by call count, led by
 array, natural number, string, reference cell and machine word operations.
 Decoding took 3.7s on one domain and 0.43s on eight on the Apple Silicon
-machine in a single run each. The oracle alias runs the census.
+machine in a single run each, before the loader also read export tables. The oracle alias runs the census.
+
+### Running Lean IR
+
+[Ir_eval](lib/ir_eval.ml) runs decoded IR. A program is the immutable union
+of the modules' declarations and of the symbols they export. `link` decodes
+the companions on separate domains and indexes them once. Any number of
+machines then run over one program, each on its own domain with its own
+step budget. A machine resolves a function the first time it is called:
+callee names become direct references, reference count statements are
+dropped, join points get slots in the frame, and a call whose result is
+returned immediately becomes a tail call, so IR loops run in constant
+stack. A constant is evaluated once per machine.
+
+[Ir_value](lib/ir_value.ml) defines the values. OxCaml's collector owns all
+storage and every value is treated as shared, so `isShared` is true and
+`reset` never yields a reusable cell. A boxed scalar, a big number, a
+constructor without fields, a machine word and an erased argument are one
+integer representation, as in Lean's tagged pointers. Constructors with
+fields keep their object fields and a byte string for `usize` and packed
+scalar fields. Arrays are persistent: the newest version owns the buffer
+and older versions record their differences, so linear use updates in
+place, as Lean does for unshared arrays, and shared use stays correct
+without reference counts. Strings and byte arrays still copy on update.
+
+[Ir_runtime](lib/ir_runtime.ml) defines extern functions over these values.
+The evaluator removes erased and `void` arguments first, using the declared
+parameter types. Machine word, float and byte array operations share one
+implementation per family. For an extern without an OxCaml definition, the
+evaluator looks for a Lean definition exported under the same C symbol with
+`@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
+its IR instead. The census reports coverage: of the 1,029 externs in the
+installed library, 353 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 610 remain open. The open list is
+led by pointer identity, kernel expression operations, tasks and promises,
+and IO.
+
+```sh
+dune build --profile release tools/ir_run.exe
+_build/default/tools/ir_run.exe -I "$(lean --print-libdir)" Nat.toSuperscriptString 1234
+```
+
+`ir_run` links the given directories and runs one function, or with
+`--calls FILE` one call per line on separate domains. Arguments are natural
+numbers or strings with a leading quote. [The oracle test](test/ir_eval.py)
+builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares 48 calls
+with standard Lean byte for byte on one and on eight domains. The probe
+covers loops and ranges, lists, arrays and sorting, Unicode strings,
+machine words and hashing, `Std.HashMap` and `Std.TreeMap`, JSON printing
+and parsing, `Except` and `Option`, names, derived `Repr`, `BEq`, `Hashable`
+and `Ord` instances, references in `IO`, thunks and closures.
+
+In single runs on the Apple Silicon machine, linking the whole library took
+about 1.1s. Three larger calls took 0.5s, 1.6s and 5.0s in the evaluator
+against 0.7s, 1.0s and 2.8s for `lean`, whose times include startup and
+which runs library code natively. These are not benchmarks. Before
+resolving calls once and running tail calls in constant stack, the first
+call took 15.9s.
+
+Native `#eval` does not use this evaluator yet.
 
 The experimental Ir_nat interpreter evaluates decoded declarations. It supports a scalar subset with
 natural literals, direct calls, numeric primitives, case selection, reference
