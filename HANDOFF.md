@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · TCP sockets
+
+`Ir_async` gains Std.Internal.UV.TCP.Socket (all 17 operations): nonblocking descriptors created on bind/connect for the address's family (options such as noDelay queued until then), one-shot read/write watchers on the loop, promises of `Except IO.Error _` (error tag 0, ok tag 1), recv up to min(size, 1 MiB), EOF as none, cancelRecv/cancelAccept resolve the pending promise to none, SO_REUSEADDR on bind as libuv does, keep-alive delay through a C stub (`leanox_keepalive`, TCP_KEEPALIVE on macOS, TCP_KEEPIDLE elsewhere), SIGPIPE ignored when the loop starts. Addresses: SocketAddress v4/v6 tag 0/1, each obj [ip array] + u16 port scalar. Probe `sockets` (echo, tryAccept empty and after waitAcceptable, shutdown then EOF, peer address, refused connection with Lean's message) equals Lean; 20 runs clean.
+
+The `tasks` probe was racy in Lean itself: `IO.waitAny [never.result?…, pure (n+7)]` sometimes returned 0 because Lean's reference counts dropped the `never` promise (resolving it to none) before the wait; it now resolves `never` after the wait. Open 229 to 212; reached 40 to 25 (SAT solver 10, Windows 2, the rest the front-end bridge).
+
 ## 2026-12-14 · Event loop and timers
 
 New `lib/ir_async.ml`: one loop domain (spawned on first use; the wake pipe is created under a mutex before the domain, a lazy pipe forced from two domains raised CamlinternalLazy.Undefined and killed the loop, hanging later waits) selects on watcher descriptors plus the pipe, timeout from a `Map` of alarms keyed (deadline ns, sequence). `at ms f`/`disarm`, `readers`/`writers` one-shot watcher lists are ready for sockets. Timers (Std.Internal.UV.Timer mk/next/reset/stop/cancel) follow the docstrings; a repeating timer's first tick is resolved by the loop (Lean resolves it asynchronously too). Probe `timers` (an IO action) checks firing, same promise after firing, the next repetition, that stopped/cancelled promises never fire, and that reset delays; it avoids asserting when dropped promises resolve to none, which Lean's reference counts do at last use and the collector later. 40 consecutive runs clean. Open 234 to 229; reached 43 to 40.
