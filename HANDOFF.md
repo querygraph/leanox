@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Both known Verso false accepts corrected
+
+fd3c4f0 passed release runtest and test/verso.py with --oracle. Inline lean roles participate in dependency scheduling and are checked even after incremental reuse. First error positions match Lean 4.36.0 at 12:36 and 8:36 for the two unchanged doc file map fixtures. Full Verso parsing, multiple errors and general term spans remain open.
+
+Default probe 452 diagnostics. Installed-library batch 451 diagnostics, one acceptance (meta/monad_simp_have.lean). Only the two Verso first lines changed from the preceding batch. Diagnostic counts do not establish correctness. Next focus on actual Repr rendering and expected-type propagation in MetaM. No jobs remain. Published alpha unchanged.
+
 ## 2026-12-13 · Batch probe with installed Lean imports
 
 ef7c879 passed release runtest and test/probe_batch.py against the release batch and main executables. The probe revalidated paths and exact bytes and reused imports 141 times across 452 slean files. Before and after caching the first binary view following Init, all statuses and first diagnostics agreed. Median time on reuse was 0.906s and 0.720s in overlapping runs, unsuitable for a speedup claim.
