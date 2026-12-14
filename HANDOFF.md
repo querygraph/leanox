@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Inductive blocks in the evaluation kernel
+
+Commits "Check inductive types and constructors with the evaluation kernel", "Check the recursors of non-nested blocks ...", "Check nested blocks' recursors ...", "Check recursors nested under a binder too". Nbe.check_inductive and Nbe.check_recursors (see ARCHITECTURE.md, Recursors) replace Inductive.check and Recursor.generate on the .olean path: no recursor is generated, each declared one is walked and compared up to definitional equality. Only the four quotient signatures still use type_checker.ml there. `make arena-store` runs the Arena suites through the flat store (LEANOX_STORE=1): 223 exports, 0 failures. A probe that rejects every recursor there fails 72 tests, so the path is exercised.
+
+Lean.olean, one domain: 105.0G to about 101.5G instructions; inductive blocks and quotients 0.46s to 0.12s.
+
+Quiet machine, interleaved, totals (load + kernel): Init 1T 5.47s vs slean 3.39s, 8T 1.07s vs 1.09s; Std 8.96s vs 5.59s, 1.67s vs 1.88s; Lean 13.30s vs 8.53s, 2.39s vs 2.68s. Kernel phase alone on one domain is still about 1.5x slean.
+
 ## 2026-12-14 · The gap is uniform per operation
 
 Per declaration against slean on all of Lean, one domain (LEANOX_SLOWEST=300000, now in microseconds; slean needs a temporary SLEAN_SLOWEST in slean-kcheck/src/olean_check.rs, where the count is fixed at 10): the ratio is about 1.5x at every size, from declarations under 10 µs (0.85s vs 0.46s over 131k) to those over 10 ms (0.90s vs 0.54s). There is no time outside declarations (scheduling wall 10.03s, summed 9.96s). Inductive blocks are faster here (our old path 0.42s, slean's reference checker 0.73s), so porting recursors to Nbe is for the architecture, not the gap.
