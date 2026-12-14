@@ -1809,3 +1809,15 @@ let elaborate ~jobs ~fuel ?prelude ?includes ?roots ?capture ?on_eval ?on_binary
 
 let file ~jobs ~fuel ?prelude ?root ?includes ?roots path =
   elaborate ~jobs ~fuel ?prelude ?includes ?roots (Project.load ~jobs ?root ?includes path)
+
+(* Sequential requests, parallel work within each request. A failed
+   elaboration can still leave a useful decoded import graph. Do not
+   retain any source declarations or kernel verdicts between requests. *)
+let batch ~jobs ~fuel ~includes =
+  let previous = ref None in
+  fun ~on_reuse project ->
+    let key,decode = Imports.prepare ~jobs ~includes ?previous:!previous None project in
+    let base = decode () in
+    (match !previous with Some (old,_) when old == key -> on_reuse () | _ -> ());
+    if key.files <> [] then previous := Some (key,base);
+    build ~jobs ~fuel ~base project

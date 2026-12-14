@@ -24,6 +24,7 @@ type t = {
   module_names : string Names.t;
   (* Only the build coordinator constructs or reuses these views. *)
   starts : (int,view) Hashtbl.t;
+  mutable after_initial : (int * view) option;
 }
 
 let empty = Env.of_list ~last_id:0 []
@@ -55,7 +56,23 @@ let rec merge ((env,seen) as view) b =
   publish (List.fold_left add env b.own) b,Seen.add b.id seen
 
 let insert base ((env,seen) as view) b =
-  if not (Seen.is_empty seen && Names.is_empty env.names) then merge view b else
+  if not (Seen.is_empty seen && Names.is_empty env.names) then begin
+    (* A typical source starts with implicit Init followed by import Lean.
+       Reuse only the exact initial maps. Identical sets of binaries can
+       otherwise conceal different local declarations or instance order.
+       Retain one extension to bound memory for unrelated imports. *)
+    match base.initial with
+    | Some seed when (match Hashtbl.find_opt base.starts seed.id with
+        | Some (initial,visited) -> env == initial && seen == visited
+        | None -> false) ->
+        (match base.after_initial with
+         | Some (id,cached) when id=b.id -> cached
+         | _ ->
+             let result = merge view b in
+             base.after_initial <- Some (b.id,result);
+             result)
+    | _ -> merge view b
+  end else
   match Hashtbl.find_opt base.starts b.id with
   | Some start -> start
   | None ->
@@ -74,7 +91,7 @@ let simple ?metadata (env:Env.t) =
     | None -> List.fold_left (fun attrs name ->
         if Names.mem name env.names then Names.add name MacroInline attrs else attrs)
         Names.empty ["andM";"orM"] in
-  {initial=Some initial;inline_attrs;starts;by_path=Names.empty;module_names=Names.empty;decls=env.decls;last_id=env.last_id}
+  {initial=Some initial;inline_attrs;starts;after_initial=None;by_path=Names.empty;module_names=Names.empty;decls=env.decls;last_id=env.last_id}
 
 (* Lean stores generated simp equations such as Nat.not_le._simp_1
    under internal names. The attribute is their only incoming edge.
@@ -181,7 +198,7 @@ let decode ~jobs ~modular ~all_paths (graph:Olean.graph) entries initial roots p
   let inline_attrs = Iarray.fold_left Olean_extensions.add_attrs Names.empty entries in
   let module_names = Hashtbl.fold (fun name path acc -> Names.add path name acc)
       graph.modules Names.empty in
-  {decls=Iarray.of_list ds;last_id;initial;inline_attrs;by_path= !by_path;module_names;starts=Hashtbl.create 8}
+  {decls=Iarray.of_list ds;last_id;initial;inline_attrs;by_path= !by_path;module_names;starts=Hashtbl.create 8;after_initial=None}
 
 (* File contents alone do not identify the seed. A source edit can
    switch from explicit imports only to an implicit Init with the same

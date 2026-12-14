@@ -23,3 +23,8 @@
  (name check_headers)
  (modules check_headers)
  (libraries leanox unix))
+
+(executable
+ (name probe_batch)
+ (modules probe_batch)
+ (libraries leanox unix yojson))

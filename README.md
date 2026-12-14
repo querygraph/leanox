@@ -627,6 +627,26 @@ expanded Init prelude with two axioms and compares stdout at one and four
 domains against standard Lean. It exercises large numeral patterns, literals,
 arithmetic, shifts, casts and tuple formatting.
 
+### Reusing compiled imports across source files
+
+The batch probe checks independent entry files in order, with parallel
+decoding, elaboration and kernel checking within each file. It retains one
+decoded graph, validates paths and exact bytes on reuse, and starts each
+source with fresh local declarations. A later file can reuse the graph even
+after an elaboration error. With the pinned checkout above, run in Zsh.
+
+```sh
+dune build --profile release tools/probe_batch.exe
+_build/default/tools/probe_batch.exe -j 4 -I "$(lean --print-prefix)/lib/lean" \
+  _ref/slean/tests/lean/**/*.lean > _build/slean-batch.jsonl
+```
+
+Each JSON line records the source path, status, first diagnostic, import reuse
+and elapsed seconds. This probe does not compare messages or evaluation output.
+With the Lean 4.36.0 library path, 449 of 452 fixtures produced diagnostics.
+Standard Lean also accepted the four examples in `meta/monad_simp_have.lean`.
+The other two native accepts were the same Verso discrepancies described above.
+
 ### Lean Kernel Arena
 
 Development commit 68cf481 passed all 226 small and core exports and [all 46 performance exports](BENCHMARKS.md#finite-decisions) at the default kernel step budget. These figures cover the pinned suites below. The published alpha predates the performance work.
