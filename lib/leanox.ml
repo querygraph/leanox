@@ -29,4 +29,5 @@ module Lean_abi = Lean_abi
 module Lean_ir = Lean_ir
 
 module Module_header = Module_header
+module Ir = Ir
 module Ir_nat = Ir_nat

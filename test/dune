@@ -289,3 +289,7 @@
 (rule
  (alias oracle)
  (action (bash "./%{exe:ir_nat_test.exe} \"$(lean --print-prefix)\"")))
+
+(rule
+ (alias oracle)
+ (action (bash "%{exe:../tools/ir_census.exe} \"$(lean --print-libdir)\" > /dev/null")))

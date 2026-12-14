@@ -29,3 +29,8 @@
  (modules probe_batch)
  (libraries leanox unix yojson))
 (executable (name ir_nat) (modules ir_nat) (libraries leanox zarith))
+
+(executable
+ (name ir_census)
+ (modules ir_census)
+ (libraries leanox unix))

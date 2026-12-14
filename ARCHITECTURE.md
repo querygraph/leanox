@@ -353,8 +353,29 @@ For `--cases` the kernel compares applications to constructor arguments with sym
 
 ### Reading executable Lean IR
 
-The experimental Ir_nat interpreter reads Lean 4.36 companion .ir and .ir.sig
-files using the compact object decoder. It supports a scalar subset with
+[Ir](lib/ir.ml) decodes the `Lean.IR.declMapExt` entries of a Lean 4.36
+companion `.ir` and `.ir.sig` pair into immutable declarations: parameters
+with borrow flags and types, every expression and statement form, join
+points, constructor layouts and extern declarations without bodies.
+Decoding is strict about tags and field counts. A decoded module keeps no
+reference to the file image, so domains can share it.
+
+```sh
+dune build --profile release tools/ir_census.exe
+_build/default/tools/ir_census.exe "$(lean --print-libdir)" 8
+```
+
+The census decodes each companion on a separate domain and merges the
+per-module summaries. The installed Lean 4.36.0 library has 2,588
+companions with 419,741 function bodies and 1,029 extern declarations. All
+decode, and every function called without a body is one of those externs.
+Those 1,029 names are the runtime an interpreter needs before it can run
+arbitrary compiled Lean code. The census lists them by call count, led by
+array, natural number, string, reference cell and machine word operations.
+Decoding took 3.7s on one domain and 0.43s on eight on the Apple Silicon
+machine in a single run each. The oracle alias runs the census.
+
+The experimental Ir_nat interpreter evaluates decoded declarations. It supports a scalar subset with
 natural literals, direct calls, numeric primitives, case selection, reference
 count operations and returns. OxCaml manages storage for these immutable
 numbers. A shared instruction budget covers nested calls. Only use the tool
