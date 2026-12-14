@@ -24,6 +24,11 @@ ARENA ?= _ref/arena
 arena: build
 	python3 tools/arena.py "$(ARENA)" _build/default/bin/main.exe
 
+# The same suites through the flat store, the path .olean files take.
+.PHONY: arena-store
+arena-store: build
+	LEANOX_STORE=1 python3 tools/arena.py "$(ARENA)" _build/default/bin/main.exe
+
 .PHONY: bench-native
 bench-native: build
 	python3 tools/bench_native.py $(JOBS)
