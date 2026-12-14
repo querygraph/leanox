@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-13 · IR in native #eval and a decoder for the whole library
+
+d724c39 lets native #eval run partial functions with Nat arguments and result from the IR companion of the compiled import that declares them. Only the renderer's checker carries the hook. Kernel and proof checkers never set it, and a theorem using rfl on such a call is still rejected. Ir_nat now requires a matching safe declaration in the defining module. test/eval_command.py --oracle matched standard Lean on a Lake-built module and covers budget exhaustion and a non-Nat signature.
+
+The follow-up commit adds lib/ir.ml, a strict decoder for all of Lean 4.36 IR, and tools/ir_census.exe. All 2,588 installed companions decode with 419,741 function bodies. The only functions called without a body are the 1,029 extern declarations. See ARCHITECTURE.md. Ir_nat is now a client of Ir.
+
+Release runtest passed on both Macs. Lean.olean replayed on Morrobay at d724c39 with 16 domains (175,539 declarations, zero errors, four axioms, 23.9s). derived_from_ir.lean still stops at line 17. It now gets past countDigits.loop and sticks in JsonNumber.normalize, whose for loop has no kernel reduction (Classical.propDecidable).
+
+Next build a general IR evaluator on Ir with objects, closures, join points and boxed scalars, then the externs in census order. Evaluate #eval by compiling the term and running it, as Lean does, instead of reducing in the kernel. Run domains from the start with immutable decoded modules. Compare design and speed with slean's slean-ir and slean-compiler-ir crates.
+
+Morrobay (ssh morrobay, x86_64) now has Lean 4.36.0 and Yojson in the 5.4.0+ox switch. Put /usr/local/bin and ~/.elan/bin on PATH there. Stage trees under ~/.cache/leanox-ZLz3dWw9. No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Executable IR for scalar Nat functions
 
 0b41de5 passed release runtest and test/ir_nat_test.exe with the installed Lean prefix. Both countDigits and countDigits.loop ran directly from Basic.ir at 27 boundary inputs each. Fuel exhaustion checked. See ARCHITECTURE.md for the command. This is a standalone prototype for trusted scalar functions only. Next bind companions to their defining modules and validate erased Nat call conventions before integrating with #eval. Never enable IR during proof checking. derived_from_ir.lean still blocked at line 17. No jobs active. Alpha unchanged.
