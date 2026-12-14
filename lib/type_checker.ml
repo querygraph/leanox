@@ -15,6 +15,7 @@ type checker = {
   reduced : Term.t Ids.t;
   specialized : (string list * Level.t list * Term.t) Ids.t;
   equalities : bool Pairs.t;
+  mutable list_prefix : (int * Term.t Dynarray.t * Term.t ref) option;
   mutable rules_visible : bool;
   mutable fuel : int;
   mutable speculation_limit : int;
@@ -230,6 +231,35 @@ and reduce_head c e finish =
                 | _ -> e)
            | _ ->
                (match name,args with
+                | "List.get!Internal",_::_::xs::i::rest ->
+                    (* The pinned equations select a field only on a concrete
+                       cons prefix. Leave panic and stuck cases to Lean. *)
+                    let select n =
+                      (* Index only the demanded prefix of the last table.
+                         Detach while reducing tails, which can themselves
+                         perform lookups. Never allocate from the index. *)
+                      let cells,next = match c.list_prefix with
+                        | Some (id,cells,next) when id = xs.id -> cells,next
+                        | _ -> Dynarray.create (),ref xs
+                      in
+                      c.list_prefix <- None;
+                      let rec extend () =
+                        if Dynarray.length cells > n then Some (Dynarray.get cells n)
+                        else match spine (whnf c !next) with
+                          | {node=Const ("List.cons",_);_},[_;x;tail] ->
+                              tick c;
+                              Dynarray.add_last cells x;
+                              next := tail;
+                              extend ()
+                          | _ -> None
+                      in
+                      let result = extend () in
+                      c.list_prefix <- Some (xs.id,cells,next);
+                      match result with Some x -> resume x rest | None -> unfold ()
+                    in
+                    (match (whnf c i).node with
+                     | Nat n when Z.fits_int n && Z.sign n >= 0 -> select (Z.to_int n)
+                     | _ -> unfold ())
                 | "Nat.zero",[] -> nat c Z.zero
                 | "Nat.succ",[x] ->
                     (match (whnf c x).node with Nat n -> nat c (Natural.succ n) | _ -> e)
@@ -609,6 +639,6 @@ and defeq c a b =
         | _ -> false)
 
 let checker ~fuel env decl =
-  { env; decl; local_defs=None; local_binders=[]; a = arena ~shared:false; fuel; rules_visible = false; speculation_limit = -1;
+  { env; decl; list_prefix=None; local_defs=None; local_binders=[]; a = arena ~shared:false; fuel; rules_visible = false; speculation_limit = -1;
     types = Ids.create 32; checked = Ids.create 32; reduced = Ids.create 32;
     specialized = Ids.create 8; equalities = Pairs.create 32 }

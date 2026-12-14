@@ -129,6 +129,21 @@ let () =
   let u = fresh c.a nat and v = fresh c.a nat in
   let lit n = mk (Nat (Z.of_int n)) in
   let eq = Type_checker.defeq c in
+  let poly name args = apps c.a (mk (Const (name,[Zero]))) (nat::args) in
+  let cons x xs = poly "List.cons" [x;xs] in
+  let pair x y = cons x (cons y (poly "List.nil" [])) in
+  let get xs i = poly "List.get!Internal" [mk (Const ("instInhabitedNat",[]));xs;i] in
+  let xs = pair (lit 7) (lit 9) in
+  check_result (get xs (lit 1)) nat (lit 9);
+  check_result (get xs zero) nat (lit 7);
+  check_result (get (pair (lit 1) (lit 2)) zero) nat (lit 1);
+  require (not (eq (get xs u) (lit 7))) "symbolic list index";
+  require (not (eq (get xs (lit 2)) (lit 9))) "past end of list";
+  let get_decl = find "List.get!Internal" in
+  (match get_decl.kind with
+   | Definition (hint,_) ->
+       failure (fun () -> Primitive.check required {get_decl with kind=Definition (hint,zero)})
+   | _ -> failwith "expected list lookup definition");
   for i = 0 to 5 do
     for j = 0 to 5 do
       let nested = add (add u (lit i)) (lit j) in
