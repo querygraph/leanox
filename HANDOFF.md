@@ -13,7 +13,7 @@ Since the entry below:
 Next:
 1. Barrier removal is done where it pays. Moving the level, level-list, substitution and local pools off the heap as well changed nothing measurable, and the kernel part of the earlier move is worth little time on one domain (4% of instructions); the loader's 14% is real.
 2. Port Recursor.generate to values or give Nbe a per-worker term overlay, so type_checker.ml and the bridge leave the .olean path. Then `[@@@zero_alloc all]` on nbe.ml.
-3. One domain is still 1.7 to 1.9x slean. Operation counts are within 20 to 35%; the rest is instructions per operation.
+3. One domain is still 1.7x slean. This is cost per operation: slean with derived rules off does the same number of operations as we do within 10 to 15% and retires a third fewer instructions (ARCHITECTURE.md has the counts). Porting more of its rules will not close it. Evaluation now uses slean's memo policy (every node, closed terms exactly).
 4. The loader's dependency walk (`dependencies`, 10% of loading) revisits terms shared between declarations.
 5. Parallel checking inside the largest declaration for more than eight cores. Unsafe and partial constants are still skipped.
 
