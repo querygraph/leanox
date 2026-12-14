@@ -12,6 +12,9 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <time.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/socket.h>
 #include <caml/alloc.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
@@ -260,4 +263,21 @@ value leanox_waitpid(value pid, value block) {
   if (r == 0) return Val_int(-1);
   if (WIFSIGNALED(status)) return Val_int(128 + WTERMSIG(status));
   return Val_int(WEXITSTATUS(status));
+}
+
+/* TCP keep-alive with the idle time before the first probe, in seconds,
+   as libuv's uv_tcp_keepalive sets it. */
+value leanox_keepalive(value fd, value enable, value delay) {
+  int on = Bool_val(enable), d = Int_val(delay);
+  if (setsockopt(Int_val(fd), SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on) < 0)
+    caml_uerror("setsockopt", Nothing);
+  if (on) {
+#ifdef TCP_KEEPALIVE
+    if (setsockopt(Int_val(fd), IPPROTO_TCP, TCP_KEEPALIVE, &d, sizeof d) < 0)
+#else
+    if (setsockopt(Int_val(fd), IPPROTO_TCP, TCP_KEEPIDLE, &d, sizeof d) < 0)
+#endif
+      caml_uerror("setsockopt", Nothing);
+  }
+  return Val_unit;
 }

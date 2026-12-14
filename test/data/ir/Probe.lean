@@ -264,6 +264,8 @@ public def tasks (n : Nat) : IO String := do
   p.resolve (n * 3)
   let never : IO.Promise Nat ← IO.Promise.new
   let first ← IO.waitAny [never.result?.map (·.getD 0), .pure (n + 7)]
+  -- Held until here: Lean resolves a promise to none once nothing holds it.
+  never.resolve 0
   let spinner ← IO.asTask do
     while !(← IO.checkCanceled) do pure ()
     return 7
@@ -514,3 +516,49 @@ public def timers (n : Nat) : IO String := do
     if ← IO.hasFinished t then return (← IO.wait t).isSome else return false
   let silent := [← fired r3.result?, ← fired s.result?, ← fired s2.result?, ← fired c.result?]
   return s!"{r.isSome} {sameAfter} {fresh} {silent} {decide (waited ≥ (ms * 6).toNat)}"
+
+open Std.Internal.UV.TCP Std.Net in
+/-- TCP sockets of Lean's event loop over the loopback interface: an
+echo, accepting with and without waiting, end of stream after shutdown,
+addresses, and a refused connection. -/
+public def sockets (n : Nat) : IO String := do
+  let await {α} (p : IO.Promise (Except IO.Error α)) : IO α := do
+    match ← IO.wait p.result? with
+    | some (.ok v) => pure v
+    | some (.error e) => throw e
+    | none => throw (.userError "dropped")
+  let loopback : IPv4Addr := ⟨#v[127, 0, 0, 1]⟩
+  let server ← Socket.new
+  server.bind (.v4 ⟨loopback, 0⟩)
+  server.listen 16
+  let .v4 here ← server.getSockName | throw (.userError "not v4")
+  let none? ← match ← server.tryAccept with
+    | .ok none => pure true
+    | _ => pure false
+  let client ← Socket.new
+  client.noDelay
+  client.keepAlive 1 30
+  let connected ← client.connect (.v4 ⟨loopback, here.port⟩)
+  await connected
+  let ready ← server.waitAcceptable
+  await ready
+  let .ok (some conn) ← server.tryAccept | throw (.userError "no connection")
+  let msg := s!"hello {n}"
+  await (← client.send #[msg.toUTF8, " and more".toUTF8])
+  let readAll (s : Socket) (acc : ByteArray) (want : Nat) : IO ByteArray := do
+    let mut acc := acc
+    for _ in [0:64] do
+      if acc.size ≥ want then break
+      match ← await (← s.recv? 4096) with
+      | some b => acc := acc ++ b
+      | none => break
+    return acc
+  let got ← readAll conn .empty (msg.length + 9)
+  await (← conn.send #[(String.fromUTF8! got).toUpper.toUTF8])
+  let back ← readAll client .empty got.size
+  await (← client.shutdown)
+  let eof ← await (← conn.recv? 16)
+  let .v4 peer ← conn.getPeerName | throw (.userError "not v4")
+  let refused ← Socket.new
+  let err ← try await (← refused.connect (.v4 ⟨loopback, 1⟩)); pure "connected" catch e => pure (toString e)
+  return s!"{none?} {String.fromUTF8! got} | {String.fromUTF8! back} | {eof.isNone} {peer.addr} {decide (peer.port ≠ here.port)} {err}"

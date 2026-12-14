@@ -498,7 +498,9 @@ never fire.
 libuv in Lean's runtime): one domain waits in `select` on watched
 descriptors and a wake pipe, with the nearest alarm as timeout. Its
 callbacks only resolve promises, so Lean code never runs on the loop; it
-waits for those promises on the task pool. Timers are built on alarms.
+waits for those promises on the task pool. Timers are built on alarms;
+TCP sockets are nonblocking descriptors whose waiting operations each
+register a one-shot watcher that resolves the operation's promise.
 Lean's reference counts resolve a dropped promise to `none` as soon as
 its last holder lets go; here that happens when the collector reclaims
 it, so such a promise stays pending longer but never resolves to a value.
@@ -522,11 +524,10 @@ For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 734 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 229 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 40 of the open
-externs are reached. Apart from sockets, the SAT solver and Windows time
-zones, they are the bridge to Lean's own front end: the kernel,
+installed library, 751 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 212 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 25 of the open
+externs are reached. Apart from the SAT solver and Windows time zones, they are the bridge to Lean's own front end: the kernel,
 environments, initializers, `.olean` regions and `mkCasesOn`.
 
 [Ir_expr](lib/ir_expr.ml) implements the operations Lean's C++ runtime
