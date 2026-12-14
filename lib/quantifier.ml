@@ -46,11 +46,25 @@ let domain c ctx ~resolve ~elab id expression =
           | Apply (f,x) -> flatten (x::args) f
           | f -> f,args in
         let head,args = flatten [] t in
-        let direct = function Named (_,x) -> target x | x -> target x in
+        let rec direct = function
+          | Named (_,x) -> direct x
+          | Anonymous fields -> List.exists direct fields
+          | x -> target x in
         if List.exists direct args then trial (fun () ->
-          let check ty x =
+          let rec check ty x =
             if target x then accept ty;
-            independent x; elab [] (Some ty) x in
+            match x with
+            | Anonymous fields when direct x ->
+                (* Specialize the constructor with the expected family
+                   parameters, then instantiate dependent field domains
+                   with the actual preceding fields. *)
+                let d,us,params = Inductive.ind_head c ty in
+                (match d.kind with
+                 | Inductive {ctors=[ctor];params=n;_} ->
+                     let fn = Recursor.app c ctor us (List.take n params) in
+                     Application.apply c ctx check fn fields
+                 | _ -> fail "ambiguous anonymous constructor")
+            | _ -> independent x; elab [] (Some ty) x in
           independent head;
           match head with
           | (Ref (name,us) | Explicit (name,us)) when not (List.mem_assoc name ctx) ->

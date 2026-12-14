@@ -116,6 +116,39 @@ prove-list-lookup prove-function-square prove-ordering prove-finite: build
 	LEAN_PATH=_build/$@ "$$(lean --print-prefix)/bin/leanexport" $(PROOF) -- $(THEOREM) > _build/$@/proof.ndjson
 	_build/default/bin/main.exe check -j $(JOBS) _build/$@/proof.ndjson
 
+# New proof files default to the axiom-free prelude. Keep all special
+# environments explicit and run the standard kernel on every result.
+SPECIAL_PROOFS = ArrayChunks FiniteDecision FunctionSquare Interpolation Kernel ListLookup Loops Ordering Scheduler
+CORE_PROOFS = $(filter-out $(addprefix proofs/,$(addsuffix .lean,$(SPECIAL_PROOFS))),$(wildcard proofs/*.lean))
+.PHONY: native-proofs native-core-proofs native-loop-proof native-interpolation-proof
+native-proofs: native-core-proofs native-reductions prove-kernel prove-scheduler prove-arrays native-loop-proof native-interpolation-proof
+
+native-core-proofs: build
+	@set -e; for file in $(CORE_PROOFS); do \
+	  echo "Checking $$file"; \
+	  _build/default/bin/main.exe native --oracle --no-axioms -j $(JOBS) "$$file"; \
+	done
+
+native-loop-proof: build
+	sh tools/loops.sh List.forIn_cons > _build/native-loop.ndjson
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude _build/native-loop.ndjson proofs/Loops.lean
+
+native-interpolation-proof: build
+	sh tools/prelude.sh instAppendString instToStringString instToStringBool Std.ToFormat.format \
+	  Std.instToFormatString instToFormatOfToString String.append_assoc > _build/native-interpolation.ndjson
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude _build/native-interpolation.ndjson proofs/Interpolation.lean
+
+LIST_LOOKUP_ROOTS = 'List.get!Internal' 'List.get?Internal' List.get List.getD List.concat \
+  List.length List.set List.instAppend HAppend.hAppend instHAppendOfAppend \
+  Nat.le_of_succ_le_succ congrArg And.left And.right List.filterMap String.toList \
+  Char.isDigit Char.toNat Nat.sub instSubNat instDecidableEqNat of_decide_eq_true
+
+.PHONY: native-list-lookup native-reductions
+native-reductions: native-list-lookup native-function-square native-finite native-ordering
+native-list-lookup: build
+	_build/default/bin/main.exe native --oracle -j $(JOBS) --prelude "$$(lean --print-prefix)/lib/lean/Init.olean" \
+	  $(foreach decl,$(LIST_LOOKUP_ROOTS),--prelude-root $(decl)) proofs/ListLookup.lean
+
 FINITE_ROOTS = Nat.decidableForallFin instDecidableEqFin List.all_eq_true List.getD \
   List.instAppend Bool.eq_iff_iff Iff.mpr instDecidableNot Fin.instOfNat Nat.instNeZeroSucc \
   inferInstance of_decide_eq_true List.mem_finRange HAppend.hAppend instHAppendOfAppend \

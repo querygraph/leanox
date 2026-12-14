@@ -208,6 +208,9 @@ let () =
     let env = native jobs "../examples/Native.lean" in
     require (Kernel.evaluate ~fuel:500000 env "sumSquares" ["7";"24"] = "625") "native eval")
     [1;2;4];
+  rejects "set_option maxRecDepth true in\ndef invalid := 1";
+  rejects "set_option maxHeartbeats 500 in";
+  rejects "theorem wrong (xs : List Nat) (i : Nat) : ∀ h, List.get xs ⟨i, h⟩ = 0 := by intro h; rfl";
   rejects "def f (n : Nat) := n\ndef bad := f (m := 1)";
   rejects "def f (n : Nat) := n\ndef bad := f (n := 1) (n := 2)";
   rejects "theorem bad (p q : Prop) (h : p ∨ q) : p := by cases h <;> assumption";

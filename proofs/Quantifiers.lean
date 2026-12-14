@@ -84,3 +84,13 @@ def listChoice : List Nat := select (F := fun _ => List Nat) 1
 theorem listTest : listChoice = [] := rfl
 
 end FamiliesQ
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1000000 in
+theorem boundedLookup (xs : List Nat) (i : Nat) :
+    ∀ h, List.get xs ⟨i, h⟩ = List.get xs ⟨i, h⟩ := by
+  intro h
+  rfl
+
+theorem cancelSucc (x y : Nat) (h : Nat.succ x ≤ Nat.succ y) : x ≤ y :=
+  Nat.le_of_succ_le_succ h

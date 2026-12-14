@@ -369,7 +369,16 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
       | Pi _,Pi _ -> target
       | Pi _,_ -> whnf c target
       | _ -> target in
-    collect s result target) expected;
+    (* A common function in an equality need not be visible on either
+       side of the goal before reduction. In that case let the supplied
+       function and equality proof determine its input domain. *)
+    match spine result,spine target with
+    | ({node=Const ("Eq",_);_} as eq,[ty;{node=App (f,_);_};{node=App (g,_);_}]),
+      (({node=Const ("Eq",_);_} as eq'),[actual;l;r])
+        when f==g && List.exists ((==) f) s.vars &&
+          (match l.node,r.node with App (a,_),App (b,_) -> not (same a b) | _ -> true) ->
+        collect s eq eq'; collect s ty actual
+    | _ -> collect s result target) expected;
   Option.iter (fun ty -> match spine ty with
     | {node=Const (name,vs);_},xs when name=d.name && List.length xs=List.length slots ->
         List.iter2 (collect_level s) (List.map (fun p -> Level.Param p) d.params) vs;

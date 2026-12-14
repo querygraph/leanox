@@ -1748,6 +1748,7 @@ type item =
   | Within of item
   | Universes of string list | Include of bool * string list
   | Setting of string * bool
+  | LeanLimit of string * Z.t
   | Derive of int * string list
   | Declaration of command
 
@@ -1841,10 +1842,19 @@ let body ?pool ~jobs source =
       | "set_option" ->
           ignore (pop st);
           let key = name st in
-          if key<>"autoImplicit" && key<>"genCtorIdx" && key<>"doc.verso" && not (String.starts_with ~prefix:"linter." key)
-          then error st "unsupported option";
-          let on = if eat st "true" then true else (need st "false"; false) in
-          Setting (key,on)
+          if key="maxRecDepth" || key="maxHeartbeats" then begin
+            (* These limits refer to Lean's own elaborator. Preserve
+               scoped command syntax without changing LeanOx fuel. *)
+            if not (number (peek st)) then error st "expected a natural number";
+            let n = try Z.of_string (pop st) with Invalid_argument _ ->
+              error st "invalid resource limit" in
+            LeanLimit (key,n)
+          end else begin
+            if key<>"autoImplicit" && key<>"genCtorIdx" && key<>"doc.verso" && not (String.starts_with ~prefix:"linter." key)
+            then error st "unsupported option";
+            let on = if eat st "true" then true else (need st "false"; false) in
+            Setting (key,on)
+          end
       | "deriving" ->
           let line = (current st).line in
           ignore (pop st);
@@ -1884,7 +1894,7 @@ let body ?pool ~jobs source =
       | "import" -> error st "imports must precede declarations"
       | _ -> Declaration (command ~documented ~match_pattern:!match_pattern ~protected_ ~visibility ~expose ~inline_attr ~simp_attr:!simp_attr st) in
     let item = match item with
-      | (Setting _ | Open _ | Hiding _ | Selective _ | Include _ | Universes _) when eat st "in" ->
+      | (Setting _ | LeanLimit _ | Open _ | Hiding _ | Selective _ | Include _ | Universes _) when eat st "in" ->
           Within item
       | _ -> item in
     if peek st <> "" then error st "unexpected token";
@@ -1992,7 +2002,7 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
                               omitted=update (not add) !scope.omitted}
     | Setting ("autoImplicit",auto) -> scope := {!scope with auto}
     | Setting ("genCtorIdx",gen_ctor_idx) -> scope := {!scope with gen_ctor_idx}
-    | Setting _ -> ()
+    | Setting _ | LeanLimit _ -> ()
     | Derive (line,classes) ->
         let last = Dynarray.length commands - 1 in
         if last<0 then failwith "expected inductive before deriving";

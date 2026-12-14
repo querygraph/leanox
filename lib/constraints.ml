@@ -90,6 +90,11 @@ let rec collect s pattern actual =
                 let suffix = List.assoc a binary_methods in
                 if List.length xs>=2 && String.ends_with ~suffix b then
                   List.iter2 (collect s) (List.drop 4 args) (List.drop (List.length xs-2) xs))
+       | ({node=Const ((("LE.le"|"LT.lt") as rel),_);_},_),
+         ({node=Const ((("LE.le"|"LT.lt") as other),_);_},_)
+           when rel<>other && actual.loose=0 && pattern.loose=0 ->
+           let p = whnf s.c pattern and t = whnf s.c actual in
+           if head_name p = Some "Nat.le" && head_name t = Some "Nat.le" then collect s p t
        | ({node=Const ("Ne",_);_},[a;l;r]),({node=Const ("Not",_);_},[eq]) ->
            (match spine eq with
             | {node=Const ("Eq",_);_},[b;u;v] -> collect s a b; collect s l u; collect s r v
