@@ -84,7 +84,9 @@ let decoder names (src : source) =
     memo = Array.map (fun p -> Ints.make (String.length p.data / 8 + 1) 0) parts;
     constants = Hashtbl.create 256; local_params = Hashtbl.create 8;
     level_at = Hashtbl.create 64; level_ids = Hashtbl.create 64; list_ids = Hashtbl.create 64;
-    seg_nodes = S.buffer (); seg_levels = S.buffer (); seg_lists = Dynarray.create ();
+    (* About one node word for every eight bytes of expressions. *)
+    seg_nodes = S.buffer ~capacity:(Array.fold_left (fun n p -> n + String.length p.data / 12) 0 parts) ();
+    seg_levels = S.buffer (); seg_lists = Dynarray.create ();
     seg_nats = Dynarray.create (); seg_strs = Dynarray.create () } in
   (* Level 0 is zero and list 0 is empty in every segment. *)
   S.push d.seg_levels S.zero; S.push d.seg_levels 0; S.push d.seg_levels 0;
@@ -92,12 +94,34 @@ let decoder names (src : source) =
   Dynarray.add_last d.seg_lists [||]; Hashtbl.add d.list_ids [] 0;
   d
 
+(* Where an object is: its part's number above bit 40 and its byte
+   offset there. Every kind of object has its own addresses, so one
+   array per part, indexed by offset, remembers what each decoded to. *)
+let where d p =
+  let parts = d.parts in
+  let k = ref 0 in
+  while
+    let q = Array.unsafe_get parts !k in
+    let i = p - q.base in
+    i < q.first || i > q.limit - 8
+  do
+    incr k;
+    if !k = Array.length parts then fail "address outside compacted regions: 0x%x" p
+  done;
+  let pos = p - parts.(!k).base in
+  if pos land 7 <> 0 then fail "unaligned object address 0x%x" p;
+  (!k lsl 40) lor pos
+
+let[@inline] recall d at = Ints.get (Array.unsafe_get d.memo (at lsr 40)) ((at land 0xFFFFFFFFFF) lsr 3)
+let[@inline] remember d at v = Ints.set (Array.unsafe_get d.memo (at lsr 40)) ((at land 0xFFFFFFFFFF) lsr 3) v
+
 let const_at d ptr =
-  match Hashtbl.find_opt d.constants ptr with
-  | Some i -> i
-  | None ->
-      let i = constant d.names (name d.src.names ptr) in
-      Hashtbl.add d.constants ptr i; i
+  let at = where d ptr in
+  let m = recall d at in
+  if m > 0 then m - 1 else begin
+    let i = constant d.names (name d.src.names ptr) in
+    remember d at (i + 1); i
+  end
 
 let param_of d s =
   match Hashtbl.find_opt d.local_params s with
@@ -114,9 +138,9 @@ let level_node d k a b =
 
 let rec level d p =
   if p = 1 then 0 else
-  match Hashtbl.find_opt d.level_at p with
-  | Some l -> l
-  | None ->
+  let at = where d p in
+  let m = recall d at in
+  if m > 0 then m - 1 else begin
       let o = locate d.src.names.image p in
       let child i = level d (field o i) in
       let l = match o.tag,o.fields with
@@ -126,15 +150,22 @@ let rec level d p =
         | 3,2 -> let a = child 0 in level_node d S.imax a (child 1)
         | 4,1 -> level_node d S.param (param_of d (name d.src.names (field o 0))) 0
         | _ -> fail "invalid level at 0x%x" p in
-      Hashtbl.add d.level_at p l; l
+      remember d at (l + 1); l
+  end
 
 let level_list d ptr =
-  let key = list d.src.names.image (level d) ptr in
-  match Hashtbl.find_opt d.list_ids key with
-  | Some i -> i
-  | None ->
-      let i = Dynarray.length d.seg_lists in
-      Dynarray.add_last d.seg_lists (Array.of_list key); Hashtbl.add d.list_ids key i; i
+  if ptr = 1 then 0 else
+  let at = where d ptr in
+  let m = recall d at in
+  if m > 0 then m - 1 else begin
+    let key = list d.src.names.image (level d) ptr in
+    let i = match Hashtbl.find_opt d.list_ids key with
+      | Some i -> i
+      | None ->
+          let i = Dynarray.length d.seg_lists in
+          Dynarray.add_last d.seg_lists (Array.of_list key); Hashtbl.add d.list_ids key i; i in
+    remember d at (i + 1); i
+  end
 
 let part_index d (region : part) =
   let rec go i = if d.parts.(i) == region then i else go (i+1) in
@@ -142,13 +173,31 @@ let part_index d (region : part) =
 
 let rec expr d p =
   let img = d.src.names.image in
-  let o = locate img p in
-  let memo = d.memo.(part_index d o.region) and slot = o.pos lsr 3 in
-  let m = Ints.get memo slot in
+  let at = where d p in
+  let m = recall d at in
   if m > 0 then begin
     let data = d.seg_nodes.data in
     data.(S.width*(m-1)) <- data.(S.width*(m-1)) lor S.shared; m - 1
   end else begin
+    (* The object is read in place: no record is made for it. *)
+    let part = d.parts.(at lsr 40) and pos = at land 0xFFFFFFFFFF in
+    let data = part.data in
+    let tag = String.get_uint8 data (pos+7) and fields = String.get_uint8 data (pos+6) in
+    let size = String.get_uint16_le data (pos+4) in
+    if tag <= 243 && (size < 8+8*fields || size > part.limit-pos) then
+      fail "invalid constructor size at 0x%x" p;
+    let[@inline] field i =
+      let c = word data (pos+8+8*i) in
+      if c land 1 = 0 && (c land 7 <> 0 || c >= p) then fail "invalid child 0x%x of 0x%x" c p;
+      c in
+    let[@inline] small i =
+      let c = field i in
+      if c land 1 = 0 || c lsr 1 > 0xffffffff then fail "expected small Nat at 0x%x" p;
+      c lsr 1 in
+    let[@inline] byte off =
+      let i = 8 + 8*fields + off in
+      if i > size-1 then fail "invalid scalar at 0x%x" p;
+      String.get_uint8 data (pos+i) in
     let nodes = d.seg_nodes in
     let head i = nodes.data.(S.width*i) and support i = nodes.data.(S.width*i+4) in
     let loose i = head i lsr S.range_shift and poly i = head i land 16 in
@@ -157,52 +206,52 @@ let rec expr d p =
       let i = nodes.len / S.width in
       S.push nodes (k lor flag lor (range lsl S.range_shift));
       S.push nodes a; S.push nodes b; S.push nodes c; S.push nodes mask; i in
-    let r = match o.tag,o.fields with
+    let r = match tag,fields with
       | 0,1 ->
-          let i = small o 0 in
+          let i = small 0 in
           add S.bound i 0 0 (i+1) 0 (if i >= 30 then S.beyond else 1 lsl i)
-      | 3,1 -> add S.sort (level d (field o 0)) 0 0 0 16 0
+      | 3,1 -> add S.sort (level d (field 0)) 0 0 0 16 0
       | 4,2 ->
-          let c = const_at d (field o 0) in
-          let us = level_list d (field o 1) in
+          let c = const_at d (field 0) in
+          let us = level_list d (field 1) in
           add S.const c us 0 0 (if us = 0 then 0 else 16) 0
       | 5,2 ->
-          let f = expr d (field o 0) in
-          let x = expr d (field o 1) in
+          let f = expr d (field 0) in
+          let x = expr d (field 1) in
           add S.app f x 0 (max (loose f) (loose x)) (poly f lor poly x) (support f lor support x)
       | (6|7),3 ->
-          if byte o 8 > 3 then fail "invalid binder info";
-          let dom = expr d (field o 1) in
-          let body = expr d (field o 2) in
+          if byte 8 > 3 then fail "invalid binder info";
+          let dom = expr d (field 1) in
+          let body = expr d (field 2) in
           mark body;
-          add (if o.tag = 6 then S.lam else S.pi) dom body 0
+          add (if tag = 6 then S.lam else S.pi) dom body 0
             (max (loose dom) (loose body - 1)) (poly dom lor poly body)
             (support dom lor S.under (support body))
       | 8,4 ->
-          ignore (bool o 8);
-          let ty = expr d (field o 1) in
-          let v = expr d (field o 2) in
-          let body = expr d (field o 3) in
+          if byte 8 > 1 then fail "invalid boolean at 0x%x" p;
+          let ty = expr d (field 1) in
+          let v = expr d (field 2) in
+          let body = expr d (field 3) in
           add S.let_ ty v body (max (loose v) (max (loose ty) (loose body - 1)))
             (poly ty lor poly v lor poly body)
             (support ty lor support v lor S.under (support body))
       | 9,1 ->
-          let lit = locate img (field o 0) in
+          let lit = locate img (field 0) in
           (match lit.tag,lit.fields with
            | 0,1 ->
                Dynarray.add_last d.seg_nats (literal_nat img lit);
                add S.nat (Dynarray.length d.seg_nats - 1) 0 0 0 0 0
            | 1,1 ->
-               Dynarray.add_last d.seg_strs (string img (field lit 0));
+               Dynarray.add_last d.seg_strs (string img (Compact.field lit 0));
                add S.str (Dynarray.length d.seg_strs - 1) 0 0 0 0 0
            | _ -> fail "invalid literal at 0x%x" p)
-      | 10,2 -> expr d (field o 1)
+      | 10,2 -> expr d (field 1)
       | 11,3 ->
-          let s = const_at d (field o 0) in
-          let x = expr d (field o 2) in
-          add S.proj s (small o 1) x (loose x) (poly x) (support x)
-      | _ -> fail "invalid or open Expr %d/%d at 0x%x" o.tag o.fields p in
-    Ints.set memo slot (r + 1); r
+          let s = const_at d (field 0) in
+          let x = expr d (field 2) in
+          add S.proj s (small 1) x (loose x) (poly x) (support x)
+      | _ -> fail "invalid or open Expr %d/%d at 0x%x" tag fields p in
+    remember d at (r + 1); r
   end
 
 let entry d owner (key,ptr,internal) =

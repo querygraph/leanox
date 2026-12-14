@@ -56,7 +56,7 @@ let under m = if m land beyond <> 0 then (m lsr 1) lor beyond lor (beyond lsr 1)
 let zero = 0 and succ = 1 and max = 2 and imax = 3 and param = 4
 
 type buffer = { mutable data : int array; mutable len : int }
-let buffer () = { data = Array.make 1024 0; len = 0 }
+let buffer ?(capacity=1024) () = { data = Array.make (Stdlib.max 16 capacity) 0; len = 0 }
 let push b x =
   if b.len = Array.length b.data then begin
     let data = Array.make (2 * b.len) 0 in
