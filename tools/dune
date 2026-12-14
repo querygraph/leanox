@@ -43,3 +43,8 @@
  (name ir_run)
  (modules ir_run)
  (libraries leanox unix))
+
+(executable
+ (name ir_reach)
+ (modules ir_reach)
+ (libraries leanox unix))

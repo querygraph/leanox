@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Toward elaborating Init: what Lean's own front end needs
+
+`leanox native` on Init/Prelude.lean stops at line 35 of 6,168 (`set_option bootstrap.inductiveCheckResultingUniverse false in`): the hand-written front end covers a subset, while Init depends on syntax, macros and tactics defined in Lean.
+
+The general path is to run Lean's own compiled front end on the OxCaml runtime (lib/ir_eval.ml) with our kernel. tools/ir_reach.exe measures what that needs: from Lean.Elab.runFrontend plus every initializer and built-in registration (39,775 roots), 195,233 compiled functions are reached and 235 of the 610 open externs. By family: fixed-width signed integers and Float32 about 81 (one shared implementation, as for unsigned words); Lean.Expr and Lean.Level operations 23; kernel entry points, metavariable instantiation and module initialization about 15; tasks, promises, mutexes 14; IO, files, processes, platform and time about 45; sockets, CaDiCaL and dynamic libraries about 30, not needed for Init.
+
+`_build/default/tools/ir_reach.exe "$(lean --print-libdir)" 8` (4.4s).
+
 ## 2026-12-14 · Benchmark on Morrobay (Xeon W-2191B, 18 cores)
 
 bench/morrobay.json, at ac21019 with slean b88a41db built there; Talmud's replay paused for it, load about 5 from system daemons (Photos media analysis, analytics).
