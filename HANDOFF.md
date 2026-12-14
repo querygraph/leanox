@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Native function squaring
+
+46cc413 passed release tests and make native-function-square JOBS=4. Standard Lean accepted the native proof with 118 declarations and propext. It also accepted the extended Induction.lean examples with 1,217 declarations and zero axioms. The native frontend handles 40/42 proof files. Use the Init.olean roots in the Makefile for named recursor metadata.
+
+The initial failure came from parsing generalizing as a function argument. Explicit induction generalization and one-sided equality placeholders in change are now supported. Next investigate scoped numeric options in ListLookup and private visibility in FiniteDecision. No jobs remain active. The alpha tag is unchanged.
+
 ## 2026-12-13 · Native ordering proof
 
 bed14ed passed release tests and make native-ordering JOBS=4. Standard Lean accepted the generated proofs for Ordering.lean (1,298 declarations including propext) and Logic.lean (1,213 declarations without axioms). Decidable case tactics now use falseTrueCases for named and anonymous goals. Duplicate alternatives are rejected. The native frontend handles 39/42 proof files.
