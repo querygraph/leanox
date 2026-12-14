@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Scalar layout in the bridge, and the slean speed gap
+
+abaa59a makes the #eval bridge build and read constructor objects in Lean's layout: usize fields, then scalars by decreasing size, enumerations in the smallest word. Types with computed fields (Name, Expr) go through their compiled _override constructors, and proofs in results become fresh locals. Runtest and both oracle tests passed on both Macs. The Morrobay batch probe now accepts 12 of 452 slean fixtures (was 5) and "unsupported or stuck result" fell from 74 to 60. Eight of the twelve were diffed against standard Lean locally and are identical. Not yet diffed: derived_expr_repr, derived_module_setup_json, derived_repr_containers, name_hash_set_filter.
+
+The user's goal now adds: kernel performance on par with slean. A published chart (Apple M4, direct .olean checking, alpha.1) has slean at 5.4s/3.0s for Init on 1/8 threads against our 67s/32.5s, and 12.7s/8.7s for Lean against our 132s/58s. Measured here at a2c7790 on this Mac: Init 62s on one domain, 13s on ten; Lean 118s on one, 23s on ten. A sample of the one-domain Init run puts about half the time in the GC and in Hashtbl growth for the scratch interning table. LEANOX_SLOWEST=N on check prints the N slowest declarations; Init has no dominant ones (top 30 are 15%), so the cost is spread across everything.
+
+In progress, uncommitted: lib/term.ml interns scratch terms in an open-addressing array (Init one domain 57s → 50s kernel) and has Term.recycle to reuse one arena per worker, not yet used. Next: read how slean's kernel gets its speed, reuse arenas and memo tables across declarations, and cut allocation in rewrite and the memo tables. No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Compiled code in native #eval
 
 Native #eval now falls back to compiled library code when kernel reduction sticks. lib/ir_bridge.ml converts closed terms of first-order data to runtime values and back, passes functions as closures that reduce in the kernel, and carries values without a kernel form as handles. Format results print through the compiled Format.pretty, and undisplayable values are retried through repr and toString. See ARCHITECTURE.md under Compiled code in native #eval. Proof checkers never get the hook. The Nat-only Ir_nat prototype, its tool and test are removed.
