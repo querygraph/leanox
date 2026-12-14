@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-13 · Executable IR for scalar Nat functions
+
+0b41de5 passed release runtest and test/ir_nat_test.exe with the installed Lean prefix. Both countDigits and countDigits.loop ran directly from Basic.ir at 27 boundary inputs each. Fuel exhaustion checked. See ARCHITECTURE.md for the command. This is a standalone prototype for trusted scalar functions only. Next bind companions to their defining modules and validate erased Nat call conventions before integrating with #eval. Never enable IR during proof checking. derived_from_ir.lean still blocked at line 17. No jobs active. Alpha unchanged.
+
 ## 2026-12-13 · Stuck evaluation diagnostics
 
 The unchanged derived_from_ir fixture reached the private partial Lean.JsonNumber.countDigits.loop when comparing numeric request IDs. The new #eval diagnostic lists up to four opaque constants or axioms observed during reduction. Release runtest and eval_command.py --oracle passed. The fixture remains unsupported. Next investigate loading executable Lean IR for partial workers outside kernel reduction. Do not use logical fallback bodies for runtime externs. No jobs remain. Alpha unchanged.
