@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Nbe2: runs keep their values side by side
+
+A new push also writes its run's values (at most env_run = 8), innermost first, to the slot pool, and records where in its marks word (bits 6 and up; slot pool reserved at 2^25). lookup is then one comparison and one indexed read inside the run, or one read in the frame below it: no walk down the chain, which was among the worst mispredicting sites. Only new pushes pay, since pushes are interned. One domain, Nbe2 against Nbe, interleaved (tools/ab.sh, minimum and median of 7 and 5 runs): Init instructions 43.6G against 46.1G (-5.4%), cycles 14.36G against 14.57G minimum, 14.55G against 14.94G median; Std instructions 68.6G against 72.7G (-5.7%), cycles 22.79G against 23.51G minimum (-3.1%). Init, Std, Lean at eight domains: 0 errors.
+
+Measuring on the busy Mac: tools/ab.sh interleaves the two evaluators and reports minimum and median cycles; background load only adds cycles, so minima resolve 1-2%. Single runs vary by about 6%.
+
 ## 2026-12-14 · Shared closed values: stage 1 in, bound measured
 
 b746bc1: Nbe2 reserves its arenas at full size and never moves them (neutral at one domain, 25MB less resident memory). Then measured what sharing could win: Lean at eight domains executes only 9% more instructions than at one (108.5G against 99.4G) but takes 27% more cycles (50.6G against 39.7G). Most of the eight-domain overhead is contention for caches and memory, not repeated work, so a shared closed-value store is bounded at about 7% of the eight-domain kernel. Stages 2-4 of SHARED.md are not started.

@@ -130,7 +130,7 @@ let create ?(crowded=false) store = {
   store; nodes = store.S.nodes;
   vals = reserved (1 lsl 26); 
   vtab = Ints.make 8192 0; spine = reserved (1 lsl 24);
-  envs = reserved (1 lsl 26); slots = reserved (1 lsl 24); trims = Memo_cache.create 13; etab = Ints.make 2048 0;
+  envs = reserved (1 lsl 26); slots = reserved (1 lsl 25); trims = Memo_cache.create 13; etab = Ints.make 2048 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
   lists = Array.make (2 * 256) 0; nlists = 1; list_ids = Int_table.create 8;
   subs = Array.make (2 * 256) 0; nsubs = 1; sub_ids = Int_table.create 8;
@@ -511,20 +511,21 @@ let[@inline] lookup w env i =
   let envs = w.envs in
   let q = env_width * env in
   let marks = Ints.get envs (q+3) in
-  let e = ref env and k = ref i in
-  if marks land 2 = 0 && i >= marks lsr 2 then begin k := i - (marks lsr 2); e := Ints.get envs (q+4) end;
-  let result = ref (-1) in
-  while !result < 0 do
-    let q = env_width * !e in
-    if Ints.get envs (q+3) land 2 <> 0 then begin
-      if !k < Ints.get envs (q+2) then result := Ints.get w.slots (Ints.get envs (q+1) + !k)
+  if marks land 2 <> 0 then begin
+    if i < Ints.get envs (q+2) then Ints.get w.slots (Ints.get envs (q+1) + i)
+    else fail "loose bound variable"
+  end else begin
+    (* A run keeps its values side by side, innermost first, from
+       position marks lsr 6 of the slot pool: no walk down the run. *)
+    let depth = (marks lsr 2) land 15 in
+    if i < depth then Ints.get w.slots ((marks lsr 6) + i)
+    else begin
+      let qb = env_width * Ints.get envs (q+4) and k = i - depth in
+      if Ints.get envs (qb+3) land 2 <> 0 && k < Ints.get envs (qb+2)
+      then Ints.get w.slots (Ints.get envs (qb+1) + k)
       else fail "loose bound variable"
     end
-    else if Ints.get envs (q+2) = 0 then fail "loose bound variable"
-    else if !k = 0 then result := Ints.get envs (q+1)
-    else begin decr k; e := Ints.get envs q end
-  done;
-  !result
+  end
 
 (* The frame of the n values at the end of the slot pool, variable 0
    first. If there is one already, the values are dropped. *)
@@ -586,7 +587,7 @@ let[@inline] push w env v =
     let q = env_width * env in
     let marks = Ints.get envs (q+3) and len = Ints.get envs (q+2) in
     let on_frame = marks land 2 <> 0 || len = 0 in
-    let depth = if on_frame then 1 else (marks lsr 2) + 1 in
+    let depth = if on_frame then 1 else ((marks lsr 2) land 15) + 1 in
     if depth > env_run then begin
       (* The run is full: all the values, innermost first, as a frame. *)
       let known = Int_table.find w.collapsed v env 0 in
@@ -602,7 +603,12 @@ let[@inline] push w env v =
     end else begin
       let base = if on_frame then env else Ints.get envs (q+4) in
       let opened = marks land 1 <> 0 || is_open w v in
-      add_env w !i env v (len + 1) ((depth lsl 2) lor (if opened then 1 else 0)) base
+      slot_room w depth;
+      let at = get_nslots w and slots = w.slots in
+      Ints.set slots at v;
+      if depth > 1 then Ints.blit slots (marks lsr 6) slots (at + 1) (depth - 1);
+      set_nslots w (at + depth);
+      add_env w !i env v (len + 1) ((at lsl 6) lor (depth lsl 2) lor (if opened then 1 else 0)) base
     end
   end
 
