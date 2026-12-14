@@ -21,3 +21,14 @@ let[@inline] add t a b c v =
   Ints.set slots p a; Ints.set slots (p+1) b; Ints.set slots (p+2) c; Ints.set slots (p+3) v
 
 let clear t = Ints.fill t.slots (-1)
+
+(* The same with the slot computed once, for a lookup followed on a
+   miss by an add of the same key. *)
+let[@inline] find_at t p a b c =
+  let slots = t.slots in
+  if Ints.get slots p = a && Ints.get slots (p+1) = b && Ints.get slots (p+2) = c
+  then Ints.get slots (p+3) else -1
+
+let[@inline] add_at t p a b c v =
+  let slots = t.slots in
+  Ints.set slots p a; Ints.set slots (p+1) b; Ints.set slots (p+2) c; Ints.set slots (p+3) v

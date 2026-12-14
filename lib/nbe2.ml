@@ -266,7 +266,8 @@ let sub_of w n ls =
 
 let rec sub_level w l sub =
   if l = 0 then 0 else
-  let m = Memo_cache.find w.level_memo l sub 0 in
+  let lp = Memo_cache.slot w.level_memo l sub 0 in
+  let m = Memo_cache.find_at w.level_memo lp l sub 0 in
   if m >= 0 then m else begin
     let levels = w.store.levels in
     let k = levels.(3*l) and a = levels.(3*l+1) and b = levels.(3*l+2) in
@@ -282,17 +283,18 @@ let rec sub_level w l sub =
           else if params.(i) = a then w.lists.(2*l) else nth (i+1) w.lists.(2*l+1) in
         nth 0 w.subs.(2*sub+1)
       end in
-    Memo_cache.add w.level_memo l sub 0 r; r
+    Memo_cache.add_at w.level_memo lp l sub 0 r; r
   end
 
 let sub_list w list sub =
   if list = 0 then 0 else
-  let m = Memo_cache.find w.level_memo list sub 1 in
+  let lp = Memo_cache.slot w.level_memo list sub 1 in
+  let m = Memo_cache.find_at w.level_memo lp list sub 1 in
   if m >= 0 then m else begin
     let xs = w.store.lists.(list) in
     let r = ref 0 in
     for i = Array.length xs - 1 downto 0 do r := cons w (sub_level w xs.(i) sub) !r done;
-    Memo_cache.add w.level_memo list sub 1 !r; !r
+    Memo_cache.add_at w.level_memo lp list sub 1 !r; !r
   end
 
 (* Values. *)
@@ -695,7 +697,8 @@ let trim w env t =
     let full = (1 lsl range) - 1 in
     if Ints.get w.envs (env_width*env+2) = range && support land full = full then env
     else begin
-      let m = Memo_cache.find w.trims env range support in
+      let tp = Memo_cache.slot w.trims env range support in
+      let m = Memo_cache.find_at w.trims tp env range support in
       if m >= 0 then m else begin
         slot_room w range;
         let at = (get_nslots w) in
@@ -705,7 +708,7 @@ let trim w env t =
         done;
         set_nslots w (at + range);
         let r = frame_at w range in
-        Memo_cache.add w.trims env range support r; r
+        Memo_cache.add_at w.trims tp env range support r; r
       end
     end
   end
@@ -879,10 +882,11 @@ let rec eval w t env sub =
     else begin
       (* An open term has the lossy cache alone: closures included, so
          a lambda met again is one probe, not a trim and a lookup. *)
-      let r = Memo_cache.find w.evals t env sub in
+      let p = Memo_cache.slot w.evals t env sub in
+      let r = Memo_cache.find_at w.evals p t env sub in
       if r >= 0 then r else begin
         let r = eval_node w t h k env sub in
-        Memo_cache.add w.evals t env sub r; r
+        Memo_cache.add_at w.evals p t env sub r; r
       end
     end
   end
@@ -1624,18 +1628,21 @@ let rec infer w t env =
   if k = S.bound then type_of w (lookup w env (node w t 1)) else
   let key = ikey w h in
   count w infers;
-  let m = Memo_cache.find w.infers t env key in
+  let ip = Memo_cache.slot w.infers t env key in
+  let m = Memo_cache.find_at w.infers ip t env key in
   if m >= 0 then m else
   (* Behind the lossy cache, everything checked in this session. A
      large declaration checks the same subterms many times over, and
      far more of them than the cache holds. *)
   (* An open application checked before in an environment that agrees
      with this one on every variable it reads has the same type. *)
-  let before = if env <> 0 then Memo_cache.find w.seen_in t key 0 else -1 in
+  (* seen_in and seen_ty are the same size, so one slot serves both. *)
+  let sp = Memo_cache.slot w.seen_in t key 0 in
+  let before = if env <> 0 then Memo_cache.find_at w.seen_in sp t key 0 else -1 in
   let known =
     if before >= 0 && agree w before env (node w t 4) (h lsr S.range_shift)
-    then Memo_cache.find w.seen_ty t key 0 else -1 in
-  if known >= 0 then begin Memo_cache.add w.infers t env key known; known end
+    then Memo_cache.find_at w.seen_ty sp t key 0 else -1 in
+  if known >= 0 then begin Memo_cache.add_at w.infers ip t env key known; known end
   else begin
     tick w; count w infer_misses;
     let r =
@@ -1701,9 +1708,9 @@ let rec infer w t env =
           fail "invalid UTF-8 in string literal";
         mk_const w n 0
       end in
-    Memo_cache.add w.infers t env key r;
+    Memo_cache.add_at w.infers ip t env key r;
     if env <> 0 then begin
-      Memo_cache.add w.seen_in t key 0 env; Memo_cache.add w.seen_ty t key 0 r
+      Memo_cache.add_at w.seen_in sp t key 0 env; Memo_cache.add_at w.seen_ty sp t key 0 r
     end;
     r
   end
