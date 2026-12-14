@@ -11,7 +11,7 @@ Since the entry below:
 - Measured and dropped: slean's derived rules (2 to 4% in slean itself).
 
 Next:
-1. More barrier removal where a profile shows it: Int_table.add, the level, level-list and substitution pools in nbe.ml (int arrays), open_local.
+1. Barrier removal is done where it pays. Moving the level, level-list, substitution and local pools off the heap as well changed nothing measurable, and the kernel part of the earlier move is worth little time on one domain (4% of instructions); the loader's 14% is real.
 2. Port Recursor.generate to values or give Nbe a per-worker term overlay, so type_checker.ml and the bridge leave the .olean path. Then `[@@@zero_alloc all]` on nbe.ml.
 3. One domain is still 1.7 to 1.9x slean. Operation counts are within 20 to 35%; the rest is instructions per operation.
 4. The loader's dependency walk (`dependencies`, 10% of loading) revisits terms shared between declarations.
