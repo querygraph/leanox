@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Nbe2 profile; placeholder cached
+
+Time Profiler, Init, one domain, Nbe2 (self time): eval 10.6%, infer 8.2%, intern_join 5.1%, eval_node 4.4%, Olean_store.expr 3.9%, extend 3.4%, check_chain 3.1%, trim 3.1%, frame_at 2.4%, check_args 2.2%, apply_from 2.2%, alike 2.1%. Environment work together (extend, trim, frame_at, add_env, agree, dummy) is about 12%.
+
+Kept: dummy (the placeholder value) is cached per session in register 30 instead of interned at every call (it was 1.1% self): instructions -0.3%. Tried and reverted: env_run 4, 6, 11, 15 (8 is the fewest instructions); a branch-free trim that reads every variable and masks the unread ones (+1.6% instructions).
+
 ## 2026-12-14 · Nbe2: runs keep their values side by side
 
 A new push also writes its run's values (at most env_run = 8), innermost first, to the slot pool, and records where in its marks word (bits 6 and up; slot pool reserved at 2^25). lookup is then one comparison and one indexed read inside the run, or one read in the frame below it: no walk down the chain, which was among the worst mispredicting sites. Only new pushes pay, since pushes are interned. One domain, Nbe2 against Nbe, interleaved (tools/ab.sh, minimum and median of 7 and 5 runs): Init instructions 43.6G against 46.1G (-5.4%), cycles 14.36G against 14.57G minimum, 14.55G against 14.94G median; Std instructions 68.6G against 72.7G (-5.7%), cycles 22.79G against 23.51G minimum (-3.1%). Init, Std, Lean at eight domains: 0 errors.

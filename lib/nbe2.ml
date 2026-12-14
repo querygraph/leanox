@@ -151,6 +151,7 @@ let create ?(crowded=false) store = {
 (* Start a new session: forget every value and every fact about one. *)
 let reset w =
   Ints.set w.regs 18 (Ints.get w.regs 18 + 1);
+  Ints.set w.regs 30 0;   (* the placeholder value, made again on demand *)
   set_nvals w (0); set_nspine w (0); set_nslots w (0); set_nenvs w (1); w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
   List.iter Int_table.clear
     [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed; w.closed];
@@ -625,7 +626,12 @@ let extend w env first stop =
 let[@inline] ikey w h = ((if h land 16 <> 0 then w.scope else 0) lsl 2) lor w.mode
 
 (* A placeholder for a variable its scope never mentions. *)
-let dummy w = intern w vdummy 0 0 0 false
+let dummy w =
+  let d = Ints.get w.regs 30 in
+  if d > 0 then d - 1 else begin
+    let d = intern w vdummy 0 0 0 false in
+    Ints.set w.regs 30 (d + 1); d
+  end
 
 (* The environment a term actually reads: one frame as long as its
    loose range, with a placeholder in every slot the support mask leaves
