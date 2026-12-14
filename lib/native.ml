@@ -1630,14 +1630,21 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
   let sources = project.sources in
   let n = Iarray.length sources in
   let evaluations = ref [] in
-  (* Executable companions exist only for compiled imports. Each lookup
-     scans immutable data, so parallel evaluations share nothing. *)
-  let ir_path name =
-    Names.fold (fun path (b:Imports.block) found ->
-      if found<>None || not (Filename.check_suffix path ".olean") then found else
-      if List.exists (fun (d:Env.decl) -> d.name=name) b.own
-      then Some (Filename.chop_suffix path ".olean" ^ ".ir") else None)
-      base.by_path None in
+  (* Link the IR companions of the compiled imports once, on demand.
+     Evaluations on other domains wait for it and then share it. *)
+  let program =
+    let lock = Mutex.create () and linked = ref None in
+    fun () -> Mutex.protect lock (fun () ->
+      match !linked with
+      | Some p -> p
+      | None ->
+          let paths = Names.fold (fun path _ acc ->
+            if not (Filename.check_suffix path ".olean") then acc else
+            let ir = Filename.chop_suffix path ".olean" ^ ".ir" in
+            if Sys.file_exists ir && Sys.file_exists (ir ^ ".sig") then ir::acc else acc)
+            base.by_path [] in
+          let p = Ir_eval.link ~jobs (List.sort compare paths) in
+          linked := Some p; p) in
   let states = Array.init n (fun i ->
     {env=Imports.empty;exported=None;private_imports=[];included=Modules.empty;binaries=Imports.Seen.empty;aliases=[];public_aliases=[];commands=[: :];contexts=[||];batches=Dynarray.create ();added=[||];
      waiting=List.length (Iarray.get sources i).imports;users=[]}) in
@@ -1795,7 +1802,20 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
                interface. Discard examples and evaluations only afterwards. *)
             if not temporary then output,public,None else
             let message = if cmd.kind="example" then None else
-              Some (Eval_command.run ~fuel ~ir_path local (Names.find cmd.name local.names)) in
+              let show ?raw local =
+                Eval_command.run ~fuel ~program ?raw local (Names.find cmd.name local.names) in
+              (* A value the renderer cannot display goes through its Repr
+                 instance and then its ToString instance, as in Lean. *)
+              let through printer raw =
+                let value = Option.map (fun v -> Parser.Apply (Parser.Ref (printer,[]),v))
+                    cmd.value in
+                let wrapped = run_command ~support ~origin ~fuel ~base:base.last_id ~count env
+                    {cmd with kind="def";value} vs index line None in
+                show ~raw (verify env wrapped.declarations) in
+              Some (try show local with
+                | Failure first when String.starts_with ~prefix:"unsupported or stuck result" first ->
+                    try through "repr" false with Failure _ ->
+                    try through "toString" true with Failure _ -> failwith first) in
             {output with declarations=[]},[],message
           with Failure msg -> fail "%s:%d: %s: %s" path cmd.line
             (if temporary then cmd.kind else cmd.name) msg in

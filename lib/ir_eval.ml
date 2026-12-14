@@ -203,12 +203,15 @@ and apply m f args = match f,args with
   | Closure c,_ ->
       let all = c.args @ args in
       let n = List.length all in
+      let enter args = match c.fn with
+        | Named name -> invoke m (lookup m name) args
+        | Host run -> run args in
       if n < c.arity then Closure {c with args=all}
-      else if n = c.arity then invoke m (lookup m c.fn) all
+      else if n = c.arity then enter all
       else
         let now = List.filteri (fun i _ -> i < c.arity) all
         and later = List.filteri (fun i _ -> i >= c.arity) all in
-        apply m (invoke m (lookup m c.fn) now) later
+        apply m (enter now) later
   | v,_ -> fail "applied a %s" (kind v)
 
 and run m f frame params code args =
@@ -229,7 +232,7 @@ and run m f frame params code args =
   let expr = function
     | Value v -> v
     | Call (g,ys) -> invoke m g (values ys)
-    | Partial (g,arity,ys) -> Closure {fn=g.name;arity;args=values ys}
+    | Partial (g,arity,ys) -> Closure {fn=Named g.name;arity;args=values ys}
     | Apply (x,ys) -> apply m vars.(x) (values ys)
     | Make (c,ys) -> construct c (Array.map arg ys)
     | Field (i,x) -> (the_obj x).fields.(i)

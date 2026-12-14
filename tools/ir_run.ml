@@ -11,7 +11,8 @@ let rec show = function
   | Bytes s -> Printf.sprintf "bytes %S" s
   | Obj o -> Printf.sprintf "(ctor_%d%s)" o.tag
       (String.concat "" (List.map (fun v -> " " ^ show v) (Array.to_list o.fields)))
-  | Closure c -> "<closure " ^ c.fn ^ ">"
+  | Closure {fn=Named name;_} -> "<closure " ^ name ^ ">"
+  | Closure _ -> "<closure>"
   | Cell _ -> "<ref>" | Thunk _ -> "<thunk>"
 
 let render = function

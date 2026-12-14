@@ -23,30 +23,22 @@ let stuck ?(note="") c x =
         String.concat ", " names ^ ")" in
   fail "unsupported or stuck result%s%s %s" hint note (show result)
 
-(* Run an opaque constant from the IR companion of its defining module.
-   Ir_nat accepts only safe declarations whose module signature takes and
-   returns Nat. Steps are charged to the evaluation budget. A companion
-   that cannot be used leaves the term stuck and is reported as a hint. *)
-let executable ~ir_path c note =
-  let loaded = Hashtbl.create 4 in
-  fun name args ->
-    match ir_path name with
-    | None -> None
-    | Some path ->
-        try
-          let ir = match Hashtbl.find_opt loaded path with
-            | Some ir -> ir
-            | None -> let ir = Ir_nat.load path in Hashtbl.add loaded path ir; ir in
-          let value,left = Ir_nat.run ~fuel:c.fuel ir name args in
-          c.fuel <- left;
-          Some value
-        with
-        | Failure msg when msg="IR step budget exhausted" -> failwith msg
-        | Failure msg | Sys_error msg ->
-            if !note="" then note := " (executable code for " ^ name ^ ": " ^ msg ^ ")";
-            None
+let rec run ~fuel ?program ?(raw=false) env (d:Env.decl) =
+  (* Reduce in the kernel first. If that sticks or exhausts its budget and
+     compiled imports exist, evaluate again and let calls on first-order
+     data run as compiled code, as they do in Lean. *)
+  match program with
+  | None -> evaluate ~fuel ~raw None env d
+  | Some program ->
+      try evaluate ~fuel ~raw None env d
+      with Failure first ->
+        try evaluate ~fuel ~raw (Some (Ir_bridge.create (program ()))) env d
+        with Failure second ->
+          (* Prefer the diagnostic that names what blocked compiled code. *)
+          failwith (if second = "IR step budget exhausted"
+                       || String.length second > String.length first then second else first)
 
-let run ~fuel ?ir_path env (d:Env.decl) =
+and evaluate ~fuel ~raw bridge env (d:Env.decl) =
   let c = checker ~fuel env d in
   (* The kernel must stay architecture independent. Only the evaluator
      observes the host word size behind Lean's getNumBits extern. *)
@@ -56,15 +48,10 @@ let run ~fuel ?ir_path env (d:Env.decl) =
         let bits = {bits with kind=Definition (1,nat c (Z.of_int Sys.word_size))} in
         {c with env={env with names=Env.Names.add bits.name bits env.names}}
     | _ -> c in
-  let note = ref "" in
-  let c = match ir_path with
+  let c = match bridge with
     | None -> c
-    | Some ir_path ->
-        (* Tie the knot so the hook charges this checker's budget. *)
-        let hook = ref (fun _ _ -> None) in
-        let c = {c with ir=Some (fun name args -> !hook name args)} in
-        hook := executable ~ir_path c note;
-        c in
+    | Some bridge -> {c with ir=Some (Ir_bridge.call bridge)} in
+  let note () = match bridge with Some b -> b.Ir_bridge.note | None -> "" in
   let rec render x =
     tick c;
     let h,args = spine (whnf c x) in
@@ -109,7 +96,7 @@ let run ~fuel ?ir_path env (d:Env.decl) =
         "(" ^ String.concat sep items ^ ")"
     | Const (("List.nil"|"List.cons"),_),_ -> list x
     | Const ("Array.mk",_),[_;xs] -> "#" ^ list xs
-    | _ -> stuck ~note:!note c x
+    | _ -> stuck ~note:(note ()) c x
   and list xs =
     let rec loop acc xs =
       tick c;
@@ -121,5 +108,19 @@ let run ~fuel ?ir_path env (d:Env.decl) =
       | _ -> fail "stuck list tail" in
     loop [] xs in
   match d.kind with
-  | Definition (_,v) when d.params=[] -> render v
+  | Definition (_,v) when d.params=[] ->
+      (* Lean prints a Format through its own pretty printer at width 120. *)
+      (match bridge,(whnf c d.ty).node with
+       | Some _,Const ("Std.Format",_) ->
+           let text = apps c.a (const c "Std.Format.pretty")
+               [v;nat c (Z.of_int 120);nat c Z.zero;nat c Z.zero] in
+           (match (whnf c text).node with
+            | Str s -> s
+            | _ -> stuck ~note:(note ()) c v)
+       | None,Const ("Std.Format",_) -> fail "formatting needs compiled code"
+       | _,Const ("String",_) when raw ->
+           (match (whnf c v).node with
+            | Str s -> s
+            | _ -> stuck ~note:(note ()) c v)
+       | _ -> render v)
   | _ -> fail "expected a closed expression"

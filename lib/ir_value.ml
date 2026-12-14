@@ -19,7 +19,9 @@ and obj = {
   (* usize fields, then packed scalars in declaration order of offsets. *)
   scalars : Bytes.t;
 }
-and closure = { fn : string; arity : int; args : value list }
+and closure = { fn : target; arity : int; args : value list }
+(* A compiled function, or a function supplied by the host. *)
+and target = Named of string | Host of (value list -> value)
 (* A persistent array. Every version is a length and a cell. The newest
    cell owns the buffer and older cells record how they differ from it,
    so a program that uses an array linearly updates in place, as Lean's

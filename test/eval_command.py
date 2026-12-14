@@ -118,7 +118,7 @@ end
         assert 'opaque constants or axioms including hidden' in result.stderr
 
     # Partial definitions are opaque to the kernel. With compiled imports,
-    # the evaluator runs scalar Nat functions from the module's IR companion.
+    # a stuck evaluation runs calls on first-order data as compiled code.
     if '--oracle' in sys.argv:
         root = Path(__file__).resolve().parents[1]
         package = Path(tmp) / 'package'
@@ -142,11 +142,12 @@ public partial def label (n : Nat) : String := if n = 0 then "" else label (n - 
             return run([checker, 'native', '-j', jobs, '-I', built, '-I', installed, path],
                        text=True, capture_output=True, timeout=600)
 
-        text = '#eval collatz 27 0\n#eval collatz 1 5\n#eval (collatz 97 0, collatz (10^30) 0)\n'
+        text = ('#eval collatz 27 0\n#eval collatz 1 5\n#eval (collatz 97 0, collatz (10^30) 0)\n'
+                '#eval (label 3).length\n#eval label 2 ++ "x"\n')
         path.write_text('import Partial\n' + text)
         expected = run(['lean', path], text=True, capture_output=True, check=True,
                        env={**__import__('os').environ, 'LEAN_PATH': str(built)}).stdout
-        assert expected == '111\n5\n(118, 467)\n', expected
+        assert expected == '111\n5\n(118, 467)\n0\n"x"\n', expected
         for jobs in ('1', '4'):
             result = imported(text, jobs)
             assert result.returncode == 0, result.stderr
@@ -154,9 +155,28 @@ public partial def label (n : Nat) : String := if n = 0 then "" else label (n - 
         result = imported('#eval spin 0\n')
         assert result.returncode == 2 and not result.stdout
         assert 'IR step budget exhausted' in result.stderr, result.stderr
-        result = imported('#eval (label 3).length\n')
-        assert result.returncode == 2 and not result.stdout
-        assert 'expected Nat arguments and result for label' in result.stderr, result.stderr
         # A theorem cannot observe executable code.
         result = imported('theorem ran : collatz 1 5 = 5 := rfl\n')
         assert result.returncode == 1 and 'ran: type mismatch' in result.stdout + result.stderr, result.stderr
+
+        # Library code that the kernel cannot reduce runs as compiled code:
+        # a loop behind a classical decision, derived instances kept only as
+        # IR, an instance passed as a closure, and Format, Repr and ToString
+        # results printed by Lean's own compiled printers.
+        path.write_text('''import Lean
+open Lean
+#eval compare (JsonRpc.RequestID.num 2) (.num 2)
+#eval compare JsonRpc.RequestID.null (.num 2)
+#eval (JsonRpc.Request.mk (.num 1) "m" (5 : Nat)) == ⟨.str "1", "m", 5⟩
+#eval (Widget.TaggedText.tag 1 (.text "a") : Widget.TaggedText Nat) == .tag 1 (.text "a")
+#eval repr (Widget.TaggedText.tag 3 (.append #[.text "x", .text "y"]) : Widget.TaggedText Nat)
+#eval toJson (Lsp.MarkupKind.ofNat 1)
+#eval repr (Doc.Inline.emph #[.text "a", .code "b"] : Doc.Inline Empty)
+#eval compare (Doc.Inline.code "a" : Doc.Inline Nat) (.text "b")
+''')
+        expected = run(['lean', path], text=True, capture_output=True, check=True).stdout
+        assert expected.count('\n') == 10, expected
+        result = run([checker, 'native', '-j', '4', '-I', installed, path],
+                     text=True, capture_output=True, timeout=600)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == expected, result.stdout

@@ -281,14 +281,6 @@
  (deps verso.py)
  (action (run python3 verso.py %{bin:leanox} --oracle)))
 
-(executable
- (name ir_nat_test)
- (modules ir_nat_test)
- (libraries leanox zarith))
-
-(rule
- (alias oracle)
- (action (bash "./%{exe:ir_nat_test.exe} \"$(lean --print-prefix)\"")))
 
 (rule
  (alias oracle)

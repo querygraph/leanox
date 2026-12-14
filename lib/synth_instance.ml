@@ -40,17 +40,6 @@ let same_query a b = match a.exact,b.exact with
       a.cls=b.cls && List.equal (Option.equal Level.equal) a.us b.us &&
       List.equal (Option.equal Term.same) a.args b.args
 
-let agrees c q ty =
-  match q.exact with
-  | Some goal -> defeq c ty goal
-  | None ->
-      let match_known eq expected actual = Option.fold ~none:true ~some:(eq actual) expected in
-      match spine ty with
-      | {node=Const (cls,us);_},args ->
-          cls=q.cls && List.length q.us=List.length us && List.length q.args=List.length args &&
-          List.for_all2 (match_known Level.equal) q.us us && List.for_all2 (match_known (defeq c)) q.args args
-      | _ -> false
-
 (* Only unfold an abbreviation when its head obscures a pattern. Full
    whnf would turn ReaderT itself into a lambda and lose the parameters
    needed to identify the next monad. *)
@@ -74,6 +63,46 @@ let unfold c t =
            Some (eta t)
        | _ -> None)
   | _ -> None
+
+(* Instance resolution sees through reducible definitions only. The
+   environment does not record the reducible attribute of imported
+   definitions yet, so this recognizes the unambiguous case: a constant
+   that is itself a type, written with def and not abbrev, such as
+   Lean.SubExpr.Pos for Nat. It is a different head from its body. *)
+let rec reducible_head c t =
+  match unfold c t with Some t -> reducible_head c t | None -> t
+
+let type_synonym c t = match t.node with
+  | Const (name,_) ->
+      (match Env.Names.find_opt name c.env.names with
+       | Some {kind=Definition (rank,_);ty={node=Sort _;_};_} when rank<>max_int -> Some name
+       | _ -> None)
+  | _ -> None
+
+let same_synonym c a b =
+  match type_synonym c (reducible_head c a),type_synonym c (reducible_head c b) with
+  | None,None -> true
+  | Some x,Some y -> x=y
+  | Some _,None | None,Some _ -> false
+
+let instance_eq c a b = same_synonym c a b && defeq c a b
+
+let agrees c q ty =
+  match q.exact with
+  | Some goal ->
+      (match spine ty,spine goal with
+       | ({node=Const (x,_);_},xs),({node=Const (y,_);_},ys)
+         when x=y && List.length xs=List.length ys ->
+           List.for_all2 (same_synonym c) xs ys
+       | _ -> true)
+      && defeq c ty goal
+  | None ->
+      let match_known eq expected actual = Option.fold ~none:true ~some:(eq actual) expected in
+      match spine ty with
+      | {node=Const (cls,us);_},args ->
+          cls=q.cls && List.length q.us=List.length us && List.length q.args=List.length args &&
+          List.for_all2 (match_known Level.equal) q.us us && List.for_all2 (match_known (instance_eq c)) q.args args
+      | _ -> false
 
 let rec constrain s p t =
   let f,ps = spine p and g,ts = spine t in

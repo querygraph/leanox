@@ -21,7 +21,7 @@ type checker = {
   mutable speculation_limit : int;
   (* Executable code for opaque constants. Only the #eval renderer sets
      this. Declaration and proof checking must leave it empty. *)
-  ir : (string -> Z.t list -> Z.t option) option;
+  ir : (checker -> decl -> Level.t list -> Term.t list -> Term.t option) option;
 }
 
 let fail fmt = Printf.ksprintf failwith fmt
@@ -253,19 +253,14 @@ and reduce_head c e finish =
                 | _ -> e))
       | Const (name,us),_ ->
           let d = lookup c name in
-          let unfold () = match d.kind,c.ir with
-            | Definition (_,body),_ -> resume (apply_levels c d us body) args
-            | Opaque _,Some run when args<>[] ->
-                let rec numbers acc = function
-                  | [] -> Some (List.rev acc)
-                  | x::xs ->
-                      (match (whnf c x).node with
-                       | Nat n -> numbers (n::acc) xs
-                       | _ -> None) in
-                (match Option.bind (numbers [] args) (run name) with
-                 | Some n -> nat c n
-                 | None -> e)
-            | _ -> e
+          let unfold () =
+            let compiled = match c.ir,d.kind with
+              | Some run,(Definition _ | Opaque _) when args<>[] -> run c d us args
+              | _ -> None in
+            match compiled,d.kind with
+            | Some value,_ -> value
+            | None,Definition (_,body) -> resume (apply_levels c d us body) args
+            | None,_ -> e
           in
           (match d.kind with
            | Recursor r when List.length args > r.prefix + r.indices ->

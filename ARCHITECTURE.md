@@ -432,41 +432,45 @@ which runs library code natively. These are not benchmarks. Before
 resolving calls once and running tail calls in constant stack, the first
 call took 15.9s.
 
-Native `#eval` does not use this evaluator yet.
+### Compiled code in native #eval
 
-The experimental Ir_nat interpreter evaluates decoded declarations. It supports a scalar subset with
-natural literals, direct calls, numeric primitives, case selection, reference
-count operations and returns. OxCaml manages storage for these immutable
-numbers. A shared instruction budget covers nested calls. Only use the tool
-with trusted artifacts and functions known to take and return natural numbers.
-It does not infer source types from erased IR or run as part of kernel checking.
+Native `#eval` first reduces the term in the kernel. If that sticks or
+exhausts its budget and the file has compiled imports, it evaluates again
+with [Ir_bridge](lib/ir_bridge.ml) installed as a hook in the renderer's
+own checker. The build links the IR companions of the compiled imports
+once, on demand, and evaluations on other domains share the program.
 
-```sh
-dune build --profile release tools/ir_nat.exe
-_build/default/tools/ir_nat.exe "$(lean --print-prefix)/lib/lean/Lean/Data/Json/Basic.ir" \
-  _private.Lean.Data.Json.Basic.0.Lean.JsonNumber.countDigits 12345678901234567890
-```
+When reduction reaches a definition or opaque constant applied to all the
+arguments its IR takes, the bridge converts the arguments to runtime values,
+runs the function in an IR machine and converts the result back to a term.
+The conversion follows Lean's object layout. Types and proofs are erased. A
+structure with one relevant field is that field. A constructor without
+relevant fields is its index. `Nat`, `Int`, `String` and `Array` have their
+own forms. A function, such as the method of an instance, becomes a closure
+that reduces in the kernel when compiled code calls it. A constructor with
+packed scalar fields is not converted yet. If any argument or the result
+cannot be converted, the call is left to the kernel and the reason is added
+to the stuck diagnostic. An opaque constant whose result has no kernel form,
+such as a `Format`, returns a handle: a fresh local of the result type that
+a later compiled call turns back into the value. Machine steps are charged
+to the evaluation budget.
 
-This executes the installed partial function and returns 20.
+A result of type `Std.Format` is printed by the compiled `Format.pretty` at
+width 120. When the renderer cannot display a value, the command is
+elaborated again as `repr e` and then as `toString e`, as in Lean.
 
-The loader pairs each companion with the `.olean` of the same module and
-requires identical imports. An entry point must have a safe definition or
-opaque declaration in that module whose type takes and returns only `Nat`,
-with the same number of boxed IR parameters. Erased IR alone cannot make
-that distinction.
+Declaration and proof checking build their checkers without the hook, so a
+theorem cannot observe compiled code. [The oracle test](test/eval_command.py)
+checks that `rfl` cannot prove a call to a partial function, compares
+partial functions from a Lake-built module with standard Lean, and compares
+eight evaluations over `import Lean` that need compiled code: a comparison
+whose loop sits behind a classical decision, derived instances that exist
+only as IR, an instance passed as a closure, and `Repr`, `ToJson` and
+`Format` output. The unchanged slean fixture `elab/derived_from_ir.lean`
+prints the same 30 lines as Lean 4.36.0.
 
-Native `#eval` uses the interpreter through a hook in the renderer's own
-checker. When reduction reaches an opaque constant applied to natural
-literals, the hook finds the compiled import that declares it and runs the
-entry point from that module's companion. Interpreter steps are charged to
-the evaluation budget. A companion that cannot be used leaves the term stuck,
-and the diagnostic reports the reason. Declaration and proof checking build
-their checkers without the hook, so a theorem cannot observe executable code.
-[The oracle test](test/eval_command.py) compares three results with standard
-Lean on a module built by Lake and checks budget exhaustion, a non-`Nat`
-signature and a rejected `rfl` proof.
-
-Values other than natural numbers remain outside the interpreter. Evaluating
-`Lean.JsonNumber.normalize` needs integers, tuples, closures and the
-iterator loop behind `for`, whose logical body depends on a classical
-decision and has no kernel reduction.
+Instance resolution now treats a constant that is itself a type and is
+written with `def`, such as `Lean.SubExpr.Pos`, as distinct from its body.
+Before this, `Repr Nat` could resolve to the instance for `Pos`. The
+environment does not yet record the `reducible` attribute of imported
+definitions, so other non-reducible synonyms are still seen through.
