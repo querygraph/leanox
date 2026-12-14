@@ -5,6 +5,8 @@ public import Std.Data.TreeMap
 public import Std.Sync.Mutex
 public import Std.Net.Addr
 public import Lean.Util.PtrSet
+public import Lean.Util.FindExpr
+public import Lean.Util.ReplaceExpr
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
 and returns a string, so the same calls run under standard Lean. -/
@@ -339,3 +341,55 @@ public unsafe def identities (n : Nat) : String :=
   let fresh := (n + 1000, s!"w{n}")
   s!"{ptrEq a a} {ptrEq a b} {ptrEq xs xs} {ptrEq a[0]! b[0]!} {found} {set.contains fresh} " ++
   s!"{ptrAddrUnsafe a == ptrAddrUnsafe a} {ptrAddrUnsafe a != ptrAddrUnsafe b}"
+
+open Lean in
+/-- Expressions: Lean's natively implemented operations on terms, shown
+through a printer of our own (dbgToString is not implemented yet). -/
+public def expressions (n : Nat) : String :=
+  let rec pp : Expr → String
+    | .bvar i => s!"#{i}"
+    | .fvar f => s!"%{f.name}"
+    | .mvar m => s!"?{m.name}"
+    | .sort l => s!"Sort({l})"
+    | .const c ls => s!"{c}.\{{ls}}"
+    | .app f a => s!"({pp f} {pp a})"
+    | .lam x d b bi => s!"(fun {x}:{pp d}{repr bi} => {pp b})"
+    | .forallE x d b _ => s!"(Pi {x}:{pp d}, {pp b})"
+    | .letE x t v b nd => s!"(let {x}:{pp t}:={pp v}{nd}; {pp b})"
+    | .lit (.natVal k) => s!"{k}"
+    | .lit (.strVal t) => s!"{t.quote}"
+    | .mdata d e => s!"[{d}]{pp e}"
+    | .proj s i e => s!"{pp e}.{s}.{i}"
+  let u := Level.param `u
+  let lv := Level.max (.succ u) (.imax (.param `v) .zero)
+  let f := mkConst `f [u, lv]
+  let x := mkFVar ⟨`x⟩
+  let y := mkFVar ⟨`y⟩
+  let m := mkMVar ⟨`m⟩
+  let body := mkAppN f #[.bvar 0, .bvar 1, .bvar (n % 4 + 2), x, mkNatLit n]
+  let lam := mkLambda `a .implicit (mkSort lv) (mkForall `b .default (.bvar 0) body)
+  let lt := mkLet `c (.bvar 0) (mkStrLit s!"s{n}") (mkApp (.bvar 0) (.bvar 3)) (n % 2 == 0)
+  let md := mkMData (MData.empty.insert `k (.ofNat n) |>.insert `b (.ofBool true)) (mkProj `P (n % 3) lt)
+  let e := mkApp2 lam md (mkApp m y)
+  let subst := #[x, y, mkNatLit 7, m]
+  let i1 := body.instantiate1 y
+  let ir := body.instantiateRev subst
+  let ia := lt.instantiate subst
+  let rr := body.instantiateRevRange 1 3 subst
+  let ar := body.instantiateRange 0 2 subst
+  let ab := ir.abstract #[x, m, y]
+  let abr := ir.abstractRange 2 #[x, y, m]
+  let lw := (mkApp (.bvar 5) (.bvar 2)).lowerLooseBVars 3 2
+  let lf := lam.liftLooseBVars 0 (n % 3)
+  let lam2 := mkLambda `z .default (mkSort lv) (mkForall `w .instImplicit (.bvar 0) body)
+  let found := e.find? fun t => t.isFVar
+  let foundExt := e.findExt? fun t => if t.isApp then .visit else if t.isMVar then .found else .done
+  let replaced := e.replace fun t => if t == x then some (mkNatLit 99) else none
+  let ord := [e, lam, lt, md, body, i1, ir, mkSort .zero, mkNatLit 3, mkStrLit "a", x, y, m, f]
+  let pairs := ord.flatMap fun a => ord.map fun b => (a.lt b, Expr.quickLt a b, a == b)
+  s!"{pp e}\n{pp i1}\n{pp ir}\n{pp ia}\n{pp rr}\n{pp ar}\n{pp ab}\n{pp abr}\n" ++
+  s!"{pp lw}\n{pp lf}\n{(found.map pp)} {(foundExt.map pp)}\n{pp replaced}\n" ++
+  s!"{e.hash} {lam.hash} {md.hash} {lt.approxDepth} {body.looseBVarRange} {e.hasFVar} {e.hasExprMVar} " ++
+  s!"{lam == lam2} {lam.equal lam2} {lam.equal lam} {(lv == lv)} {(lv == .succ u)} " ++
+  s!"{body.hasLooseBVar 1} {body.hasLooseBVar 9} {lam.hasLooseBVar 0} {e.hasLooseBVars} " ++
+  s!"{(pairs.map fun (a, b, c) => s!"{if a then 1 else 0}{if b then 1 else 0}{if c then 1 else 0}") |> String.join}"

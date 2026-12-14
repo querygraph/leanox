@@ -513,12 +513,23 @@ For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
 its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 704 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 259 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 68 of the open
+installed library, 726 have an OxCaml definition or belong to a covered
+family, 66 run as exported Lean code and 237 remain open. `tools/ir_reach`
+follows calls from Lean's front end and every initializer: 46 of the open
 externs are reached. Apart from sockets, the SAT solver and Windows time
-zones, they are the bridge to Lean's own front end: expression and level
-operations, the kernel, environments, initializers and `.olean` regions.
+zones, they are the bridge to Lean's own front end: metavariable
+instantiation, the kernel, environments, initializers, `.olean` regions
+and `Expr.dbgToString`.
+
+[Ir_expr](lib/ir_expr.ml) implements the operations Lean's C++ runtime
+provides on names, levels and expressions as the IR represents them:
+cached data, equality and both orders, instantiation, abstraction,
+lifting and lowering of bound variables, search and replacement. New
+expressions come from Lean's own exported constructors (`Lean.mkAppEx`
+and the rest), so the hash and cached data word of an expression have one
+definition, in Lean. Traversals remember subterms by identity for the
+length of one call, as the C++ does by pointer, and keep a node whose
+children come back physically unchanged, so sharing survives.
 
 Pointer identity. Lean's `ptrEq`, `PtrSet` and its expression caches
 compare `ptrAddrUnsafe` results, so equal addresses must mean the same

@@ -105,16 +105,7 @@ let chars s =
 let ediv a b = if Z.sign b = 0 then Z.zero else Z.ediv a b
 let emod a b = if Z.sign b = 0 then a else Z.erem a b
 
-let rec name_eq a b = match a,b with
-  | Int a,Int b -> Z.equal a b
-  | Obj a,Obj b ->
-      a == b || (a.tag = b.tag && Bytes.equal a.scalars b.scalars
-      && (match a.fields.(1),b.fields.(1) with
-          | Str x,Str y -> String.equal x y
-          | Int x,Int y -> Z.equal x y
-          | _ -> false)
-      && name_eq a.fields.(0) b.fields.(0))
-  | _ -> false
+let name_eq = Ir_expr.name_eq
 
 let float1 = function
   | "neg" -> Some Float.neg | "sqrt" -> Some sqrt | "exp" -> Some exp | "log" -> Some log
@@ -652,7 +643,7 @@ let resolve_object name : (context -> value list -> value option) option =
    array families share one implementation across their widths. *)
 let resolve name =
   let named name =
-    List.find_map (fun resolve -> resolve name) [resolve_named;resolve_object;Ir_os.resolve;Ir_task.resolve] in
+    List.find_map (fun resolve -> resolve name) [resolve_named;resolve_object;Ir_expr.resolve;Ir_os.resolve;Ir_task.resolve] in
   match String.index_opt name '.' with
   | None -> named name
   | Some i ->
