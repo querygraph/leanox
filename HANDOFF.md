@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Where the one-domain time goes, against slean
+
+Time Profiler on Init.olean, one checking domain, both checkers; leaf samples (1 ms) on the checking thread grouped by operation. Export the time-profile table; rows refer back to earlier backtraces by `<tagged-backtrace ref=...>`, which must be resolved or most samples are lost; the binary's load address is in the export's `<binary load-addr=...>`.
+
+| operation | slean | LeanOx |
+|---|---|---|
+| evaluation (eval, apply, application and value interning, extend) | ~1,010 | ~2,580 |
+| inference (infer, argument checks, check_lam) | ~770 | ~890 |
+| environments (trim, push, frames) | ~200 | ~430 |
+
+We make fewer evaluation misses than slean (20.1M vs 23.1M on Std), so each evaluation costs about 2.5x. Within `eval`, most self time is on the first load of a term's node from the store (`ldursw` of `node w t 0`) and on the target of the kind test's branch: cache misses into the term store and branch mispredictions. Tried, no gain, reverted: dispatching eval_node with a `match` (a jump table) and a mask test for computed kinds; touching every argument's node during the spine walk so the misses overlap. flambda2's prefetch builtins are not recognised on arm64.
+
 ## 2026-12-14 · Diffing comparisons against slean
 
 Commit "Trim closures over wide scopes too". Method: per-declaration times from both checkers (LEANOX_SLOWEST; slean's target-slowest build with SLEAN_SLOWEST and --stats), ranked by ratio; for an outlier, both checkers print the heads of every comparison that misses the cache (LEANOX_TRACE=1; slean's target-stats2 build, SLEAN_TRACE=1 with SLEAN_ONLY and SLEAN_HOT, source reverted), and the two lists are aligned. On Std.Iter.toList_intermediateZip_of_finite, ours asked 47,067 distinct comparisons against slean's 12,066, uniformly over every head: closures whose term reaches past the store's 30-variable support mask kept their whole environment, so equal closures were distinct values. wide_support now gives an exact 60-variable mask. That declaration: 11,864 comparison misses, fewer than slean. Library-wide the effect is small (wide scopes are rare).
