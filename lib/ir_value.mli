@@ -31,7 +31,7 @@ module Region :
     val address : packed -> int
     val shape : packed -> int * int
     val field : packed -> int -> value
-    val scalars : packed -> bytes * int * int
+    val scalars : packed -> int * int
     val sized : packed -> int -> int -> int
   end
 module Varray = Varray
@@ -82,7 +82,6 @@ val scalars_of : value -> Bytes.t * int * int
 val u64_of : value -> int -> int64
 val u8_of : value -> int -> int
 val bytes_of : Ir.ty -> int
-val read_scalar : bytes -> int -> int -> int -> Ir.ty -> value
 val scalar : value -> int -> Ir.ty -> value
 val set_scalar : value -> int -> Ir.ty -> value -> unit
 val list_of : string -> value -> value list

@@ -254,7 +254,7 @@ let load path =
   try
     if not (Filename.check_suffix path ".ir") then fail "expected an .ir file";
     let impl = part path and signature = part (path ^ ".sig") in
-    if signature.base + String.length signature.data > impl.base then
+    if signature.base + size signature.data > impl.base then
       fail "overlapping IR companions";
     let image = [impl;signature] in
     let src = Olean_decode.read_root path image (ctor image impl.root 5) in

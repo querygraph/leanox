@@ -1,7 +1,7 @@
 (* Compacted regions: Lean's CompactedRegion.read.
 
    Lean maps an .olean part and uses its objects in place. So does
-   LeanOx: a part is read once into an immutable string and its root is
+   LeanOx: a part is mapped read-only once (Compact.part) and its root is
    a compacted value (Ir_value.Region), read where it lies and decoded only
    as far as a runtime function looks. The bytes never change, so every
    domain shares one copy without locks. A .server or .private part
@@ -33,7 +33,7 @@ let read path deps =
    baseAddr and bufferOffset, then isMemoryMapped. *)
 let region_value path (r:region) root =
   let s = Bytes.make 25 '\000' in
-  Bytes.set_int64_le s 0 (Int64.of_int (String.length r.part.data));
+  Bytes.set_int64_le s 0 (Int64.of_int (Compact.size r.part.data));
   Bytes.set_int64_le s 8 (Int64.of_int r.part.base);
   with_scalars 0 [|of_string path;root|] s
 

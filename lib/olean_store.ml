@@ -92,14 +92,14 @@ let give pool b = Mutex.protect pool.lock (fun () -> pool.free <- b :: pool.free
 let decoder pool names (src : source) =
   let parts = Array.of_list src.names.ctx in
   let starts = Array.make (Array.length parts + 1) 0 in
-  Array.iteri (fun i p -> starts.(i+1) <- starts.(i) + String.length p.data / 8 + 1) parts;
+  Array.iteri (fun i p -> starts.(i+1) <- starts.(i) + size p.data / 8 + 1) parts;
   let d = {
     src; names; parts; starts;
     memo = take pool starts.(Array.length parts);
     constants = Hashtbl.create 256; local_params = Hashtbl.create 8;
     level_at = Hashtbl.create 64; level_ids = Hashtbl.create 64; list_ids = Hashtbl.create 64;
     (* About one node word for every eight bytes of expressions. *)
-    seg_nodes = S.buffer ~capacity:(Array.fold_left (fun n p -> n + String.length p.data / 12) 0 parts) ();
+    seg_nodes = S.buffer ~capacity:(Array.fold_left (fun n p -> n + size p.data / 12) 0 parts) ();
     seg_levels = S.buffer (); seg_lists = Dynarray.create ();
     seg_nats = Dynarray.create (); seg_strs = Dynarray.create () } in
   (* Level 0 is zero and list 0 is empty in every segment. *)
@@ -194,8 +194,8 @@ let rec expr d p =
     (* The object is read in place: no record is made for it. *)
     let part = d.parts.(at lsr 40) and pos = at land 0xFFFFFFFFFF in
     let data = part.data in
-    let tag = String.get_uint8 data (pos+7) and fields = String.get_uint8 data (pos+6) in
-    let size = String.get_uint16_le data (pos+4) in
+    let tag = u8 data (pos+7) and fields = u8 data (pos+6) in
+    let size = u16 data (pos+4) in
     if tag <= 243 && (size < 8+8*fields || size > part.limit-pos) then
       fail "invalid constructor size at 0x%x" p;
     let[@inline] field i =
@@ -209,7 +209,7 @@ let rec expr d p =
     let[@inline] byte off =
       let i = 8 + 8*fields + off in
       if i > size-1 then fail "invalid scalar at 0x%x" p;
-      String.get_uint8 data (pos+i) in
+      u8 data (pos+i) in
     let nodes = d.seg_nodes in
     let head i = nodes.data.S.%(S.width*i) and support i = nodes.data.S.%(S.width*i+4) in
     let loose i = head i lsr S.range_shift and poly i = head i land 16 in
@@ -367,6 +367,9 @@ let decode pool names owner (src : source) =
       | None -> let i = constant d.names s in Hashtbl.add ids s i; i in
     Array.iteri (fun i e -> dependencies d stamp mentioned literal (first + i + 1) e) entries;
     give pool d.memo;
+    (* Decoded terms keep nothing of the files: this module's parts are
+       read by no one else, so they are given back now. *)
+    release src.names.ctx;
     { nodes = d.seg_nodes; levels = d.seg_levels; lists = d.seg_lists; nats = d.seg_nats;
       strs = d.seg_strs; entries })
 

@@ -104,7 +104,7 @@ Tried and not kept: derived rules for hot definitions (slean with them disabled 
 
 ## Binary import
 
-[Compact](lib/compact.ml) reads v2 and v3 regions from the pinned Lean 4.36.0 build. Virtual addresses index immutable strings. The reader checks the version and commit, region bounds, child order, object sizes and field layouts for accessed data. It reads scalar and arbitrary-precision natural literals. For Lean's module system the public, server and private regions form one image. Later regions can reference earlier ones. The private root supplies full definitions for a non-module client. The kernel reader skips extension payloads, compiler IR and executable closures. Use trusted files. Layout checks do not validate the entire image or bound resource consumption.
+[Compact](lib/compact.ml) reads v2 and v3 regions from the pinned Lean 4.36.0 build. Each part is the file mapped read-only (`Unix.map_file`), read only through Compact's bounds-checked readers (`u8`, `u16`, `i32`, `i64`, `word`, `sub`), which the IR runtime uses too; virtual addresses index those mappings. The kernel loader ([Olean_store](lib/olean_store.ml)) unmaps a module's parts (`Compact.release`) as soon as the module is decoded, so touched pages do not accumulate. The reader checks the version and commit, region bounds, child order, object sizes and field layouts for accessed data. It reads scalar and arbitrary-precision natural literals. For Lean's module system the public, server and private regions form one image. Later regions can reference earlier ones. The private root supplies full definitions for a non-module client. The kernel reader skips extension payloads, compiler IR and executable closures. Use trusted files. Layout checks do not validate the entire image or bound resource consumption.
 
 [Olean_decode](lib/olean_decode.ml) reconstructs names, levels, terms and the eight constant kinds. Internal-name filtering inspects original components before rendering escaped identifiers. The decoder erases expression metadata and stores the leading lambda names of `._default` definitions separately from the nameless kernel terms. These names identify the fields a default depends on. For ordinary declarations, the decoder keeps the names and binder kinds from the leading forall expressions. Native applications use them for argument placement. `leanexport` can share alpha-equivalent types with different binder annotations. [Binders.lean](bridge/Binders.lean) reads this information directly from Lean's environment for differential testing and for the bundled prelude.
 
@@ -584,7 +584,7 @@ initialization does for the program's own modules.
 
 Compacted regions (`.olean` parts) are read in place, as Lean maps
 them. `Lean.CompactedRegion.read` ([Ir_region](lib/ir_region.ml)) loads a
-part once into an immutable string and returns its root as
+part once, mapped read-only, and returns its root as
 `Ir_value.Packed`: a region and a byte offset. The evaluator reads a
 packed object's tag, fields and scalars straight from the bytes, a field
 being another packed object or a boxed scalar; nothing is decoded ahead.

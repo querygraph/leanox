@@ -23,7 +23,7 @@ module Objects = struct
   let string = string
   let array = array
   let nat img (o:obj) i =
-    let bits = String.get_int64_le o.region.data (o.pos+8+8*i) in
+    let bits = i64 o.region.data (o.pos+8+8*i) in
     if Int64.logand bits 1L = 1L then Z.of_int64 (Int64.shift_right_logical bits 1)
     else bignum img (pointer o (8+8*i))
   let describe p = Printf.sprintf "0x%x" p
