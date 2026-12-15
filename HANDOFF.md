@@ -1,5 +1,39 @@
 # LeanOx development handoff
 
+## 2026-12-14 (late): Gruszka comparison; Ir_value abstracted
+
+State: branch checkpoint/simp-index, everything committed. make build,
+make test and the IR oracle pass after the merge below.
+
+- **Ir_value is abstract in practice** (merge of `ir-value-abstraction`,
+  1da9c43): no module outside lib/ir_value.ml builds or matches `value`'s
+  constructors; access is `of_z/to_z`, `of_string`, `tag`, `field`,
+  `scalar`, `set_field`, `classify` (generic code only), etc. This is
+  phase A of redesign step 2. **Next (phase B):** reimplement Ir_value over
+  `Lean_obj` (lib/lean_obj.ml: Nat = Z.t, String = string, constructors =
+  mixed blocks tagged by ctor index, built at run time by the C stub
+  `leanox_alloc_ctor`; host values as an extensible variant). Then
+  `ir_aot --values` code and the prototype runtime (tools/aot/rt) become
+  one backend, which measured 13x the interpreter on the bench.
+  Suggested: add lib/ir_value.mli with `value` abstract first.
+  `ir_aot --values` output (tools/aot/values, gitignored) must be
+  regenerated after interface changes (ir_aot emits the new calls).
+- **Gruszka** (~/src/lean/gruszka, built by the user; counters build in
+  target-cnt): about 2x our kernel on Init and Lean at 1 and 8 workers, a
+  tenth of the memory (FASTER.md, table). Same values made (7.65 M vs
+  8.37 M on Init). Tried and NOT kept: environment first child beside it
+  (flat), lazy arguments (82% of thunks forced; 6.06 s vs 4.5 s),
+  env_run 4 and 16 (8 is best). Profiles compared (FASTER.md): our
+  environments 1.06 s vs 0.26 s and evaluation 1.59 s vs 0.55 s are the
+  gap. Next idea there: Gruszka's hash-consed linked-list environments
+  with trimming; the counters say 10.1 M pushes copy 33.2 M values and
+  52 M lookups, 11.7 M of them at index 9 or deeper, so a plain list must
+  keep deep lookups cheap (trim to support first).
+- slean is in ~/src/lean/slean (newer than our comparison table).
+- All of Init (668 modules) builds on LeanOx equal to Lean (3299 s, 8
+  processes). Compiled front end over Ir_value passes front-end tests
+  (41.5 s vs 46 s interpreted; build 570 s).
+
 ## 2026-12-14: what the redesign is worth, measured
 
 - `Varray` is one polymorphic module for the interpreter and compiled

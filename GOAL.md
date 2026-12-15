@@ -146,7 +146,9 @@ so kernel speed is a regression guard now, not the focus.
       in-place updates; closures, thunks, references, tasks), with the
       generic view `CompactedRegion.save` and sharing need.
    2. The interpreter and the runtime functions over `Lean_obj` (for code
-      the front end defines at run time), replacing `Ir_value`. This is
+      the front end defines at run time), replacing `Ir_value`. Phase A
+      done (no module outside `ir_value.ml` depends on the representation);
+      phase B, reimplementing `Ir_value` over `Lean_obj`, is next. This is
       where the speed is. The same compiled bench: interpreted 4.8 s;
       compiled over `Ir_value` 3.5 s (1.36x); compiled over OxCaml values
       0.36 s (13x). The whole front end compiled over `Ir_value`
