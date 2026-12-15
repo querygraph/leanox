@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Init.Prelude compiled on LeanOx
+
+- Lean's front end on LeanOx compiles the 4.36 `Init/Prelude.lean` (module `Init.Prelude`, `prelude`): no messages (as Lean), writes .olean/.private/.server/.ir (3.6 MB olean vs Lean's 3.4 MB; .ir bytes differ, .ir.sig equal). 28 s vs Lean 1.2 s; 56 M steps.
+- Fix: `Primitive.check` accepts an axiom of the reference type for any reference kind (the elaborator's `addAsAxioms` before `Nat.add`, `Nat.ne_of_beq_eq_false`, …; the reference is a model). `test/primitive_test.ml` states the new rule (axiom of the reference type accepted; wrong type or arity refused, axiom or not).
+- Front-end test: fixtures are modules (dotted names → paths; source from data/front or the toolchain's `src/lean`); `Init.Prelude` with `Init.Prelude.use.lean` (pp.all checks, `rfl` on Nat.add, `#print axioms`): Lean importing LeanOx's Prelude prints the same as with its own. Test now 46 s.
+- Pitfall: `lean --print-prefix` outside a pinned directory gives elan's default (4.37) sources.
+- Next: the rest of `Init`, many modules at once on LeanOx (Lake-like scheduler over the import graph), comparing with `lean -o`.
+
 ## 2026-12-14 · Kernel bridge: init_quot
 
 - `Ir_kernel.quotient`: Quot, Quot.mk, Quot.lift, Quot.ind built with Lean's own constructors (`mkBVar`, `mkForallEx`, `mkAppEx`, `mkConst`, `mkSort`, `mkQuotValEx`), binder names and kinds exactly as Lean's kernel (taken from `repr` of Init's constants); refuses without `Eq`; then `Kernel.Environment.markQuotInit`. LeanOx's `Quotient.check` checks them; the four are decoded on successive lines (`decode_new ~sequential`), each seeing the previous.
