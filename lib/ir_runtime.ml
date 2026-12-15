@@ -673,7 +673,7 @@ let resolve_object name : (context -> value list -> value option) option =
    array families share one implementation across their widths. *)
 let resolve name =
   let named name =
-    List.find_map (fun resolve -> resolve name) [resolve_named;resolve_object;Ir_expr.resolve;Ir_mvars.resolve;Ir_os.resolve;Ir_task.resolve;Ir_async.resolve;Ir_region.resolve;Ir_kernel.resolve] in
+    List.find_map (fun resolve -> resolve name) [resolve_named;resolve_object;Ir_expr.resolve;Ir_mvars.resolve;Ir_os.resolve;Ir_task.resolve;Ir_async.resolve;Ir_region.resolve;Ir_kernel.resolve;Ir_env.resolve;Ir_inductive.resolve] in
   match String.index_opt name '.' with
   | None -> named name
   | Some i ->

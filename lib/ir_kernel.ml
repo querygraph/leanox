@@ -15,38 +15,7 @@
    skips them; safe declarations may not refer to them. *)
 open Ir_value
 
-module Values = struct
-  type ctx = unit
-  type ptr = value
-  type obj = value
-  (* Fresh addresses are 4 mod 8 and region addresses 0 mod 8. *)
-  let key v = address v lsr 2
-  let is_scalar = function Int _ -> true | _ -> false
-  let small = function
-    | Int n when Z.fits_int n -> Z.to_int n
-    | v -> fail "expected a small number, found a %s" (kind v)
-  let obj () v = if is_ctor v then v else fail "expected a constructor, found a %s" (kind v)
-  let tag = tag_of
-  let fields = function
-    | Obj o -> Array.length o.fields
-    | Packed p -> fst (Region.shape p)
-    | _ -> 0
-  let field = field_of
-  let byte = u8_of
-  let u32 v off =
-    let b,start,len = scalars_of v in
-    if off < 0 || off+4 > len then fail "scalar field out of range";
-    Int32.to_int (Bytes.get_int32_le b (start+off)) land 0xffffffff
-  let string () v = match view v with
-    | Str s -> s
-    | v -> fail "expected a string, found a %s" (kind v)
-  let nat () o i = match field_of o i with
-    | Int z -> z
-    | v -> fail "expected a number, found a %s" (kind v)
-  let describe = kind
-end
-
-module D = Decode.Make (Values)
+module D = Decode.Make (Ir_objects)
 
 (* The Name object behind each decoded name, for lookups in Lean's
    environment. *)
@@ -72,7 +41,7 @@ let constants : (int,Env.decl * D.safety) Hashtbl.t = Hashtbl.create 4096
 let constants_lock = Mutex.create ()
 
 let decode_constant ci =
-  let k = Values.key ci in
+  let k = Ir_objects.key ci in
   match Mutex.protect constants_lock (fun () -> Hashtbl.find_opt constants k) with
   | Some r -> r
   | None ->
@@ -99,7 +68,7 @@ let other msg = obj 12 [|Str msg|]
 (* Lean's kernel environment as a kernel Env: constants come from it
    when the checker asks, and a declaration of the given safety may not
    use less safe ones. *)
-let env_of (ctx:context) kenv (safety:D.safety) =
+let env_of (ctx:context) kenv (safety:D.safety) block =
   let found = Hashtbl.create 64 in
   let find name =
     match Hashtbl.find_opt found name with
@@ -120,15 +89,38 @@ let env_of (ctx:context) kenv (safety:D.safety) =
                    | _ -> ());
                   Some d in
         Hashtbl.replace found name r; r in
-  {(Env.of_list ~last_id:0 []) with fallback = Some find}
+  {(Env.of_list ~last_id:0 block) with fallback = Some find}
+
+(* Constants being added, as the kernel sees them: after everything in
+   Lean's environment (line 0). *)
+let decode_new infos =
+  List.map (fun ci -> let h = D.header () ci in
+             {(D.constant (here ()) h).decl with line=1},h.safety) infos
+
+(* What LeanOx's kernel decides about an inductive block, from its types
+   and constructors: Recursor.generate, the construction its check
+   compares Lean's recursors with. *)
+let analyze ctx kenv infos : Ir_inductive.analysis =
+  let decoded = decode_new infos in
+  let block = List.map fst decoded in
+  let main = List.hd block in
+  let all = match main.kind with
+    | Inductive k -> k.all | _ -> fail "expected an inductive type" in
+  let env = env_of ctx kenv (snd (List.hd decoded)) block in
+  let c = Type_checker.checker ~fuel:max_int env {main with line=2} in
+  let (recursive,reflexive,nested),recs = Recursor.generate c all in
+  let r = recs.(0) in
+  let elim = if List.length r.params > List.length main.params then Some (List.hd r.params) else None in
+  let k = match r.kind with Recursor x -> x.k | _ -> false in
+  {elim;k;recursive;reflexive;nested}
 
 (* The ConstantInfo values a declaration adds, with what to check. *)
-let constants_of decl =
+let constants_of ctx kenv decl =
   match tag_of decl with
   | (0|1|2|3) as t -> [obj t [|field_of decl 0|]]
   | 5 -> List.map (fun v -> obj 1 [|v|]) (list_of "mutual definitions" (field_of decl 0))
   | 4 -> raise (Kernel_error (other "LeanOx kernel bridge: quotient declarations are not supported yet"))
-  | 6 -> raise (Kernel_error (other "LeanOx kernel bridge: inductive declarations are not supported yet"))
+  | 6 -> Ir_inductive.build ctx decl (analyze ctx kenv)
   | t -> fail "unknown declaration kind %d" t
 
 let constant_name ci = field_of (field_of (field_of ci 0) 0) 0
@@ -136,19 +128,16 @@ let constant_name ci = field_of (field_of (field_of ci 0) 0) 0
 (* Check the declaration against kenv and add its constants. *)
 let add (ctx:context) kenv decl ~check =
   try
-    let infos = constants_of decl in
+    let infos = constants_of ctx kenv decl in
     List.iter (fun ci ->
       match ctx.call "Lean.Kernel.Environment.find?" [kenv;constant_name ci] with
       | Int _ -> ()
       | _ -> raise (Kernel_error (obj 1 [|kenv;constant_name ci|]))) infos;
     if check then begin
-      (* The kernel orders declarations by line: constants found in
-         Lean's environment (line 0) come before the ones being added. *)
-      let decoded = List.map (fun ci -> let h = D.header () ci in
-                               {(D.constant (here ()) h).decl with line=1},h.safety) infos in
+      let decoded = decode_new infos in
       match decoded with
       | (_,(D.Safe as safety))::_ ->
-          let env = env_of ctx kenv safety in
+          let env = env_of ctx kenv safety (List.map fst decoded) in
           List.iter (fun (d,_) ->
             match Kernel.verdict ~required:(required ()) ~fuel:max_int env d with
             | None -> ()

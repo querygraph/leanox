@@ -21,6 +21,7 @@ module Objects = struct
   let byte = byte
   let u32 = u32
   let string = string
+  let array = array
   let nat img (o:obj) i =
     let bits = String.get_int64_le o.region.data (o.pos+8+8*i) in
     if Int64.logand bits 1L = 1L then Z.of_int64 (Int64.shift_right_logical bits 1)

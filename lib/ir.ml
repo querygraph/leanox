@@ -72,109 +72,133 @@ type t = {
 
 let scalar p = if p land 1 = 1 then Some (p lsr 1) else None
 
-let decode_decls image name entries =
-  let nat o i = small o i in
-  let many f p = Iarray.map f (array image p) in
-  let rec ty p = match scalar p with
-    | Some 0 -> Float | Some 1 -> UInt8 | Some 2 -> UInt16 | Some 3 -> UInt32
-    | Some 4 -> UInt64 | Some 5 -> USize | Some 6 -> Erased | Some 7 -> Object
-    | Some 8 -> TObject | Some 9 -> Float32 | Some 12 -> Tagged | Some 13 -> Void
-    | Some n -> fail "unknown IR type %d" n
-    | None ->
-        let o = locate image p in
-        match o.tag with
-        | 10 ->
-            check o 10 2;
-            let owner = match scalar (field o 0) with
-              | Some 0 -> None
-              | _ -> Some (name (field (locate image (field o 0)) 0)) in
-            Struct (owner,many ty (field o 1))
-        | 11 -> check o 11 2; Union (name (field o 0),many ty (field o 1))
-        | t -> fail "unknown IR type constructor %d" t in
-  let arg p = match scalar p with
-    | Some 1 -> Irrelevant
-    | Some n -> fail "unknown IR argument %d" n
-    | None -> Var (nat (ctor image p 1) 0) in
-  let args = many arg in
-  let info p =
-    let o = ctor image p 5 in
-    {name=name (field o 0);cidx=nat o 1;size=nat o 2;usize=nat o 3;ssize=nat o 4} in
-  let param p =
-    let o = ctor image p 2 in
-    {x=nat o 0;ty=ty (field o 1);borrow=bool o 0} in
-  let expr p =
-    let o = locate image p in
-    let shape n = check o o.tag n in
-    match o.tag with
-    | 0 -> shape 2; Ctor (info (field o 0),args (field o 1))
-    | 1 -> shape 2; Reset (nat o 0,nat o 1)
-    | 2 -> shape 3; Reuse (nat o 0,info (field o 1),bool o 0,args (field o 2))
-    | 3 -> shape 2; Proj (nat o 0,nat o 1)
-    | 4 -> shape 2; UProj (nat o 0,nat o 1)
-    | 5 -> shape 3; SProj (nat o 0,nat o 1,nat o 2)
-    | 6 -> shape 2; Fap (name (field o 0),args (field o 1))
-    | 7 -> shape 2; Pap (name (field o 0),args (field o 1))
-    | 8 -> shape 2; Ap (nat o 0,args (field o 1))
-    | 9 -> shape 2; Box (ty (field o 0),nat o 1)
-    | 10 -> shape 1; Unbox (nat o 0)
-    | 11 ->
-        shape 1;
-        let lit = locate image (field o 0) in
-        (match lit.tag with
-         | 0 -> check lit 0 1; Num (literal_nat image lit)
-         | 1 -> check lit 1 1; Str (string image (field lit 0))
-         | t -> fail "unknown IR literal %d" t)
-    | 12 -> shape 1; IsShared (nat o 0)
-    | t -> fail "unknown IR expression %d" t in
-  let rec body p = match scalar p with
-    | Some 12 -> Unreachable
-    | Some n -> fail "unknown IR statement %d" n
-    | None ->
-        let o = locate image p in
-        let shape n = check o o.tag n in
-        let next i = body (field o i) in
-        match o.tag with
-        | 0 -> shape 4; Let (nat o 0,ty (field o 1),expr (field o 2),next 3)
-        | 1 -> shape 4; Join (nat o 0,many param (field o 1),next 2,next 3)
-        | 2 -> shape 4; Set (nat o 0,nat o 1,arg (field o 2),next 3)
-        | 3 -> shape 3; SetTag (nat o 0,nat o 1,next 2)
-        | 4 -> shape 4; USet (nat o 0,nat o 1,nat o 2,next 3)
-        | 5 -> shape 6; SSet (nat o 0,nat o 1,nat o 2,nat o 3,ty (field o 4),next 5)
-        | 6 -> shape 3; Inc (nat o 0,nat o 1,next 2)
-        | 7 -> shape 3; Dec (nat o 0,nat o 1,next 2)
-        | 8 -> shape 2; Del (nat o 0,next 1)
-        | 9 ->
-            shape 4;
-            let alt p =
-              let a = locate image p in
-              match a.tag with
-              | 0 -> check a 0 2; Alt (info (field a 0),body (field a 1))
-              | 1 -> check a 1 1; Default (body (field a 0))
-              | t -> fail "unknown IR alternative %d" t in
-            Case (name (field o 0),nat o 1,ty (field o 2),many alt (field o 3))
-        | 10 -> shape 1; Ret (arg (field o 0))
-        | 11 -> shape 2; Jump (nat o 0,args (field o 1))
-        | t -> fail "unknown IR statement constructor %d" t in
-  let decl p =
-    let o = locate image p in
-    match o.tag with
-    | 0 ->
-        check o 0 5;
-        {id=name (field o 0);params=many param (field o 1);result=ty (field o 2);
-         code=Some (body (field o 3));symbol=None}
-    | 1 ->
-        check o 1 4;
-        let entries = list image (fun p -> match scalar p with
-          | Some _ -> None
-          | None ->
-              let e = locate image p in
-              if e.tag = 2 then (check e 2 2; Some (string image (field e 1))) else None)
-            (* ExternAttrData has one field and is stored as that list. *)
-            (field o 3) in
-        {id=name (field o 0);params=many param (field o 1);result=ty (field o 2);code=None;
-         symbol=List.find_map Fun.id entries}
-    | t -> fail "unknown IR declaration %d" t in
-  many decl entries
+(* Lean.IR.Decl objects as declarations, over any view of Lean objects:
+   compacted (a module's .ir) or runtime values (declarations the front
+   end compiles, for evalConst). [name] decodes a Name; [decl ctx name]
+   decodes one Lean.IR.Decl. *)
+module Decls (O : Decode.OBJECTS) = struct
+  let decl ctx name =
+    let obj p = O.obj ctx p in
+    let check o tag n p =
+      if O.tag o <> tag || O.fields o <> n then
+        fail "at %s expected constructor %d/%d, got %d/%d" (O.describe p) tag n (O.tag o) (O.fields o) in
+    let ctor p n = let o = obj p in check o (O.tag o) n p; o in
+    let nat o i =
+      let p = O.field o i in
+      if not (O.is_scalar p) then fail "expected a small Nat at %s" (O.describe p);
+      O.small p in
+    let bool o off = match O.byte o off with
+      | 0 -> false | 1 -> true | _ -> fail "invalid boolean" in
+    let scalar p = if O.is_scalar p then Some (O.small p) else None in
+    let many f p = Iarray.map f (O.array ctx p) in
+    let field = O.field in
+    let rec ty p = match scalar p with
+      | Some 0 -> Float | Some 1 -> UInt8 | Some 2 -> UInt16 | Some 3 -> UInt32
+      | Some 4 -> UInt64 | Some 5 -> USize | Some 6 -> Erased | Some 7 -> Object
+      | Some 8 -> TObject | Some 9 -> Float32 | Some 12 -> Tagged | Some 13 -> Void
+      | Some n -> fail "unknown IR type %d" n
+      | None ->
+          let o = obj p in
+          match O.tag o with
+          | 10 ->
+              check o 10 2 p;
+              let owner = match scalar (field o 0) with
+                | Some 0 -> None
+                | _ -> Some (name (field (obj (field o 0)) 0)) in
+              Struct (owner,many ty (field o 1))
+          | 11 -> check o 11 2 p; Union (name (field o 0),many ty (field o 1))
+          | t -> fail "unknown IR type constructor %d" t in
+    let arg p = match scalar p with
+      | Some 1 -> Irrelevant
+      | Some n -> fail "unknown IR argument %d" n
+      | None -> Var (nat (ctor p 1) 0) in
+    let args = many arg in
+    let info p =
+      let o = ctor p 5 in
+      {name=name (field o 0);cidx=nat o 1;size=nat o 2;usize=nat o 3;ssize=nat o 4} in
+    let param p =
+      let o = ctor p 2 in
+      {x=nat o 0;ty=ty (field o 1);borrow=bool o 0} in
+    let expr p =
+      let o = obj p in
+      let shape n = check o (O.tag o) n p in
+      match O.tag o with
+      | 0 -> shape 2; Ctor (info (field o 0),args (field o 1))
+      | 1 -> shape 2; Reset (nat o 0,nat o 1)
+      | 2 -> shape 3; Reuse (nat o 0,info (field o 1),bool o 0,args (field o 2))
+      | 3 -> shape 2; Proj (nat o 0,nat o 1)
+      | 4 -> shape 2; UProj (nat o 0,nat o 1)
+      | 5 -> shape 3; SProj (nat o 0,nat o 1,nat o 2)
+      | 6 -> shape 2; Fap (name (field o 0),args (field o 1))
+      | 7 -> shape 2; Pap (name (field o 0),args (field o 1))
+      | 8 -> shape 2; Ap (nat o 0,args (field o 1))
+      | 9 -> shape 2; Box (ty (field o 0),nat o 1)
+      | 10 -> shape 1; Unbox (nat o 0)
+      | 11 ->
+          shape 1;
+          let lp = field o 0 in
+          let lit = obj lp in
+          (match O.tag lit with
+           | 0 -> check lit 0 1 lp; Num (O.nat ctx lit 0)
+           | 1 -> check lit 1 1 lp; Str (O.string ctx (field lit 0))
+           | t -> fail "unknown IR literal %d" t)
+      | 12 -> shape 1; IsShared (nat o 0)
+      | t -> fail "unknown IR expression %d" t in
+    let rec body p = match scalar p with
+      | Some 12 -> Unreachable
+      | Some n -> fail "unknown IR statement %d" n
+      | None ->
+          let o = obj p in
+          let shape n = check o (O.tag o) n p in
+          let next i = body (field o i) in
+          match O.tag o with
+          | 0 -> shape 4; Let (nat o 0,ty (field o 1),expr (field o 2),next 3)
+          | 1 -> shape 4; Join (nat o 0,many param (field o 1),next 2,next 3)
+          | 2 -> shape 4; Set (nat o 0,nat o 1,arg (field o 2),next 3)
+          | 3 -> shape 3; SetTag (nat o 0,nat o 1,next 2)
+          | 4 -> shape 4; USet (nat o 0,nat o 1,nat o 2,next 3)
+          | 5 -> shape 6; SSet (nat o 0,nat o 1,nat o 2,nat o 3,ty (field o 4),next 5)
+          | 6 -> shape 3; Inc (nat o 0,nat o 1,next 2)
+          | 7 -> shape 3; Dec (nat o 0,nat o 1,next 2)
+          | 8 -> shape 2; Del (nat o 0,next 1)
+          | 9 ->
+              shape 4;
+              let alt p =
+                let a = obj p in
+                match O.tag a with
+                | 0 -> check a 0 2 p; Alt (info (field a 0),body (field a 1))
+                | 1 -> check a 1 1 p; Default (body (field a 0))
+                | t -> fail "unknown IR alternative %d" t in
+              Case (name (field o 0),nat o 1,ty (field o 2),many alt (field o 3))
+          | 10 -> shape 1; Ret (arg (field o 0))
+          | 11 -> shape 2; Jump (nat o 0,args (field o 1))
+          | t -> fail "unknown IR statement constructor %d" t in
+    let rec list f p =
+      if O.is_scalar p then [] else
+      let o = obj p in check o 1 2 p; f (field o 0) :: list f (field o 1) in
+    fun p ->
+      let o = obj p in
+      match O.tag o with
+      | 0 ->
+          check o 0 5 p;
+          {id=name (field o 0);params=many param (field o 1);result=ty (field o 2);
+           code=Some (body (field o 3));symbol=None}
+      | 1 ->
+          check o 1 4 p;
+          let entries = list (fun p -> match scalar p with
+            | Some _ -> None
+            | None ->
+                let e = obj p in
+                if O.tag e = 2 then (check e 2 2 p; Some (O.string ctx (field e 1))) else None)
+              (* ExternAttrData has one field and is stored as that list. *)
+              (field o 3) in
+          {id=name (field o 0);params=many param (field o 1);result=ty (field o 2);code=None;
+           symbol=List.find_map Fun.id entries}
+      | t -> fail "unknown IR declaration %d" t
+end
+
+module Compacted = Decls (Olean_decode.Objects)
+let decode_decls image name entries = Iarray.map (Compacted.decl image name) (array image entries)
 
 (* Symbols a module exports with the export attribute, with the Lean
    definition behind each. They live in the module's main part. *)
@@ -239,6 +263,27 @@ let load path =
     {path;decls;exports=exports olean;inits;
      imports=List.map (fun i -> i.Module_header.id) src.header},src.header
   with Failure msg -> fail "%s: %s" path msg
+
+(* The declaration under the name [f id], calling [f g] for each g. *)
+let rename f (d:decl) =
+  let expr = function
+    | Fap (g,ys) -> Fap (f g,ys)
+    | Pap (g,ys) -> Pap (f g,ys)
+    | e -> e in
+  let rec body = function
+    | Let (x,t,e,k) -> Let (x,t,expr e,body k)
+    | Join (j,ps,v,k) -> Join (j,ps,body v,body k)
+    | Set (x,i,y,k) -> Set (x,i,y,body k)
+    | SetTag (x,c,k) -> SetTag (x,c,body k)
+    | USet (x,i,y,k) -> USet (x,i,y,body k)
+    | SSet (x,n,o,y,t,k) -> SSet (x,n,o,y,t,body k)
+    | Inc (x,n,k) -> Inc (x,n,body k)
+    | Dec (x,n,k) -> Dec (x,n,body k)
+    | Del (x,k) -> Del (x,body k)
+    | Case (t,x,ty,alts) ->
+        Case (t,x,ty,Iarray.map (function Alt (c,k) -> Alt (c,body k) | Default k -> Default (body k)) alts)
+    | (Ret _ | Jump _ | Unreachable) as b -> b in
+  {d with id=f d.id;code=Option.map body d.code}
 
 (* Text close to Lean's own IR format, for diagnostics and tools. *)
 let show (d:decl) =

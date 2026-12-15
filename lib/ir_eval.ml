@@ -21,6 +21,10 @@ type program = {
      the table of values that machines read. *)
   init_lock : Mutex.t;
   values_lock : Mutex.t;
+  (* Declarations compiled while the program runs (the front end's, for
+     evalConst), added once and never replaced. *)
+  defined : (string,Ir.decl) Hashtbl.t;
+  defined_lock : Mutex.t;
 }
 
 (* Decode companions on separate domains, then index them once. The
@@ -49,7 +53,8 @@ let link ?(dirs=[]) ~jobs paths : program =
       if not (Hashtbl.mem decls d.id) then (Hashtbl.add decls d.id d; Hashtbl.add owner d.id name))
       m.decls) modules;
   {decls;exported;modules=by_name;owner;initialized=Hashtbl.create 256;started=Hashtbl.create 256;
-   init_lock=Mutex.create ();values_lock=Mutex.create ()}
+   init_lock=Mutex.create ();values_lock=Mutex.create ();
+   defined=Hashtbl.create 64;defined_lock=Mutex.create ()}
 
 let rec companions dir acc =
   Array.fold_left (fun acc entry ->
@@ -67,7 +72,7 @@ let link_dirs ~jobs dirs =
    so the shared program stays immutable. *)
 type fn = {
   name : string;
-  decl : Ir.decl option;
+  mutable decl : Ir.decl option;
   mutable state : state;
 }
 and state =
@@ -156,17 +161,34 @@ let construct (c:Ir.ctor) fields =
 let initialized_value p name =
   Mutex.protect p.values_lock (fun () -> Hashtbl.find_opt p.initialized name)
 
+let find_decl p name = match Hashtbl.find_opt p.decls name with
+  | Some _ as d -> d
+  | None -> Mutex.protect p.defined_lock (fun () -> Hashtbl.find_opt p.defined name)
+
+let define p (d:Ir.decl) =
+  if not (Hashtbl.mem p.decls d.id) then
+    Mutex.protect p.defined_lock (fun () ->
+      match Hashtbl.find_opt p.defined d.id with
+      | None -> Hashtbl.add p.defined d.id d
+      | Some old when old = d -> ()
+      | Some _ -> fail "IR declaration %s compiled twice, differently" d.id)
+
 let lookup m name = match Hashtbl.find_opt m.fns name with
   | Some f -> f
   | None ->
       let state = match initialized_value m.program name with
         | Some v -> Constant v | None -> Pending in
-      let f = {name;decl=Hashtbl.find_opt m.program.decls name;state} in
+      let f = {name;decl=find_decl m.program name;state} in
       Hashtbl.add m.fns name f; f
 
-let arity f = match f.decl with
-  | Some d -> Iarray.length d.params
-  | None -> fail "unknown IR function %s" f.name
+(* A name looked up before the program defined it. *)
+let decl_of m f = match f.decl with
+  | Some d -> d
+  | None -> match find_decl m.program f.name with
+    | Some d -> f.decl <- Some d; d
+    | None -> fail "unknown IR function %s" f.name
+
+let arity m f = Iarray.length (decl_of m f).params
 
 let resolve m (d:Ir.decl) body =
   let top = ref 0 in
@@ -178,7 +200,7 @@ let resolve m (d:Ir.decl) body =
     | Ir.Num n -> Value (Int n)
     | Str s -> Value (Str s)
     | Fap (f,ys) -> Call (lookup m f,args ys)
-    | Pap (f,ys) -> let f = lookup m f in Partial (f,arity f,args ys)
+    | Pap (f,ys) -> let f = lookup m f in Partial (f,arity m f,args ys)
     | Ap (x,ys) -> Apply (x,args ys)
     | Ctor (c,ys) | Reuse (_,c,_,ys) -> Make (c,args ys)
     | Proj (i,x) -> Field (i,x)
@@ -216,8 +238,7 @@ let rec invoke m f (args:value list) =
   | Constant v -> v
   | Extern run -> run args
   | Pending ->
-      let d = match f.decl with
-        | Some d -> d | None -> fail "unknown IR function %s" f.name in
+      let d = decl_of m f in
       (match d.code with
        | _ when Iarray.length d.params = 0 && initialized_value m.program f.name <> None ->
            let v = Option.get (initialized_value m.program f.name) in
@@ -256,6 +277,9 @@ and context m = {
   local = (fun () -> context (here m.program));
   initialize = (fun name ->
     Hashtbl.mem m.program.modules name && (initialize_module m ~startup:false name; true));
+  decl = find_decl m.program;
+  compiled_in = Hashtbl.find_opt m.program.owner;
+  define = define m.program;
 }
 
 and apply m f args = match f,args with

@@ -22,6 +22,7 @@ module type OBJECTS = sig
   val byte : obj -> int -> int
   val u32 : obj -> int -> int
   val string : ctx -> ptr -> string
+  val array : ctx -> ptr -> ptr iarray
   (* A Nat field: boxed, or a big number. *)
   val nat : ctx -> obj -> int -> Z.t
   val describe : ptr -> string

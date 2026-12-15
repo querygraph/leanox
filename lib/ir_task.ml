@@ -184,7 +184,14 @@ let submit c body =
   let job () =
     Domain.DLS.set current (Some c);
     Atomic.set c.state 1;
-    let outcome = match body () with v -> Done v | exception e -> Failed e in
+    (* Lean code never fails a task: its errors are values. An exception
+       is LeanOx's, and whoever waits may never look, so say it here. *)
+    let outcome = match body () with
+      | v -> Done v
+      | exception e ->
+          Printf.eprintf "LeanOx: a task failed: %s\n%s%!" (Printexc.to_string e)
+            (Printexc.get_backtrace ());
+          Failed e in
     Domain.DLS.set current None;
     fill c outcome in
   start (); push fresh job

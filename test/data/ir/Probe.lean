@@ -10,6 +10,7 @@ public import Lean.Util.ReplaceExpr
 public import Lean.MetavarContext
 public import Lean.Environment
 public import Lean.AddDecl
+public import Lean.Meta.Constructions.CasesOn
 public import Std.Internal.UV
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
@@ -637,3 +638,69 @@ public def kernelAdds (n : Nat) : IO String := do
     | .error (.alreadyDeclared _ _) => out := out.push "already"
     | .error _ => out := out.push "refused"
   return s!"{out} {(k.find? (.mkSimple s!"k{n}")).isSome}"
+
+open Lean in
+private def describeConstant (k : Kernel.Environment) (n : Name) : String :=
+  match k.find? n with
+  | none => s!"{n}: missing"
+  | some ci =>
+    let base := s!"{n} {ci.levelParams} : {ci.type.dbgToString}"
+    match ci with
+    | .inductInfo v => s!"{base} [{v.numParams} {v.numIndices} {v.all} {v.ctors} {v.numNested} {v.isRec} {v.isReflexive} {v.isUnsafe}]"
+    | .ctorInfo v => s!"{base} [{v.induct} {v.cidx} {v.numParams} {v.numFields}]"
+    | .recInfo v => s!"{base} [{v.all} {v.numParams} {v.numIndices} {v.numMotives} {v.numMinors} {v.k}] " ++
+        String.intercalate "; " (v.rules.map fun r => s!"{r.ctor} {r.nfields} {r.rhs.dbgToString}")
+    | _ => base
+
+open Lean in
+/-- Inductive declarations, with every constant the kernel adds printed
+in full: binder names and infos, flags, recursor rules. -/
+public def inductiveAdds (n : Nat) : IO String := do
+  let env ← Lean.mkEmptyEnvironment
+  let ty : Expr := .sort 1
+  let c (n : Name) : Expr := .const n []
+  let pi (n : Name) (d b : Expr) : Expr := .forallE n d b .default
+  let pii (n : Name) (d b : Expr) : Expr := .forallE n d b .implicit
+  let u : Level := .param `u
+  let decls : List Declaration := [
+    -- An enumeration.
+    .inductDecl [] 0 [{ name := `Color, type := ty, ctors := [{ name := `Color.red, type := c `Color }, { name := `Color.green, type := c `Color }] }] false,
+    -- A recursive type.
+    .inductDecl [] 0 [{ name := `N, type := ty, ctors := [{ name := `N.zero, type := c `N }, { name := `N.succ, type := pi `n (c `N) (c `N) }] }] false,
+    -- A parameter and a universe.
+    .inductDecl [`u] 1 [{ name := `L, type := pi `α (.sort (.succ u)) (.sort (.succ u)), ctors := [{ name := `L.nil, type := pii `α (.sort (.succ u)) (.app (.const `L [u]) (.bvar 0)) },
+                { name := `L.cons, type := pii `α (.sort (.succ u))
+                    (pi `head (.bvar 0) (pi `tail (.app (.const `L [u]) (.bvar 1)) (.app (.const `L [u]) (.bvar 2)))) }] }] false,
+    -- A proposition with one constructor and no fields: K-like.
+    .inductDecl [] 0 [{ name := `T, type := .sort 0, ctors := [{ name := `T.intro, type := c `T }] }] false,
+    -- An indexed family in Prop.
+    .inductDecl [] 0 [{ name := `Ev, type := pi `n (c `N) (.sort 0), ctors := [{ name := `Ev.zero, type := .app (c `Ev) (c `N.zero) },
+                { name := `Ev.step, type := pii `n (c `N) (pi `h (.app (c `Ev) (.bvar 0))
+                    (.app (c `Ev) (.app (c `N.succ) (.app (c `N.succ) (.bvar 1))))) }] }] false,
+    -- A reflexive type.
+    .inductDecl [] 0 [{ name := `W, type := ty, ctors := [{ name := `W.leaf, type := c `W }, { name := `W.node, type := pi `f (pi `i (c `N) (c `W)) (c `W) }] }] false,
+    -- Mutual types.
+    .inductDecl [] 0 [
+      { name := `Even, type := ty, ctors := [{ name := `Even.zero, type := c `Even }, { name := `Even.succ, type := pi `o (c `Odd) (c `Even) }] },
+      { name := `Odd, type := ty, ctors := [{ name := `Odd.succ, type := pi `e (c `Even) (c `Odd) }] }] false,
+    -- Refused: a negative occurrence.
+    .inductDecl [] 0 [{ name := `Bad, type := ty, ctors := [{ name := `Bad.mk, type := pi `f (pi `x (c `Bad) (c `N)) (c `Bad) }] }] false,
+    -- Refused: the constructor returns another type.
+    .inductDecl [] 0 [{ name := `Bad2, type := ty, ctors := [{ name := `Bad2.mk, type := c `N }] }] false]
+  let mut k := env.toKernelEnv
+  let mut out := #[]
+  for d in decls do
+    match k.addDecl {} d with
+    | .ok k' =>
+      k := k'
+      for name in d.getNames ++ [`Even.rec, `Odd.rec] do
+        if (k.find? name).isSome then out := out.push (describeConstant k name)
+      for name in d.getTopLevelNames do
+        match mkCasesOnImp k name with
+        | .ok (.defnDecl v) =>
+          out := out.push s!"{v.name} {v.levelParams} : {v.type.dbgToString} := {v.value.dbgToString} {v.safety == .safe}"
+        | .ok _ => out := out.push "casesOn: not a definition"
+        | .error _ => out := out.push "casesOn: refused"
+    | .error (.alreadyDeclared _ _) => out := out.push "already"
+    | .error _ => out := out.push "refused"
+  return s!"{n}\n" ++ String.intercalate "\n" out.toList.eraseDups

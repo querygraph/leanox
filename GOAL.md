@@ -62,29 +62,28 @@ at sixteen on the Xeon. Charts: `bench/compare.png`, data
 so kernel speed is a regression guard now, not the focus.
 
 **Coverage: the main gap.**
-- Runtime: 205 runtime externs are still open (758 covered natively or by
-  family, 66 by exported Lean code); Lean's own front end reaches 20 of
+- Runtime: 203 runtime externs are still open (760 covered natively or by
+  family, 66 by exported Lean code); Lean's own front end reaches 18 of
   them (`tools/ir_reach`). Apart from the SAT solver (10), dynamic
-  libraries (3) and Windows time zones (2): evaluating compiled
-  definitions from the environment (`evalConstCore`, `runInit`, needed
-  by `#eval` and user macros), `Kernel.check`, `.olean` writing
-  (`CompactedRegion.save`) and `mkCasesOn`.
+  libraries (3) and Windows time zones (2): `runInit` (user
+  `initialize`), `Kernel.check`, `.olean` writing (`CompactedRegion.save`).
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
-  dropped promises, and the kernel bridge for axioms, definitions,
-  theorems and opaque constants (LeanOx's kernel accepts and refuses as
-  Lean's does in the oracle test). `runFrontend` elaborates a file that
-  imports `Init` through `def`, `theorem` and the kernel, up to `#eval`.
-  Inductive types and quotients in the kernel bridge are next after
-  `evalConstCore`.
+  dropped promises, the kernel bridge for axioms, definitions, theorems,
+  opaque constants and (non-nested) inductive types with their
+  recursors and `casesOn` (equal to Lean's, binder names included, in
+  the oracle test), and `evalConst`. `runFrontend` elaborates a file with
+  inductive types, structures, `deriving`, pattern matching, `cases`,
+  `induction`, `simp` and `#eval`, output equal to Lean's (17 s against
+  under 1 s in Lean).
 - Speed of the IR evaluator on front-end work: importing `Lean` takes
   4.9 s of evaluation (96 million steps, one domain), against about 1 s
   in Lean. The evaluator is the speed target once coverage is there.
 
 ## Next milestone
 
-1. The kernel bridge: ~~definitions, theorems, axioms~~ (done); inductive
-   types and quotients; `evalConstCore` for `#eval` and macros.
+1. The kernel bridge: ~~definitions, theorems, axioms, inductive types,
+   casesOn, evalConst~~ (done); nested inductive types, quotients.
 2. ~~Lean's `importModules` on the runtime.~~ Done.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
    equal to Lean's; then `Init` itself, in parallel, producing `.olean`

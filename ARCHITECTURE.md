@@ -523,10 +523,32 @@ once per process by object; each domain decodes into its own arena, ids
 interleaved. Declarations from Lean's environment are ordered before the
 ones being added (kernel `line`). A safe declaration may not use unsafe
 or partial constants. Primitive dependencies (`Nat.add`, …) must equal
-Lean's `Init`. Not yet: quotients, inductive types, `Kernel.check`,
-heartbeats; unsafe and partial declarations are added unchecked, as
-`leanox check` skips them; kernel errors other than `alreadyDeclared`
-are `Kernel.Exception.other` with LeanOx's message.
+Lean's `Init`. Not yet: quotients, nested inductive types,
+`Kernel.check`, heartbeats; unsafe and partial declarations are added
+unchecked, as `leanox check` skips them; kernel errors other than
+`alreadyDeclared` are `Kernel.Exception.other` with LeanOx's message.
+
+Inductive declarations ([Ir_inductive](lib/ir_inductive.ml)): the
+constants are built as Lean values with Lean's binder names, as Lean's
+`add_inductive_fn` does (`motive`, `t`, the fields, `field_ih`), over a
+small builder of locals and binding that calls Lean's own `mkForallEx`,
+`mkInductiveValEx`, `Name.appendAfter`. What needs the kernel (the
+eliminating universe, K, recursive/reflexive/nested) comes from LeanOx's
+`Recursor.generate`, and LeanOx's kernel then checks the whole block, its
+recursors against its own construction, so the builder is presentation
+and is not trusted. `mkCasesOnImp` is built the same way; the elaborator
+adds the result as a definition, which the kernel checks.
+
+`evalConst` ([Ir_env](lib/ir_env.ml)) decodes the IR the compiler
+stored in the environment (`Ir.Decls`, the decoder of `.ir` files, over
+runtime values) and adds it to the running program with what it calls.
+Compiled code stands for a declaration only if the environment has the
+declaration from the module the program compiled it from. A name keeps
+its declaration once declared, since closures and evaluated constants
+refer to it by name; Lean reuses names across environments (each
+`#eval` compiles its own `_eval`), so a declaration that differs from
+the program's, and whatever calls it, is declared under a fresh
+version of its name.
 
 Compacted regions (`.olean` parts) are read in place, as Lean maps
 them. `Lean.CompactedRegion.read` ([Ir_region](lib/ir_region.ml)) loads a

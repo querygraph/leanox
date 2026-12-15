@@ -43,4 +43,7 @@ module Ir_mvars = Ir_mvars
 module Ir_async = Ir_async
 module Ir_region = Ir_region
 module Ir_kernel = Ir_kernel
+module Ir_objects = Ir_objects
+module Ir_env = Ir_env
+module Ir_inductive = Ir_inductive
 module Ir_value = Ir_value
