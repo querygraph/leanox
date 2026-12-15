@@ -64,6 +64,12 @@ cut median peak memory by 72 MB on Lean and 26 MB on Init compared
 with the first format 2 loader. The subsequent timing results are
 mixed. See FASTER.md for cold, warm and uncached comparisons.
 
+**Kernel review.** Both checkers now enforce the same visibility
+rules inside inductive blocks, even after inference on a later line.
+The store also accepts partial definitions whose `all` metadata names
+inductive types, as in Mathlib's `compile_inductive`. Reproduced on
+Lean 4.36.0 with a generated module. Full Mathlib remains unverified.
+
 Earlier kernel comparisons, before the store cache and evaluator changes:
 
 | Kernel, seconds | 1 thread | 8 threads | 16 threads |

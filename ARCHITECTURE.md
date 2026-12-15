@@ -141,9 +141,30 @@ different patterns of arena reuse.
 
 **Stores without barriers.** On ARM, OCaml 5 puts a memory barrier (`dmb ishld`) before every store to a heap word or a mutable record field, and before a store to a word-sized Bigarray cell. A store to a 32-bit cell has none. So what a worker writes at every step (stack pointer, fuel, budget, pool sizes, operation counts, the argument stack) lives in `Ints.t` cells, and the loader decodes into `Ints.t` buffers with one length update per node. `objdump -d _build/default/bin/main.exe | grep -c dmb` by function shows what is left.
 
-**Safety.** A declaration is safe, partial or unsafe (`Store.safe`, `partial`, `unsafe`). A constant may be mentioned only by a declaration at its level or above, which inference tests for each constant it meets. An unsafe or partial definition is checked as Lean adds it: its type, then its value with its mutual block visible (the block shares a line, as an inductive block does). A worker clears what inference remembers when the safety of the declaration it checks changes. Unsafe inductive types skip the positivity test.
+**Safety.** A declaration can refer only to declarations at its own
+safety level or below, in the order safe, partial, unsafe. The inference
+cache key includes that level. Unsafe inductives skip positivity.
+For an unsafe or partial definition the kernel checks the type before
+making the block visible to the body. Lean's `DefinitionVal.all` is
+compiler metadata. A definition participates only if the list includes
+it and the other definitions agree on the list, safety and universe
+parameters. This lets a partial definition inherit a recursor's list
+without including the inductive types in its block.
 
-**Order.** A term of a declaration may mention only constants on earlier lines. Inference tests this for each constant on a cache miss, and a worker's memory outlives a declaration, so the test cannot rest there. Every store keeps `latest`, the last line mentioned by each term (a literal counts the constants it stands for), and `Nbe.closed` tests each term of a declaration against it (type, value or proof, recursor rules) before inference sees it. So whatever inference answers from memory, every constant a declaration mentions is on an earlier line, and evaluation and unfolding need no test of their own: they reach a constant only through a term of the declaration or the value or type of a constant on an earlier line, whose own terms were held to lines before it, so lines strictly fall along any chain of unfoldings and no cycle can be followed. A store loaded from `.olean` files computes `latest` in one pass per module after the order is fixed; a worker computes it for each proof term it decodes, from the term's operands. The lines themselves come from a depth-first walk of the mentions, which fails on a cycle.
+**Order.** A depth-first walk orders declaration blocks and rejects
+cycles between them. The loader computes `latest`, the last line named
+by each term, in a forward pass per module. Workers compute the same
+information for private proof terms. A literal counts the constants it
+stands for. `Nbe.closed` checks each root before inference, including
+when a worker has already seen it under a later declaration.
+
+[Block_visibility](lib/block_visibility.ml) gives both checkers the
+same rule inside an inductive block. Family headers see earlier lines
+only. Constructor signatures may also refer to the families. Recursor
+signatures may also refer to constructors. Only the computation rules
+may call the block's recursors. For signatures that may name some of
+the block, [Store_walk](lib/store_walk.ml) visits just the subtrees
+whose `latest` is this line, once per shared term.
 
 **Closures compared as terms.** The same type written at two binder depths evaluates to two closures over different terms and differently laid out environments, which are equal but not identical. Before comparing them binder by binder, `alike` walks the two terms side by side, looking up each free variable in its own environment, with a bound of 256 nodes; it evaluates nothing. On `goCache_Inv_of_Inv._mutual`, the largest declaration in Lean, this took comparisons from 586k to 204k. Type reuse across environments that agree on what a term reads also covers terms reading more than thirty variables now.
 

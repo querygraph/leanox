@@ -28,6 +28,11 @@ LEAN_PATH="$tmp:$lib" "$compare" "$tmp/Imported.olean" "$tmp/export.ndjson" - "$
 cmp "$tmp/one" "$tmp/four"
 if "$checker" check -I "$lib" "$tmp/Imported.olean" unsafeId; then exit 1; fi
 
+# Check the complete module through the flat store, including its
+# compiler-generated partial declaration.
+lean -R data -o "$tmp/PartialBlock.olean" data/PartialBlock.lean
+"$checker" check -j 4 -I "$lib" "$tmp/PartialBlock.olean"
+
 # A name is data even if the corresponding constant has no checked term.
 mkdir -p "$tmp/src"
 cat > "$tmp/src/Quoted.lean" <<'EOF'

@@ -1894,7 +1894,7 @@ let start w ~fuel (d : S.decl) =
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
   done;
   set_budget w (unlimited);
-    w.mode <- d.safety;
+  w.mode <- d.safety;
   set_sp w (0); set_fuel w (min fuel unlimited); w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
 
 (* A term of the declaration must be closed and mention only what is
@@ -1906,6 +1906,17 @@ let closed w t =
   let latest = w.store.latest in
   if Ints.length latest > 0 && Ints.get latest t >= w.limit then
     fail "forward or recursive reference"
+
+(* Family headers see only earlier lines. Later phases can see some
+   members of the current line. Check that subset before inference. *)
+let block_signature w (d : S.decl) =
+  match d.kind with
+  | S.Induct _ -> closed w d.ty
+  | S.Ctor _ | S.Rec _ ->
+      w.limit <- d.line + 1;
+      closed w d.ty;
+      Block_visibility.check_signature w.store d
+  | _ -> invalid_arg "expected an inductive declaration"
 
 let check w ~fuel i =
   let d = w.store.decls.(i) in
@@ -1962,9 +1973,7 @@ let check_recursor w ~fuel i =
   match d.kind with
   | S.Rec r ->
       start w ~fuel d;
-      (* The rules mention the recursors of their own block. *)
-      w.limit <- d.line + 1;
-      closed w d.ty;
+      block_signature w d;
       ignore (ensure_sort w (infer w d.ty 0));
       let prefix,rest = binders w (eval w d.ty 0 0) r.prefix in
       let indices,motive = binders w rest r.indices in
@@ -2094,9 +2103,7 @@ let check_inductive w ~fuel ~positivity i =
   let decls = w.store.decls in
   let d = decls.(i) in
   start w ~fuel d;
-  (* The members of a block mention each other. *)
-  w.limit <- d.line + 1;
-  closed w d.ty;
+  block_signature w d;
   ignore (ensure_sort w (infer w d.ty 0));
   match d.kind with
   | S.Induct k ->

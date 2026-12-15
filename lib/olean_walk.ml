@@ -68,7 +68,7 @@ let rec term_set w t =
       else if k = S.let_ then union w (term_set w (op 1)) (union w (term_set w (op 2)) (term_set w (op 3)))
       else if k = S.proj then union w (single w (op 1)) (term_set w (op 3))
       else if k = S.nat then literal_set w ["Nat"]
-      else if k = S.str then literal_set w string_constants
+      else if k = S.str then literal_set w Store_walk.string_constants
       else 0 in
     Ints.set w.term_sets t (r + 1); r
   end
@@ -117,7 +117,7 @@ module Walk = Olean_expr.Make (struct
     Dynarray.add_last w.consts_met ((i lsl 32) lor c); c
   let param _ _ _ = 0
   let nat w _ = literal_set w ["Nat"]
-  let str w _ = literal_set w string_constants
+  let str w _ = literal_set w Store_walk.string_constants
 end)
 
 (* Per domain: by constant, the serial of the last declaration that
@@ -149,19 +149,10 @@ let dependencies d stamp walker mentioned literal serial (e : entry) =
     if Ints.get !mentioned c <> serial then begin
       Ints.set !mentioned c serial; Dynarray.add_last found c
     end in
-  let known s = add (literal s) in
-  let rec visit t =
-    if Ints.get stamp t <> serial then begin
-      Ints.set stamp t serial;
-      let p = S.width * t in
-      let k = nodes.S.%(p) land 15 in
-      if k = S.const then add nodes.S.%(p+1)
-      else if k = S.app || k = S.lam || k = S.pi then (visit nodes.S.%(p+1); visit nodes.S.%(p+2))
-      else if k = S.let_ then (visit nodes.S.%(p+1); visit nodes.S.%(p+2); visit nodes.S.%(p+3))
-      else if k = S.proj then (add nodes.S.%(p+1); visit nodes.S.%(p+3))
-      else if k = S.nat then known "Nat"
-      else if k = S.str then List.iter known string_constants
-    end in
+  let enter t =
+    if Ints.get stamp t = serial then false
+    else (Ints.set stamp t serial; true) in
+  let visit = Store_walk.constants nodes ~enter ~add ~literal in
   visit e.ty;
   let size = match e.kind with
    | S.Defn { value; _ } | Opaque value -> visit value; -1

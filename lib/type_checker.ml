@@ -36,11 +36,9 @@ let lookup c name =
   | None -> fail "unknown constant %s" name
   | Some d when d.line < c.decl.line -> d
   | Some d when d.line = c.decl.line ->
-      (match c.decl.kind,d.kind with
-       | (Constructor _ | Recursor _),Inductive _
-       | Recursor _,Constructor _ -> d
-       | Recursor _,Recursor _ when c.rules_visible -> d
-       | _ -> fail "recursive or unavailable constant %s" name)
+      let open Block_visibility in
+      if permits ~rules:c.rules_visible (of_decl c.decl.kind) (of_decl d.kind)
+      then d else fail "recursive or unavailable constant %s" name
   | Some _ -> fail "forward reference to %s" name
 
 let apply_levels c d us body =

@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Visibility within declaration blocks
+
+Replayed slean's five audit cases from 2f720ea98 at 1, 4 and 8 domains
+through the default, flat-store and substitution paths. The flat store
+had accepted the second case and our own ctor-type-names-own-ctor.
+Block_visibility now shares the substitution checker's rule with NbE.
+Store_walk visits only subtrees reaching this block. All five inputs
+are rejected. The two unsafe NDJSON cases stop at the reader, so they
+do not exercise the kernel.
+
+Adapted slean 19200fe30 to Olean_order. Lean 4.36's PartialBlock.lean
+copies Nat.rec's family names into a partial definition. Before this
+change the loader rejected it at Nat. Now its entire 113,290-declaration
+closure passes. block_test covers a warm inference cache, valid and
+invalid constructor dependencies, and false mutual groups. Init, Std
+and Lean passed cold and warm at eight domains. The 12:15 scheduled
+pull advanced slean to 1066636f3.
+
 ## 2026-12-15 · A shared decoder and batched proof relocation
 
 The six loader modules divide by responsibility. Start at Olean_store

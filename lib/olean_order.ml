@@ -137,14 +137,16 @@ let order ~name_of ~ids (chosen : entry option array) roots =
             let q = find (named s) in
             (match q.kind with S.Quot _ -> () | _ -> fail "invalid quotient package");
             q) ["Quot";"Quot.mk";"Quot.lift";"Quot.ind"]
-      | (Defn _ | Opaque _ | Thm _ | Axiom) when e.safety <> Safe && Array.length e.all > 0 ->
-          (* Lean adds unsafe and partial definitions as a block: the
-             headers, then the values, which may mention each other. *)
-          List.map (fun i ->
-            let m = find i in
-            if m.safety <> e.safety || m.all <> e.all then
-              fail "inconsistent mutual block at %s" (name_of i);
-            m) (Array.to_list e.all)
+      | Defn _ when e.safety <> Safe && Array.mem e.id e.all ->
+          (* [all] is compiler metadata. A partial definition generated
+             from a recursor can even inherit the inductive types' names.
+             Grant mutual visibility only to definitions that agree on
+             the whole group, safety and universe parameters. *)
+          List.filter_map (fun i ->
+            match chosen.(i) with
+            | Some ({kind = Defn _; _} as m)
+              when m.safety = e.safety && m.params = e.params && m.all = e.all -> Some m
+            | _ -> None) (Array.to_list e.all)
       | _ -> [e] in
     if not (List.exists (fun x -> x == e) group) then fail "orphaned block member %s" (name_of e.id);
     group in

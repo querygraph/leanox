@@ -7,7 +7,9 @@ open Compact
 open Olean_decode
 module S = Store
 
-open Olean_segment
+module Segment = Olean_segment
+module Order = Olean_order
+open Segment
 
 let phases () =
   if Sys.getenv_opt "LEANOX_STATS" = None then fun _ -> () else
@@ -70,7 +72,7 @@ let visibility ~jobs ~ids ~lines ~node_base nodes =
   let line c = min lines.(c) 0x3FFFFFFF in
   let line_named s = match Hashtbl.find_opt ids s with Some c -> line c | None -> 0x3FFFFFFF in
   let nat_line = line_named "Nat"
-  and str_line = List.fold_left (fun l s -> max l (line_named s)) 0 string_constants in
+  and str_line = List.fold_left (fun l s -> max l (line_named s)) 0 Store_walk.string_constants in
   let late k a b c =
     if k = S.const then line a
     else if k = S.app || k = S.lam || k = S.pi then max (Ints.get latest a) (Ints.get latest b)
@@ -117,13 +119,13 @@ let load ~jobs ~dirs ?(opened=ignore) path =
   let name_of i =
     if i < names.declared then Dynarray.get declared i
     else Dynarray.get names.extra_names (i - names.declared) in
-  let chosen,roots = Olean_order.choose ~name_of ~total layout segments in
+  let chosen,roots = Order.choose ~name_of ~total layout segments in
   phase "choose";
-  let lines,order = Olean_order.order ~name_of ~ids chosen roots in
+  let lines,order = Order.order ~name_of ~ids chosen roots in
   phase "order";
   let latest,late = visibility ~jobs ~ids ~lines ~node_base nodes in
   phase "latest";
-  let decls = Olean_order.declarations ~name_of ~lines chosen in
+  let decls = Order.declarations ~name_of ~lines chosen in
   let files = Olean_proofs.create ~jobs ~params:names.params ~late layout segments decls in
   phase "decls";
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in

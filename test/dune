@@ -124,13 +124,20 @@
  (modules arena_test)
  (libraries leanox))
 
+(test
+ (name block_test)
+ (modules block_test)
+ (libraries leanox)
+ (deps data/ctor-type-names-own-ctor.ndjson data/ctor-type-names-a-field.ndjson
+       data/inductive.ndjson))
+
 (rule
  (alias oracle)
  (action (bash "%{exe:../tools/cache_compare.exe} \"$(lean --print-libdir)/Init.olean\" 64")))
 
 (rule
  (alias oracle)
- (deps olean.sh data/Imported.lean ../examples/Binary.lean ../bridge/Binders.lean)
+ (deps olean.sh data/Imported.lean data/PartialBlock.lean ../examples/Binary.lean ../bridge/Binders.lean)
  (action (run sh olean.sh %{bin:leanox} %{exe:compare_olean.exe})))
 
 (rule

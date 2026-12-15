@@ -76,10 +76,6 @@ let param names s =
         let i = Dynarray.length names.param_names in
         Hashtbl.add names.params s i; Dynarray.add_last names.param_names s; i)
 
-(* The constants a string literal stands for: the kernel reads one as
-   [String.ofList] of a list of [Char.ofNat] applications. *)
-let string_constants = ["String";"Char.ofNat";"String.ofList"]
-
 (* The segment memo has three states per object. Zero is unseen.
    A positive entry is the decoded id plus one. A negative entry marks
    an expression seen only in one proof, so the segment decoder still
