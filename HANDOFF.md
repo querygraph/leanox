@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Kernel bridge: init_quot
+
+- `Ir_kernel.quotient`: Quot, Quot.mk, Quot.lift, Quot.ind built with Lean's own constructors (`mkBVar`, `mkForallEx`, `mkAppEx`, `mkConst`, `mkSort`, `mkQuotValEx`), binder names and kinds exactly as Lean's kernel (taken from `repr` of Init's constants); refuses without `Eq`; then `Kernel.Environment.markQuotInit`. LeanOx's `Quotient.check` checks them; the four are decoded on successive lines (`decode_new ~sequential`), each seeing the previous.
+- Front-end fixture `Quot.lean` (`prelude`, Eq, `init_quot`, pp.all checks, theorems using Quot.lift's reduction and Quot.ind): messages equal Lean's; Lean importing LeanOx's .olean prints the same.
+- Next: compile `Init.Prelude` itself on LeanOx, then `Init` in parallel.
+
 ## 2026-12-14 · Runtime-call fast path: no gain
 
 - Tried passing runtime-call arguments through unchanged when all are relevant and none packed (skip `strip`): 6.9–7.1 s vs 7.0 s. Reverted.
