@@ -518,7 +518,9 @@ public def timers (n : Nat) : IO String := do
   let fired (t : Task (Option Unit)) : IO Bool := do
     if ← IO.hasFinished t then return (← IO.wait t).isSome else return false
   let silent := [← fired r3.result?, ← fired s.result?, ← fired s2.result?, ← fired c.result?]
-  return s!"{r.isSome} {sameAfter} {fresh} {silent} {decide (waited ≥ (ms * 6).toNat)}"
+  -- The reset restarts the countdown: about 60 ms in all, against 40
+  -- without it; monoMsNow rounds down, so compare with a margin.
+  return s!"{r.isSome} {sameAfter} {fresh} {silent} {decide (waited ≥ (ms * 5).toNat)}"
 
 open Std.Internal.UV.TCP Std.Net in
 /-- TCP sockets of Lean's event loop over the loopback interface: an
@@ -683,6 +685,10 @@ public def inductiveAdds (n : Nat) : IO String := do
     .inductDecl [] 0 [
       { name := `Even, type := ty, ctors := [{ name := `Even.zero, type := c `Even }, { name := `Even.succ, type := pi `o (c `Odd) (c `Even) }] },
       { name := `Odd, type := ty, ctors := [{ name := `Odd.succ, type := pi `e (c `Even) (c `Odd) }] }] false,
+    -- Nested: a tree whose children are an L of trees.
+    .inductDecl [] 0 [{ name := `Tr, type := ty, ctors := [{ name := `Tr.node, type := pi `label (c `N) (pi `children (.app (.const `L [.zero]) (c `Tr)) (c `Tr)) }] }] false,
+    -- Nested twice.
+    .inductDecl [] 0 [{ name := `R2, type := ty, ctors := [{ name := `R2.mk, type := pi `rows (.app (.const `L [.zero]) (.app (.const `L [.zero]) (c `R2))) (c `R2) }] }] false,
     -- Refused: a negative occurrence.
     .inductDecl [] 0 [{ name := `Bad, type := ty, ctors := [{ name := `Bad.mk, type := pi `f (pi `x (c `Bad) (c `N)) (c `Bad) }] }] false,
     -- Refused: the constructor returns another type.
@@ -693,7 +699,7 @@ public def inductiveAdds (n : Nat) : IO String := do
     match k.addDecl {} d with
     | .ok k' =>
       k := k'
-      for name in d.getNames ++ [`Even.rec, `Odd.rec] do
+      for name in d.getNames ++ [`Even.rec, `Odd.rec, `Tr.rec_1, `R2.rec_1, `R2.rec_2] do
         if (k.find? name).isSome then out := out.push (describeConstant k name)
       for name in d.getTopLevelNames do
         match mkCasesOnImp k name with

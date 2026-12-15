@@ -120,7 +120,10 @@ let constants_of ctx kenv decl =
   | (0|1|2|3) as t -> [obj t [|field_of decl 0|]]
   | 5 -> List.map (fun v -> obj 1 [|v|]) (list_of "mutual definitions" (field_of decl 0))
   | 4 -> raise (Kernel_error (other "LeanOx kernel bridge: quotient declarations are not supported yet"))
-  | 6 -> Ir_inductive.build ctx decl (analyze ctx kenv)
+  | 6 ->
+      let find n = match ctx.call "Lean.Kernel.Environment.find?" [kenv;n] with
+        | Int _ -> None | some -> Some (field_of some 0) in
+      Ir_inductive.build ctx ~find decl (analyze ctx kenv)
   | t -> fail "unknown declaration kind %d" t
 
 let constant_name ci = field_of (field_of (field_of ci 0) 0) 0
@@ -141,14 +144,15 @@ let add (ctx:context) kenv decl ~check =
           List.iter (fun (d,_) ->
             match Kernel.verdict ~required:(required ()) ~fuel:max_int env d with
             | None -> ()
-            | Some (_,msg) -> raise (Kernel_error (other ("(kernel) " ^ msg)))) decoded
+            | Some (_,msg) -> raise (Kernel_error (other msg))) decoded
       | _ -> ()
     end;
     obj 1 [|List.fold_left (fun k ci ->
       ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [k;ci]) kenv infos|]
   with
   | Kernel_error e -> obj 0 [|e|]
-  | Failure msg -> obj 0 [|other ("(kernel) " ^ msg)|]
+  (* Lean prefixes "(kernel)" to the message. *)
+  | Failure msg -> obj 0 [|other msg|]
 
 let elab_add (ctx:context) env decl ~check =
   let kenv = ctx.call "Lean.Environment.toKernelEnv" [env] in

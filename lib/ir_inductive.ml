@@ -89,7 +89,37 @@ let rec name_text n = match n with
       if p = "" then s else p ^ "." ^ s
   | _ -> ""
 
-let build (ctx:context) decl (analyze : value list -> analysis) =
+let small v = match v with
+  | Int n when Z.fits_int n -> Z.to_int n
+  | v -> fail "expected a small number, found a %s" (kind v)
+
+(* A family the recursors eliminate: a declared type, or an inductive
+   type nested in a constructor (the List Tree of Tree.node : List Tree
+   -> Tree), with its parameters and its constructors' types
+   instantiated. Lean's kernel makes each nested occurrence an
+   auxiliary type of a mutual block and renames it back afterwards;
+   building on the occurrence itself gives the same constants, and is
+   how LeanOx's kernel builds them (Recursor.analyze). *)
+type family = {
+  fname : value;
+  levels : value;
+  args : value list;
+  nindices : int;
+  after_params : value;
+  ctors : (value * value) list;
+  rec_name : value;
+}
+
+(* A constructor of a family: its fields, its result's indices, and its
+   recursive fields with their binders and target family. *)
+type case = {
+  ctor : value;
+  fields : local list;
+  indices : value list;
+  recursive : (local * (local list * (int * value list))) list;
+}
+
+let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   let call = ctx.call in
   let b = builder ctx "_ind_fresh" in
   let unsafe = E.byte decl 0 = 1 in
@@ -105,61 +135,121 @@ let build (ctx:context) decl (analyze : value list -> analysis) =
                             (list_of "level parameters" lparams)) in
   let const n ls = call "Lean.mkConst" [n;ls] in
   let app = app b and apps = apps b in
-  let ind_consts = Array.map (fun t -> const (ind_name t) levels) types in
   let all = lean_list (Array.to_list (Array.map ind_name types)) in
   (* Lean's kernel drops optParam and autoParam from the locals it makes. *)
   let local name ty bi = local b ~consume:true name ty bi in
   let local_for = local_for b ~consume:true in
   let instantiate1 = instantiate1 b in
   let pis = bind b ~lambda:false and lams = bind b ~lambda:true in
-  let syntactic what t = if is_pi t then t else fail "LeanOx kernel bridge: %s is not syntactically a Pi type" what in
-  let is_fvar_of l e = E.tag e = E.fvar && E.name_eq (field_of e 0) (field_of l.x 0) in
+  let syntactic what t = if is_pi t then t
+    else fail "LeanOx kernel bridge: %s is not syntactically a Pi type" what in
+  let telescope t =
+    let rec go t acc =
+      if is_pi t then let l = local_for t in go (instantiate1 (binding_body t) l) (l::acc)
+      else List.rev acc,t in
+    go t [] in
   (* The parameters, from the first type. *)
   let params =
     let rec go t i acc =
       if i = nparams then List.rev acc else
       let t = syntactic "an inductive type" t in
-      let p = local_for t in go (instantiate1 (field_of t 2) p) (i+1) (p::acc) in
+      let p = local_for t in go (instantiate1 (binding_body t) p) (i+1) (p::acc) in
     go (ind_type types.(0)) 0 [] in
-  let param_xs = List.map (fun p -> p.x) params in
-  (* Skip the parameters of a telescope, as the shared locals. *)
-  let skip_params what t =
-    List.fold_left (fun t p -> instantiate1 (field_of (syntactic what t) 2) p) t params in
-  let telescope what t =
-    let rec go t acc =
-      if is_pi t then let l = local_for t in go (instantiate1 (field_of t 2) l) (l::acc)
-      else List.rev acc,t in
-    go (skip_params what t) [] in
-  let nindices = Array.map (fun t -> List.length (fst (telescope "an inductive type" (ind_type t)))) types in
+  let param_xs = xs params in
+  let with_params what t args =
+    List.fold_left (fun t a -> E.instantiate ctx ~rev:false (binding_body (syntactic what t)) [|a|]) t args in
   let has_ind_occ = exists_const (fun n -> Array.exists (fun t -> E.name_eq n (ind_name t)) types) in
-  let valid_ind_app t =
+  let families = Dynarray.create () in
+  let add_family fname levels args ty ctors rec_name =
+    let after_params = with_params "an inductive type" ty args in
+    Dynarray.add_last families {fname;levels;args;after_params;rec_name;
+      nindices=List.length (fst (telescope after_params));
+      ctors=List.map (fun (n,t) -> n,with_params "a constructor type" t args) ctors} in
+  Array.iter (fun t ->
+    add_family (ind_name t) levels param_xs (ind_type t)
+      (List.map (fun c -> ctor_name c,ctor_type c) (ctors t))
+      (call "Lean.Name.mkStr" [ind_name t;Str "rec"])) types;
+  (* The family an application belongs to, with its indices. *)
+  let family_of t =
     let head,args = spine t in
     if E.tag head <> E.const then None else
-    let rec find i =
-      if i = Array.length types then None
-      else if E.name_eq (field_of head 0) (ind_name types.(i))
-           && List.length args = nparams + nindices.(i)
-           && List.for_all2 is_fvar_of params (List.take nparams args)
-           && not (List.exists has_ind_occ (List.drop nparams args))
-      then Some (i,List.drop nparams args)
-      else find (i+1) in
-    find 0 in
-  let rec_argument t =
-    let rec go t xs = if is_pi t then let l = local_for t in go (instantiate1 (field_of t 2) l) (l::xs)
-      else Option.map (fun r -> List.rev xs,r) (valid_ind_app t) in
-    go t [] in
+    let rec search i =
+      if i = Dynarray.length families then None else
+      let f = Dynarray.get families i in
+      let n = List.length f.args in
+      if E.name_eq (field_of head 0) f.fname && E.levels_eq (field_of head 1) f.levels
+         && List.length args = n + f.nindices
+         && List.for_all2 (E.equal ctx ~binders:false) f.args (List.take n args)
+         && not (List.exists has_ind_occ (List.drop n args))
+      then Some (i,List.drop n args) else search (i+1) in
+    search 0 in
+  let main = ind_name types.(0) in
+  let main_rec = call "Lean.Name.mkStr" [main;Str "rec"] in
+  let info_of n = match find n with
+    | Some ci when tag_of ci = 5 -> field_of ci 0
+    | _ -> fail "LeanOx kernel bridge: unknown inductive type %s" (name_text n) in
+  (* A nested occurrence J As: J's whole block becomes families. *)
+  let nest t =
+    let head,args = spine t in
+    if E.tag head <> E.const || has_ind_occ head then false else
+    match find (field_of head 0) with
+    | Some ci when tag_of ci = 5 ->
+        let v = field_of ci 0 in
+        let np = small (field_of v 1) and ni = small (field_of v 2) in
+        if List.length args <> np + ni || not (List.exists has_ind_occ (List.take np args)) then false
+        else begin
+          let occurrence_levels = field_of head 1 in
+          List.iter (fun j ->
+            let v = info_of j in
+            let cval = field_of v 0 in
+            let names = field_of cval 1 in
+            let inst e = call "Lean.Expr.instantiateLevelParams" [e;names;occurrence_levels] in
+            let ctors = List.map (fun c ->
+              let cv = field_of (field_of (Option.get (find c)) 0) 0 in
+              c,inst (field_of cv 2)) (list_of "constructors" (field_of v 4)) in
+            let k = Dynarray.length families - Array.length types + 1 in
+            add_family j occurrence_levels (List.take np args) (inst (field_of cval 2)) ctors
+              (call "Lean.Name.appendIndexAfter" [main_rec;nat k])) (list_of "inductive types" (field_of v 3));
+          true
+        end
+    | _ -> false in
+  let recursive_field l =
+    let xs,result = telescope l.ty in
+    match family_of result with
+    | Some r -> Some (xs,r)
+    | None -> if nest result then Option.map (fun r -> xs,r) (family_of result) else None in
+  (* Each family's constructors, in order; a nested occurrence found
+     on the way adds families after the current ones. *)
+  let cases = Dynarray.create () in
+  let rec process i =
+    if i < Dynarray.length families then begin
+      let f = Dynarray.get families i in
+      Dynarray.add_last cases (List.map (fun (ctor,ty) ->
+        let fields,result = telescope ty in
+        let recursive = List.filter_map (fun l -> Option.map (fun r -> l,r) (recursive_field l)) fields in
+        let indices = match family_of result with
+          | Some (j,indices) when j = i -> indices
+          | _ -> fail "LeanOx kernel bridge: invalid result type of %s" (name_text ctor) in
+        {ctor;fields;indices;recursive}) f.ctors);
+      process (i+1)
+    end in
+  process 0;
+  let families = Dynarray.to_array families and cases = Dynarray.to_array cases in
+  let ntypes = Array.length types in
   (* Types and constructors, with the flags still to be decided. *)
   let inductive_infos a =
     Array.to_list (Array.mapi (fun i t ->
-      obj 5 [|call "Lean.mkInductiveValEx" [ind_name t;lparams;ind_type t;nat nparams;nat nindices.(i);all;
+      obj 5 [|call "Lean.mkInductiveValEx" [ind_name t;lparams;ind_type t;nat nparams;nat families.(i).nindices;all;
         lean_list (List.map ctor_name (ctors t));nat a.nested;of_bool a.recursive;of_bool unsafe;of_bool a.reflexive]|]) types) in
-  let ctor_infos = List.concat (Array.to_list (Array.map (fun t ->
+  let ctor_infos = List.concat (Array.to_list (Array.mapi (fun i t ->
     List.mapi (fun cidx c ->
-      let fields = List.length (fst (telescope "a constructor type" (ctor_type c))) in
+      let fields = List.length (List.nth cases.(i) cidx).fields in
       obj 6 [|call "Lean.mkConstructorValEx" [ctor_name c;lparams;ctor_type c;ind_name t;nat cidx;
         nat nparams;nat fields;of_bool unsafe]|]) (ctors t)) types)) in
   let a = analyze (inductive_infos {elim=None;k=false;recursive=false;reflexive=false;nested=0} @ ctor_infos) in
-  if a.nested > 0 then fail "LeanOx kernel bridge: nested inductive types are not supported yet";
+  if a.nested <> Array.length families - ntypes then
+    fail "LeanOx kernel bridge: found %d nested occurrences where the kernel finds %d"
+      (Array.length families - ntypes) a.nested;
   (* Level zero is the scalar 0. *)
   let elim_level,rec_lparams,rec_levels = match a.elim with
     | None -> unit,lparams,levels
@@ -167,60 +257,42 @@ let build (ctx:context) decl (analyze : value list -> analysis) =
         let n = call "Lean.Name.mkSimple" [Str u] in
         let l = call "Lean.mkLevelParam" [n] in
         l,obj 1 [|n;lparams|],obj 1 [|l;levels|] in
-  (* Motives, majors and indices, one for each type. *)
-  let infos = Array.mapi (fun i t ->
-    let indices,_ = telescope "an inductive type" (ind_type t) in
+  (* Motives, majors and indices, one for each family. *)
+  let infos = Array.mapi (fun i f ->
+    let indices,_ = telescope f.after_params in
     let major = local (call "Lean.Name.mkSimple" [Str "t"])
-        (apps ind_consts.(i) (param_xs @ List.map (fun l -> l.x) indices)) 0 in
+        (apps (const f.fname f.levels) (f.args @ xs indices)) 0 in
     let motive_ty = pis indices (pis [major] (call "Lean.mkSort" [elim_level])) in
     let name = call "Lean.Name.mkSimple" [Str "motive"] in
-    let name = if Array.length types > 1 then call "Lean.Name.appendIndexAfter" [name;nat (i+1)] else name in
-    local name motive_ty 0,indices,major) types in
+    let name = if Array.length families > 1 then call "Lean.Name.appendIndexAfter" [name;nat (i+1)] else name in
+    local name motive_ty 0,indices,major) families in
   let motive i = let m,_,_ = infos.(i) in m.x in
-  (* A constructor's fields, and its recursive ones with their binders. *)
-  let fields_of c =
-    let fields,result = telescope "a constructor type" (ctor_type c) in
-    let recursive = List.filter_map (fun l -> Option.map (fun r -> l,r) (rec_argument l.ty)) fields in
-    fields,result,recursive in
-  let minors = List.concat (Array.to_list (Array.mapi (fun _ t ->
-    List.map (fun c ->
-      let fields,result,recursive = fields_of c in
-      let target,indices = match valid_ind_app result with
-        | Some r -> r | None -> fail "LeanOx kernel bridge: invalid constructor result" in
-      let intro = apps (const (ctor_name c) levels) (param_xs @ List.map (fun l -> l.x) fields) in
-      let goal = app (apps (motive target) indices) intro in
-      let ihs = List.map (fun (u,(xs,(j,idx))) ->
-        let ty = pis xs (app (apps (motive j) idx) (apps u.x (List.map (fun l -> l.x) xs))) in
-        local (call "Lean.Name.appendAfter" [u.name;Str "_ih"]) ty 0) recursive in
-      let name = call "Lean.Name.replacePrefix" [ctor_name c;ind_name t;unit] in
-      local name (pis fields (pis ihs goal)) 0) (ctors t)) types)) in
   let motives = Array.to_list (Array.map (fun (m,_,_) -> m) infos) in
-  let rec_name t = call "Lean.Name.mkStr" [ind_name t;Str "rec"] in
-  let minor_array = Array.of_list minors in
-  let next_minor = ref 0 in
-  let recursors = Array.to_list (Array.mapi (fun i t ->
+  let minors = Array.mapi (fun i f -> List.map (fun c ->
+    let intro = apps (const c.ctor f.levels) (f.args @ xs c.fields) in
+    let goal = app (apps (motive i) c.indices) intro in
+    let ihs = List.map (fun (u,(binders,(j,idx))) ->
+      let ty = pis binders (app (apps (motive j) idx) (apps u.x (xs binders))) in
+      local (call "Lean.Name.appendAfter" [u.name;Str "_ih"]) ty 0) c.recursive in
+    let name = call "Lean.Name.replacePrefix" [c.ctor;f.fname;unit] in
+    local name (pis c.fields (pis ihs goal)) 0) cases.(i)) families in
+  let all_minors = List.concat (Array.to_list minors) in
+  let recursors = Array.to_list (Array.mapi (fun i f ->
     let m,indices,major = infos.(i) in
-    let ty = pis params (pis motives (pis minors (pis indices (pis [major]
-        (app (apps m.x (List.map (fun l -> l.x) indices)) major.x))))) in
+    let ty = pis params (pis motives (pis all_minors (pis indices (pis [major]
+        (app (apps m.x (xs indices)) major.x))))) in
     let ty = call "Lean.Expr.inferImplicit" [ty;nat max_int;of_bool false] in
-    let rules = List.map (fun c ->
-      let fields,_,recursive = fields_of c in
-      let calls = List.map (fun (u,(xs,(j,idx))) ->
-        let x_args = List.map (fun l -> l.x) xs in
-        lams xs (app (apps (const (rec_name types.(j)) rec_levels)
-                        (param_xs @ List.map (fun l -> l.x) (motives @ minors) @ idx)) (apps u.x x_args))) recursive in
-      let minor = minor_array.(!next_minor) in
-      incr next_minor;
-      let rhs = lams params (lams motives (lams minors (lams fields
-          (apps minor.x (List.map (fun l -> l.x) fields @ calls))))) in
-      obj 0 [|ctor_name c;nat (List.length fields);rhs|]) (ctors t) in
-    obj 7 [|call "Lean.mkRecursorValEx" [rec_name t;rec_lparams;ty;all;nat nparams;nat nindices.(i);
-      nat (Array.length types);nat (List.length minors);lean_list rules;of_bool a.k;of_bool unsafe]|]) types) in
+    let rules = List.map2 (fun c minor ->
+      let calls = List.map (fun (u,(binders,(j,idx))) ->
+        lams binders (app (apps (const families.(j).rec_name rec_levels)
+                             (param_xs @ xs (motives @ all_minors) @ idx)) (apps u.x (xs binders)))) c.recursive in
+      let rhs = lams params (lams motives (lams all_minors (lams c.fields
+          (apps minor.x (xs c.fields @ calls))))) in
+      obj 0 [|c.ctor;nat (List.length c.fields);rhs|]) cases.(i) minors.(i) in
+    obj 7 [|call "Lean.mkRecursorValEx" [f.rec_name;rec_lparams;ty;all;nat nparams;nat f.nindices;
+      nat (Array.length families);nat (List.length all_minors);lean_list rules;of_bool a.k;of_bool unsafe]|]) families) in
   inductive_infos a @ ctor_infos @ recursors
 
-let small v = match v with
-  | Int n when Z.fits_int n -> Z.to_int n
-  | v -> fail "expected a small number, found a %s" (kind v)
 
 (* T.casesOn, from T.rec (Lean 4.36 src/library/constructions/cases_on.cpp):
    the recursor with the other motives constant PUnit, and minor premises

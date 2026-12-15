@@ -70,20 +70,22 @@ so kernel speed is a regression guard now, not the focus.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,
-  opaque constants and (non-nested) inductive types with their
+  opaque constants and inductive types (mutual and nested) with their
   recursors and `casesOn` (equal to Lean's, binder names included, in
   the oracle test), and `evalConst`. `runFrontend` elaborates a file with
-  inductive types, structures, `deriving`, pattern matching, `cases`,
-  `induction`, `simp` and `#eval`, output equal to Lean's (17 s against
-  under 1 s in Lean).
+  inductive types (nested too), structures, classes and instances,
+  `deriving`, pattern matching, well-founded and mutual recursion,
+  macros and notation, `cases`, `induction`, `simp`, `decide`, `omega`
+  and `#eval`, output equal to Lean's (about 20 s against under 1 s in
+  Lean).
 - Speed of the IR evaluator on front-end work: importing `Lean` takes
   4.9 s of evaluation (96 million steps, one domain), against about 1 s
   in Lean. The evaluator is the speed target once coverage is there.
 
 ## Next milestone
 
-1. The kernel bridge: ~~definitions, theorems, axioms, inductive types,
-   casesOn, evalConst~~ (done); nested inductive types, quotients.
+1. The kernel bridge: ~~definitions, theorems, axioms, inductive types
+   (nested too), casesOn, evalConst~~ (done); quotients, `Kernel.check`.
 2. ~~Lean's `importModules` on the runtime.~~ Done.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
    equal to Lean's; then `Init` itself, in parallel, producing `.olean`

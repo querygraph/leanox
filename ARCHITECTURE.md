@@ -523,8 +523,7 @@ once per process by object; each domain decodes into its own arena, ids
 interleaved. Declarations from Lean's environment are ordered before the
 ones being added (kernel `line`). A safe declaration may not use unsafe
 or partial constants. Primitive dependencies (`Nat.add`, …) must equal
-Lean's `Init`. Not yet: quotients, nested inductive types,
-`Kernel.check`, heartbeats; unsafe and partial declarations are added
+Lean's `Init`. Not yet: quotients, `Kernel.check`, heartbeats; unsafe and partial declarations are added
 unchecked, as `leanox check` skips them; kernel errors other than
 `alreadyDeclared` are `Kernel.Exception.other` with LeanOx's message.
 
@@ -536,7 +535,12 @@ small builder of locals and binding that calls Lean's own `mkForallEx`,
 eliminating universe, K, recursive/reflexive/nested) comes from LeanOx's
 `Recursor.generate`, and LeanOx's kernel then checks the whole block, its
 recursors against its own construction, so the builder is presentation
-and is not trusted. `mkCasesOnImp` is built the same way; the elaborator
+and is not trusted. A nested occurrence (`List Tree` in a constructor of
+`Tree`) is a family of its own, built on the occurrence with the nested
+type's constructors instantiated, in the order LeanOx's kernel finds
+them, rather than Lean's detour through auxiliary types renamed back:
+the constants are the same (`Tree.rec_1`, `motive_2`).
+`mkCasesOnImp` is built the same way; the elaborator
 adds the result as a definition, which the kernel checks.
 
 `evalConst` ([Ir_env](lib/ir_env.ml)) decodes the IR the compiler
