@@ -221,7 +221,7 @@ let open_ ~jobs file root dirs =
    the reason the cache could not be used. *)
 let rebuild ~jobs file root dirs =
   let header = ref None in
-  let store,release = Olean_store.load ~jobs ~dirs root
+  let store,release = Olean_store.load ~jobs ~dirs ~proofs:Independent_blocks root
       ~opened:(fun g -> header := Some (try Ok (describe root dirs g) with e -> Error e)) in
   let phase = Olean_store.phases () in
   let write_cache () =

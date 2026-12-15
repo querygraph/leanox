@@ -1,5 +1,4 @@
-(* Dependency discovery and proof sharing are one walk. Only terms
-   reached by more than one proof must be added to the segment. *)
+(* Dependency discovery and proof sharing are one walk. *)
 open Compact
 open Olean_decode
 module S = Store
@@ -7,13 +6,18 @@ module S = Store
 open Olean_expr
 open Olean_segment
 
+(* A worker reading the original files already shares repeated objects
+   through its session memo. Independently relocatable cache blocks
+   require all cross-proof references to have frozen ids instead. *)
+type layout = On_demand | Independent_blocks
+
 (* Memoize each expression's set of dependencies within its module.
-   Set zero is empty. The first proof to reach an expression claims
-   it in the segment memo. On a visit from a different proof, decode
-   the entire subtree into the frozen segment. Its descendants already
-   have dependency sets, so they need no second walk. *)
+   Set zero is empty. For independent blocks the first proof claims
+   the expression and a second promotes it to the frozen segment.
+   Its descendants have dependency sets, so need no second walk. *)
 type walker = {
   wd : decoder;
+  layout : layout;
   memo : Ints.t;
   mutable proof : int;              (* module-local proof index *)
   own : (int,unit) Hashtbl.t;       (* the constants the module declares *)
@@ -80,7 +84,7 @@ module Walk = Olean_expr.Make (struct
   let[@inline] remember w at v = Ints.set w.memo (slot w.wd.o at) v
   let again w at p =
     let d = w.wd in
-    if Memo.shared_with d.memo (slot d.o at) w.proof then
+    if w.layout = Independent_blocks && Memo.shared_with d.memo (slot d.o at) w.proof then
       ignore (Terms.expr d.o d p)
   let shared w at =
     let d = w.wd in
@@ -90,7 +94,7 @@ module Walk = Olean_expr.Make (struct
       record_shared d i (entry - 1);
       term_set w (entry - 1)
     end else begin
-      Memo.mark_private d.memo i w.proof;
+      if w.layout = Independent_blocks then Memo.mark_private d.memo i w.proof;
       -1
     end
   (* A new term's set from its operands': sets, but a constant for
@@ -167,7 +171,7 @@ let dependencies d stamp walker mentioned literal serial (e : entry) =
   e.deps <- Dynarray.to_array found;
   size
 
-let decode pool names owner (src : source) =
+let decode ~layout pool names owner (src : source) =
   at src.path (fun () ->
     let d = decoder pool names src in
     let entries = Array.init (Iarray.length src.constants) (fun i ->
@@ -186,7 +190,7 @@ let decode pool names owner (src : source) =
     if proofs > 0 then Array.iter (fun (e : entry) -> Hashtbl.replace own e.id ()) entries;
     let sets = Dynarray.create () in
     Dynarray.add_last sets [||];
-    let walker = { wd = d; memo = (if proofs > 0 then take pool (words d.o) else d.memo);
+    let walker = { wd = d; layout; memo = (if proofs > 0 then take pool (words d.o) else d.memo);
                    proof = 0; own; sets;
                    singles = Hashtbl.create 64;
                    term_sets = Ints.make (if proofs > 0 then d.seg_nodes.len / S.width + 1 else 0) 0;

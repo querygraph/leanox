@@ -54,18 +54,36 @@ The walk memoizes each object's set of references to declarations of its
 own module. Imports precede their users. The kernel checks visibility
 again on every declaration, so a missing edge can only cause rejection.
 The walk records resolved names and stops at terms the segment already
-owns. For a new expression it records the first proof in the segment's
-object table. A second distinct proof promotes that subtree to the
-frozen store, following Gruszka's pack. Every remaining expression
-belongs to exactly one proof. This grew the frozen store from 1.60 to
-2.28 million terms on Init and from 7.20 to 8.37 million on Lean.
+owns. The loader chooses how to share the rest according to the
+lifetime of the result.
+
+- `On_demand` keeps proof-only objects in their files. Within one
+  worker session the object memo shares them across proofs. Direct
+  checking never has to prepare independently relocatable blocks.
+- `Independent_blocks` records the first proof in the segment's object
+  table. A second distinct proof promotes the subtree to the frozen
+  store, following Gruszka's pack. Every remaining expression belongs
+  to exactly one proof. Cache construction freezes 2.28 million terms
+  on Init and 8.37 million on Lean, compared with 1.60 and 7.20 million
+  during direct checking.
 
 Modules with proofs stay mapped. The loader drops their resident pages
 after the walk and the last reader drops them again after decoding.
 `Compact.drop` uses `MADV_DONTNEED` on Linux and remaps the file at the
 same addresses on macOS.
 
-**The worker's arena.** The store's term array is a reservation of every 32-bit term id, the store's terms first. A worker decodes a proof (`Store.proof`) into its arena ([Store.arena](lib/store.ml)): term ids from chunks of 2^16 claimed from one atomic counter above the store's terms, or from chunks given back; levels, level lists, literals and universe names numbered after the store's, read through `Store.level_at`, `list_at`, `nat_at`, `str_at` and `param_at` (one comparison: these reads are rare and memoized); and a memo of the module's objects in pages, each page seeded with what the load recorded, so the proof shares the module's terms as an eager decode would (and, by the walk above, never another proof's). Only the 2^31-1 ids themselves are a limit. The arena lives for the worker's session: `Nbe.reset` gives its chunks back and forgets its tables. Tables that outlive a session never hold an arena id: wide supports of arena terms are kept for the session only (`arena_wides`), and `masks` holds argument masks, which say nothing about ids.
+**The worker's arena.** Frozen terms occupy the start of a reserved
+array with space for 2^31 − 1 term ids. Workers claim chunks of 2^16
+ids above them from a free list or an atomic counter. Each arena
+numbers levels, lists, literals and universe names after the store's.
+For a file-backed proof it allocates pages of the object memo on
+demand, seeding each page with the loader's resolved names and terms.
+
+`Nbe.reset` returns the chunks and forgets the session's tables.
+The last session returns its chunks at the end of the check. A table
+that survives a reset must never retain an arena id. For example,
+`arena_wides` lives for one session and `masks` stores only argument
+masks.
 
 **Values.** A term is never rebuilt. `eval` takes a term, an environment of values and a universe substitution to a weak-head value. A binder becomes a closure (term, environment, substitution), so beta reduction is one environment push and universe instantiation rides on the closure. Values, environments, levels and level lists are hash-consed in arrays owned by one worker: equal computations are one value and structural equality is an integer comparison. An application is its head and a run of arguments in a shared spine pool, hashed as a whole. The weak-head reduct, the full reduct and the type of a value are stored in three words beside it, so a lookup is an array read.
 

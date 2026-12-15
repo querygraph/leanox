@@ -1,5 +1,27 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Keep proof-only terms lazy on direct loads
+
+The combined changes through 17e46aa used 79 MB more median peak RSS on
+Lean with caching disabled than the starting build 538ab34. The walk
+now prepares independent proof blocks only when writing a store. File
+readers share through the existing session memo. Both layouts use the
+same decoder. In fresh direct runs peak RSS on Lean was 1209 → 1214 MB,
+and the median total was 2.440 → 2.413 s. See FASTER.md for final
+warm, cold and uncached measurements against 538ab34.
+
+Release @runtest and @oracle passed, including the 34 stock modules.
+Cold and warm checks of Init, Std and Lean passed with eight workers.
+cache_compare matched Init and Lean in sessions of 64. The five slean
+audit inputs were rejected on all three paths at 1, 4 and 8 workers.
+
+Arena b26c629, small, core, perf and Cedar, four workers, default fuel,
+273 exports and zero failures on each of the default and flat-store
+paths. These runs overlapped other tests, so use them for verdicts only.
+The paths differ only on nested-redex-aux and vanishing-occurrence.
+Both allow either outcome. The default checker accepts them and the
+flat store rejects their inductive metadata, also true at 538ab34.
+
 ## 2026-12-15 · Verso sees the documented signature
 
 The release oracle exposed a pre-existing failure on the stock

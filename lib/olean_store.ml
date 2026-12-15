@@ -91,7 +91,7 @@ let visibility ~jobs ~ids ~lines ~node_base nodes =
 
 (* [path] is canonical and [dirs] its search path; [opened] is told the
    closure as soon as every file is open. *)
-let load ~jobs ~dirs ?(opened=ignore) path =
+let load ~jobs ~dirs ?(opened=ignore) ?(proofs=Olean_walk.On_demand) path =
   let phase = phases () in
   let graph = Olean.closure ~jobs ~dirs [path] in
   opened graph;
@@ -109,7 +109,8 @@ let load ~jobs ~dirs ?(opened=ignore) path =
                 param_names = Dynarray.create (); lock = Mutex.create () } in
   phase "names";
   let pool = { lock = Mutex.create (); free = [] } in
-  let segments = Parallel.init ~jobs ~grain:1 count (fun i -> Olean_walk.decode pool names i (Iarray.get sources i)) in
+  let segments = Parallel.init ~jobs ~grain:1 count (fun i ->
+    Olean_walk.decode ~layout:proofs pool names i (Iarray.get sources i)) in
   pool.free <- [];
   phase "decode";
   let layout = assemble ~jobs segments in

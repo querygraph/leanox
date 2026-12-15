@@ -1156,3 +1156,54 @@ Reproduce on macOS with `tools/ab.sh Lean 9 BEFORE AFTER 8`. The helper
 warms each build separately, checks exit status and error counts, and
 reports elapsed times, cycles, instructions and peak memory. Use
 `LEANOX_CACHE=off` for direct decoding.
+
+### Two ideas for the front end
+
+slean 1066636f3 restores initializer effects from an import image
+when it can replay the stored state. LeanOx's Ir_eval.initialize_module
+runs imports before the current module and runs each module once per
+program. Some initializers set values, others perform IO. Measure how
+much time a second process spends in initializers first. An image
+experiment would have to preserve reference identity, registrations
+and side effects, and rerun initialization on unsupported inputs. Keep
+this strictly separate from the kernel's proof cache.
+
+slean 0cc15d061 retains expensive closed reductions across declarations.
+The relevant LeanOx workload is repeated front-end Kernel.check_decl
+calls. The bulk evaluator already reuses values in a session, and
+SHARED.md bounds the benefit of additional sharing across domains.
+Count repeated expensive closed reductions in the bridge separately
+before changing the evaluator. IR execution stays disabled for proofs.
+
+## Complete check after separating direct loading from cache creation
+
+The first combined test against 538ab34 showed a regression with the
+cache disabled. Median peak RSS on Lean went from 1,221 to 1,300 MB.
+Promotion was preparing relocatable proof blocks even on a path that
+would never write one. Olean_walk now uses the session memo for
+on-demand checking. Only the cache builder asks for independent blocks.
+Both paths use the same expression decoder, dependency walk and kernel.
+
+Final comparison against 538ab34 on the M1 Max with eight workers.
+Warm and direct used `tools/ab.sh` with seven pairs and eight loading
+domains. Cold used five interleaved pairs with a separate directory per
+build, deleting each root's store before its run. The OS file cache
+was left alone. Each pair checked the same Lean 4.36 closure with zero
+errors. Times are minimum / median load plus kernel seconds. The last
+two columns give median instructions in billions and median peak MB.
+
+| Root | Cache | Before | After | Instructions | Peak RSS |
+| --- | --- | --- | --- | --- | --- |
+| Init | warm | .6602 / .6864 | .6152 / .6512 | 34.96 → 33.80 | 424 → 406 |
+| Std | warm | 1.1388 / 1.1632 | 1.0149 / 1.0485 | 62.04 → 59.74 | 554 → 540 |
+| Lean | warm | 1.5440 / 1.5853 | 1.4090 / 1.4515 | 78.20 → 75.70 | 742 → 724 |
+| Init | cold | 1.2484 / 1.2767 | 1.1487 / 1.1963 | 57.65 → 54.21 | 879 → 831 |
+| Lean | cold | 3.1880 / 3.2109 | 2.9871 / 3.0659 | 128.49 → 123.68 | 1892 → 1854 |
+| Init | off | .9099 / .9162 | .8856 / .9048 | 44.87 → 44.90 | 593 → 591 |
+| Std | off | 1.5344 / 1.6804 | 1.4854 / 1.5561 | 78.05 → 78.24 | 834 → 829 |
+| Lean | off | 2.3789 / 2.4404 | 2.3375 / 2.4128 | 105.24 → 105.33 | 1209 → 1214 |
+
+Warm medians fell by 5.1%, 9.9% and 8.4% respectively. The direct path
+had slightly higher instruction counts, within 0.3%, and a 5 MB rise
+in median peak memory on Lean. Its small changes in elapsed time on
+Init and Lean are within the noise of this machine.

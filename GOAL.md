@@ -54,30 +54,40 @@ domains.
 store for its closure, keyed by the LeanOx build, format, search path,
 resolved imports and file stamps. Later checks map its term arrays and
 read proof blocks on demand. The cache is trusted like the inputs.
-Format 2 promotes terms shared by proofs to the frozen store. A worker
-can relocate the rest in one pass. Init's cache fell from 267 to 185 MB,
-Lean's from 570 to 431 MB. On the M1 Max with eight workers, median
-warm total time fell from 0.678 to 0.658 s on Init and from 1.570 to
-1.527 s on Lean (seven interleaved pairs). With caching off, the larger
-store initially cost about 180 MB on Lean. Reusing the object memo
-cut median peak memory by 72 MB on Lean and 26 MB on Init compared
-with the first format 2 loader. The subsequent timing results are
-mixed. See FASTER.md for cold, warm and uncached comparisons.
+Format 2 promotes expressions shared by multiple proofs to the frozen
+store when constructing the cache. Init's cache fell from 267 to 185 MB,
+Lean's from 570 to 431 MB. With caching off, the same decoder leaves
+proof-only expressions in the source files and shares them through
+each worker's session memo.
 
-**Parallel checking.** Keeping only the 512 heaviest jobs in a
-priority queue and scoping workers to the check cut eight-worker
-median warm totals from 0.665 to 0.644 s on Init, 1.101 to 1.039 s
-on Std and 1.579 to 1.434 s on Lean versus 220453f. These are nine
-interleaved pairs on the M1 Max. Smaller sessions saved memory but
-slowed Lean. Keep the existing size pending larger-library profiles.
-See FASTER.md for the Rust review through slean 1066636f3 and
-Gruszka 3e395ad.
+**Parallel checking.** A priority queue selects the 512 largest jobs
+in a single pass. Each check owns its workers and gives back their
+final chunks. Across all changes since 538ab34, seven interleaved
+pairs on the M1 Max at eight workers gave these median totals in
+seconds, including loading.
+
+| Library | Warm before | Warm now | Direct before | Direct now |
+| --- | ---: | ---: | ---: | ---: |
+| Init | 0.686 | 0.651 | 0.916 | 0.905 |
+| Std | 1.163 | 1.049 | 1.680 | 1.556 |
+| Lean | 1.585 | 1.452 | 2.440 | 2.413 |
+
+The small direct differences on Init and Lean are within normal
+variation. Smaller sessions saved memory but slowed Lean. Keep the
+existing size pending larger-library profiles. See FASTER.md for the
+Rust review through slean 1066636f3 and Gruszka 3e395ad, component
+measurements, cold starts and memory.
 
 **Kernel review.** Both checkers now enforce the same visibility
 rules inside inductive blocks, even after inference on a later line.
 The store also accepts partial definitions whose `all` metadata names
 inductive types, as in Mathlib's `compile_inductive`. Reproduced on
 Lean 4.36.0 with a generated module. Full Mathlib remains unverified.
+Two Kernel Arena cases that allow either result still differ between
+checkers. The flat store rejects `nested-redex-aux` and
+`vanishing-occurrence` where the export checker and Lean accept them.
+Compare syntactic occurrences before evaluation when reconstructing
+inductive metadata. Keep the positivity and recursor checks intact.
 
 Earlier kernel comparisons, before the store cache and evaluator changes:
 
