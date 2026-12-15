@@ -1207,3 +1207,109 @@ Warm medians fell by 5.1%, 9.9% and 8.4% respectively. The direct path
 had slightly higher instruction counts, within 0.3%, and a 5 MB rise
 in median peak memory on Lean. Its small changes in elapsed time on
 Init and Lean are within the noise of this machine.
+
+## Fresh Rust builds, 2026-12-15
+
+M1 Max, native arm64 release builds of LeanOx 79985fc, slean 1066636f3
+(`slean-kcheck`) and Gruszka 3e395ad. Lean 4.36.0. Each entry is the
+minimum / median elapsed seconds from process launch through exit.
+The timer includes import and checking. A warm-up precedes each series.
+There were seven interleaved runs per tool at eight workers, three on
+one. This section measures different workflows. The kernel-only tables
+above have a different timing boundary.
+
+### Reading the installed modules
+
+| Module | Workers | LeanOx warm | slean default | LeanOx direct | slean deferred proofs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Init | 8 | .624 / .641 | 1.326 / 1.395 | .905 / .916 | 1.366 / 1.414 |
+| Std | 8 | 1.055 / 1.085 | 2.184 / 2.241 | 1.486 / 1.623 | 2.220 / 2.402 |
+| Lean | 8 | 1.457 / 1.470 | 3.159 / 3.194 | 2.311 / 2.358 | 3.269 / 3.337 |
+| Init | 1 | 3.983 / 4.007 | 4.468 / 4.674 | | |
+
+LeanOx ran `check -j N LIB/ROOT.olean`, slean ran
+`check --olean --roots=ROOT -j N LIB`. The first pair uses LeanOx's
+existing mapped store and slean's default loader. For the last two
+columns we ran a separate alternating series with `LEANOX_CACHE=off`
+and slean's `--cold-proofs`. Both defer proofs in the original modules.
+OS file caches were warm throughout. Tools report different totals.
+LeanOx reported 66,150 / 111,901 / 212,552 declarations and zero errors.
+slean accepted 64,714 / 109,203 / 204,450 declarations respectively.
+The same module root need not give the same unit of work.
+
+### Reading Kernel Arena exports
+
+| Module | Workers | Gruszka on Susz | slean on NDJSON |
+| --- | ---: | ---: | ---: |
+| Init | 8 | .506 / .529 | .744 / .750 |
+| Std | 8 | .857 / .887 | 1.175 / 1.250 |
+| Init | 1 | 2.904 / 2.909 | 4.203 / 4.481 |
+
+Arena b26c629, `_build/tests/{init,std}.ndjson`, 58,547 and 101,146
+declarations. Gruszka read the same exports after `susz pack` with
+Susz 0.7.1. Packing was outside the timer. Both accepted both exports.
+These files have fewer declarations than the corresponding module
+closures. LeanOx's export reader also has a substantial cost. In a
+single diagnostic run with `LEANOX_STORE=1` on Init, it spent 4.48 s
+loading and 2.19 s checking. That observation warrants a separate
+profile before generalizing the module results to export processing.
+
+### What to carry over from Gruszka
+
+Gruszka 3da9209 resumes a checked application prefix at the next Pi
+binder. Its saved state is a term, environment and level substitution.
+LeanOx walks the same chain with the arguments on the worker's stack.
+Saving a prefix in our ordinary inference cache materializes a closure
+and its environment. The stack cannot escape the current call.
+
+Instrumented the spines of application inference misses at eight
+workers. A temporary 8,192-entry table remembered the last environment
+by prefix, inference key and visibility limit. The estimate allows
+prefixes even when no syntactic Pi follows. It measures a potential
+saving in arguments, with no estimate of the cost of saving them.
+
+| Root | Arguments | In a reusable prefix | In identical environments | Already in exact inference cache |
+| --- | ---: | ---: | ---: | ---: |
+| Init | 11.27 M | 2.77 M | 2.09 M | .37 M |
+| Lean | 23.28 M | 5.20 M | 3.83 M | .47 M |
+
+Two trials used the existing inference cache to check the longest
+candidate prefix. One chose recently seen prefixes and one marked
+shared nodes in the decoder. Five rotating runs each, warm load plus
+kernel, eight workers, minimum / median seconds against 15a939f.
+
+| Root | Baseline | Recently seen | Shared |
+| --- | ---: | ---: | ---: |
+| Init | .618 / .623 | .619 / .680 | .584 / .652 |
+| Lean | 1.425 / 1.468 | 1.437 / 1.453 | 1.443 / 1.461 |
+
+The shared version cut Lean's median instruction count from 75.70 G
+to 73.49 G. A separate counted run showed 125 M evaluations against
+136 M, but 15.78 M values against 15.38 M and 6.26 M environments
+against 6.00 M. Neither trial gave a dependable improvement. Both
+were dropped. A future experiment should bound the cost of keeping
+Gruszka's continuation directly before changing the store.
+
+Gruszka c6d3c56 also reuses inference in environments agreeing on
+the variables a term reads. LeanOx had this test, with two caches
+indexed in lockstep. One four-word entry now holds the term, the
+inference key, the previous environment and its type. OxCaml returns
+both results in an unboxed pair. This saves 128 KiB per worker and
+removes the requirement that two caches have identical indices and
+eviction histories. Collisions and session clears evict both results.
+
+Nine alternating warm pairs at eight workers against 15a939f, before
+sealing the cache interface. The columns give minimum / median total
+seconds and median cycles in billions.
+
+| Root | Before | Paired | Cycles |
+| --- | ---: | ---: | ---: |
+| Init | .599 / .636 | .596 / .606 | 12.12 → 11.66 |
+| Std | 1.042 / 1.123 | 1.020 / 1.108 | 20.98 → 20.51 |
+| Lean | 1.407 / 1.439 | 1.377 / 1.419 | 27.03 → 26.30 |
+
+Seven more pairs in reverse order with the final module interface
+gave .605 / .618 → .597 / .601 on Init and 1.414 / 1.440 → 1.387 /
+1.398 on Lean. Median cycles fell 11.83 → 11.63 G and 27.07 → 26.30 G.
+Median RSS moved 400 → 400 MB and 723 → 728 MB. The fixed saving in
+table storage is smaller than the run-to-run variation in process RSS.

@@ -87,8 +87,7 @@ type worker = {
   equal : Int_table.t;
   front : Ints.t;               (* three words: closed term, substitution, value *)
   closed : Int_table.t;         (* the value of a closed term, by term and substitution *)
-  seen_in : Memo_cache.t;       (* open applications: the environment last checked in *)
-  seen_ty : Memo_cache.t;       (* and the type found there *)
+  seen : Memo_cache.Pair.t;     (* open term → last environment and inferred type *)
   session : int;                (* values held before a new session starts *)
   masks : Int_table.t;          (* by constant and argument count, for every session *)
   wides : Int_table.t;          (* wide supports by store term, two halves, for every session *)
@@ -136,7 +135,7 @@ let create ?(crowded=false) store = {
   evals = Memo_cache.create (if crowded then 14 else 16);
   infers = Memo_cache.create (if crowded then 13 else 15);
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
-  seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
+  seen = Memo_cache.Pair.create 13; equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
   masks = Int_table.create 10; wides = Int_table.create 8;
   arena = S.arena (); arena_wides = Int_table.create 4;
   stack = Ints.make 1024 0;
@@ -153,7 +152,7 @@ let reset w =
   S.clear w.store w.arena;
   Memo_cache.clear w.level_memo;
   Memo_cache.clear w.evals; Memo_cache.clear w.infers; Memo_cache.clear w.trims;
-  Memo_cache.clear w.seen_in; Memo_cache.clear w.seen_ty;
+  Memo_cache.Pair.clear w.seen;
   Ints.fill w.vtab 0; Ints.fill w.etab 0; Ints.fill w.front (-1);
   Dynarray.clear w.bigs; Hashtbl.reset w.big_ids;
   Dynarray.clear w.strs; Hashtbl.reset w.str_ids
@@ -1723,17 +1722,14 @@ let rec infer w t env =
   let ip = Memo_cache.slot w.infers t env key in
   let m = Memo_cache.find_at w.infers ip t env key in
   if m >= 0 then m else
-  (* Behind the lossy cache, everything checked in this session. A
-     large declaration checks the same subterms many times over, and
-     far more of them than the cache holds. *)
-  (* An open application checked before in an environment that agrees
-     with this one on every variable it reads has the same type. *)
-  (* seen_in and seen_ty are the same size, so one slot serves both. *)
-  let sp = Memo_cache.slot w.seen_in t key 0 in
-  let before = if env <> 0 then Memo_cache.find_at w.seen_in sp t key 0 else -1 in
+  (* An open term has the same type in any environment that agrees
+     with the last one on every variable the term reads. *)
+  let sp = Memo_cache.Pair.slot w.seen t key in
   let known =
+    if env = 0 then -1 else
+    let #(before,ty) = Memo_cache.Pair.find_at w.seen sp t key in
     if before >= 0 && agree w before env (node w t 4) (h lsr S.range_shift)
-    then Memo_cache.find_at w.seen_ty sp t key 0 else -1 in
+    then ty else -1 in
   if known >= 0 then begin Memo_cache.add_at w.infers ip t env key known; known end
   else begin
     tick w; count w infer_misses;
@@ -1791,9 +1787,7 @@ let rec infer w t env =
         mk_const w n 0
       end in
     Memo_cache.add_at w.infers ip t env key r;
-    if env <> 0 then begin
-      Memo_cache.add_at w.seen_in sp t key 0 env; Memo_cache.add_at w.seen_ty sp t key 0 r
-    end;
+    if env <> 0 then Memo_cache.Pair.add_at w.seen sp t key #(env,r);
     r
   end
 

@@ -78,6 +78,16 @@ existing size pending larger-library profiles. See FASTER.md for the
 Rust review through slean 1066636f3 and Gruszka 3e395ad, component
 measurements, cold starts and memory.
 
+**Rust comparison refreshed on 2026-12-15.** At eight workers, reading
+the installed Lean modules with proofs deferred, LeanOx 79985fc took
+2.358 s median and slean 1066636f3 took 3.337 s. With its mapped
+store LeanOx took 1.470 s. Gruszka 3e395ad checked packed Arena exports
+in .529 s on Init and .887 s on Std. The inputs and declaration counts
+differ. See FASTER.md for timings, counts and the prefix experiments.
+The open-term inference cache now returns the environment and type
+together, saving 128 KiB per worker. Neither application-prefix trial
+showed a dependable time saving.
+
 **Kernel review.** Both checkers now enforce the same visibility
 rules inside inductive blocks, even after inference on a later line.
 The store also accepts partial definitions whose `all` metadata names

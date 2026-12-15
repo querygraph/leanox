@@ -329,3 +329,8 @@
  (name lean_obj_test)
  (modules lean_obj_test)
  (libraries leanox zarith))
+
+(test
+ (name memo_cache_test)
+ (modules memo_cache_test)
+ (libraries leanox))

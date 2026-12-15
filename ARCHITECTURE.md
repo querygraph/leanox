@@ -102,6 +102,13 @@ masks.
 9. Applying an application to more arguments hashes and compares the joined spine where its two parts already are, and copies it only for a new value.
 10. `eval`, `infer` and `trim` results go through small direct-mapped caches ([Memo_cache](lib/memo_cache.ml)) that forget on collision. Conversion results are kept exactly ([Int_table](lib/int_table.ml)).
 
+An open term may reuse an inferred type across environments when
+every variable the term reads has the same value. The worker stores
+the last environment and type in one `Memo_cache.Pair` entry keyed by
+term and inference scope (safety mode and applicable universe scope).
+The two results share one lifetime and come back as an unboxed pair.
+The exact inference cache and this cache have distinct slot types.
+
 **Trust.** Native arithmetic on literals is used only after `Primitive.check` has compared the definitions with the pinned ones, as before. Universe parameters are validated when a term is checked, and a cached check of a term that mentions universes is reused only by declarations with the same parameter list. Evaluation is only applied to terms that have been checked, and every beta step, unfolding and conversion draws from the declaration's step budget.
 
 **Loading.** [Olean_store.load](lib/olean_store.ml) numbers constant

@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Pair open inference results and refresh the Rust comparison
+
+Gruszka c6d3c56 reuses a checked type when the environments agree
+on all variables read. LeanOx kept the previous environment and type
+in two 8,192-entry tables. Memo_cache.Pair now returns them from the
+same row as an unboxed pair. This saves 128 KiB per worker and removes
+a cross-table invariant. The ordinary and paired caches have distinct
+abstract slot types. The forced-collision test and block_test passed.
+
+FASTER.md records fresh release builds of both Rust projects, the
+different declaration counts and input formats, two discarded
+application-prefix trials and the cache measurements. With the sealed
+interface and reversed order, seven further eight-worker pairs against
+15a939f gave .618 → .601 s on Init and 1.440 → 1.398 s on Lean.
+Time savings were modest, with smaller cache storage guaranteed by
+construction. RSS for the whole process varied by several MB.
+
 ## 2026-12-15 · Read-only kernel queries for Lean's front end
 
 Implemented `Lean.Kernel.check`, `whnf` and `isDefEq`. The checker
