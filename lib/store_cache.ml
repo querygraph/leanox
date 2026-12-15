@@ -21,7 +21,7 @@
    search path, modules, file stamps, where the sections are). *)
 module S = Store
 
-let format = 1
+let format = 2
 let align = 65536
 let magic = "LEANOXC1"
 let prologue = 128
@@ -73,7 +73,6 @@ type meta = {
   params : string array; decls : S.decl array; order : int array;
   ids : (string,int) Hashtbl.t; proofs : S.proof array;
   cases : S.cases option array; matchers : S.matcher option array;
-  words : int array;            (* by module, its object words: see [relocate] *)
   blocks : int array;           (* by proof, where its block is and how long, in words; -1 *)
 }
 
@@ -106,12 +105,14 @@ let hash ~jobs fd at len =
 
 (* A proof block, in 32-bit words: a head of [nterms; nlevels; nlists;
    nparams; nnats; nstrs; root], then the universe names, levels, level
-   lists, nat and string literals, and the terms the proof adds, seven
-   words each: head, operands, support, [latest] and the object word it
-   was decoded from. A reference at or above the store's count of its
-   kind (terms, levels, lists, names, literals) is the block's own, by
-   its place in the block; below, the store's. *)
+   lists, nat and string literals, and the terms the proof adds, six
+   words each: head, operands, support and [latest]. A reference at or
+   above the store's count of its kind (terms, levels, lists, names,
+   literals) is the block's own, by its place in the block; below, the
+   store's. A block owns only terms that no other proof reaches: those
+   two proofs of a module share are the store's (Olean_store.walker). *)
 let head = 7
+let term_words = 6
 
 let push_bytes out s =
   let n = String.length s in
@@ -127,9 +128,9 @@ let read_bytes (buf : Ints.t) at limit =
   s,at + 1 + (n + 3) / 4
 
 (* The block of a proof just decoded into a fresh arena, [trace] holding
-   the object word and id of each term it added, in order. *)
+   the id of each term it added, in order. *)
 let block (s : S.t) (a : S.arena) (trace : S.buffer) root out =
-  let n = trace.len / 2 in
+  let n = trace.len in
   (* The arena's chunks, in the order it took them: its terms are
      numbered through them. *)
   let held = Array.of_list (List.rev a.held) in
@@ -146,7 +147,7 @@ let block (s : S.t) (a : S.arena) (trace : S.buffer) root out =
   Dynarray.iter (fun z -> push_bytes out (Z.to_bits z)) a.anats;
   Dynarray.iter (push_bytes out) a.astrs;
   for k = 0 to n - 1 do
-    let obj = Ints.get trace.data (2*k) and i = Ints.get trace.data (2*k+1) in
+    let i = Ints.get trace.data k in
     let w j = Ints.get s.nodes (S.width * i + j) in
     let h = w 0 in
     let kind = h land 15 in
@@ -155,7 +156,7 @@ let block (s : S.t) (a : S.arena) (trace : S.buffer) root out =
       else if kind = S.let_ then term (w 1),term (w 2),term (w 3)
       else if kind = S.proj then w 1,w 2,term (w 3)
       else w 1,w 2,w 3 in
-    S.push5 out h a b c (w 4); S.push out (Ints.get s.latest i); S.push out obj
+    S.push5 out h a b c (w 4); S.push out (Ints.get s.latest i)
   done
 
 (* Per domain: a block read from the file, and what its terms became. *)
@@ -163,11 +164,11 @@ let scratch : (Ints.t ref * Ints.t ref) Domain.DLS.key =
   (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> ref (Ints.make 0 0),ref (Ints.make 0 0))
 
 (* A proof's block put into an arena: its names, levels and lists made
-   or found there, then each term, unless the session already made it
-   from the same object of the module (as decoding the proof from the
-   file would have found it in the arena's memo), a fresh term with its
-   references rewritten. So the arena ends as decoding would leave it. *)
-let relocate fd blocks_at (blocks : int array) (words : int array) (s : S.t) (a : S.arena) (pr : S.proof) =
+   or found there, then each term, in one pass, a fresh term with its
+   references rewritten. No term of the block can be in the arena
+   already, as no other proof reaches it, so the arena ends as decoding
+   the proof from its file would leave it. *)
+let relocate fd blocks_at (blocks : int array) (s : S.t) (a : S.arena) (pr : S.proof) =
   let fail () = failwith "store cache: invalid proof block" in
   let p = pr.root in
   if p < 0 || 2 * p + 1 >= Array.length blocks || blocks.(2*p) < 0 then fail ();
@@ -199,44 +200,31 @@ let relocate fd blocks_at (blocks : int array) (words : int array) (s : S.t) (a 
     cur := !cur + 1 + m; S.arena_list s a key) in
   let nats = Array.init nna (fun _ -> Z.of_bits (bytes ())) in
   let strs = Array.init nst (fun _ -> bytes ()) in
-  if !cur + 7 * n <> len then fail ();
+  if !cur + term_words * n <> len then fail ();
   if Ints.length !mapr < n then mapr := Ints.make (max n (2 * Ints.length !mapr)) 0;
   let map = !mapr in
-  let m = pr.source in
-  let pages = S.pages a m (words.(m) lsr S.page_bits + 1) in
   let terms = s.terms and nodes = s.nodes and sn = Array.length s.nats and ss = Array.length s.strs in
   let term i x = if x < terms then x else let j = x - terms in if j >= i then fail () else Ints.get map j in
-  let mask = 1 lsl S.page_bits - 1 in
   for i = 0 to n - 1 do
-    let q = !cur + 7 * i in
-    let obj = Ints.get buf (q + 6) in
-    let page =
-      let g = obj lsr S.page_bits in
-      let pg = pages.(g) in
-      if pg != S.no_page then pg else (let pg = S.page a in pages.(g) <- pg; pg) in
-    let v = Ints.get page (obj land mask) in
-    if v > 0 then Ints.set map i (v - 1)
-    else begin
-      let h = Ints.get buf q and x = Ints.get buf (q + 1) and y = Ints.get buf (q + 2)
-      and z = Ints.get buf (q + 3) in
-      let k = h land 15 in
-      let x,y,z =
-        if k = S.app || k = S.lam || k = S.pi then term i x,term i y,z
-        else if k = S.let_ then term i x,term i y,term i z
-        else if k = S.const then x,(if y < sli then y else lists.(y - sli)),z
-        else if k = S.sort then level nlv x,y,z
-        else if k = S.proj then x,y,term i z
-        else if k = S.nat then S.arena_nat s a nats.(x - sn),y,z
-        else if k = S.str then S.arena_str s a strs.(x - ss),y,z
-        else x,y,z in
-      let id = S.alloc s a in
-      let r = S.width * id in
-      Ints.set nodes r h; Ints.set nodes (r+1) x; Ints.set nodes (r+2) y; Ints.set nodes (r+3) z;
-      Ints.set nodes (r+4) (Ints.get buf (q + 4));
-      Ints.set s.latest id (Ints.get buf (q + 5));
-      Ints.set page (obj land mask) (id + 1);
-      Ints.set map i id
-    end
+    let q = !cur + term_words * i in
+    let h = Ints.get buf q and x = Ints.get buf (q + 1) and y = Ints.get buf (q + 2)
+    and z = Ints.get buf (q + 3) in
+    let k = h land 15 in
+    let x,y,z =
+      if k = S.app || k = S.lam || k = S.pi then term i x,term i y,z
+      else if k = S.let_ then term i x,term i y,term i z
+      else if k = S.const then x,(if y < sli then y else lists.(y - sli)),z
+      else if k = S.sort then level nlv x,y,z
+      else if k = S.proj then x,y,term i z
+      else if k = S.nat then S.arena_nat s a nats.(x - sn),y,z
+      else if k = S.str then S.arena_str s a strs.(x - ss),y,z
+      else x,y,z in
+    let id = S.alloc s a in
+    let r = S.width * id in
+    Ints.set nodes r h; Ints.set nodes (r+1) x; Ints.set nodes (r+2) y; Ints.set nodes (r+3) z;
+    Ints.set nodes (r+4) (Ints.get buf (q + 4));
+    Ints.set s.latest id (Ints.get buf (q + 5));
+    Ints.set map i id
   done;
   term n (w 6)
 
@@ -274,7 +262,7 @@ let write ~jobs file (store : S.t) (extra : Olean_store.extra) (h : header) =
     (* Pad the latest section: the mappings take whole pages. *)
     if blocks_at > latest_at + 4 * terms then write_all fd (Bytes.make 1 '\000') (blocks_at - 1);
     (* By module, its theorems' proofs, each written once. *)
-    let modules = Array.length extra.words in
+    let modules = Array.fold_left (fun n (pr : S.proof) -> max n (pr.source + 1)) 0 store.proofs in
     let by_module = Array.make modules [] and wanted = Array.make (Array.length store.proofs) false in
     for i = Array.length store.decls - 1 downto 0 do
       match store.decls.(i).kind with
@@ -306,7 +294,7 @@ let write ~jobs file (store : S.t) (extra : Olean_store.extra) (h : header) =
         { terms; levels = store.levels; lists = store.lists; nats = store.nats; strs = store.strs;
           params = store.params; decls = store.decls; order = store.order; ids = store.ids;
           cases = store.cases; matchers = store.matchers;
-          proofs = Array.mapi (fun p (pr : S.proof) -> { pr with root = p }) store.proofs; words = extra.words; blocks } [] in
+          proofs = Array.mapi (fun p (pr : S.proof) -> { pr with root = p }) store.proofs; blocks } [] in
     write_all fd meta meta_at;
     let header_at = meta_at + Bytes.length meta in
     let header = Marshal.to_bytes { h with nodes_at; latest_at; blocks_at; meta_at; meta_len = Bytes.length meta } [] in
@@ -387,7 +375,7 @@ let open_ ~jobs file root dirs =
       let at = m.blocks.(2*p) and len = m.blocks.(2*p+1) in
       if at <> -1 && (at < 0 || len < head || at + len > blocks_words) then invalid "malformed block index";
       let pr = m.proofs.(p) in
-      if pr.source >= Array.length m.words || pr.root <> p then invalid "malformed proofs"
+      if pr.root <> p then invalid "malformed proofs"
     done;
     Array.iter (fun (d : S.decl) -> match d.kind with
       | S.Thm p when p < 0 || p >= np || m.blocks.(2*p) < 0 -> invalid "a theorem without its proof"
@@ -397,13 +385,13 @@ let open_ ~jobs file root dirs =
     then (Ints.unreserve nodes; Ints.unreserve latest; invalid "cannot be mapped");
     phase "map";
     let constant s = Option.value ~default:(-1) (Hashtbl.find_opt m.ids s) in
-    let blocks = m.blocks and words = m.words and blocks_at = h.blocks_at in
+    let blocks = m.blocks and blocks_at = h.blocks_at in
     let store =
       { S.nodes; terms; latest; levels = m.levels; lists = m.lists; nats = m.nats; strs = m.strs;
         params = m.params; decls = m.decls; order = m.order; ids = m.ids; ops = S.operations m.decls;
         cases = m.cases; matchers = m.matchers; known = S.known constant;
         proofs = m.proofs; chunks = S.chunks terms;
-        decode = relocate fd blocks_at blocks words; checked = ignore } in
+        decode = relocate fd blocks_at blocks; checked = ignore } in
     phase "derive";
     (* The descriptor stays open: workers read the blocks through it. *)
     Ok store
