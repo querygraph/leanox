@@ -524,3 +524,37 @@ whether anything below it mentions a constant of the module, could skip
 most of the walk; (2) `where` (finding an address's part, a linear
 search over the parts) on every object: a module has three parts, so
 checking the likeliest first, or one range table, would cut most of it.
+
+**The line rule made complete, then the cheap walk** (branch cheap-walk).
+The kernel tests a constant's line only on an inference cache miss and
+its caches outlive a declaration, so .olean stores now keep `latest` too
+(one parallel pass per module after the order, ~10 ms on Init and 15 ms
+on Lean; workers compute it for proof terms in `Proof.add`) and
+`Nbe.closed` holds every declaration's terms to earlier lines. With that,
+the load's walk needs from a proof only the constants of its own module,
+and walks each object once per module. Measured on Init with one loading
+domain: the walk visited 7.83 M proof objects before, 5.79 M now (only
+26% were re-walks across declarations), and its time fell 0.49 -> 0.40 s
+of a 0.79 s decode: the walk is bound by the objects themselves (~70 ns
+each), not by re-walking. The bound in FASTER.md's previous section was
+too high. Interleaved runs on a loaded laptop (3 each, min; bc851c8 / line
+rule / both):
+
+| | load s | kernel s | peak RSS MB |
+|---|---|---|---|
+| Init -j 8 | 0.257 / 0.257 / 0.242 | 0.748 / 0.754 / 0.754 | 637 / 646 / 647 |
+| Init -j 1 | 0.254 / 0.251 / 0.243 | 4.86 / 4.71 / 4.60 | 456 / 471 / 415 |
+| Lean -j 8 | 0.840 / 0.847 / 0.801 | 1.631 / 1.631 / 1.640 | 1185 / 1235 / 1217 |
+| Lean -j 1 | 0.845 / 0.868 / 0.844 | 9.90 / 9.69 / 9.57 | 934 / 962 / 896 |
+
+`tools/ab.sh Init 3` (one domain, load included): instructions 43.0-43.15 G
+before, 43.4-43.5 G with the line rule (+0.8%), 43.3 G with both; cycles
+within noise (min 14.8 / 15.4 / 15.1 G). So the line rule costs about 1%
+of instructions and 15-50 MB (a 32-bit word per term, store and arena),
+the cheap walk wins back a little load time and its memory (it drops the
+per-declaration stamps and met bytes). Proofs are not in a usable order
+in a module's constant array (a theorem's own dependencies come later in
+it for 43% of theorems on Init), so the walk cannot be skipped by order.
+What remains of the load's walk is per object: making each object cheaper
+(`where`, the validity checks) helps the walk and the workers' decoding
+alike.

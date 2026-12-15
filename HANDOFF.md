@@ -1,5 +1,33 @@
 # LeanOx development handoff
 
+## 2026-12-15 (night): line rule complete; cheap walk (branch cheap-walk)
+
+State: branch cheap-walk off checkpoint/simp-index (f765de0), two
+commits, not merged; make test, IR oracle, front end pass; Init (66150)
+and Lean (212552) check with 0 errors.
+
+- Commit 1: .olean stores keep `latest` (by term id, store and arena: a
+  parallel pass per module after "order"; `Proof.add` for proof terms;
+  string literals count String, Char.ofNat, String.ofList). `Nbe.closed`
+  now holds every declaration's terms to earlier lines whatever the
+  inference caches answer; eval and delta need no test (lines strictly
+  fall along any chain of unfoldings). Cost: ~+0.8% instructions,
+  +15-50 MB peak.
+- Commit 2: the load's walk keeps, per object, the set of the module's
+  own constants below it, walking each proof object once per module; a
+  theorem's deps are its type's plus its proof's own-module constants.
+  Found on the way: realized theorems declared in two modules
+  (e.g. `...split._unary.induct_unfolding` in Split.Pred and Split.Char);
+  the loader kept the later, whose proof mentions constants of the
+  earlier module ordered after it: now the first is kept when the two
+  subsume each other.
+- Result: smaller than hoped. Only 26% of walked objects were re-walks
+  (7.83 M -> 5.79 M on Init), walk 0.49 -> 0.40 s on one domain; load
+  -5% at -j 8, kernel unchanged, peak RSS about as before the line rule.
+  Numbers in FASTER.md's last section.
+- Next: per-object cost of decoding (`where`, checks), which the walk and
+  the workers share.
+
 ## 2026-12-15 (later): the line rule rests on complete load deps (finding)
 
 An agent checking the argument for a cheaper proof walk found that the

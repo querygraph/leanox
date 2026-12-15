@@ -108,11 +108,11 @@ module type TARGET = sig
   val walk : bool
   val recall : t -> int -> int            (* what the object [where] is decoded to, + 1, or 0 *)
   val remember : t -> int -> int -> unit
-  (* In a walk, the term the Expr object [where] decoded to with the
-     rest of its module, or -1. The walk goes no further there: the
-     term's constants are read from the term, and a worker decoding the
-     proof later gives the proof that term, as decoding the proof with
-     the module would have. *)
+  (* In a walk, for an Expr object [where] decoded with the rest of its
+     module, what the walk makes of that term, else -1. The walk goes no
+     further there: what it needs is read from the term, and a worker
+     decoding the proof later gives the proof that term, as decoding the
+     proof with the module would have. *)
   val shared : t -> int -> int
   val add : t -> int -> int -> int -> int -> int -> int   (* head, operands, support: a new term *)
   val word : t -> int -> int -> int       (* word k of a term added *)
@@ -315,41 +315,97 @@ module Into_segment = struct
 end
 module Segment = Decoder (Into_segment)
 
-(* A proof walked at load for what it mentions: an object is visited
-   once per declaration, as the declaration's terms are by
-   [dependencies]. *)
+(* The proofs of a module walked at load, each object once for the
+   module: what the order needs from a proof is the constants of the
+   module itself that it mentions (see [dependencies]). By object word,
+   the walk remembers, + 1, for an Expr the set of the module's own
+   constants below it, for a Name its constant. A set is an index into
+   [sets], sorted constants; 0 is the empty set, which most subtrees of
+   a proof have. *)
 type walker = {
   wd : decoder;
-  stamp : Ints.t;                   (* by object word, the serial of the last declaration that met it *)
+  memo : Ints.t;
+  own : (int,unit) Hashtbl.t;       (* the constants the module declares *)
+  sets : int array Dynarray.t;
+  singles : (int,int) Hashtbl.t;    (* by own constant, its set *)
+  term_sets : Ints.t;               (* by segment term, its set + 1 *)
   (* What objects of the proofs were resolved to at load, by word: the
      segment term of an Expr decoded with the module, the constant of a
-     Name. Each a word above bit 32 and the value. *)
+     Name. Each a word above bit 32 and the value; each word once, as
+     each object is walked once. *)
   terms_met : int Dynarray.t;
   consts_met : int Dynarray.t;
-  met : Bytes.t;                    (* by word, whether it is in one of them *)
-  mutable visit : int -> unit;      (* a term's constants, see [dependencies] *)
-  mutable serial : int;
-  mutable count : int;              (* terms the proof would take *)
-  mutable mention : int -> unit;
-  mutable literal : string -> unit;
+  literal : string -> int;          (* a constant by name *)
+  mutable count : int;              (* terms the proofs walked so far would take *)
 }
+
+let single w c =
+  if not (Hashtbl.mem w.own c) then 0 else
+  match Hashtbl.find_opt w.singles c with
+  | Some s -> s
+  | None ->
+      let s = Dynarray.length w.sets in
+      Dynarray.add_last w.sets [|c|]; Hashtbl.add w.singles c s; s
+
+(* The union of two sets; one of them when it holds the other. *)
+let union w a b =
+  if a = 0 || a = b then b else if b = 0 then a else begin
+    let x = Dynarray.get w.sets a and y = Dynarray.get w.sets b in
+    let r = Dynarray.create () in
+    let i = ref 0 and j = ref 0 in
+    while !i < Array.length x || !j < Array.length y do
+      if !j = Array.length y || (!i < Array.length x && x.(!i) < y.(!j)) then
+        (Dynarray.add_last r x.(!i); incr i)
+      else if !i = Array.length x || y.(!j) < x.(!i) then (Dynarray.add_last r y.(!j); incr j)
+      else (Dynarray.add_last r x.(!i); incr i; incr j)
+    done;
+    let n = Dynarray.length r in
+    if n = Array.length x then a else if n = Array.length y then b
+    else (Dynarray.add_last w.sets (Dynarray.to_array r); Dynarray.length w.sets - 1)
+  end
+
+let literal_set w names = List.fold_left (fun s n -> union w s (single w (w.literal n))) 0 names
+
+(* The set of a term of the module's segment. *)
+let rec term_set w t =
+  let m = Ints.get w.term_sets t in
+  if m > 0 then m - 1 else begin
+    let nodes = w.wd.seg_nodes.data and p = S.width * t in
+    let k = nodes.S.%(p) land 15 and op i = nodes.S.%(p+i) in
+    let r =
+      if k = S.const then single w (op 1)
+      else if k = S.app || k = S.lam || k = S.pi then union w (term_set w (op 1)) (term_set w (op 2))
+      else if k = S.let_ then union w (term_set w (op 1)) (union w (term_set w (op 2)) (term_set w (op 3)))
+      else if k = S.proj then union w (single w (op 1)) (term_set w (op 3))
+      else if k = S.nat then literal_set w ["Nat"]
+      else if k = S.str then literal_set w string_constants
+      else 0 in
+    Ints.set w.term_sets t (r + 1); r
+  end
 
 module Walk = Decoder (struct
   type t = walker
   let walk = true
-  let[@inline] recall w at = if Ints.get w.stamp (slot w.wd.o at) = w.serial then 1 else 0
-  let[@inline] remember w at _ = Ints.set w.stamp (slot w.wd.o at) w.serial
+  let[@inline] recall w at = Ints.get w.memo (slot w.wd.o at)
+  let[@inline] remember w at v = Ints.set w.memo (slot w.wd.o at) v
   let shared w at =
-    let m = Ints.get w.wd.memo (slot w.wd.o at) - 1 in
-    if m >= 0 then begin
-      let i = slot w.wd.o at in
-      if Bytes.unsafe_get w.met i = '\000' then begin
-        Bytes.unsafe_set w.met i '\001'; Dynarray.add_last w.terms_met ((i lsl 32) lor m)
-      end;
-      w.visit m
-    end;
-    m
-  let add w _ _ _ _ _ = w.count <- w.count + 1; 0
+    let i = slot w.wd.o at in
+    let m = Ints.get w.wd.memo i - 1 in
+    if m < 0 then -1 else begin
+      Dynarray.add_last w.terms_met ((i lsl 32) lor m);
+      term_set w m
+    end
+  (* A new term's set from its operands': sets, but a constant for
+     [const] and the first of [proj], a variable's index for [bound]. *)
+  let add w h a b c _ =
+    w.count <- w.count + 1;
+    let k = h land 15 in
+    if k = S.const then single w a
+    else if k = S.app || k = S.lam || k = S.pi then union w a b
+    else if k = S.let_ then union w a (union w b c)
+    else if k = S.proj then union w (single w a) c
+    else if k = S.nat || k = S.str then a
+    else 0
   let word _ _ _ = 0
   let level_node _ _ _ _ = 0
   let list_id _ _ = 0
@@ -360,13 +416,10 @@ module Walk = Decoder (struct
     let c = if m > 0 then m - 1 else begin
       let c = constant w.wd.names (name w.wd.on ptr) in Ints.set w.wd.memo i (c + 1); c
     end in
-    if Bytes.unsafe_get w.met i = '\000' then begin
-      Bytes.unsafe_set w.met i '\001'; Dynarray.add_last w.consts_met ((i lsl 32) lor c)
-    end;
-    w.mention c; c
+    Dynarray.add_last w.consts_met ((i lsl 32) lor c); c
   let param _ _ _ = 0
-  let nat w _ = w.literal "Nat"; 0
-  let str w _ = List.iter w.literal string_constants; 0
+  let nat w _ = literal_set w ["Nat"]
+  let str w _ = literal_set w string_constants
 end)
 
 (* A proof decoded by a worker into its arena. What the load resolved
@@ -484,6 +537,19 @@ let mentions : (Ints.t ref * int ref) Domain.DLS.key =
    would be visited, so the constants found and their order are the
    same as if it were decoded. Returns, for a theorem, how many terms
    its proof would add, else -1. *)
+(* From a proof, a theorem depends only on the constants of its own
+   module it mentions, which [Walk] finds visiting each object of the
+   module's proofs once. That loses nothing the order needs: a module
+   comes after its imports in [sources] (Olean.closure) and the roots
+   are visited module by module in that order, so a constant of an
+   import already has its line when a theorem of the module is reached.
+   And it is sound even for files where that fails, as for a crafted
+   module mentioning a later one: the kernel holds every term of a
+   declaration, its proof included, to constants on earlier lines
+   ([latest], tested by Nbe.closed whatever inference remembers), so a
+   dependency missed here can only make a declaration fail, never let a
+   forward reference or a cycle through. Types and values are walked
+   whole, as before. *)
 let dependencies d stamp walker mentioned literal serial (e : entry) =
   let nodes = d.seg_nodes.data and found = Dynarray.create () in
   (* A constant is found once per declaration: mentioned.(c) holds the
@@ -510,9 +576,10 @@ let dependencies d stamp walker mentioned literal serial (e : entry) =
   let size = match e.kind with
    | S.Defn { value; _ } | Opaque value -> visit value; -1
    | Thm j ->
-       walker.serial <- serial; walker.count <- 0; walker.mention <- add; walker.literal <- known;
-       walker.visit <- visit;
-       ignore (Walk.expr d.o walker (Dynarray.get d.seg_proofs j)); walker.count
+       let before = walker.count in
+       let s = Walk.expr d.o walker (Dynarray.get d.seg_proofs j) in
+       Array.iter add (Dynarray.get walker.sets s);
+       walker.count - before
    | Rec r -> Array.iter (fun (rule : S.rule) -> visit rule.rhs) r.rules; -1
    | _ -> -1 in
   e.deps <- Dynarray.to_array found;
@@ -533,16 +600,21 @@ let decode pool names owner (src : source) =
       | Some i -> i
       | None -> let i = constant d.names s in Hashtbl.add ids s i; i in
     let proofs = Dynarray.length d.seg_proofs in
-    let walker = { wd = d; stamp = (if proofs > 0 then take pool (words d.o) else d.memo);
+    let own = Hashtbl.create (if proofs > 0 then Array.length entries else 1) in
+    if proofs > 0 then Array.iter (fun (e : entry) -> Hashtbl.replace own e.id ()) entries;
+    let sets = Dynarray.create () in
+    Dynarray.add_last sets [||];
+    let walker = { wd = d; memo = (if proofs > 0 then take pool (words d.o) else d.memo); own; sets;
+                   singles = Hashtbl.create 64;
+                   term_sets = Ints.make (if proofs > 0 then d.seg_nodes.len / S.width + 1 else 0) 0;
                    terms_met = Dynarray.create (); consts_met = Dynarray.create ();
-                   met = Bytes.make (if proofs > 0 then words d.o else 0) '\000';
-                   visit = ignore; serial = 0; count = 0; mention = ignore; literal = ignore } in
+                   literal; count = 0 } in
     let sizes = Array.make proofs 0 in
     Array.iteri (fun i e ->
       let size = dependencies d stamp walker mentioned literal (first + i + 1) e in
       match e.kind with S.Thm j -> sizes.(j) <- size | _ -> ()) entries;
     give pool d.memo;
-    if proofs > 0 then give pool walker.stamp;
+    if proofs > 0 then give pool walker.memo;
     (* Decoded terms keep nothing of the files. A module's parts are read
        by no one else: those with no proof are given back now, and the
        pages of the others, which workers read again for the proofs. *)
@@ -702,8 +774,13 @@ let load ~jobs ?(includes=[]) path =
         chosen.(e.id) <- Some e;
         Dynarray.add_last roots e.id
     | Some old ->
-        if subsumes e old then chosen.(e.id) <- Some e
-        else if not (subsumes old e) then fail "conflicting imported declaration %s" (name_of e.id)) s.entries) segments;
+        (* Of two that subsume each other (a theorem realized in two
+           modules), the first is kept: its proof's dependencies, taken
+           relative to its own module (see [dependencies]), are complete
+           where it is visited, its module's turn. *)
+        if subsumes old e then ()
+        else if subsumes e old then chosen.(e.id) <- Some e
+        else fail "conflicting imported declaration %s" (name_of e.id)) s.entries) segments;
   phase "choose";
   let find i = match chosen.(i) with
     | None -> fail "unknown olean declaration %s" (name_of i)
