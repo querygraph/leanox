@@ -29,6 +29,13 @@ and Lean check with 0 errors.
   regions are frozen in OCaml format (step 4), and the memory plan in
   FASTER.md (map .olean files; free decoder memos; compact after load):
   1.03 GB -> about 200 MB expected on Init.
+- 8b0b6e2: decoder memos from a pool (-40 MB peak). Measured phases on
+  Init with one decoding domain: the file strings 346 MB, then per-module
+  node buffers +280 MB at decode, the final store +146 MB at assembly;
+  freed heap is never returned. Running: an agent mapping the .olean
+  files (branch `olean-mmap`, worktree under .claude/worktrees). After
+  it: avoid the assembly copy (decode into the final array) so the peak
+  is the store plus the modules in flight.
 - Unfoldings compared per constant with Gruszka (its `knobs` build at
   ~/src/lean/gruszka/target-knobs, `SK_UNFOLD_HIST=1`): our extra ones
   are repeats lost at session resets; larger sessions cut them below
