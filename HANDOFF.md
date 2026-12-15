@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · IR-level profile of the front end (measurement only)
+
+- Temporary instrumentation (reverted): time per runtime function, calls per compiled function, on `Basics.lean`.
+- No single hot spot. Self-heavy externs are tiny primitives called millions of times: `Nat.add` 2.8 M, `Nat.decLt` 2.5 M, `Array.size` 2.3 M, `ptrAddrUnsafe` 2.2 M, `UInt64.shiftRight` 2.1 M, `Array.ugetBorrowed` 1.3 M, `UInt64.xor` 1.3 M, `USize.land` 1.1 M, `Name.beq` 1.0 M. Each goes through an argument list, `strip`/`view`, a list-matching native and an option.
+- Hot Lean code: `Name.quickCmpImpl` 0.88 M calls, `Trie.upsert` loop 0.51 M (token table), `Name.quickLt` 0.39 M, `NameMap.find?` 0.34 M, `Kernel.Environment.find?` 0.32 M, `FilePath.normalize` 0.2 M (path normalization per lookup), parser `andthenInfo`/`epsilonInfo` 0.13 M.
+- A per-call `Array.make`-free calling convention (caller writes the callee frame) measured 1%: not kept.
+- Next: a calling convention for natives by arity (no list, no option) shared by all of them, so the hot primitives are one closure call; that is the general form of the remaining overhead, not a list of special cases.
+
 ## 2026-12-14 · IR frames by lexical depth, static join points
 
 - Profiled `Front.compile` on `Basics.lean` (`sample`, per-thread): the main thread waits on the elaboration task, ~1.4 cores busy, critical path is interpretation; GC pace (`o=`) no change; LEANOX_MAX_DOMAINS 4 best (7.7 s) vs 18 (8.5 s; STW minor GC barrier across domains). C calls (`_tlv_get_addr` on macOS, `uniform_array_make`) ~15%.
