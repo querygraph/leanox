@@ -50,6 +50,19 @@ and `Lean` libraries from their `.olean` files (212,552 declarations, 0
 errors), with an evaluation kernel over a frozen store shared by all
 domains.
 
+**Next structural step (user's choice, 2026-12-15): a store cache.**
+Loading is 24% of Init's and 33% of Lean's eight-thread wall time, and
+workers decode proofs at about 70 ns an object. The store LeanOx builds
+from a closure of .olean files is written once to a cache file and
+mapped on later runs: the term array mapped into the start of the term
+reservation, the other tables read in, and each theorem's proof stored
+pre-decoded as a block a worker relocates into its arena instead of
+decoding. Valid only for the exact sources: every .olean of the closure
+by device, inode, size, modification and change time (a write to a file
+changes its change time, which only root can set), plus LeanOx's own
+build and format version; anything else rebuilds it. The cache is
+trusted like the .olean files themselves (documented).
+
 | Kernel, seconds | 1 thread | 8 threads | 16 threads |
 | --- | --- | --- | --- |
 | Lean, M1 Max: LeanOx / slean | 10.94 / 9.20 | 2.51 / 2.89 | |
