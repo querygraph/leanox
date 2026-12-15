@@ -53,15 +53,20 @@ end)
 type arena = {
   mutable next : int; step : int; mutable locals : int;
   mutable slots : t array; mutable used : int;
-  (* Only a query returning syntax needs the origin of a rewritten binder. *)
-  inherit_binder : (t -> t -> unit) option;
+  syntax : syntax option;
+}
+(* A query returning syntax keeps presentation data outside kernel terms.
+   Inference inherits binders. Substitution also retains annotations. *)
+and syntax = {
+  inherit_binder : t -> t -> unit;
+  annotate : arena -> t -> t -> t;
 }
 let vacant = { id = 0; loose = 0; top = 0; poly = false; node = Bound (-1) }
 let small_table = 256
 let arena ~shared =
   { next = 0; step = if shared then 1 else -1; locals = 0;
     slots = Array.make (if shared then 1 else small_table) vacant; used = 0;
-    inherit_binder = None }
+    syntax = None }
 
 (* Forget every scratch term. Ids restart, so nothing built before the
    call may be used after it. A table that grew large is dropped. *)
@@ -131,12 +136,17 @@ let make a node =
 (* Two binders with identical kernel children may have different names or
    implicit arguments. Keep those identities distinct when exporting syntax. *)
 let rebind a source node =
-  match a.inherit_binder with
+  match a.syntax with
   | None -> make a node
-  | Some inherit_info ->
+  | Some syntax ->
       let t = allocate a node in
-      inherit_info source t;
+      syntax.inherit_binder source t;
       t
+
+let[@inline] preserve a old result =
+  match a.syntax with
+  | None -> result
+  | Some s -> if old == result then result else s.annotate a old result
 
 let fresh a ty =
   a.locals <- a.locals + 1;
@@ -156,7 +166,7 @@ let rewrite a ~skip ~leaf e =
   let rec go n e =
     if skip n e then e else
     match e.node with
-    | Bound _ | Local _ -> leaf n e
+    | Bound _ | Local _ -> preserve a e (leaf n e)
     | _ ->
     let key = e.id,n in
     match Pairs.find_opt cache key with
@@ -176,13 +186,14 @@ let rewrite a ~skip ~leaf e =
           | Proj (s,i,x) -> make a (Proj (s,i,go n x))
           | _ -> leaf n e
         in
+        let v = preserve a e v in
         Pairs.add cache key v; v
   in go 0 e
 
 let inst a body arg =
   if body.loose = 0 then body else
   match body.node with
-  | Bound 0 -> arg
+  | Bound 0 -> preserve a body arg
   | _ -> rewrite a body ~skip:(fun n e -> e.loose <= n)
     ~leaf:(fun n e -> match e.node with
       | Bound i when i = n -> arg
@@ -199,16 +210,17 @@ let instantiate_prefix a args base stop e =
     if i < n+count then args.(stop-1-(i-n))
     else make a (Bound (i-count)) in
   match e.node with
-  | Bound i -> at 0 i
+  | Bound i -> preserve a e (at 0 i)
   | _ -> rewrite a e ~skip:(fun n e -> e.loose <= n)
       ~leaf:(fun n e -> match e.node with
         | Bound i when i>=n -> at n i
         | _ -> e)
 
+(* An annotated occurrence has its own id but shares the local node. *)
 let abstract a x body =
   if body.top < x.top then body else
   rewrite a body ~skip:(fun _ e -> e.top < x.top)
-    ~leaf:(fun n e -> if e == x then make a (Bound n) else e)
+    ~leaf:(fun n e -> if e.node == x.node then make a (Bound n) else e)
 
 let specialize a params us body =
   if params = [] || not body.poly then body else

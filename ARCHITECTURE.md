@@ -722,7 +722,11 @@ values. Only the input decoder can resolve free variables. Imported
 declarations use a closed decoder in the same arena. A side table
 records the source expression for each binder. Substitution and
 lambda inference carry the source to the new binder, even when two
-binders have identical kernel children. Lean's constructors rebuild
+binders have identical kernel children.
+[Ir_query_syntax](lib/ir_query_syntax.ml) gives an annotated occurrence
+its own id, sharing its kernel node with the underlying expression.
+It retains the original metadata maps across substitution. Weak-head
+reduction consumes the outer annotation. Lean's constructors rebuild
 the answer with its names, annotations and cached flags. The checker
 has no IR evaluator for proofs. The flat store has no syntax table.
 

@@ -130,7 +130,9 @@ source builds and Lean replays its 12 declarations, including
   (10), dynamic libraries (3) and Windows time zones (2).
 - The kernel bridge now answers `Kernel.check` (used by `grind` through
   `checkWithKernel`), `Kernel.whnf` and `Kernel.isDefEq`. The IR oracle
-  compares dependent binders and local contexts with Lean. The front-end
+  compares dependent binders, local contexts and expression metadata
+  with Lean. A second Rust review through slean fe9fbfbba identified
+  the metadata gap. The front-end
   fixture checks and reduces a polymorphic call under a local declaration.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),

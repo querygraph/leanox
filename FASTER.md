@@ -1344,3 +1344,30 @@ minimum / median warm load plus kernel seconds at eight workers.
 | Init | .610 / .675 | .619 / .658 | 33.73 → 33.81 | 402 → 402 |
 | Std | 1.032 / 1.087 | 1.055 / 1.105 | 59.87 → 59.91 | 531 → 540 |
 | Lean | 1.406 / 1.498 | 1.413 / 1.516 | 75.77 → 75.86 | 725 → 726 |
+
+A reversed 11-pair repeat on the larger two modules gave 1.021 / 1.035
+→ 1.041 / 1.062 on Std and 1.407 / 1.462 → 1.440 / 1.490 on Lean.
+After adding metadata support, seven further pairs against 79985fc
+gave .984 / .989 → .956 / .977 on Std and 1.334 / 1.370 → 1.323 /
+1.335 on Lean. Median RSS was 542 → 541 and 721 → 730 MB. The direction
+of the small timing differences varies with the run and build.
+There is no clear overall speedup. With `LEANOX_KERNEL=subst` on
+Arena's Init.Prelude export, the path that uses Term.rewrite, 13 pairs
+at eight workers gave .0779 / .0822 → .0753 / .0821 s and 2.360 →
+2.357 G median instructions.
+
+### Second Rust sync
+
+slean fe9fbfbba includes f96b766dd and dd9b67df7. Its query bridge
+preserves the original metadata objects behind markers. The LeanOx
+query oracle now exercises annotations on local types, nested binders
+and beta reduction. The new slean binary also accepted all three
+module closures. The timing table above remains pinned to 1066636f3.
+Gruszka remained at 3e395ad.
+
+slean 345e101a4 counts big-number digits against the heavy declaration
+budget. c1de0a461 returns free C heap pages after a heavy session.
+LeanOx uses Zarith, garbage-collected values and separate off-heap
+arrays. Measure live digits and peak memory on a large arithmetic
+workload before adopting any per-session budget changes. A C allocator
+trim would also be platform-specific.

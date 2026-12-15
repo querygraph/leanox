@@ -633,7 +633,7 @@ and defeq c a b =
     let eq = defeq c in
     let congruent a b =
       let f,xs = spine a and g,ys = spine b in
-      let heads = f == g || match f.node,g.node with
+      let heads = f.node == g.node || match f.node,g.node with
         | Const (s,us),Const (t,vs) -> s = t && List.equal Level.equal us vs
         | Proj (s,i,x),Proj (t,j,y) -> s = t && i = j && eq x y
         | _ -> false

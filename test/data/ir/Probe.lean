@@ -631,6 +631,10 @@ public def kernelQueries (n : Nat) : IO String := do
   let .ok env := env.addDeclCore 0 0 (.axiomDecl
     { name := `idLike, levelParams := [`v], type := pi.instantiateLevelParams [`u] [.param `v],
       isUnsafe := false }) none | return "declaration failed"
+  let mark := fun (e : Expr) => Expr.mdata (KVMap.empty.insert `origin (.ofNat n)) e
+  let marked := Expr.lam `A (.sort (.succ u)) (.lam `x (mark (.bvar 0)) (.bvar 0) .default) .default
+  let tagged : FVarId := ⟨`tagged⟩
+  let lctx := lctx.mkLocalDecl tagged `tagged (mark (mark ty))
   let check := Kernel.check env lctx
   let reduce := Kernel.whnf env lctx
   let same := Kernel.isDefEq env lctx
@@ -639,6 +643,12 @@ public def kernelQueries (n : Nat) : IO String := do
     | .ok t => Expr.equal t e
     | .error _ => false
   let results := [
+    matchesExpr (check (.fvar tagged)) (mark (mark ty)),
+    matchesExpr (check (.app marked ty)) (.forallE `x (mark ty) (mark ty) .default),
+    matchesExpr (reduce (.app marked ty)) (.lam `x (mark ty) (.bvar 0) .default),
+    matchesExpr (reduce (mark marked)) marked,
+    matchesExpr (reduce (mark (.fvar y))) a,
+    (same (mark ty) ty).toOption == some true,
     matchesExpr (check (.const `idLike [u])) pi,
     matchesExpr (check (.app (.const `idLike [u]) ty)) (.forallE `arg ty ty .instImplicit),
     (check (.const `idLike [])).toOption.isNone,

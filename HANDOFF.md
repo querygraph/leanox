@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Preserve expression metadata in kernel query answers
+
+A second pull moved slean from 1066636f3 to fe9fbfbba while Gruszka
+stayed at 3e395ad. Rebuilt slean-kcheck and checked Init, Std and Lean
+at eight workers. Its f96b766dd and dd9b67df7 landed the same query
+family and identified lost metadata. Four new comparisons failed
+before the fix. Ir_query_syntax now preserves each occurrence's maps,
+including annotations on variables through binder substitution.
+Inference preserves annotations on types. Weak-head reduction consumes
+the outer one. The oracle matched all 21 observations per input.
+
+One full IR test differed on the non-query cancellation timer. A
+repeat with a byte diff was clean on one and eight domains. The next
+checkpoint addresses a timer callback race uncovered in the review.
+The timer discrepancy was consistent with cancellation after expiry
+and does not establish that the race caused it. See FASTER.md for the
+updated performance checks. No arbitrary-metadata completeness claim.
+
 ## 2026-12-15 · Check recursive shape before local reductions
 
 Gruszka's kernel/induct.rs keeps syntax during nested occurrence

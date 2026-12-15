@@ -92,10 +92,11 @@ module Make (O : OBJECTS) = struct
        context. Imported constants use a separate, closed decoder. *)
     local : (decoder -> O.ptr -> Term.t) option;
     on_binder : (Term.t -> O.ptr -> unit) option;
+    on_metadata : (O.ptr -> Term.t -> Term.t) option;
   }
 
-  let decoder ?local ?on_binder ~label names arena =
-    {label;names;arena;local;on_binder;
+  let decoder ?local ?on_binder ?on_metadata ~label names arena =
+    {label;names;arena;local;on_binder;on_metadata;
      levels=Ids.create 64;exprs=Ids.create 512;hidden=Ids.create 64}
 
   let rec level d p =
@@ -159,7 +160,11 @@ module Make (O : OBJECTS) = struct
                | 0,1 -> mk (Nat (O.nat s.ctx lit 0))
                | 1,1 -> mk (Str (O.string s.ctx (O.field lit 0)))
                | _ -> fail "invalid literal at %s" (O.describe p))
-          | 10,2 -> child 1
+          | 10,2 ->
+              let t = child 1 in
+              (match d.on_metadata with
+               | None -> t
+               | Some annotate -> annotate (O.field o 0) t)
           | 11,3 -> mk (Proj (name s (O.field o 0),small_field o 1,child 2))
           | t,n -> fail "invalid or open Expr %d/%d at %s" t n (O.describe p) in
         Ids.add d.exprs k e; e
