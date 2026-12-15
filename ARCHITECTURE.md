@@ -665,10 +665,19 @@ amortized. Without that bound, old versions of `PersistentHashMap` nodes
 (32 slots) sat 40,000 differences away and initializing `Lean` took
 80 s; it takes 0.55 s. Strings and byte arrays still copy on update.
 
-[Ir_runtime](lib/ir_runtime.ml) defines extern functions over these values.
-The evaluator removes erased and `void` arguments first, using the declared
-parameter types. A family chooses its operation when the function is
-resolved, so an operation it lacks is counted as open.
+[Ir_runtime](lib/ir_runtime.ml) resolves extern functions over these values.
+A family chooses its operation during resolution, so an operation it
+lacks is counted as open. [Ir_primitive](lib/ir_primitive.ml) describes
+operations that take one, two or three values without a machine context.
+This includes effects on objects passed in, such as writing a reference.
+
+For a direct call to a known primitive, [Ir_eval](lib/ir_eval.ml)
+removes erased and `void` operands once using the declaration. The
+instruction reads the remaining operands from the frame through `view`,
+including values from a mapped region. A call through a closure or by
+name uses the same function through a list adapter. IR bodies, compiled
+overrides, initialized constants and arity errors keep their ordinary
+dispatch and diagnostics. The instruction costs the same step as before.
 
 [Ir_word](lib/ir_word.ml) implements all ten machine word types. Values
 on the interpreter stack have the same representation as their unsigned

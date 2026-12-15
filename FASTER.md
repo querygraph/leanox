@@ -1530,3 +1530,40 @@ The first loop combines 32- and 64-bit shifts, multiplications and xor.
 The second constructs Lean names, inserts them into a Std.HashMap and
 looks them up. The second includes allocation and persistent arrays.
 Neither time is a prediction of whole-file elaboration speed.
+
+## Direct calls to runtime primitives, 2026-12-15
+
+slean d24e2f070 replaced 17 calls through its registry with direct
+calls to Rust functions. The analogous cost in LeanOx was two lists
+and an option per primitive call. A resolved IR instruction now reads
+one to three operands out of the frame. slean 9a09861b6 also records
+an incorrect solver result after inlining signed arithmetic. Our direct
+and indirect paths call one implementation. Probe.Primitive exercises
+both at the 32-bit and immediate-integer boundaries and beyond 2^64.
+
+Against the native word change alone (08f52d7), five pairs on eight
+domains gave .338 / .392 → .266 / .327 s on scramble and .339 / .363
+→ .294 / .318 s on mapBench. Median retired instructions fell from
+46.06 to 38.00 G and 34.29 to 29.63 G respectively.
+
+The table compares **both changes together** with b023f14 on the M1
+Max. Release builds, alternating pairs after one warm-up, matching
+output. Minimum / median evaluation seconds exclude linking and
+initializers. Process instructions and peak RSS include them.
+
+| Work | Domains | Pairs | Before | After | Median G instructions | Median MB |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| scramble | 1 | 5 | .428 / .434 | .254 / .258 | 16.50 → 13.85 | 684 → 684 |
+| mapBench | 1 | 5 | .295 / .298 | .192 / .200 | 14.33 → 12.71 | 697 → 696 |
+| scramble | 8 | 7 | .465 / .519 | .257 / .275 | 59.26 → 37.68 | 751 → 750 |
+| mapBench | 8 | 7 | .409 / .473 | .315 / .371 | 41.86 → 29.96 | 882 → 878 |
+| Std.Data.HashMap.Basic | 8 | 3 | 6.221 / 6.404 | 5.257 / 5.382 | 117.01 → 95.02 | 1205 → 1191 |
+
+The one-domain runner read `Gc.quick_stat` after `Ir_main.main`.
+Median minor words including startup fell from 226.74 M to 141.39 M
+and 182.36 M to 131.44 M. On the last row one `Front.compile` call
+elaborated the installed 4.36.0 source and wrote its module against
+prebuilt dependencies. Process elapsed time including link and startup
+was 7.36 / 7.65 → 6.41 / 6.43 s. These are interpreter measurements.
+The proof checker runs without IR. Five warm Init pairs at eight workers
+gave .582 / .659 → .567 / .672 s, within normal variation.

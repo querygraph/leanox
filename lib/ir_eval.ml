@@ -103,6 +103,9 @@ and join = { params : int array; body : code }
 and expr =
   | Value of value
   | Call of fn * Ir.arg array
+  | Unary of (value -> value) * Ir.arg
+  | Binary of (value -> value -> value) * Ir.arg * Ir.arg
+  | Ternary of (value -> value -> value -> value) * Ir.arg * Ir.arg * Ir.arg
   | Partial of fn * int * Ir.arg array
   | Apply of int * Ir.arg array
   | Make of Ir.ctor * Ir.arg array
@@ -184,6 +187,26 @@ let decl_of m f = match f.decl with
 
 let arity m f = Iarray.length (decl_of m f).params
 
+(* Specialize a known extern at the call site. Erased parameters
+   disappear once here. Unresolved names, overrides and mismatched
+   arities keep the general call path and its diagnostics. *)
+let direct_call f args =
+  let general () = Call (f,args) in
+  match f.decl,f.state with
+  | _,Constant _ -> general ()
+  | Some {code=None;params;_},_ when Iarray.length params = Array.length args
+                                     && not (Hashtbl.mem compiled f.name) ->
+      (match Ir_runtime.primitive f.name with
+       | None -> general ()
+       | Some op ->
+           let kept = List.filteri (fun i _ -> relevant (Iarray.get params i)) (Array.to_list args) in
+           match op,kept with
+           | Ir_primitive.Unary run,[x] -> Unary (run,x)
+           | Binary run,[x;y] -> Binary (run,x,y)
+           | Ternary run,[x;y;z] -> Ternary (run,x,y,z)
+           | _ -> general ())
+  | _ -> general ()
+
 (* Variables live in frame slots by lexical depth: a variable bound at
    depth n takes slot n, the branches of a case reuse the same slots,
    and a join point's body starts after its parameters. Lean numbers
@@ -212,7 +235,7 @@ let resolve m (d:Ir.decl) body =
   let expr sc (t:Ir.ty) = function
     | Ir.Num n -> Value (of_z n)
     | Ir.Str s -> Value (of_string s)
-    | Fap (f,ys) -> Call (lookup m f,args sc ys)
+    | Fap (f,ys) -> direct_call (lookup m f) (args sc ys)
     | Pap (f,ys) -> let f = lookup m f in Partial (f,arity m f,args sc ys)
     | Ap (x,ys) -> Apply (var sc x,args sc ys)
     | Ctor (c,ys) | Reuse (_,c,_,ys) -> Make (c,args sc ys)
@@ -346,6 +369,9 @@ and run m f frame params code args =
   let expr = function
     | Value v -> v
     | Call (g,ys) -> invoke m g (values ys)
+    | Unary (run,a) -> run (view (arg a))
+    | Binary (run,a,b) -> run (view (arg a)) (view (arg b))
+    | Ternary (run,a,b,c) -> run (view (arg a)) (view (arg b)) (view (arg c))
     | Partial (g,arity,ys) -> closure (Named g.name) arity (values ys)
     | Apply (x,ys) -> apply m vars.(x) (values ys)
     | Make (c,ys) -> construct c (Array.map arg ys)

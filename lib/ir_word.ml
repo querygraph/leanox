@@ -70,17 +70,15 @@ let remainder sign a b =
 
 (* Resolve once per declaration. The shift count is reduced modulo
    the width even for negative signed counts. All widths are powers of two. *)
-let resolve (bits,sign) op : (value list -> value option) option =
+let resolve (bits,sign) op =
   let word = narrow bits and number = extend sign bits in
   let magnitude a = match sign with
     | Unsigned -> to_z a
     | Signed -> Z.of_int64 (number (to_uint64 a)) in
   let cmp = match sign with Signed -> Int64.compare | Unsigned -> Int64.unsigned_compare in
   let shift n = Int64.to_int n land (bits - 1) in
-  let[@inline] unary f = Some (function [a] -> Some (f a) | _ -> None) in
-  let[@inline] binary f = Some (function
-    | [a;b] -> Some (f (to_uint64 a) (to_uint64 b))
-    | _ -> None) in
+  let unary = Ir_primitive.unary in
+  let[@inline] binary f = Ir_primitive.binary (fun a b -> f (to_uint64 a) (to_uint64 b)) in
   let[@inline] arithmetic f = binary (fun a b -> word (f a b)) in
   let[@inline] compare f = binary (fun a b -> of_bool (f (cmp (number a) (number b)))) in
   match op with

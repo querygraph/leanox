@@ -1,0 +1,101 @@
+(* Runtime operations that take their inputs directly and do not need
+   the machine context. A resolved call can take operands from the frame.
+   Higher-order calls use the same implementation through [apply]. *)
+open Ir_value
+
+type t =
+  | Unary of (value -> value)
+  | Binary of (value -> value -> value)
+  | Ternary of (value -> value -> value -> value)
+
+let unary f = Some (Unary f)
+let binary f = Some (Binary f)
+let ternary f = Some (Ternary f)
+
+let apply op (_ : context) args = match op,args with
+  | Unary f,[a] -> Some (f a)
+  | Binary f,[a;b] -> Some (f a b)
+  | Ternary f,[a;b;c] -> Some (f a b c)
+  | _ -> None
+
+(* Round toward negative infinity for a positive divisor, as Int.ediv. *)
+let ediv a b = if Z.sign b = 0 then Z.zero else Z.ediv a b
+let emod a b = if Z.sign b = 0 then a else Z.erem a b
+
+let in_bounds a i = Z.sign i >= 0 && Z.lt i (Z.of_int a.Varray.length)
+
+let named name =
+  let[@inline] nat1 f = unary (fun a -> of_z (f (to_z a))) in
+  let[@inline] nat2 f = binary (fun a b -> of_z (f (to_z a) (to_z b))) in
+  let[@inline] test2 f = binary (fun a b -> of_bool (f (to_z a) (to_z b))) in
+  match name with
+  | "Nat.add" -> nat2 Z.add
+  | "Nat.sub" -> nat2 Natural.sub
+  | "Nat.mul" -> nat2 Z.mul
+  | "Nat.div" | "Nat.divExact" -> nat2 Natural.div
+  | "Nat.mod" -> nat2 Natural.rem
+  | "Nat.pow" -> nat2 Natural.power
+  | "Nat.gcd" -> nat2 Z.gcd
+  | "Nat.land" -> nat2 Z.logand
+  | "Nat.lor" -> nat2 Z.logor
+  | "Nat.xor" -> nat2 Z.logxor
+  | "Nat.shiftLeft" -> nat2 Natural.shift_left
+  | "Nat.shiftRight" -> nat2 Natural.shift_right
+  | "Nat.log2" -> nat1 (fun a -> Z.of_int (if Z.sign a = 0 then 0 else Z.numbits a - 1))
+  | "Nat.pred" -> nat1 (fun a -> Natural.sub a Z.one)
+  | "Nat.decEq" | "Nat.beq" | "Int.decEq" -> test2 Z.equal
+  | "Nat.decLt" | "Int.decLt" -> test2 Z.lt
+  | "Nat.decLe" | "Nat.ble" | "Int.decLe" -> test2 Z.leq
+  | "Int.ofNat" | "Char.ofNatAux" -> nat1 Fun.id
+  | "Int.negSucc" -> nat1 (fun a -> Z.neg (Z.succ a))
+  | "Int.neg" -> nat1 Z.neg
+  | "Int.add" -> nat2 Z.add
+  | "Int.sub" -> nat2 Z.sub
+  | "Int.mul" -> nat2 Z.mul
+  | "Int.natAbs" -> nat1 Z.abs
+  | "Int.ediv" -> nat2 ediv
+  | "Int.emod" -> nat2 emod
+  | "Int.tdiv" | "Int.divExact" -> nat2 (fun a b -> if Z.sign b = 0 then Z.zero else Z.div a b)
+  | "Int.tmod" -> nat2 (fun a b -> if Z.sign b = 0 then a else Z.rem a b)
+  | "Int.decNonneg" -> unary (fun a -> of_bool (Z.sign (to_z a) >= 0))
+  | "strictOr" -> test2 (fun a b -> Z.sign a <> 0 || Z.sign b <> 0)
+  | "strictAnd" -> test2 (fun a b -> Z.sign a <> 0 && Z.sign b <> 0)
+  | "mixHash" -> binary (fun a b -> of_uint64 (Hash64.mix (to_uint64 a) (to_uint64 b)))
+  | "String.hash" -> unary (fun s -> of_uint64 (Hash64.string (to_string s)))
+  | "Lean.Name.beq" -> binary (fun a b -> of_bool (Ir_expr.name_eq a b))
+  | "ptrAddrUnsafe" -> unary (fun a -> of_int (address a))
+  | "Array.mk" -> unary (fun xs -> of_array (Array.of_list (list_of name xs)))
+  | "Array.toList" -> unary (fun a -> to_list (Array.to_list (to_array a)))
+  | "Array.mkEmpty" | "Array.emptyWithCapacity" -> unary (fun _ -> of_varray (Varray.empty ()))
+  | "Array.size" | "Array.usize" -> unary (fun a -> of_int (to_varray a).Varray.length)
+  | "Array.push" -> binary (fun a v -> of_varray (Varray.push (to_varray a) v))
+  | "Array.pop" -> unary (fun a -> of_varray (Varray.pop (to_varray a)))
+  | "Array.replicate" -> binary (fun n v -> of_array (Array.make (to_int n) v))
+  | "Array.getInternal" | "Array.getInternalBorrowed" | "Array.uget" | "Array.ugetBorrowed" ->
+      binary (fun a i ->
+        let a = to_varray a and i = to_z i in
+        if not (in_bounds a i) then fail "%s: index out of bounds" name;
+        Varray.get a (Z.to_int i))
+  | "Array.get!Internal" | "Array.get!InternalBorrowed" -> ternary (fun default a i ->
+      let a = to_varray a and i = to_z i in
+      if in_bounds a i then Varray.get a (Z.to_int i) else default)
+  | "Array.set" | "Array.uset" | "Array.set!" -> ternary (fun v i x ->
+      let a = to_varray v and i = to_z i in
+      if in_bounds a i then of_varray (Varray.set a (Z.to_int i) x)
+      else if name = "Array.set!" then v else fail "%s: index out of bounds" name)
+  | "Array.swap" | "Array.swapIfInBounds" -> ternary (fun v i j ->
+      let a = to_varray v and i = to_z i and j = to_z j in
+      if not (in_bounds a i && in_bounds a j) then v else
+      let i = Z.to_int i and j = Z.to_int j in
+      let x = Varray.get a i and y = Varray.get a j in
+      of_varray (Varray.set (Varray.set a i y) j x))
+  | "Array.markLinear" | "Runtime.markPersistent" | "Runtime.markMultiThreaded" | "String.markLinear" ->
+      unary Fun.id
+  | "Array.propagateMark" | "String.propagateMark" -> binary (fun _ v -> v)
+  | "ST.Prim.mkRef" -> unary of_ref
+  | "ST.Prim.Ref.get" | "ST.Prim.Ref.take" -> unary ref_get
+  | "ST.Prim.Ref.put" -> binary (fun r v -> ref_set r v; unit)
+  | "ST.Prim.Ref.swap" -> binary (fun r v -> let old = ref_get r in ref_set r v; old)
+  | "ST.Prim.Ref.ptrEq" -> binary (fun a b -> of_bool (same a b))
+  | "Thunk.pure" -> unary (fun v -> of_thunk (Lazy.from_val v))
+  | _ -> None

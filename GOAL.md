@@ -161,8 +161,11 @@ source builds and Lean replays its 12 declarations, including
   as with Lean's own file).
 - Fixed-width words now use native 64-bit arithmetic across all ten
   types. Word-to-float conversions agree with Lean at the precision
-  boundaries. Eight-domain evaluation of a name-keyed hash map fell
-  from 0.515 to 0.388 s in five alternating pairs. See `FASTER.md`.
+  boundaries. Direct primitive calls take operands from the frame and
+  share their implementations with calls through closures. Together
+  these changes cut median time to elaborate `Std.Data.HashMap.Basic`
+  from 7.65 to 6.43 s including startup, with imports already built.
+  See `FASTER.md` for the one- and eight-domain measurements.
 - Earlier profile of the IR evaluator on front-end work: importing `Lean` takes
   4.9 s of evaluation (96 million steps, one domain), against about 1 s
   in Lean. The evaluator is the speed target once coverage is there.

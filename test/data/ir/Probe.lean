@@ -1,5 +1,6 @@
 module
 public import Probe.Cadical
+public import Probe.Primitive
 public import Probe.Words
 public import Probe.WordBench
 public import Lean.Data.Json

@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Direct IR calls share one primitive implementation
+
+slean d24e2f070 and its signed arithmetic rollback 9a09861b6 prompted
+a review of dispatch. Ir_primitive describes operations by arity.
+Fully applied calls to known externs can now take their operands
+straight from the frame. Indirect calls use the same functions.
+The release suites passed and the expanded IR oracle passed again
+with Probe.Primitive on one and eight domains. The census still finds
+812 native externs, 66 exports and five open externs reachable.
+
+Against b023f14, median elapsed time for Std.Data.HashMap.Basic fell
+from 7.65 to 6.43 s in three alternating pairs with eight domains.
+FASTER.md records both changes and the separate dispatch measurements.
+A further unsafe test found that taking a negative Int's address and
+using it as a USize raises Z.Overflow. Fix the signed value boundary
+and exercise compacted integers next.
+
 ## 2026-12-15 · Native machine arithmetic for interpreted IR
 
 Ir_word implements the signed and unsigned families at every width
