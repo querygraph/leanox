@@ -319,3 +319,21 @@ step hits the cache, against 1.06 s spent on environments now. So a list
 environment pays only if a push becomes one record and frames mostly
 disappear, and lookups stay short by trimming closures to their support
 (Gruszka's design). Run length 4 and 16 measured slower than 8.
+
+**Unfoldings by constant, Gruszka against us** (Init, one worker; Gruszka's
+`knobs` build with `SK_UNFOLD_HIST=1`, ours a temporary counter in
+`unfold`; after the casesOn and matcher shortcuts): 1.26 M against 1.58 M.
+The same where nothing repeats (`LE.le` 29.6 k / 29.4 k, `decide` 27.6 k /
+31.0 k, `LinearCombo.eval` 25.8 k / 25.5 k); about 2x on the recursive
+and arithmetic ones (`List.zipWithAll._f` and its matcher 25.2 k / 51.5 k,
+`List.casesOn` 26.1 k / 49.7 k, `dite` 18.1 k / 29.8 k, `ite` 14.5 k /
+26.1 k, `HSub.hSub` 17.3 k / 33.0 k, `Int.add` 14.7 k / 26.2 k) and 3x on
+`Option.getD.match_1` (7.6 k / 23.0 k). Gruszka's derived rules
+(src/kernel/tc/rules.rs, ~1000 lines: a definition unfolded 32 times in a
+session is reduced once on fresh variables, split on the recursor's
+major, and later calls matching a path take the leaf; 47 k fires on Init)
+are the likely source; they come with fixed limits (arity 16, 3 splits,
+64 nodes, a budget of 2^16 ticks), which AGENTS.md asks us to avoid or
+justify. Next: check first that our extra unfoldings are repeats of the
+same value (memos lost to sessions or the lossy evaluation cache) rather
+than distinct calls, which rules would not need to save.
