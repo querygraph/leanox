@@ -17,6 +17,9 @@ addresses). All tests pass; Init and Lean 0 errors.
 - Measured after the merge: the extra kernel time is decoding itself
   (12.7% of samples), not page faults (keeping pages resident: same
   time, 810 MB). Ideas in FASTER.md's last section.
+- slean (the old `_ref/slean` build) rerun after lazy proofs, wall
+  seconds best of 2: Init 1T 3.88 vs 5.54, 8T 1.22 vs 1.06; Lean 1T 8.96
+  vs 11.18, 8T 2.92 vs 2.61. Still ahead of slean at eight threads.
 - Kernel fragility found by the agent: Lean.Grind.CommRing.Mon.mul_k_eq_mul
   did not finish when proof terms did not share ids with the module's
   terms (same structure): the kernel's heuristics depend on sharing and

@@ -53,6 +53,8 @@ domains.
 | Kernel, seconds | 1 thread | 8 threads | 16 threads |
 | --- | --- | --- | --- |
 | Lean, M1 Max: LeanOx / slean | 10.94 / 9.20 | 2.51 / 2.89 | |
+| Lean, M1 Max, 2026-12-15 (lazy proofs; best of 2, loaded machine): LeanOx / slean | 11.18 / 8.96 | 2.61 / 2.92 | |
+| Init, M1 Max, 2026-12-15: LeanOx / slean | 5.54 / 3.88 | 1.06 / 1.22 | |
 | Lean, Xeon 18-core: LeanOx / slean | 13.19 / 11.52 | 3.81 / 3.68 | 2.93 / 3.02 |
 | Std, Xeon 18-core: LeanOx / slean | 9.80 / 8.22 | 2.52 / 2.61 | 1.80 / 2.24 |
 
