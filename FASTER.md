@@ -248,7 +248,18 @@ when something reads it, so an argument nobody reads is never evaluated.
 That is the structural difference to port first: lazy arguments, with a
 thunk's identity (term, trimmed environment, substitution) hash-consed as
 a closure's is, so comparisons by identity still hold before forcing. The
-extra unfoldings (1.95 M against 1.26 M) come second.
+extra unfoldings (1.95 M against 1.26 M) come second. Bound, measured (a probe
+around argument evaluation in `eval_node`, exception-safe): 7.19 M of the
+13.8 M evaluation misses on Init happen while evaluating arguments; lazy
+arguments can save at most those, and Gruszka's 5.36 M in all says most
+of them are never read. Plan: a value kind `vthunk` (term, trimmed
+environment, substitution) hash-consed like a closure, with its forced
+value in a memo word; `eval_node` makes one for an argument that is an
+application, a `let` or a projection; one `force` at the entry of
+`whnf_core` and of every reader of a value's head (89 `tag w` sites in
+nbe.ml, most of them behind `whnf_core`), so a thunk never meets a case
+analysis unforced; identity of two thunks of one computation holds by
+hash-consing before either is forced.
 
 Then: build Gruszka (`cargo build --release`; `cargo install susz`;
 `susz pack _build/bench/Init.ndjson Init.susz`), measure it on Init and
