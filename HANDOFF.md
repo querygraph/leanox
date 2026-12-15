@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Nested inductive types
+
+- `Ir_inductive.build` works over **families**: the declared types, then one per nested occurrence (`J As` with As mentioning the block, J's whole mutual block added, J's level params instantiated with `Lean.Expr.instantiateLevelParams`, parameters instantiated syntactically), discovered while processing each family's constructors' fields in order, as `Recursor.analyze` does. Aux recursors are `Main.rec_k` (`Name.appendIndexAfter`). `family_of` matches name, levels (`levels_eq`), parameter args (`Ir_expr.equal ~binders:false`), arity, and no block occurrence in indices. The family count is checked against LeanOx's `nested` before building. `build` takes `~find` (ConstantInfo lookup in the kernel env).
+- Kernel messages no longer say "(kernel)" twice: Lean adds the prefix.
+- Probe `inductiveAdds` gains a tree nested in `L` and a type nested twice (`L (L R2)`): constants identical to Lean's (`Tr.rec_1`, `R2.rec_1`, `R2.rec_2`).
+- Scratch `$S/pr/t4.lean` (namespaces, class/instance, structure extends, deriving, fib, well-founded gcd with termination_by/decreasing_by, mutual even/odd, nested Tree with structural recursion, macro, notation, decide, omega, #print axioms, #check @Tree.rec, 6 #evals): output identical to Lean's, 21 s.
+- Probe `timers`: compare the reset timer's wait with 5×ms (true ≈ 6×ms, without reset 4×ms): `monoMsNow` rounds down, and an 8-domain oracle run read 59 ms once.
+
 ## 2026-12-14 · evalConst, inductive types and casesOn in the kernel bridge
 
 - **evalConst** ([lib/ir_env.ml](lib/ir_env.ml)): `Ir.Decls` is now a functor over `Decode.OBJECTS` (`Ir.Compacted` for `.ir` files; `Ir_env.Decls` over runtime values via the new `Ir_objects`, moved out of Ir_kernel; `OBJECTS` gains `array`). The program gains a `defined` table (`Ir_eval.define`, `find_decl`; `fn.decl` mutable, re-resolved when a name was looked up before being defined). `context` gains `decl`, `compiled_in` (the module the program compiled a name from) and `define`. Rules: compiled code is used only if `getModuleIdxFor?` names the same module (the program links every `.ir` on the search path, e.g. Probe's own `Point`); declarations differing from the program's under the same name, and their callers (fixpoint), get a fresh version `name\000k` (`Ir.rename`). Nullary → value, else closure. Unknown → `Except.error "unknown declaration 'n'"`.
