@@ -132,8 +132,9 @@ so kernel speed is a regression guard now, not the focus.
    order on many processes against `lean -o`: the 45 modules up to
    `Init.Data.{List,Nat,Array}.Basic` are all equal to Lean's, 309 s on 6
    processes. Speed now gates coverage: all of `Init` at this rate is
-   about an hour on every core. Full run: 441 of 668 modules equal,
-   then one kernel-bridge fix (names the kernel introduces); rerunning.
+   about an hour on every core. **All of `Init` (668 modules) builds on
+   LeanOx with messages equal to Lean's, 3299 s on 8 processes** (after
+   one kernel-bridge fix: names the kernel introduces).
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as
