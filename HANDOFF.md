@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-15: lazy proofs merged (user's choice: merge, then win back speed)
+
+State: checkpoint/simp-index; lazy-proofs (82e5d32) merged plus a reader
+count per module so pages are never given back while another domain
+decodes a proof of that module (macOS remaps the file over the same
+addresses). All tests pass; Init and Lean 0 errors.
+
+- Memory, check -j 8: Init ~690 -> 660 MB, Lean 1.55 -> 1.27 GB; -j 1:
+  Lean 1.42 -> 0.95 GB. Store holds 1.60 M terms on Init (was 7.39 M).
+- Cost: kernel +12-16% (workers decode proofs, ~70 ns an object; 0.42 s
+  of Init's one-domain kernel), load not faster (the walk re-walks an
+  object once per declaration reaching it).
+- Next (the user asked to win the speed back): decode faster; walk each
+  shared object once at load; shrink per-worker state (~25 MB each).
+- Kernel fragility found by the agent: Lean.Grind.CommRing.Mon.mul_k_eq_mul
+  did not finish when proof terms did not share ids with the module's
+  terms (same structure): the kernel's heuristics depend on sharing and
+  cache state. Worth understanding.
+
 ## 2026-12-21: lazy proofs built (branch lazy-proofs)
 
 State: branch lazy-proofs off checkpoint/simp-index (627a1ce), one
