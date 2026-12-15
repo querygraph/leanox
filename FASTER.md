@@ -1659,3 +1659,32 @@ last two columns are process medians including linking.
 
 These differences are within normal variation. The warm check uses a
 separate evaluation kernel. It serves as a control.
+
+## Parallel checks of dependent declarations, 2026-12-15
+
+slean's audit of reuse across environments motivates a second question.
+Which decoded values actually need to cross domains? The Lean objects
+can be shared. Decoded terms stay in the checker and can live beside
+its name and constant tables on the same domain. This removes both
+cache mutexes and the fixed stride in the arena's term ids. Only the
+first load of the shared immutable primitive reference takes a lock.
+
+Interleaved release runs against eaef0b7 on the M1 Max. Same jobs and
+counts as above. In the chain each body after the first names its
+predecessor. The [probe](test/data/ir/Probe/KernelBench.lean) can run
+as independent calls with `ir_run -j 8 --calls` and one line per
+worker from `kernelChain 12000` to `kernelChain 12007`. Compare the
+reported run times, excluding linking. HashMap includes linking.
+
+| Workload | Shared, min / median s | Local, min / median s | Instructions, B | Peak RSS, MB |
+| --- | ---: | ---: | ---: | ---: |
+| Chain, 1 domain | 1.011 / 1.027 | .969 / .985 | 21.35 → 21.10 | 772 → 772 |
+| Chains, 8 domains | .415 / .455 | .265 / .273 | 26.85 → 25.49 | 868 → 871 |
+| Independent definitions, 8 domains | .211 / .227 | .194 / .196 | 21.16 → 20.94 | 821 → 824 |
+| Std.Data.HashMap.Basic, 8 domains | 6.17 / 6.34 | 6.24 / 6.56 | 94.91 → 95.01 | 1191 → 1190 |
+
+The eight chains finish 40% sooner, including a 5% drop in retired
+instructions. Their end-to-end median changes from 1.00 to .83 s.
+The five-pair frontend median went up 3.5%, within normal variation.
+These chains have distinct constants per environment. A module whose
+workers read the same large imports can duplicate their decoding.

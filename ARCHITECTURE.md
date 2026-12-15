@@ -750,9 +750,14 @@ returns the extension. An open body can never be decoded as a closed
 one, even through a reference from an earlier member.
 
 [Ir_kernel_env](lib/ir_kernel_env.ml) looks up constants in Lean's kernel
-environment by their original `Name`. Declaration checks cache the
-decoded constants by object across the process. Each domain decodes
-into its own arena with interleaved ids. Imported constants precede the
+environment by their original `Name`. Each domain owns the decoder,
+its arena, the reverse map to Lean names and the cache keyed by
+`ConstantInfo` identity. Only Lean values move between domains.
+Decoded terms never leave their arena, so each arena can number them
+consecutively. Lookups first consult the supplied environment, even
+when a worker has already decoded a constant with that name. The
+pinned primitive declarations are immutable and shared after a single
+initialization. Imported constants precede the
 ones being added (kernel `line`). A safe declaration may not use unsafe
 or partial constants. Primitive dependencies (`Nat.add`, …) must equal
 Lean's `Init`. The bridge constructs the four quotient constants at

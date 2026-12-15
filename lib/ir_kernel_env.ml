@@ -3,40 +3,38 @@ open Ir_value
 
 module D = Decode.Make (Ir_objects)
 
-(* The Name object behind each decoded name, for lookups in Lean's
-   environment. *)
-let names : (string,value) Hashtbl.t = Hashtbl.create 4096
-let names_lock = Mutex.create ()
-let remember n p = Mutex.protect names_lock (fun () -> Hashtbl.replace names n p)
-let name_value n = Mutex.protect names_lock (fun () -> Hashtbl.find_opt names n)
+(* Only Lean values cross domains. A decoded declaration, every term it
+   references and the reverse map to Lean names belong to one arena.
+   This gives each domain a dense id space and no shared write path. *)
+type cache = {
+  decoder : D.decoder;
+  names : (string,value) Hashtbl.t;
+  constants : (Env.decl * D.safety) Term.Ids.t;
+}
 
-(* Each domain decodes into its own arena; ids interleave, so terms
-   decoded on different domains never share an id. *)
-let stride = 1 lsl 16
-let slots = Atomic.make 0
-let decoder : D.decoder Domain.DLS.key =
+let caches : cache Domain.DLS.key =
   (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () ->
-    let i = Atomic.fetch_and_add slots 1 in
-    if i >= stride then fail "kernel bridge: more than %d domains" stride;
-    let arena = {(Term.arena ~shared:true) with next = i+1; step = stride} in
-    D.decoder ~label:"Lean value" {ctx=();table=Term.Ids.create 4096;on_name=remember} arena)
-let here () = (Domain.DLS.get [@alert "-unsafe_multidomain"]) decoder
+    let names = Hashtbl.create 4096 in
+    let source : D.names = {ctx=();table=Term.Ids.create 4096;on_name=Hashtbl.replace names} in
+    let decoder = D.decoder ~label:"Lean value" source (Term.arena ~shared:true) in
+    {decoder;names;constants=Term.Ids.create 1024})
 
-(* Imported and earlier constants, decoded once, by ConstantInfo object. *)
-let constants : (int,Env.decl * D.safety) Hashtbl.t = Hashtbl.create 4096
-let constants_lock = Mutex.create ()
+let cache () = (Domain.DLS.get [@alert "-unsafe_multidomain"]) caches
+let here () = (cache ()).decoder
+let name_value n = Hashtbl.find_opt (cache ()).names n
 
 let decode_with decoder ci =
   let h = D.header () ci in
   (D.constant decoder h).decl,h.safety
 
 let decode_constant ci =
+  let {decoder;constants;_} = cache () in
   let k = Ir_objects.key ci in
-  match Mutex.protect constants_lock (fun () -> Hashtbl.find_opt constants k) with
+  match Term.Ids.find_opt constants k with
   | Some r -> r
   | None ->
-      let r = decode_with (here ()) ci in
-      Mutex.protect constants_lock (fun () -> Hashtbl.replace constants k r);
+      let r = decode_with decoder ci in
+      Term.Ids.add constants k r;
       r
 
 exception Kernel_error of value

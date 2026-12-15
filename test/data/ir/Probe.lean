@@ -1,6 +1,7 @@
 module
 public import Probe.Cadical
 public import Probe.Declarations
+public import Probe.KernelBench
 public import Probe.Primitive
 public import Probe.Region
 public import Probe.Words

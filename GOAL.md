@@ -219,7 +219,11 @@ against LeanOx's own `Init` and test the outputs with stock Lean.
    The bridge now checks unsafe and partial definitions, including
    mutual blocks, against Lean's two-phase visibility rules. The
    declaration probe exercises error order, exception payloads, large
-   names and isolation between environments. Unsafe inductive checks,
+   names and isolation between environments. Decoded constants and
+   names now belong to each domain. Eight independent chains of
+   declarations took .273 s median against .455 s with shared locks.
+   See FASTER.md for the memory cost and the frontend control.
+   Unsafe inductive checks,
    heartbeats and more precise exceptions inside terms remain open.
 2. ~~Lean's `importModules` on the runtime.~~ Done.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output

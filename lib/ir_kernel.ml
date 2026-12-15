@@ -7,7 +7,7 @@
    read in place from an .olean region and one the elaborator just built
    decode alike. The constants a declaration refers to are looked up in
    Lean's kernel environment when the checker first asks for one, and
-   decoded once per process, by object.
+   decoded once per domain, by object.
 
    Inductive types (Ir_inductive) and init_quot build the constants
    Lean's kernel generates. Ir_kernel_query handles the three
@@ -19,14 +19,20 @@ open Ir_kernel_env
 
 (* Primitive dependencies must match Lean's Init: the kernel's built-in
    arithmetic and strings are keyed by these names. *)
-let required_value = ref None and required_lock = Mutex.create ()
-let required () = Mutex.protect required_lock (fun () ->
-  match !required_value with
+let required_value = Atomic.make None
+let required_lock = Mutex.create ()
+
+let required () =
+  match Atomic.get required_value with
   | Some r -> r
-  | None ->
-      let reference = Primitive_source.load () in
-      let r = Primitive.required_from ~load:(fun () -> reference) Primitive.roots reference in
-      required_value := Some r; r)
+  | None -> Mutex.protect required_lock (fun () ->
+      match Atomic.get required_value with
+      | Some r -> r
+      | None ->
+          let reference = Primitive_source.load () in
+          let r = Primitive.required_from ~load:(fun () -> reference) Primitive.roots reference in
+          Atomic.set required_value (Some r);
+          r)
 
 (* Constants being added, as the kernel sees them: after everything in
    Lean's environment (line 0). A mutual block shares one line; the

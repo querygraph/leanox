@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Keep decoded constants and their names on the checking domain
+
+Ir_kernel_env now owns both caches and the term arena in one domain
+local key. This drops two global mutexes and the 65,536-domain lifetime
+limit. An atomic read serves the initialized primitive reference.
+Probe.KernelBench exercises independent environments with identical
+names. Its focused checks passed on one and eight domains.
+
+Against eaef0b7, seven pairs on eight domains gave .455 → .273 s
+median for dependent definitions and .227 → .196 s for independent
+ones. The first set cost about 4 MB more peak memory. FASTER.md
+records the setup, one-domain control and frontend measurements.
+The 47-module source build is running with this binary.
+
 ## 2026-12-15 · Check unsafe and partial definitions in the runtime
 
 slean fd5508989 prompted an audit of environment extensions. At
