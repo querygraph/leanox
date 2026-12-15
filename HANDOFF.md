@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-20 (later): lazy proofs chosen (user), designed and bounded
+
+The user chose lazy proofs (Gruszka's design) over a compact term layout
+(which would save 5-20%). Bound, design and steps are at the end of
+FASTER.md ("Lazy proofs, bounded and designed"): peak RSS Init 720 -> 350
+MB, Lean 1.78 -> 1.09 GB with proofs not decoded; theorem unfoldings are
+rare. Key decision: no branch in `node` (measured +5%); one reserved
+index space, store in the prefix, worker chunks above from an atomic
+counter. Start with step 1.
+
 ## 2026-12-20: .olean files mapped, unmapped per module after decoding
 
 State: branch checkpoint/simp-index, olean-mmap merged (1330ccc); make

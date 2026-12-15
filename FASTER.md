@@ -430,3 +430,29 @@ the lever is proofs decoded per worker and dropped after the theorem,
 not a smaller term. One shape that keeps a node read one read with no
 branch: the store in shared memory mapped at the start of each worker's
 own reservation, the worker's arena after it, one index space.
+
+**Lazy proofs, bounded and designed.** Measured on check -j 8 with
+theorem values not decoded (a probe, checks then fail): peak RSS Init 720
+-> 350 MB, Lean 1.78 -> 1.09 GB; load Init 0.28 -> 0.18 s, Lean 0.91 ->
+0.68 s. The kernel unfolds a theorem 835 times on Init, 2,013 on Lean, so
+decoding a proof on demand costs almost nothing beyond checking it, and
+decoding moves from the load into the parallel workers.
+
+How a worker's decoded terms are read: a branch in `node` (store below,
+arena above) costs 5% instructions and 4.5% cycles on Init (measured, not
+kept). Instead one index space with no branch: the store's term array is
+one reservation of address space covering every 32-bit term id (40 GB of
+address space; a 32 GB reservation with a few pages written stays at 3
+MB resident on this machine, untouched pages read as zero), the store in
+its prefix, and workers claim chunks of ids above it from one atomic
+counter (a free list when a session ends), writing only their own
+chunks. A node read stays `nodes.(5*t+k)`. No new limit: the id space is
+the existing 2^31-term one, shared.
+
+Steps: (1) the store in a reservation and the chunk allocator, no
+behaviour change, measured flat; (2) `S.Thm` holds a reference to its
+proof (module, object), decoded by the worker into its chunks when it
+checks or unfolds the theorem, with the mention checks (`dependencies`:
+line and safety) done there; levels, level lists and literals of proofs
+the same way; (3) a module's mapped parts released once its theorems are
+checked, mapped again for a later unfolding.
