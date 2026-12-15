@@ -69,13 +69,23 @@ let other msg = obj 12 [|Str msg|]
 (* Lean's kernel environment as a kernel Env: constants come from it
    when the checker asks, and a declaration of the given safety may not
    use less safe ones. *)
+(* A name the kernel introduces itself (String.ofList for a string
+   literal, Nat.succ for a numeral) may be in no expression decoded so
+   far; it is built from its components. *)
+let lean_name (ctx:context) name =
+  match name_value name with
+  | Some n -> n
+  | None ->
+      List.fold_left (fun n s -> ctx.call "Lean.Name.mkStr" [n;Str s])
+        unit (String.split_on_char '.' name)
+
 let env_of (ctx:context) kenv (safety:D.safety) block =
   let found = Hashtbl.create 64 in
   let find name =
     match Hashtbl.find_opt found name with
     | Some r -> r
     | None ->
-        let r = match name_value name with
+        let r = match Some (lean_name ctx name) with
           | None -> None
           | Some n ->
               match ctx.call "Lean.Kernel.Environment.find?" [kenv;n] with
