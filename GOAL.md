@@ -143,7 +143,13 @@ so kernel speed is a regression guard now, not the focus.
       in-place updates; closures, thunks, references, tasks), with the
       generic view `CompactedRegion.save` and sharing need.
    2. The interpreter and the runtime functions over `Lean_obj` (for code
-      the front end defines at run time), replacing `Ir_value`.
+      the front end defines at run time), replacing `Ir_value`. This is
+      where the speed is. The same compiled bench: interpreted 4.8 s;
+      compiled over `Ir_value` 3.5 s (1.36x); compiled over OxCaml values
+      0.36 s (13x). The whole front end compiled over `Ir_value`
+      (`ir_aot --values`, registered with `Ir_eval`) passes the front-end
+      test in 41.5 s against 46 s interpreted. Removing interpretation
+      is worth about 1.3x; the representation about 10x.
    3. Lean's own modules compiled ahead of time into the binary by
       `tools/ir_aot`; the interpreter only for code defined at run time.
       Measured on the front end (`runFrontend`, 11,660 functions, 16 MB

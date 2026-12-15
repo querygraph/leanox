@@ -118,6 +118,12 @@ type machine = {
 
 let machine ~fuel program = {program;fns=Hashtbl.create 1024;fuel}
 
+(* Functions compiled ahead of time (tools/ir_aot), by name, registered
+   before any program runs. A machine runs one in place of interpreting
+   its IR; a constant still comes from its initializer first. *)
+let compiled : (string,machine -> value list -> value) Hashtbl.t = Hashtbl.create 1
+let register name run = Hashtbl.replace compiled name run
+
 (* Each domain runs a program's tasks in a machine of its own, with no
    step budget, so the shared program stays immutable. *)
 let domain_machines : (program * machine) list ref Domain.DLS.key =
@@ -161,6 +167,30 @@ let write_scalar o off (t:Ir.ty) v =
 let construct (c:Ir.ctor) fields =
   if c.size = 0 && c.usize = 0 && c.ssize = 0 then of_int c.cidx
   else with_scalars c.cidx fields (Bytes.make (8*c.usize + c.ssize) '\000')
+
+(* The operations on values that compiled code shares with [run]. *)
+let the_obj where = function
+  | Obj o -> o | v -> fail "%s: expected a constructor, found a %s" where (kind v)
+let field i = function
+  | Packed p -> Region.field p i
+  | v -> (the_obj "proj" v).fields.(i)
+(* The scalar at byte OFF of an object, counting its object fields. *)
+let scalar off t = function
+  | Packed p ->
+      let n,_ = Region.shape p in
+      let b,start,len = Region.scalars p in
+      read_scalar b start len (off - 8*n) t
+  | v ->
+      let o = the_obj "sproj" v in
+      read_scalar o.scalars 0 (Bytes.length o.scalars) (off - 8*Array.length o.fields) t
+let set_scalar x off t v =
+  let o = the_obj "sset" x in
+  write_scalar o (off - 8*Array.length o.fields) t v
+let tag where = function
+  | Int n when Z.fits_int n -> Z.to_int n
+  | Obj o -> o.tag
+  | Packed p -> Region.tag p
+  | v -> fail "%s: case on a %s" where (kind v)
 
 let initialized_value p name =
   Mutex.protect p.values_lock (fun () -> Hashtbl.find_opt p.initialized name)
@@ -290,6 +320,11 @@ let rec invoke m f (args:value list) =
        | _ when Iarray.length d.params = 0 && initialized_value m.program f.name <> None ->
            let v = Option.get (initialized_value m.program f.name) in
            f.state <- Constant v; v
+       | _ when Hashtbl.mem compiled f.name ->
+           let run = Hashtbl.find compiled f.name in
+           if Iarray.length d.params = 0 then begin
+             let v = run m [] in f.state <- Constant v; v
+           end else (f.state <- Extern (run m); run m args)
        | Some body when Iarray.length d.params = 0 ->
            (match resolve m d body with
             | Code c ->
@@ -360,25 +395,15 @@ and run m f frame params code args =
   let values ys =
     let rec loop i acc = if i < 0 then acc else loop (i-1) (arg ys.(i) :: acc) in
     loop (Array.length ys - 1) [] in
-  let the_obj x = match vars.(x) with
-    | Obj o -> o | v -> fail "%s: expected a constructor, found a %s" f.name (kind v) in
+  let the_obj x = the_obj f.name vars.(x) in
   let expr = function
     | Value v -> v
     | Call (g,ys) -> invoke m g (values ys)
     | Partial (g,arity,ys) -> closure (Named g.name) arity (values ys)
     | Apply (x,ys) -> apply m vars.(x) (values ys)
     | Make (c,ys) -> construct c (Array.map arg ys)
-    | Field (i,x) -> (match vars.(x) with
-        | Packed p -> Region.field p i
-        | _ -> (the_obj x).fields.(i))
-    | Scalar (off,t,x) -> (match vars.(x) with
-        | Packed p ->
-            let n,_ = Region.shape p in
-            let b,start,len = Region.scalars p in
-            read_scalar b start len (off - 8*n) t
-        | _ ->
-            let o = the_obj x in
-            read_scalar o.scalars 0 (Bytes.length o.scalars) (off - 8*Array.length o.fields) t)
+    | Field (i,x) -> field i vars.(x)
+    | Scalar (off,t,x) -> scalar off t vars.(x)
     | Copy x -> vars.(x) in
   let rec body b = match b with
     (* Clearing a dead slot is not a step of the program. *)
@@ -395,15 +420,9 @@ and run m f frame params code args =
         body j.body
     | Set (x,i,y,k) -> (the_obj x).fields.(i) <- arg y; body k
     | SetTag (x,c,k) -> (the_obj x).tag <- c; body k
-    | SSet (x,off,t,y,k) ->
-        let o = the_obj x in
-        write_scalar o (off - 8*Array.length o.fields) t vars.(y); body k
+    | SSet (x,off,t,y,k) -> set_scalar vars.(x) off t vars.(y); body k
     | Case (x,tags,bodies,default) ->
-        let tag = match vars.(x) with
-          | Int n when Z.fits_int n -> Z.to_int n
-          | Obj o -> o.tag
-          | Packed p -> Region.tag p
-          | v -> fail "%s: case on a %s" f.name (kind v) in
+        let tag = tag f.name vars.(x) in
         let rec choose i =
           if i = Array.length tags then
             (match default with Some k -> k | None -> fail "%s: missing IR branch" f.name)
