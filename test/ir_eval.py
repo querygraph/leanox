@@ -4,6 +4,7 @@ Lake builds test/data/ir/Probe.lean. Standard Lean evaluates each entry
 point at several arguments. The evaluator then runs the same calls from
 the IR companions of the probe and of the installed library, on one
 domain and on several, and must print the same bytes."""
+from difflib import unified_diff
 from pathlib import Path
 from subprocess import run
 import os
@@ -45,7 +46,10 @@ with TemporaryDirectory() as tmp:
         result = run([runner, '-j', jobs, '-I', built, '-I', installed, '--calls', listing],
                      text=True, capture_output=True, timeout=600)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert result.stdout == expected, result.stdout
+        if result.stdout != expected:
+            raise AssertionError(''.join(unified_diff(
+                expected.splitlines(keepends=True), result.stdout.splitlines(keepends=True),
+                fromfile='Lean', tofile=f'LeanOx (-j {jobs})')))
 
     # A step budget bounds each call, and a failure names the call's problem.
     result = run([runner, '-I', built, '-I', installed, '--fuel', '50', 'hashing', '64'],

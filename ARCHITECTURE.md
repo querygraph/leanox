@@ -803,13 +803,16 @@ other domain runs, so an `IO.Ref` made by an initializer is one object
 everywhere. Lean's `Lean.Environment` imports 804 modules with 106
 initialized values, initialized in 14 ms.
 
-[Ir_async](lib/ir_async.ml) is Lean's event loop (`Std.Internal.UV`,
-libuv in Lean's runtime): one domain waits in `select` on watched
-descriptors and a wake pipe, with the nearest alarm as timeout. Its
-callbacks only resolve promises, so Lean code never runs on the loop; it
-waits for those promises on the task pool. Timers are built on alarms;
-TCP sockets are nonblocking descriptors whose waiting operations each
-register a one-shot watcher that resolves the operation's promise.
+[Ir_async](lib/ir_async.ml) implements Lean's event loop
+(`Std.Internal.UV`). One domain waits in `select` on watched descriptors
+and a wake pipe, with the nearest alarm as timeout. Its callbacks only
+resolve promises. Lean code waits for those promises on the task pool.
+The loop removes due alarms under its own lock and runs the callbacks
+after releasing it. A timer callback checks its alarm key under the
+timer lock before resolving a promise or rearming the timer. Resetting,
+stopping or restarting the timer can invalidate a queued callback.
+TCP sockets use nonblocking descriptors. Each waiting operation registers
+a one-shot watcher that resolves its promise.
 Lean's reference counts resolve a dropped promise to `none` as soon as
 its last holder lets go, and Lean's front end depends on it. Here the
 collector tells: `Ir_task` holds unresolved promises weakly, and when

@@ -79,9 +79,10 @@ Rust review through slean 1066636f3 and Gruszka 3e395ad, component
 measurements, cold starts and memory.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx 79985fc took
-2.358 s median and slean 1066636f3 took 3.337 s. With its mapped
-store LeanOx took 1.470 s. Gruszka 3e395ad checked packed Arena exports
+the installed Lean modules with proofs deferred, the combined LeanOx
+build took 2.306 s median and slean fe9fbfbba took 3.214 s. An earlier
+LeanOx build (79985fc) took 1.470 s with its mapped store.
+Gruszka 3e395ad checked packed Arena exports
 in .529 s on Init and .887 s on Std. The inputs and declaration counts
 differ. See FASTER.md for timings, counts and the prefix experiments.
 The open-term inference cache now returns the environment and type
@@ -132,8 +133,11 @@ source builds and Lean replays its 12 declarations, including
   `checkWithKernel`), `Kernel.whnf` and `Kernel.isDefEq`. The IR oracle
   compares dependent binders, local contexts and expression metadata
   with Lean. A second Rust review through slean fe9fbfbba identified
-  the metadata gap. The front-end
-  fixture checks and reduces a polymorphic call under a local declaration.
+  the metadata gap. The front-end fixture checks and reduces a
+  polymorphic call under a local declaration.
+- Timer callbacks now check the active alarm key before changing a
+  promise or scheduling another tick. A deterministic test covers
+  callbacks queued before reset, cancellation and stop.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,

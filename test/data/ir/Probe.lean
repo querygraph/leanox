@@ -500,7 +500,8 @@ public def timers (n : Nat) : IO String := do
   let s ← stopped.next
   stopped.stop
   let s2 ← stopped.next
-  let canceled ← Timer.mk ms false
+  -- Leave time to cancel even when the interpreter is preempted.
+  let canceled ← Timer.mk (ms * 5) false
   let c ← canceled.next
   canceled.cancel
   let c2 ← canceled.next

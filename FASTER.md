@@ -1371,3 +1371,34 @@ LeanOx uses Zarith, garbage-collected values and separate off-heap
 arrays. Measure live digits and peak memory on a large arithmetic
 workload before adopting any per-session budget changes. A C allocator
 trim would also be platform-specific.
+
+slean f6ed97254 uses a saved digest to revalidate copied archives
+whose inode or change time differs. In LeanOx the store's own location
+is already independent of its validation. The file stamps belong to
+the executable and the original module parts. Copying only a store
+does not change those stamps. Moving the toolchain would change
+resolution paths as well. Retain the current checks unless profiling
+copied toolchains gives a reason to change them.
+
+slean e2d5732d2 records initializers that must run again because their
+results contain external objects. This matters for any future LeanOx
+import image. A mutex and its aliases must all refer to the new mutex
+after a restore. The existing front-end initializer and promise tests
+should run on both a fresh import and a restored one in that experiment.
+
+### Direct loads after the second sync
+
+Final build including the timer fix, slean fe9fbfbba, same M1 Max,
+seven alternating pairs after a warm-up. Elapsed time from launch
+through exit, eight workers, `LEANOX_CACHE=off` and `--cold-proofs`.
+All processes succeeded. The test suites finished before this series.
+
+| Root | LeanOx minimum / median s | slean minimum / median s | LeanOx / slean declarations |
+| --- | ---: | ---: | ---: |
+| Init | .8758 / .8956 | 1.2983 / 1.3216 | 66,150 / 64,714 |
+| Std | 1.4744 / 1.5174 | 2.1382 / 2.1864 | 111,901 / 109,203 |
+| Lean | 2.2426 / 2.3055 | 3.1433 / 3.2135 | 212,552 / 204,450 |
+
+These are whole commands on the same installed module roots. Different
+reported declaration counts and loader costs limit what we can infer
+about the relative speed of the kernels in isolation.

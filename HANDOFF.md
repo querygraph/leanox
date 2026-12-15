@@ -1,5 +1,27 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Invalidate queued timer callbacks
+
+An IR comparison differed once on a canceled one-shot promise. That
+observation alone could mean the timer had expired already. Reviewing
+the loop exposed a distinct reproducible race. Once the loop took an
+alarm out of its queue, disarming it could no longer prevent its
+callback from acting on the replacement promise or rearming a stopped
+repeating timer. A callback now verifies its alarm key under the timer
+lock before touching current state.
+
+The deterministic test removes the callback from the queue and then
+resets, cancels and restarts, or stops the timer before invoking it.
+It failed on the old code and passed ten consecutive runs with the
+fix. The comparison against Lean leaves a wider cancellation window
+and prints a unified diff on failure.
+
+Release `@runtest` and `@oracle` passed on the combined build. Both
+Arena paths passed all 273 pinned exports again with three workers
+per run. All verdicts matched, including the 30 marked either. The
+two Arena runs overlapped the tests and are for correctness only.
+FASTER.md also records the second Rust sync and comparison.
+
 ## 2026-12-15 · Preserve expression metadata in kernel query answers
 
 A second pull moved slean from 1066636f3 to fe9fbfbba while Gruszka

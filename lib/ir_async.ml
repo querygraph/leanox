@@ -66,13 +66,13 @@ let start () =
         ignore ((Domain.spawn [@alert "-do_not_spawn_domains"]) (run_loop r))
       end)
 
-(* Run f once, [ms] milliseconds from now; the key cancels it. *)
+(* Give the callback the same key the caller uses to disarm it. *)
 let at ms f =
   start ();
   let key = Mutex.protect lock (fun () ->
     incr sequence;
     let key = (Ir_os.mono_nanos () + ms * 1_000_000,!sequence) in
-    alarms := Alarms.add key f !alarms; key) in
+    alarms := Alarms.add key (fun () -> f key) !alarms; key) in
   poke (); key
 let disarm key = Mutex.protect lock (fun () -> alarms := Alarms.remove key !alarms)
 
@@ -91,14 +91,17 @@ type foreign += Timer of timer
 let timers = Mutex.create ()
 let resolved = Ir_task.(fun p -> fill p.result (Done (of_option (Some unit))))
 
-let rec arm t =
-  t.alarm <- Some (at t.ms (fun () -> fire t))
-and fire t =
+let rec arm t = t.alarm <- Some (at t.ms (fire t))
+and fire t key =
   let p = Mutex.protect timers (fun () ->
-    t.alarm <- None;
-    let p = t.promise in
-    if t.repeating then arm t else t.phase <- Finished;
-    p) in
+    (* The loop removes due alarms before running their callbacks. A
+       reset, cancellation or stop in between invalidates this key. *)
+    match t.alarm with
+    | Some current when current = key ->
+        t.alarm <- None;
+        if t.repeating then arm t else t.phase <- Finished;
+        t.promise
+    | _ -> None) in
   Option.iter resolved p
 
 let stop_alarm t = Option.iter disarm t.alarm; t.alarm <- None
@@ -113,7 +116,7 @@ let next t =
     | Initial,true,_ ->
         t.phase <- Running;
         let p = fresh () in
-        ignore (at 0 (fun () -> resolved p));
+        ignore (at 0 (fun _ -> resolved p));
         arm t; p
     | Running,true,Some p when Ir_task.pending p.result -> p
     | Running,_,None | Running,true,_ -> fresh ()

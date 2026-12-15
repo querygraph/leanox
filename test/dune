@@ -335,3 +335,8 @@
  (name memo_cache_test)
  (modules memo_cache_test)
  (libraries leanox))
+
+(test
+ (name timer_test)
+ (modules timer_test)
+ (libraries leanox))
