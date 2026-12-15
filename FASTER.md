@@ -309,3 +309,13 @@ evaluated at its arguments), so evaluation's gap is likely the same
 environments seen from `eval`: `extend` per call and `lookup` per
 variable. Next: environments as hash-consed cons cells, bounded first by
 counting pushes, lookups and their depths on Init.
+
+**Environment counts on Init** (one worker): 10.1 M pushes that make a
+new environment copy 33.2 M values (3.3 each); 1.13 M frames copy 8.8 M;
+52.3 M variable lookups by index: 0: 7.2 M, 1: 7.6 M, 2-3: 12.8 M, 4-7:
+11.5 M, 8-15: 7.6 M, 16-31: 4.4 M, 32 and up: 1.3 M. A plain linked list
+would walk about 340 M steps where we read once: about 0.34 s if each
+step hits the cache, against 1.06 s spent on environments now. So a list
+environment pays only if a push becomes one record and frames mostly
+disappear, and lookups stay short by trimming closures to their support
+(Gruszka's design). Run length 4 and 16 measured slower than 8.
