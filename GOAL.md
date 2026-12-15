@@ -88,8 +88,14 @@ so kernel speed is a regression guard now, not the focus.
   in Lean. The evaluator is the speed target once coverage is there.
   Elaboration runs on about 1.4 cores; the critical path is interpretation
   (21.5 million calls for the fixture). Frames by lexical depth made it
-  12% faster with 40% less memory; per-call argument lists and C calls
-  for frame allocation come next.
+  12% faster with 40% less memory. Measured and not kept: a callee
+  frame written by the caller (1%), passing runtime-call arguments
+  unstripped (0%). The rest is spread over dispatching each step (~27%),
+  the collector (~20%) and C calls in the runtime (~15%), with scalars
+  as Zarith integers. Closing a 7x gap to compiled Lean takes a
+  structural change, not tuning: compiling Lean's IR to OxCaml ahead of
+  time (one code generator for every module, as Lean compiles its IR to
+  C), with unboxed scalars, is the candidate to bound next.
 
 ## Next milestone
 
