@@ -589,13 +589,6 @@ let[@inline] push w env v =
     end
   end
 
-(* The environment with the values in stack slots first to stop-1
-   added, the last one innermost. *)
-let extend w env first stop =
-  let env = ref env in
-  for i = first to stop - 1 do env := push w !env (Ints.get w.stack i) done;
-  !env
-
 (* The key inference results are kept under: the universe scope, for a
    term that mentions universe parameters, and the mode, since what is
    allowed differs between safe, partial and unsafe declarations. *)
@@ -608,6 +601,31 @@ let dummy w =
     let d = intern w vdummy 0 0 0 false in
     Ints.set w.regs 30 (d + 1); d
   end
+
+(* The environment binder body [body] is evaluated in, with the values
+   in stack slots first to stop-1 bound to its innermost variables, the
+   last one innermost, over [env]. Only what the body reads is bound: a
+   variable it never reads gets the placeholder, so environments that
+   differ only there are one, and a body that reads nothing of [env]
+   starts from the empty environment with only the variables it can
+   read (none at all for a closed body). *)
+let bind w env body first stop =
+  let range = Ints.get w.nodes (5*body) lsr S.range_shift
+  and support = Ints.get w.nodes (5*body+4) in
+  let n = stop - first in
+  let e = ref (if range <= n then 0 else env) in
+  for i = (if range <= n then stop - range else first) to stop - 1 do
+    let ix = stop - 1 - i in
+    e := push w !e (if ix < 30 && support land (1 lsl ix) = 0 then dummy w else Ints.get w.stack i)
+  done;
+  !e
+
+(* The same for one value. *)
+let bind1 w env body x =
+  let range = Ints.get w.nodes (5*body) lsr S.range_shift in
+  if range = 0 then 0
+  else push w (if range = 1 then 0 else env)
+      (if Ints.get w.nodes (5*body+4) land 1 = 0 then dummy w else x)
 
 (* The environment a term actually reads: one frame as long as its
    loose range, with a placeholder in every slot the support mask leaves
@@ -644,6 +662,21 @@ let rec wide_support w t =
     end
   end
 
+(* The frame of [range] values a term with this support reads, in [env]
+   extended by the values in stack slots first to stop-1 (the last one
+   innermost), with the placeholder in every slot it does not read. *)
+let frame_of w env first stop range support =
+  slot_room w range;
+  let at = get_nslots w and n = stop - first in
+  let hole = dummy w in
+  for i = 0 to range - 1 do
+    Ints.set w.slots (at + range - 1 - i)
+      (if support land (1 lsl i) = 0 then hole
+       else if i < n then Ints.get w.stack (stop - 1 - i) else lookup w env (i - n))
+  done;
+  set_nslots w (at + range);
+  frame_at w range
+
 (* Trimming past 30 variables, as below with the wide support; past 60
    the environment is kept whole. *)
 let wide_trim w env range t =
@@ -652,14 +685,7 @@ let wide_trim w env range t =
     if support land wide_beyond <> 0 then env else begin
       let m = Memo_cache.find w.trims env (64 + range) t in
       if m >= 0 then m else begin
-        slot_room w range;
-        let at = (get_nslots w) in
-        let hole = dummy w in
-        for i = 0 to range - 1 do
-          Ints.set w.slots (at + range - 1 - i) (if support land (1 lsl i) <> 0 then lookup w env i else hole)
-        done;
-        set_nslots w (at + range);
-        let r = frame_at w range in
+        let r = frame_of w env 0 0 range support in
         Memo_cache.add w.trims env (64 + range) t r; r
       end
     end
@@ -676,14 +702,7 @@ let trim w env t =
       let tp = Memo_cache.slot w.trims env range support in
       let m = Memo_cache.find_at w.trims tp env range support in
       if m >= 0 then m else begin
-        slot_room w range;
-        let at = (get_nslots w) in
-        let hole = dummy w in
-        for i = 0 to range - 1 do
-          Ints.set w.slots (at + range - 1 - i) (if support land (1 lsl i) <> 0 then lookup w env i else hole)
-        done;
-        set_nslots w (at + range);
-        let r = frame_at w range in
+        let r = frame_of w env 0 0 range support in
         Memo_cache.add_at w.trims tp env range support r; r
       end
     end
@@ -897,19 +916,21 @@ and eval_node w t h k env sub =
       set_sp w (base); r
     end else if k = S.let_ then begin
       let v = eval w (node w t 2) env sub in
-      eval w (node w t 3) (push w env v) sub
+      eval w (node w t 3) (bind1 w env (node w t 3) v) sub
     end else proj w (node w t 1) (node w t 2) (eval w (node w t 3) env sub)
   end
 
 and apply w f x =
-  if tag w f = vlam then begin
-    tick w;
-    eval w (node w (va w f) 2) (push w (vb w f) x) (vc w f)
-  end else mk_app w f x
+  let base = reserve w 1 in
+  w.stack.%(base) <- x;
+  let r = apply_from w f base (base+1) in
+  set_sp w (base); r
 
 (* Apply to the arguments in stack slots first to stop-1. A run of
-   lambdas takes its arguments with one environment push each and no
-   closure in between. *)
+   lambdas takes its arguments with no closure in between, and its body
+   reads them from the slots (eval_at): beta makes no environment. A
+   recursor rule's right side, a definition's body and a matcher's
+   minor premise are all applied this way. *)
 and apply_from w f first stop =
   if first >= stop then f
   else if tag w f <> vlam then mk_apps w f first stop
@@ -918,8 +939,43 @@ and apply_from w f first stop =
     let sub = vc w f in
     let body = ref (node w (va w f) 2) and i = ref (first + 1) in
     while !i < stop && node w !body 0 land 15 = S.lam do body := node w !body 2; incr i done;
-    apply_from w (eval w !body (extend w (vb w f) first !i) sub) !i stop
+    apply_from w (eval_at w !body (vb w f) first !i sub) !i stop
   end
+
+(* A term in [env] extended by the values in stack slots first to
+   stop-1, the last one innermost, evaluated without making that
+   environment where it is not needed: a variable is one read of the
+   slots or of env, a closed term needs no environment, an application
+   evaluates its spine the same way, and a binder's closure gets its
+   frame straight from the slots. Only a let or a binder over more than
+   thirty variables is evaluated in the environment, made by bind. *)
+and eval_at w t env first stop sub =
+  let h = node w t 0 in
+  let k = h land 15 in
+  if k = S.bound then begin
+    let i = node w t 1 and n = stop - first in
+    if i < n then w.stack.%(stop - 1 - i) else lookup w env (i - n)
+  end
+  else if h lsr S.range_shift = 0 then eval w t 0 sub
+  else if k = S.app then begin
+    count w evals; count w eval_misses;
+    let n = node w t 3 in
+    let base = reserve w n in
+    let u = ref t in
+    for i = n - 1 downto 0 do
+      let x = eval_at w (node w !u 2) env first stop sub in
+      w.stack.%(base+i) <- x; u := node w !u 1
+    done;
+    let r = apply_from w (eval_at w !u env first stop sub) base (base + n) in
+    set_sp w (base); r
+  end
+  else if (k = S.lam || k = S.pi) && h lsr S.range_shift <= 30 then begin
+    count w evals;
+    let frame = frame_of w env first stop (h lsr S.range_shift) (node w t 4) in
+    closure w (if k = S.lam then vlam else vpi) t frame (sub land (- ((h lsr 4) land 1)))
+  end
+  else if k = S.proj then proj w (node w t 1) (node w t 2) (eval_at w (node w t 3) env first stop sub)
+  else eval w t (bind w env t first stop) sub
 
 (* Apply a function to the arguments of an application. *)
 let apply_spine w f v =
@@ -1113,21 +1169,21 @@ and matcher w v n (m : S.matcher) =
       | S.Rec r ->
           let base = spread w v in
           let stop = get_sp w in
-          let env = extend w 0 base (base + m.arity) in
           let sub = sub_of w n (vb w (head w v)) in
+          let at t = eval_at w t 0 base (base + m.arity) sub in
           let major = r.params + 1 + r.indices in
           let fire i field =
             let nf = r.rules.(i).S.fields and extra = Array.length m.args - c.arity
             and rest = stop - base - m.arity in
-            let minor = eval w m.args.(major + 1 + i) env sub in
+            let minor = at m.args.(major + 1 + i) in
             let start = reserve w (nf + extra + rest) in
             for j = 0 to nf - 1 do let x = field j in w.stack.%(start+j) <- x done;
             for j = 0 to extra - 1 do
-              let x = eval w m.args.(c.arity + j) env sub in w.stack.%(start+nf+j) <- x done;
+              let x = at m.args.(c.arity + j) in w.stack.%(start+nf+j) <- x done;
             Ints.blit w.stack (base + m.arity) w.stack (start + nf + extra) rest;
             apply_from w minor start (start + nf + extra + rest) in
           let result =
-            with_rule w c.recursor r.params r.indices r.k r.rules r.major (eval w m.args.(major) env sub) fire in
+            with_rule w c.recursor r.params r.indices r.k r.rules r.major (at m.args.(major)) fire in
           set_sp w base; result
       | _ -> -1
     end
@@ -1226,7 +1282,8 @@ and is_prop w ty = level_is_zero w (ensure_sort w (type_of w ty))
 (* The codomain of a function type at an argument. The type of a
    lambda has no codomain term: it is the type of the body. *)
 and pi_apply w p x =
-  let t = va w p and env = push w (vb w p) x in
+  let t = va w p in
+  let env = bind1 w (vb w p) (node w t 2) x in
   if tag w p = vpi then eval w (node w t 2) env (vc w p)
   else begin
     let body = node w t 2 in
@@ -1273,8 +1330,7 @@ and apply_type w ty v i =
     if tag w p = vpit then apply_type w (pi_apply w p (arg w v i)) v (i+1)
     else begin
       let body = node w (va w p) 2 in
-      let x = if node w body 4 land 1 <> 0 then arg w v i else dummy w in
-      apply_chain w body (push w (vb w p) x) (vc w p) v (i+1)
+      apply_chain w body (bind1 w (vb w p) body (arg w v i)) (vc w p) v (i+1)
     end
   end
 
@@ -1282,8 +1338,7 @@ and apply_chain w t env sub v i =
   if i = vc w v then eval w t env sub
   else if node w t 0 land 15 = S.pi then begin
     let body = node w t 2 in
-    let x = if node w body 4 land 1 <> 0 then arg w v i else dummy w in
-    apply_chain w body (push w env x) sub v (i+1)
+    apply_chain w body (bind1 w env body (arg w v i)) sub v (i+1)
   end else apply_type w (eval w t env sub) v i
 
 and proj_type w s i x tx check =
@@ -1377,8 +1432,8 @@ and binding w a b =
           let tb = node w !tt 2 and sb = node w !st 2 in
           let tr = node w tb 4 land 1 <> 0 and sr = node w sb 4 land 1 <> 0 in
           let x = if tr || sr then open_local w ds else dummy w in
-          te := push w !te (if tr then x else dummy w);
-          se := push w !se (if sr then x else dummy w);
+          te := bind1 w !te tb x;
+          se := bind1 w !se sb x;
           if node w tb 0 land 15 = kind && node w sb 0 land 15 = kind then begin tt := tb; st := sb end
           else begin
             t := eval w tb !te tsub; s := eval w sb !se ssub; walking := false
@@ -1707,20 +1762,20 @@ let rec infer w t env =
         let env = trim w env t in
         ignore (ensure_sort w (infer w (node w t 1) env));
         let x = open_local w (eval w (node w t 1) env 0) in
-        ignore (infer w (node w t 2) (push w env x));
+        ignore (infer w (node w t 2) (bind1 w env (node w t 2) x));
         close_local w x;
         closure w vpit t env 0
       end else if k = S.pi then begin
         let u = ensure_sort w (infer w (node w t 1) env) in
         let x = open_local w (eval w (node w t 1) env 0) in
-        let v = ensure_sort w (infer w (node w t 2) (push w env x)) in
+        let v = ensure_sort w (infer w (node w t 2) (bind1 w env (node w t 2) x)) in
         close_local w x;
         mk_sort w (limax w u v)
       end else if k = S.let_ then begin
         ignore (ensure_sort w (infer w (node w t 1) env));
         let tv = infer w (node w t 2) env in
         if not (defeq w tv (eval w (node w t 1) env 0)) then fail "type mismatch in a let";
-        infer w (node w t 3) (push w env (eval w (node w t 2) env 0))
+        infer w (node w t 3) (bind1 w env (node w t 3) (eval w (node w t 2) env 0))
       end else if k = S.sort then begin
         validate w (node w t 1);
         mk_sort w (lsucc w (sub_level w (node w t 1) 0))
@@ -1767,9 +1822,9 @@ and check_lam w t env want =
       if not (defeq w d !wd) then ok := false
       else begin
         let x = open_local w d in
-        env := push w !env x;
+        env := bind1 w !env (node w !t 2) x;
         let wbody = node w !wt 2 in
-        wenv := push w !wenv (if node w wbody 4 land 1 <> 0 then x else dummy w);
+        wenv := bind1 w !wenv wbody x;
         t := node w !t 2;
         if node w wbody 0 land 15 = S.pi && node w !t 0 land 15 = S.lam then begin
           wt := wbody; wd := eval w (node w wbody 1) !wenv ws
@@ -1794,21 +1849,27 @@ and check_args w ty env i stop =
       check_args w (pi_apply w p (eval w x env 0)) env (i+1) stop
     end else begin
       let body = node w (va w p) 2 in
-      let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
-      check_chain w body (push w (vb w p) v) (vc w p) env (i+1) stop
+      let vals = reserve w (stop - i) in
+      w.stack.%(vals) <- (if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w);
+      let r = check_chain w body (vb w p) (vc w p) env vals (vals + 1) (i+1) stop in
+      set_sp w vals; r
     end
   end
 
-and check_chain w t tenv sub env i stop =
-  if i = stop then eval w t tenv sub
+(* The rest of a Pi chain, the term [t] in [tenv] extended by the
+   arguments' values in stack slots vals to top-1, against the argument
+   terms in slots i to stop-1. Its domains and codomain are evaluated by
+   eval_at, so no environment is made an argument. *)
+and check_chain w t tenv sub env vals top i stop =
+  if i = stop then eval_at w t tenv vals top sub
   else if node w t 0 land 15 = S.pi then begin
     let x = w.stack.%(i) in
-    if not (check_arg w x env (eval w (node w t 1) tenv sub)) then
+    if not (check_arg w x env (eval_at w (node w t 1) tenv vals top sub)) then
       fail "type mismatch in an application";
     let body = node w t 2 in
-    let v = if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w in
-    check_chain w body (push w tenv v) sub env (i+1) stop
-  end else check_args w (eval w t tenv sub) env i stop
+    w.stack.%(top) <- (if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w);
+    check_chain w body tenv sub env vals (top + 1) (i+1) stop
+  end else check_args w (eval_at w t tenv vals top sub) env i stop
 
 and validate w l =
   if l <> 0 then begin

@@ -1,5 +1,34 @@
 # LeanOx development handoff
 
+## 2026-12-15: beta without environments (branch fewer-envs)
+
+State: branch fewer-envs off checkpoint/simp-index (7237f14), not
+merged; dune runtest passes; Init (66150) and Lean (212552) check with
+0 errors (LEANOX_CACHE=off).
+
+- Counted where Init's 8.26 M environments came from (table in
+  FASTER.md, last section): checking application spines 2.85 M new,
+  beta 2.6 M, the matcher's argument environment 0.9 M, binders 1.1 M,
+  trims 0.8 M. Only 18% of beta's arguments are unread, and Gruszka's
+  ARG_SKIP alone (`bind`/`bind1`: placeholder for an unread variable,
+  empty environment below a body that reads nothing of it) gave 3.4%
+  fewer environments and no speed. Kept as `bind1` on the binder side.
+- Built `eval_at`: a term in an environment extended by stack slots,
+  evaluated without making it (variables read from the slots, closed
+  terms in the empty environment, spines the same way, closures' frames
+  straight from the slots via `frame_of`, shared with `trim`). Every
+  beta (`apply_from`; `apply` is `apply_from` on one slot), the
+  matcher's arguments and `check_chain` use it; `extend` is gone.
+  Environments Init 8.26 -> 2.03 M, Lean 16.2 -> 5.6 M.
+- Init cycles min -8% / median -12%, instructions -1.1%; Lean cycles
+  -4.5% / -4.8% but instructions +5.8% (`check_chain` domains are
+  evaluated again: `eval_at` results are not cached); check -j 8 Init
+  1.15 -> 0.99 s, Lean 2.93 -> 2.66 s; Lean -j 8 RSS 1.33 -> 1.21 GB.
+  Binding lazily at the first compound domain cut Lean instructions but
+  was slower: environments cost more than the instructions.
+- Next: cache `eval_at` results by term and the slot values read (no
+  environment), and count the 2.03 M environments left.
+
 ## 2026-12-15: environments as runs (branch list-envs)
 
 State: branch list-envs off checkpoint/simp-index (c024b1e), not merged;

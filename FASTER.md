@@ -660,3 +660,74 @@ representation, which is now the same; what remains is how many
 environments are made and read (Gruszka skips pushing arguments a body
 never reads, `ARG_SKIP`, and applies first-order recursor rules without
 an environment).
+
+**Fewer environments: beta without one** (branch fewer-envs). Where
+Init's environments came from (one worker, `LEANOX_STATS`, counted by
+the caller of `push`; branch point 7237f14):
+
+| site | pushes | new |
+| --- | --: | --: |
+| checking an application's Pi chain (`check_chain`) | 10.87 M | 2.85 M |
+| beta: definition unfolded (`unfold`) | 3.73 M | 1.00 M |
+| beta: lambda applied in a term (`eval_node`) | 1.63 M | 0.82 M |
+| matcher's environment of its arguments | 1.58 M | 0.90 M |
+| `check_lam` (both chains) | 1.60 M | 0.54 M |
+| beta: matcher minor / casesOn minor / recursor rule | 0.42 / 0.20 / 0.58 M | 0.31 / 0.14 / 0.14 M |
+| beta: other (`apply_spine` of a projection, quotients) | 0.30 M | 0.19 M |
+| `infer` binders, comparing binders, `apply_type`, `pi_apply`, `let` | 1.58 M | 0.55 M |
+| trims (closures in `eval`, `infer`, `check_lam`) | 2.95 M | 2.05 M misses, 0.80 M new frames |
+
+Beta (`apply_from`, 2.89 M calls) pushed 6.86 M arguments; 1.21 M
+(18%) were never read by the body (support bit clear), and in 1.49 M
+calls the body read nothing of the closure's environment. 2.05 M of the
+2.89 M bodies are first order (variables, constants, applications,
+projections), the recursor rules nearly all (114 K of 116 K).
+
+Gruszka's ARG_SKIP alone (`bind`: an unread argument gets the
+placeholder, a body that reads nothing below starts from the empty
+environment, a closed body gets none) moved little: environments 8.26 M
+-> 7.98 M, `tools/ab.sh Init 5` cycles min 16.06 -> 16.66 G, median
+16.92 -> 17.03 G, instructions -0.6%. Skipping is not where the
+environments are.
+
+What was built instead, generalizing Gruszka's first-order rules:
+`eval_at t env first stop sub` evaluates a term in an environment
+extended by stack slots without making it: a variable is one read of
+the slots or of env, a closed term is `eval` in the empty environment,
+an application evaluates its spine the same way and applies, a binder's
+closure gets its frame straight from the slots (`frame_of`, shared with
+`trim`); only a `let` or a binder over thirty variables makes the
+environment (`bind`). Used by `apply_from` (so every beta: definitions,
+recursor rules, cases and matcher minors, lambdas in terms; `apply` is
+`apply_from` on one slot), by the matcher for its arguments, and by
+`check_chain`, which keeps the arguments' values in slots. Nothing new
+is remembered: an `eval_at` application is not in the evaluation cache
+(it has no environment to key it by), which is where the extra
+instructions on Lean come from. Environments on Init 8.26 M -> 2.03 M,
+on Lean 16.24 M -> 5.56 M.
+
+Steps, `tools/ab.sh Init 5` cycles min / median, interleaved, load 5-9:
+beta by `eval_at` 15.37 / 16.34 -> 14.80 / 15.08 G; plus the matcher
+14.77 / 15.08 -> 12.87 / 14.88 G; plus `check_chain` 13.24 / 13.87 ->
+12.92 / 13.21 G. `check_chain` costs instructions on Lean (95.1 ->
+100.2 G: its domains are evaluated again instead of found in the cache)
+and is neutral to -3% in cycles there (7 runs each, mixed). Binding the
+values lazily, at the first domain that is neither a variable nor
+closed, brought Lean back to 97.8 G instructions but was slower in
+cycles (34.50 against 33.42 G): making environments, not instructions,
+is the cost. Final, against 7237f14 (LEANOX_CACHE=off):
+
+| | before | after |
+| --- | --- | --- |
+| Init `ab.sh` 5: cycles min / median | 15.57 / 16.57 G | 14.33 / 14.54 G (-8.0% / -12%) |
+| Init instructions | 42.78 G | 42.31 G (-1.1%) |
+| Lean `ab.sh` 3: cycles min / median | 35.63 / 35.83 G | 34.03 / 34.10 G (-4.5% / -4.8%) |
+| Lean instructions | 94.58 G | 100.05 G (+5.8%) |
+| Init `check -j 8` wall, min of 3 | 1.15 s | 0.99 s |
+| Lean `check -j 8` wall, min of 3 | 2.93 s | 2.66 s |
+| Lean `-j 8` peak RSS | 1.32-1.33 GB | 1.21 GB |
+
+Open: the Lean instructions. An `eval_at` result could be remembered
+under a key made of the term and the slot values it reads, without an
+environment; and what is left (Init 2.03 M: trims, binders that open a
+free variable) is the next count to take.
