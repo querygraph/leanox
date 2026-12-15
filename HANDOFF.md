@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · CompactedRegion.save: LeanOx writes .olean files Lean imports
+
+- `Ir_region.save` writes a runtime value graph with `Compact_write` at base = Name hash (`u64_of key 0`, anonymous 1723) urem 0x7f0000000000, 64 KiB aligned (as `Lean_hash.base`); memo by `address` (sharing by identity; Compact_write also hash-conses ctors and strings); Packed values copied (`view` for non-ctors); Nat via `Compact_write.nat`, small negative Int as the boxed 32-bit pattern, Float as a boxed 8-byte ctor, ByteArray as sarray 248 width 1, Thunk 251 (value, null closure); closures and other kinds fail loudly. `Compactor {written; next}` chains parts (next = end rounded to 64 KiB, as olean_write). allowClosures=true is refused.
+- Scratch `Dbg.compileFile` (`LEANOX_FILE`, `LEANOX_OLEAN`, `LEANOX_MODULE`): runFrontend with `oleanFileName?`. t1 compiled on LeanOx (5.9 s) → `T1M.olean` 184 KB (Lean's 170 KB); `lean` importing it prints the same as importing Lean's own (md5 equal) for #eval/#check/#print axioms.
+- Probe `regionSave`: save, chained second part sharing objects, read both back: equal to Lean.
+- Reach 17 open (Cadical 10, Dynlib 3, Windows 2, runInit, Kernel.check); census 202.
+- Next: a test that compiles a module on LeanOx and imports it with Lean; `runInit` (user `initialize`); then compile a real package (Lean's own `Init` needs `prelude` + quotient declarations).
+
 ## 2026-12-14 · Front end 3× faster: precise stuck detection, IR decoded on demand
 
 - Sampling t1 (`sample PID 10`) showed every thread idle and the collector domain asleep in its spacing pause: the front end waited on dropped promises, and `stuck ()` was true in gaps between jobs, so collections ran early, found nothing, and spaced the needed one 9× its 1.3 s later. Now `queued` counts queued jobs (`push` incr; `take` incr busy then decr queued), `stuck = busy=0 && queued=0 && waiting>0`, a fiber's continuation pushes its resume before ending its wait, and a main-thread wait is ended by the filler (`on_fill … decr waiting`). t1: 16.1 s → 5.0 s run. 20/20 8-domain runs of droppedPromises/tasks/timers equal the 1-domain output.
