@@ -65,7 +65,9 @@ so kernel speed is a regression guard now, not the focus.
 - Runtime: 201 runtime externs are still open (762 covered natively or by
   family, 66 by exported Lean code); Lean's own front end reaches 16 of
   them (`tools/ir_reach`). Apart from the SAT solver (10), dynamic
-  libraries (3) and Windows time zones (2): `Kernel.check`.
+  libraries (3) and Windows time zones (2): `Kernel.check`, reached only
+  through `grind`'s `checkWithKernel`. It returns Lean's inferred type,
+  which needs binder names and binder info that kernel terms do not keep.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,
@@ -75,14 +77,19 @@ so kernel speed is a regression guard now, not the focus.
   inductive types (nested too), structures, classes and instances,
   `deriving`, pattern matching, well-founded and mutual recursion,
   macros and notation, `cases`, `induction`, `simp`, `decide`, `omega`
-  and `#eval`, output equal to Lean's (5.5–8 s against under 1 s in
-  Lean, of which 1.2 s is linking and initializing and 0.7 s one full
-  collection that finds the promises Lean's elaborator drops). It writes
+  and `#eval`, output equal to Lean's (8 s for the 100-line test fixture,
+  against under 1 s in Lean, of which 1.1 s is linking and initializing
+  and 0.7 s one full collection that finds the promises Lean's
+  elaborator drops). It writes
   `.olean` files that Lean imports and uses (`#eval`, theorems, axioms
   as with Lean's own file).
 - Speed of the IR evaluator on front-end work: importing `Lean` takes
   4.9 s of evaluation (96 million steps, one domain), against about 1 s
   in Lean. The evaluator is the speed target once coverage is there.
+  Elaboration runs on about 1.4 cores; the critical path is interpretation
+  (21.5 million calls for the fixture). Frames by lexical depth made it
+  12% faster with 40% less memory; per-call argument lists and C calls
+  for frame allocation come next.
 
 ## Next milestone
 

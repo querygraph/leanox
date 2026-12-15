@@ -70,8 +70,8 @@ let link_dirs ~jobs dirs =
   link ~dirs ~jobs (List.sort compare (List.fold_left (fun acc d -> companions d acc) [] dirs))
 
 (* A machine resolves each function once: names become direct references,
-   reference counting disappears, join points get slots in the frame and
-   literals become values. Resolution is lazy and private to the machine,
+   reference counting disappears, each jump points at its join point's
+   code and literals become values. Resolution is lazy and private to the machine,
    so the shared program stays immutable. *)
 type fn = {
   name : string;
@@ -85,8 +85,7 @@ and state =
   | Extern of (value list -> value)
 and code =
   | Let of int * expr * code
-  | Join of int * int array * code * code
-  | Jump of int * Ir.arg array
+  | Jump of join * Ir.arg array
   | Set of int * int * Ir.arg * code
   | SetTag of int * int * code
   | SSet of int * int * Ir.ty * int * code
@@ -99,6 +98,8 @@ and code =
   (* A call whose result is returned at once runs in constant stack. *)
   | Tail of expr
   | Unreachable
+(* A join point: its parameters and body, shared by the jumps to it. *)
+and join = { params : int array; body : code }
 and expr =
   | Value of value
   | Call of fn * Ir.arg array
@@ -205,47 +206,78 @@ let decl_of m f = match f.decl with
 
 let arity m f = Iarray.length (decl_of m f).params
 
+(* Variables live in frame slots by lexical depth: a variable bound at
+   depth n takes slot n, the branches of a case reuse the same slots,
+   and a join point's body starts after its parameters. Lean numbers
+   variables across the whole declaration, so a frame sized by the
+   numbers would be mostly empty. *)
+module Slots = Map.Make (Int)
+type scope = { slots : int Slots.t; depth : int; joins : (int * join) list }
+
 let resolve m (d:Ir.decl) body =
   let top = ref 0 in
-  let see x = if x > !top then top := x; x in
-  let vars ps = Array.map (fun (p:Ir.param) -> see p.x) (Iarray.to_array ps) in
-  let params = vars d.params in
-  let args = Iarray.to_array in
-  let expr (t:Ir.ty) = function
+  let bind sc x =
+    let slot = sc.depth in
+    if slot + 1 > !top then top := slot + 1;
+    slot,{sc with slots = Slots.add x slot sc.slots; depth = slot + 1} in
+  let binds sc ps =
+    let sc = ref sc in
+    let slots = Array.map (fun (p:Ir.param) -> let slot,s = bind !sc p.x in sc := s; slot)
+        (Iarray.to_array ps) in
+    slots,!sc in
+  let var sc x = match Slots.find_opt x sc.slots with
+    | Some slot -> slot
+    | None -> fail "%s: variable x_%d out of scope" d.id x in
+  let args sc ys = Array.map (function
+    | Ir.Var x -> Ir.Var (var sc x)
+    | Irrelevant -> Irrelevant) (Iarray.to_array ys) in
+  let expr sc (t:Ir.ty) = function
     | Ir.Num n -> Value (Int n)
     | Str s -> Value (Str s)
-    | Fap (f,ys) -> Call (lookup m f,args ys)
-    | Pap (f,ys) -> let f = lookup m f in Partial (f,arity m f,args ys)
-    | Ap (x,ys) -> Apply (x,args ys)
-    | Ctor (c,ys) | Reuse (_,c,_,ys) -> Make (c,args ys)
-    | Proj (i,x) -> Field (i,x)
-    | UProj (i,x) -> Scalar (8*i,USize,x)
-    | SProj (n,off,x) -> Scalar (8*n + off,t,x)
-    | Box (_,x) | Unbox x -> Copy x
+    | Fap (f,ys) -> Call (lookup m f,args sc ys)
+    | Pap (f,ys) -> let f = lookup m f in Partial (f,arity m f,args sc ys)
+    | Ap (x,ys) -> Apply (var sc x,args sc ys)
+    | Ctor (c,ys) | Reuse (_,c,_,ys) -> Make (c,args sc ys)
+    | Proj (i,x) -> Field (i,var sc x)
+    | UProj (i,x) -> Scalar (8*i,USize,var sc x)
+    | SProj (n,off,x) -> Scalar (8*n + off,t,var sc x)
+    | Box (_,x) | Unbox x -> Copy (var sc x)
     (* Every value counts as shared, so a reset never yields a cell. *)
     | IsShared _ -> Value (of_bool true)
     | Reset _ -> Value unit in
-  let rec code = function
-    | Ir.Let (x,t,(Fap _ | Ap _ as e),Ret (Var y)) when x = y -> ignore (see x); Tail (expr t e)
-    | Ir.Let (x,t,e,k) -> Let (see x,expr t e,code k)
-    | Join (j,ps,v,k) -> let ps = vars ps in Join (see j,ps,code v,code k)
-    | Jump (j,ys) -> Jump (j,args ys)
-    | Set (x,i,y,k) -> Set (x,i,y,code k)
-    | SetTag (x,c,k) -> SetTag (x,c,code k)
-    | USet (x,i,y,k) -> SSet (x,8*i,USize,y,code k)
-    | SSet (x,n,off,y,t,k) -> SSet (x,8*n + off,t,y,code k)
-    | Inc (_,_,k) -> code k
-    | Dec (x,_,k) | Del (x,k) -> Clear (x,code k)
+  let rec code sc = function
+    | Ir.Let (x,t,(Fap _ | Ap _ as e),Ret (Var y)) when x = y -> Tail (expr sc t e)
+    | Ir.Let (x,t,e,k) ->
+        let e = expr sc t e in
+        let slot,sc = bind sc x in
+        Let (slot,e,code sc k)
+    | Join (j,ps,v,k) ->
+        let params,inner = binds sc ps in
+        let join = {params; body = code inner v} in
+        (* The continuation's variables are dead once it jumps, and a
+           jump reads its arguments before it sets the parameters. *)
+        code {sc with joins = (j,join)::sc.joins} k
+    | Jump (j,ys) ->
+        (match List.assoc_opt j sc.joins with
+         | Some join -> Jump (join,args sc ys)
+         | None -> fail "%s: jump to join point %d out of scope" d.id j)
+    | Set (x,i,y,k) -> Set (var sc x,i,(args sc [:y:]).(0),code sc k)
+    | SetTag (x,c,k) -> SetTag (var sc x,c,code sc k)
+    | USet (x,i,y,k) -> SSet (var sc x,8*i,USize,var sc y,code sc k)
+    | SSet (x,n,off,y,t,k) -> SSet (var sc x,8*n + off,t,var sc y,code sc k)
+    | Inc (_,_,k) -> code sc k
+    | Dec (x,_,k) | Del (x,k) -> Clear (var sc x,code sc k)
     | Case (_,x,_,alts) ->
         let tags = ref [] and bodies = ref [] and default = ref None in
         Iarray.iter (function
-          | Ir.Alt (c,k) -> tags := c.cidx :: !tags; bodies := code k :: !bodies
-          | Default k -> default := Some (code k)) alts;
-        Case (x,Array.of_list (List.rev !tags),Array.of_list (List.rev !bodies),!default)
-    | Ret x -> Ret x
+          | Ir.Alt (c,k) -> tags := c.cidx :: !tags; bodies := code sc k :: !bodies
+          | Default k -> default := Some (code sc k)) alts;
+        Case (var sc x,Array.of_list (List.rev !tags),Array.of_list (List.rev !bodies),!default)
+    | Ret x -> Ret (args sc [:x:]).(0)
     | Unreachable -> Unreachable in
-  let code = code body in
-  Code {frame = !top + 1;params;code}
+  let params,sc = binds {slots = Slots.empty; depth = 0; joins = []} d.params in
+  let code = code sc body in
+  Code {frame = max 1 !top;params;code}
 
 let rec invoke m f (args:value list) =
   match f.state with
@@ -318,7 +350,6 @@ and apply m f args = match f,args with
 
 and run m f frame params code args =
   let vars = Array.make frame unit in
-  let joins = Array.make frame ([||],Unreachable) in
   let rec bind i = function
     | [] -> if i <> Array.length params then fail "IR arity mismatch for %s" f.name
     | v::rest ->
@@ -357,13 +388,11 @@ and run m f frame params code args =
     m.fuel <- m.fuel - 1;
     match b with
     | Let (x,e,k) -> vars.(x) <- expr e; body k
-    | Join (j,ps,v,k) -> joins.(j) <- (ps,v); body k
     | Jump (j,ys) ->
-        let ps,v = joins.(j) in
         (* Read every argument before assigning any parameter. *)
         let vs = Array.map arg ys in
-        Array.iteri (fun i v -> vars.(ps.(i)) <- v) vs;
-        body v
+        Array.iteri (fun i v -> vars.(j.params.(i)) <- v) vs;
+        body j.body
     | Set (x,i,y,k) -> (the_obj x).fields.(i) <- arg y; body k
     | SetTag (x,c,k) -> (the_obj x).tag <- c; body k
     | SSet (x,off,t,y,k) ->

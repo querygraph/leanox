@@ -455,10 +455,16 @@ machines then run over one program, each on its own domain with its own
 step budget. A machine resolves a function the first time it is called:
 callee names become direct references, `inc` is dropped and `dec`/`del`
 clear the variable's slot (Lean's reference counting marks there that the
-frame lets go, so the collector can reclaim what Lean would free), join
-points get slots in the frame, and a call whose result is
+frame lets go, so the collector can reclaim what Lean would free), each
+jump points at its join point's code, and a call whose result is
 returned immediately becomes a tail call, so IR loops run in constant
-stack. A constant is evaluated once per machine.
+stack. A constant is evaluated once per machine. Variables take frame
+slots by lexical depth (the branches of a case share slots, a join's
+body starts after its parameters): Lean numbers variables across the
+whole declaration, and frames sized by those numbers were mostly empty,
+3.8 GB of them while elaborating a 100-line file, some large enough to
+go straight to the major heap. Compiling that file got 12% faster and
+resident memory fell from 3 GB to 1.8 GB.
 
 [Ir_value](lib/ir_value.ml) defines the values. OxCaml's collector owns all
 storage and every value is treated as shared, so `isShared` is true and
