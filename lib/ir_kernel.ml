@@ -10,46 +10,13 @@
    decoded once per process, by object.
 
    Inductive types (Ir_inductive) and init_quot build the constants
-   Lean's kernel generates. Not yet: Kernel.check/whnf/isDefEq, and
-   heartbeat limits.
+   Lean's kernel generates. Ir_kernel_query handles the three
+   read-only queries. Heartbeat limits are still open.
    Unsafe and partial declarations are added unchecked, as leanox check
    skips them; safe declarations may not refer to them. *)
 open Ir_value
 
-module D = Decode.Make (Ir_objects)
-
-(* The Name object behind each decoded name, for lookups in Lean's
-   environment. *)
-let names : (string,value) Hashtbl.t = Hashtbl.create 4096
-let names_lock = Mutex.create ()
-let remember n p = Mutex.protect names_lock (fun () -> Hashtbl.replace names n p)
-let name_value n = Mutex.protect names_lock (fun () -> Hashtbl.find_opt names n)
-
-(* Each domain decodes into its own arena; ids interleave, so terms
-   decoded on different domains never share an id. *)
-let stride = 1 lsl 16
-let slots = Atomic.make 0
-let decoder : D.decoder Domain.DLS.key =
-  (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () ->
-    let i = Atomic.fetch_and_add slots 1 in
-    if i >= stride then fail "kernel bridge: more than %d domains" stride;
-    let arena = {(Term.arena ~shared:true) with next = i+1; step = stride} in
-    D.decoder ~label:"Lean value" {ctx=();table=Term.Ids.create 4096;on_name=remember} arena)
-let here () = (Domain.DLS.get [@alert "-unsafe_multidomain"]) decoder
-
-(* Imported and earlier constants, decoded once, by ConstantInfo object. *)
-let constants : (int,Env.decl * D.safety) Hashtbl.t = Hashtbl.create 4096
-let constants_lock = Mutex.create ()
-
-let decode_constant ci =
-  let k = Ir_objects.key ci in
-  match Mutex.protect constants_lock (fun () -> Hashtbl.find_opt constants k) with
-  | Some r -> r
-  | None ->
-      let h = D.header () ci in
-      let r = (D.constant (here ()) h).decl,h.safety in
-      Mutex.protect constants_lock (fun () -> Hashtbl.replace constants k r);
-      r
+open Ir_kernel_env
 
 (* Primitive dependencies must match Lean's Init: the kernel's built-in
    arithmetic and strings are keyed by these names. *)
@@ -61,46 +28,6 @@ let required () = Mutex.protect required_lock (fun () ->
       let reference = Primitive_source.load () in
       let r = Primitive.required_from ~load:(fun () -> reference) Primitive.roots reference in
       required_value := Some r; r)
-
-exception Kernel_error of value
-
-let other msg = obj 12 [|of_string msg|]
-
-(* Lean's kernel environment as a kernel Env: constants come from it
-   when the checker asks, and a declaration of the given safety may not
-   use less safe ones. *)
-(* A name the kernel introduces itself (String.ofList for a string
-   literal, Nat.succ for a numeral) may be in no expression decoded so
-   far; it is built from its components. *)
-let lean_name (ctx:context) name =
-  match name_value name with
-  | Some n -> n
-  | None ->
-      List.fold_left (fun n s -> ctx.call "Lean.Name.mkStr" [n;of_string s])
-        unit (String.split_on_char '.' name)
-
-let env_of (ctx:context) kenv (safety:D.safety) block =
-  let found = Hashtbl.create 64 in
-  let find name =
-    match Hashtbl.find_opt found name with
-    | Some r -> r
-    | None ->
-        let r = match Some (lean_name ctx name) with
-          | None -> None
-          | Some n ->
-              match to_option (ctx.call "Lean.Kernel.Environment.find?" [kenv;n]) with
-              | None -> None
-              | Some ci ->
-                  let d,s = decode_constant ci in
-                  (match safety,s with
-                   | D.Safe,D.Unsafe | D.Partial,D.Unsafe ->
-                       raise (Kernel_error (other ("invalid declaration, it uses unsafe declaration '" ^ name ^ "'")))
-                   | D.Safe,D.Partial ->
-                       raise (Kernel_error (other ("invalid declaration, safe declaration must not contain partial declaration '" ^ name ^ "'")))
-                   | _ -> ());
-                  Some d in
-        Hashtbl.replace found name r; r in
-  {(Env.of_list ~last_id:0 block) with fallback = Some find}
 
 (* Constants being added, as the kernel sees them: after everything in
    Lean's environment (line 0). A mutual block shares one line; the
@@ -179,7 +106,7 @@ let constant_name ci = field_of (field_of (field_of ci 0) 0) 0
 
 (* Check the declaration against kenv and add its constants. *)
 let add (ctx:context) kenv decl ~check =
-  try
+  except (fun () ->
     let infos = constants_of ctx kenv decl in
     List.iter (fun ci ->
       if not (is_num (ctx.call "Lean.Kernel.Environment.find?" [kenv;constant_name ci])) then
@@ -199,11 +126,7 @@ let add (ctx:context) kenv decl ~check =
       ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [k;ci]) kenv infos in
     let kenv = if tag decl = 4
       then ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.markQuotInit" [kenv] else kenv in
-    obj 1 [|kenv|]
-  with
-  | Kernel_error e -> obj 0 [|e|]
-  (* Lean prefixes "(kernel)" to the message. *)
-  | Failure msg -> obj 0 [|other msg|]
+    kenv)
 
 let elab_add (ctx:context) env decl ~check =
   let kenv = ctx.call "Lean.Environment.toKernelEnv" [env] in
@@ -223,4 +146,4 @@ let resolve name : (context -> value list -> value option) option =
       | [kenv;_;_;decl;_] -> Some (add ctx kenv decl ~check:true) | _ -> None)
   | "Lean.Kernel.Environment.addDeclWithoutChecking" -> Some (fun ctx -> function
       | [kenv;decl] -> Some (add ctx kenv decl ~check:false) | _ -> None)
-  | _ -> None
+  | _ -> Ir_kernel_query.resolve name

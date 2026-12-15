@@ -88,10 +88,15 @@ module Make (O : OBJECTS) = struct
     levels : Level.t Ids.t;
     exprs : Term.t Ids.t;
     hidden : binder list Ids.t;
+    (* Open expressions are legal only for a query with its own local
+       context. Imported constants use a separate, closed decoder. *)
+    local : (decoder -> O.ptr -> Term.t) option;
+    on_binder : (Term.t -> O.ptr -> unit) option;
   }
 
-  let decoder ~label names arena =
-    {label;names;arena;levels=Ids.create 64;exprs=Ids.create 512;hidden=Ids.create 64}
+  let decoder ?local ?on_binder ~label names arena =
+    {label;names;arena;local;on_binder;
+     levels=Ids.create 64;exprs=Ids.create 512;hidden=Ids.create 64}
 
   let rec level d p =
     if O.is_scalar p then Level.Zero else
@@ -125,20 +130,28 @@ module Make (O : OBJECTS) = struct
         let o = O.obj s.ctx p in
         let child i = expr d (O.field o i) in
         let mk = make d.arena in
+        let binder node =
+          let t = mk node in
+          (match d.on_binder with None -> () | Some remember -> remember t p);
+          t in
         let e = match O.tag o,O.fields o with
           | 0,1 -> mk (Bound (small_field o 0))
+          | 1,1 ->
+              (match d.local with
+               | Some lookup -> lookup d (O.field o 0)
+               | None -> fail "free variable in closed Expr at %s" (O.describe p))
           | 3,1 -> mk (Sort (level d (O.field o 0)))
           | 4,2 -> mk (Const (name s (O.field o 0),list s.ctx (level d) (O.field o 1)))
           | 5,2 -> mk (App (child 0,child 1))
           | (6|7),3 ->
               let kind = binder_kind o in
               let dom = child 1 and body = child 2 in
-              if O.tag o = 6 then mk (Lam (dom,body)) else
-              let t = mk (Pi (dom,body)) in
+              if O.tag o = 6 then binder (Lam (dom,body)) else
+              let t = binder (Pi (dom,body)) in
               let bs = Env.cons kind (binders d body) in
               if bs <> [] then Ids.add d.hidden t.id bs;
               t
-          | 8,4 -> ignore (bool o 8); mk (Let (child 1,child 2,child 3))
+          | 8,4 -> ignore (bool o 8); binder (Let (child 1,child 2,child 3))
           | 9,1 ->
               let lp = O.field o 0 in
               let lit = O.obj s.ctx lp in

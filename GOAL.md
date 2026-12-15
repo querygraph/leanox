@@ -114,12 +114,14 @@ source builds and Lean replays its 12 declarations, including
 `Iter.ensureTermination` with dot notation in its documentation.
 
 **Coverage: the main gap.**
-- Runtime: 201 runtime externs are still open (762 covered natively or by
-  family, 66 by exported Lean code); Lean's own front end reaches 16 of
-  them (`tools/ir_reach`). Apart from the SAT solver (10), dynamic
-  libraries (3) and Windows time zones (2): `Kernel.check`, reached only
-  through `grind`'s `checkWithKernel`. It returns Lean's inferred type,
-  which needs binder names and binder info that kernel terms do not keep.
+- Runtime coverage now stands at 765 externs implemented natively or by
+  family and 66 by exported Lean code. Of 198 still open, Lean's own
+  front end reaches 15 (`tools/ir_reach`). These cover the SAT solver
+  (10), dynamic libraries (3) and Windows time zones (2).
+- The kernel bridge now answers `Kernel.check` (used by `grind` through
+  `checkWithKernel`), `Kernel.whnf` and `Kernel.isDefEq`. The IR oracle
+  compares dependent binders and local contexts with Lean. The front-end
+  fixture checks and reduces a polymorphic call under a local declaration.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,
@@ -176,8 +178,9 @@ exercise the standard library beyond Init. The remaining runtime and
 interoperability gaps below are open.
 
 
-1. The kernel bridge: ~~definitions, theorems, axioms, inductive types
-   (nested too), casesOn, evalConst, quotients~~ (done); `Kernel.check`.
+1. The kernel bridge supports definitions, theorems, axioms, inductive types
+   (nested too), casesOn, evalConst, quotients and read-only kernel queries.
+   Heartbeats and more precise kernel exceptions remain open.
 2. ~~Lean's `importModules` on the runtime.~~ Done.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
    equal to Lean's (done); `Init.Prelude` itself (done: 28 s against

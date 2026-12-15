@@ -12,10 +12,11 @@ from tempfile import TemporaryDirectory
 
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
-functions = ('sumTo ranges digits arrays lists refs big strings chars words hashing json '
-             'options names structures thunks signedWords floats files tasks processes runtimeMisc identities expressions printed metavariables timers sockets initialized oleans imported droppedPromises kernelAdds inductiveAdds regionSave').split()
-# The entry points that are IO actions.
-actions = {'refs', 'files', 'tasks', 'processes', 'timers', 'sockets', 'initialized', 'oleans', 'imported', 'droppedPromises', 'kernelAdds', 'inductiveAdds', 'regionSave'}
+pure = ('sumTo ranges digits arrays lists big strings chars words hashing json '
+        'options names structures thunks signedWords floats runtimeMisc identities expressions '
+        'printed metavariables').split()
+actions = ('refs files tasks processes timers sockets initialized oleans '
+           'imported droppedPromises kernelQueries kernelAdds inductiveAdds regionSave').split()
 arguments = (0, 7, 64, 41, 168, 300)
 
 with TemporaryDirectory() as tmp:
@@ -29,7 +30,7 @@ with TemporaryDirectory() as tmp:
     installed = run(['lean', '--print-libdir'], text=True, capture_output=True,
                     check=True).stdout.strip()
 
-    calls = [(f, n) for f in functions for n in arguments]
+    calls = [(f, n) for f in pure + actions for n in arguments]
     script = Path(tmp) / 'Run.lean'
     script.write_text('import Probe\n' + ''.join(
         f'#eval do IO.println (← {f} {n})\n' if f in actions else f'#eval IO.println ({f} {n})\n'

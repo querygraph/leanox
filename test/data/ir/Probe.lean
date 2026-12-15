@@ -612,6 +612,49 @@ public def droppedPromises (n : Nat) : IO String := do
     return (← IO.wait t).isNone
   return s!"{lost.get} {kept.get} {inner.get.toOption}"
 
+open Lean in
+/-- Compare the actual returned syntax, including binder names and annotations. -/
+public def kernelQueries (n : Nat) : IO String := do
+  let env ← mkEmptyEnvironment
+  let u := Level.param `u
+  let a := Expr.sort u
+  let x : FVarId := ⟨.num `x n⟩
+  let y : FVarId := ⟨`y⟩
+  let z : FVarId := ⟨`z⟩
+  let lctx := ({} : LocalContext).mkLocalDecl x `x (.sort (.succ u))
+  let lctx := lctx.mkLetDecl y `y (.sort (.succ u)) a
+  let lctx := lctx.mkLetDecl z `z (.sort (.succ u)) a true
+  let ty := Expr.fvar x
+  let lam := Expr.lam `A (.sort (.succ u)) (.lam `arg (.bvar 0) (.bvar 0) .instImplicit) .implicit
+  let pi := Expr.forallE `A (.sort (.succ u))
+    (.forallE `arg (.bvar 0) (.bvar 1) .instImplicit) .implicit
+  let .ok env := env.addDeclCore 0 0 (.axiomDecl
+    { name := `idLike, levelParams := [`v], type := pi.instantiateLevelParams [`u] [.param `v],
+      isUnsafe := false }) none | return "declaration failed"
+  let check := Kernel.check env lctx
+  let reduce := Kernel.whnf env lctx
+  let same := Kernel.isDefEq env lctx
+  let matchesExpr := fun (r : Except Kernel.Exception Expr) e =>
+    match r with
+    | .ok t => Expr.equal t e
+    | .error _ => false
+  let results := [
+    matchesExpr (check (.const `idLike [u])) pi,
+    matchesExpr (check (.app (.const `idLike [u]) ty)) (.forallE `arg ty ty .instImplicit),
+    (check (.const `idLike [])).toOption.isNone,
+    matchesExpr (check lam) pi,
+    matchesExpr (check (.app lam ty)) (.forallE `arg ty ty .instImplicit),
+    matchesExpr (check ty) (.sort (.succ u)),
+    matchesExpr (check (.fvar y)) (.sort (.succ u)),
+    matchesExpr (reduce (.app lam ty)) (.lam `arg ty (.bvar 0) .instImplicit),
+    matchesExpr (reduce (.fvar y)) a,
+    matchesExpr (reduce (.fvar z)) a,
+    (same (.fvar y) a).toOption == some true, (same (.fvar z) a).toOption == some true,
+    (check (.fvar ⟨`missing⟩)).toOption.isNone,
+    (check (.app a a)).toOption.isNone,
+    (check (.const `absent [])).toOption.isNone ]
+  return s!"{results}"
+
 /-- The kernel: declarations accepted and refused, by Lean's kernel and
 by LeanOx's through the bridge. Only acceptance is compared; LeanOx
 reports other errors as plain messages. -/

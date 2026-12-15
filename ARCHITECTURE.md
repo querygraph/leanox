@@ -676,15 +676,28 @@ The kernel bridge ([Ir_kernel](lib/ir_kernel.ml)) answers Lean's
 `addDeclCore`/`addDeclCheck`/`addDeclWithoutChecking`: the declaration's
 `ConstantInfo`s are decoded and checked by LeanOx's kernel
 (`Kernel.verdict`), then added with Lean's own `Kernel.Environment.add`.
-Constants the checker asks for are looked up in Lean's kernel
-environment by the `Name` object they were decoded from, and decoded
-once per process by object; each domain decodes into its own arena, ids
-interleaved. Declarations from Lean's environment are ordered before the
+[Ir_kernel_env](lib/ir_kernel_env.ml) looks up constants in Lean's kernel
+environment by their original `Name`. Declaration checks cache the
+decoded constants by object across the process. Each domain decodes
+into its own arena with interleaved ids. Imported constants precede the
 ones being added (kernel `line`). A safe declaration may not use unsafe
 or partial constants. Primitive dependencies (`Nat.add`, …) must equal
-Lean's `Init`. Not yet: quotients, `Kernel.check`, heartbeats; unsafe and partial declarations are added
-unchecked, as `leanox check` skips them; kernel errors other than
+Lean's `Init`. The bridge constructs the four quotient constants at
+`init_quot`. Unsafe and partial declarations are added unchecked.
+Heartbeat accounting remains open. Kernel errors other than
 `alreadyDeclared` are `Kernel.Exception.other` with LeanOx's message.
+
+[Ir_kernel_query](lib/ir_kernel_query.ml) implements `Kernel.check`,
+`Kernel.whnf` and `Kernel.isDefEq` with the substitution checker.
+Each call owns its terms, local definitions and syntax. It follows
+`FVarId` references through the supplied local context, including let
+values. Only the input decoder can resolve free variables. Imported
+declarations use a closed decoder in the same arena. A side table
+records the source expression for each binder. Substitution and
+lambda inference carry the source to the new binder, even when two
+binders have identical kernel children. Lean's constructors rebuild
+the answer with its names, annotations and cached flags. The checker
+has no IR evaluator for proofs. The flat store has no syntax table.
 
 Inductive declarations ([Ir_inductive](lib/ir_inductive.ml)): the
 constants are built as Lean values with Lean's binder names, as Lean's

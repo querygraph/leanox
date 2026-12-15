@@ -17,7 +17,8 @@ data = root / 'data/front'
 # Each fixture module with the modules it imports, which Lean compiles
 # first. A fixture's source is in data/front, or Lean's own when the
 # toolchain has it (Init.Prelude); its client is data/front/NAME.use.lean.
-fixtures = [('Basics', []), ('InitUse', ['Inits']), ('Quot', []), ('Init.Prelude', [])]
+fixtures = [('Basics', []), ('InitUse', ['Inits']), ('Quot', []),
+            ('Queries', []), ('Init.Prelude', [])]
 
 with TemporaryDirectory() as tmp:
     tmp = Path(tmp)

@@ -53,12 +53,15 @@ end)
 type arena = {
   mutable next : int; step : int; mutable locals : int;
   mutable slots : t array; mutable used : int;
+  (* Only a query returning syntax needs the origin of a rewritten binder. *)
+  inherit_binder : (t -> t -> unit) option;
 }
 let vacant = { id = 0; loose = 0; top = 0; poly = false; node = Bound (-1) }
 let small_table = 256
 let arena ~shared =
   { next = 0; step = if shared then 1 else -1; locals = 0;
-    slots = Array.make (if shared then 1 else small_table) vacant; used = 0 }
+    slots = Array.make (if shared then 1 else small_table) vacant; used = 0;
+    inherit_binder = None }
 
 (* Forget every scratch term. Ids restart, so nothing built before the
    call may be used after it. A table that grew large is dropped. *)
@@ -125,6 +128,16 @@ let make a node =
     end
   end
 
+(* Two binders with identical kernel children may have different names or
+   implicit arguments. Keep those identities distinct when exporting syntax. *)
+let rebind a source node =
+  match a.inherit_binder with
+  | None -> make a node
+  | Some inherit_info ->
+      let t = allocate a node in
+      inherit_info source t;
+      t
+
 let fresh a ty =
   a.locals <- a.locals + 1;
   make a (Local (a.locals, ty))
@@ -149,15 +162,17 @@ let rewrite a ~skip ~leaf e =
     match Pairs.find_opt cache key with
     | Some v -> v
     | None ->
-        let build2 ctor x y depth =
-          let x' = go n x and y' = go depth y in
-          if x == x' && y == y' then e else make a (ctor x' y')
+        let binder ctor x y =
+          let x' = go n x and y' = go (n+1) y in
+          if x == x' && y == y' then e else rebind a e (ctor x' y')
         in
         let v = match e.node with
-          | App (x,y) -> build2 (fun x y -> App (x,y)) x y n
-          | Pi (x,y) -> build2 (fun x y -> Pi (x,y)) x y (n+1)
-          | Lam (x,y) -> build2 (fun x y -> Lam (x,y)) x y (n+1)
-          | Let (x,v,y) -> make a (Let (go n x, go n v, go (n+1) y))
+          | App (x,y) ->
+              let x' = go n x and y' = go n y in
+              if x == x' && y == y' then e else make a (App (x',y'))
+          | Pi (x,y) -> binder (fun x y -> Pi (x,y)) x y
+          | Lam (x,y) -> binder (fun x y -> Lam (x,y)) x y
+          | Let (x,v,y) -> rebind a e (Let (go n x, go n v, go (n+1) y))
           | Proj (s,i,x) -> make a (Proj (s,i,go n x))
           | _ -> leaf n e
         in

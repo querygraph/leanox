@@ -234,6 +234,11 @@ let rec less ctx ~use_hash a b =
     | 3 -> level_lt ~use_hash (field a 0) (field b 0)
     | _ -> name_compare (field a 0) (field b 0) < 0
 
+(* Type inference turns a lambda into a forall with the same binder. *)
+let binding (ctx:context) ~lambda source d b =
+  let ctor = if lambda then "Lean.mkLambdaEx" else "Lean.mkForallEx" in
+  ctx.call ctor [field source 0;d;b;of_int (byte source 8)]
+
 (* Rebuilding: a node whose children come back physically unchanged is
    kept, so sharing and pointer equality survive a traversal. *)
 let rebuild (ctx:context) e children =
@@ -245,7 +250,7 @@ let rebuild (ctx:context) e children =
   | 5,[g;x] -> if changed [0;1] children then ctx.call "Lean.mkAppEx" [g;x] else e
   | (6|7) as k,[d;b] ->
       if changed [1;2] children then
-        ctx.call (if k = lam then "Lean.mkLambdaEx" else "Lean.mkForallEx") [f 0;d;b;of_int (byte e 8)]
+        binding ctx ~lambda:(k = lam) e d b
       else e
   | 8,[t;v;b] ->
       if changed [1;2;3] children then ctx.call "Lean.mkLetEx" [f 0;t;v;b;of_int (byte e 8)] else e

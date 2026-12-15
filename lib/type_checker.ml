@@ -521,7 +521,7 @@ and infer c check e =
         if check then ignore (sort c (visit d));
         let x = fresh c.a d in
         let result = infer_body c check x b in
-        mk c (Pi (d,abstract c.a x result))
+        rebind c.a e (Pi (d,abstract c.a x result))
     | Let (d,v,b) ->
         if check then (ignore (sort c (visit d)); expect c v d);
         infer_body c check v b
@@ -594,7 +594,7 @@ and infer_body c check x body =
             if check then ignore (sort c (infer c true d));
             let local = fresh c.a d in
             let result = scope n local b in
-            mk c (Pi (d,abstract c.a local result))
+            rebind c.a e (Pi (d,abstract c.a local result))
         | Pi (d,b) ->
             let d = close d in
             let u = sort c (infer c check d) in

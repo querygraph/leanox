@@ -1,5 +1,32 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Read-only kernel queries for Lean's front end
+
+Implemented `Lean.Kernel.check`, `whnf` and `isDefEq`. The checker
+retains no IR evaluator for proofs. Query-only tables preserve binder
+syntax across substitution, level specialization and lambda inference.
+The local context is resolved by FVarId. As in Lean 4.36, kernel
+reduction unfolds local let values even for nondependent lets. The
+environment bridge now lives in Ir_kernel_env. Closed declarations
+cannot use the query's free variables.
+
+Release `@runtest` and `@oracle` passed. The IR probe compares 15
+observations with Lean for six arguments on one and eight domains.
+The Queries fixture calls Meta.checkWithKernel, normalizes an open
+application, checks conversion, and imports the resulting module into
+stock Lean. Across 2,588 IR companions, 765 externs have an OxCaml
+implementation or family, 66 use a Lean export and 198 remain open.
+The front end reaches 15, down from 16. Heartbeats, precise exception
+variants and arbitrary expression metadata remain open.
+
+Compared to 79985fc with tools/ab.sh at eight workers, seven pairs
+gave minimum / median totals of 1.436 / 1.442 → 1.433 / 1.452 s on
+Lean and .600 / .619 → .619 / .643 s on Init. The Init difference
+shrank to .602 / .617 → .601 / .619 s over 13 more pairs in reverse
+order. Median instructions were 33.709 → 33.713 G and RSS 399.9 →
+399.8 MB in the repeat. These exercise the bulk checker. The new
+query path has no earlier implementation to time.
+
 ## 2026-12-15 · Keep proof-only terms lazy on direct loads
 
 The combined changes through 17e46aa used 79 MB more median peak RSS on
