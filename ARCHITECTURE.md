@@ -133,7 +133,20 @@ different patterns of arena reuse.
 
 **Work the kernel skips.** These follow rules the fastest independent checkers publish, and each changes time, never the verdict. Two applications of one definition are compared argument by argument within a step budget before either is unfolded (`attempt`, `probe_args`), and a pair not found equal is remembered. Only the arguments a constant's body mentions are compared, and no proof whose proposition is already compared (`relevant`). A value that is certainly data is not asked for its type before proof irrelevance (`surely_data`). A lambda is checked against the function type it must have, binder by binder, without building or comparing its own type (`check_lam`). Each value remembers the unfolding of its head.
 
-**Scheduling.** Declarations are independent once the store is frozen, so order is free. The 512 largest bodies go first, one at a time from a common cursor. [Parallel.init_near](lib/parallel.ml) then gives each domain one contiguous share of the rest, which it takes in order, so neighbours from one module stay on one domain and its session stays warm. A domain claims 64 declarations at a time while its share has plenty left, fewer as it runs out, and then helps with the other shares from their cursors. Against one shared order of 64-declaration runs, this cuts values by 7% and kernel time by 5–8% at eight domains. Wall time on eight domains is within about 12% of the summed work divided by eight. The summed work itself is about 1.35 times the one-domain work, mostly from each worker rebuilding what other workers already built.
+**Scheduling.** [Kernel_schedule](lib/kernel_schedule.ml) ranks only
+the 512 largest bodies in a bounded priority queue. Earlier positions
+win ties. A permutation puts those jobs first and keeps all other jobs
+in module order. Its inverse marks selected jobs and restores the
+original order for reporting.
+
+[Parallel.init_near_indexed](lib/parallel.ml) gives every domain a
+worker index for the duration of this check. Domains take the large
+jobs one at a time, then claim up to 64 neighbours at a time from their
+own share. When a share runs low, claims shrink. An idle domain helps
+with another share using its own evaluator. After the join, the caller
+returns the last proof chunks and aggregates optional counters.
+Evaluators and bridges are now collectible even in a long-running
+process. The scheduler retains no store or worker registry.
 
 **Counters.** `LEANOX_STATS=1` prints loader phases, collector counts and each worker's operation counts summed, in the terms slean's `nbe-stats` feature uses, so the two can be compared count for count. `LEANOX_SLOWEST=N` prints per-declaration times.
 

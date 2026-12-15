@@ -125,6 +125,12 @@
  (libraries leanox))
 
 (test
+ (name schedule_test)
+ (modules schedule_test)
+ (libraries leanox)
+ (deps data/demo.ndjson))
+
+(test
  (name block_test)
  (modules block_test)
  (libraries leanox)

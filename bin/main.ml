@@ -172,7 +172,8 @@ let main () =
         Printf.eprintf "  after load: minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
           g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6)
       end;
-      let results = Kernel.run_store ~jobs ~fuel store in
+      let counts = Kernel.counts () in
+      let results = Kernel.run_store ~counts ~jobs ~fuel store in
       let finish = Unix.gettimeofday () in
       let errors = ref 0 and assumptions = ref 0 and imports = ref 0 in
       Array.iteri (fun i c ->
@@ -198,8 +199,8 @@ let main () =
         Printf.eprintf "  minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
           g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6);
         Printf.eprintf "  store terms %d, arena term ids claimed %d\n"
-          store.terms (Atomic.get store.chunks.next - store.terms)
-        ;Kernel.report_counts ()
+          store.terms (Atomic.get store.chunks.next - store.terms);
+        Kernel.report_counts counts
       end;
       if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
   | "check"::file::roots when binary file -> compiled_module file roots ignore

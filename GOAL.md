@@ -64,6 +64,15 @@ cut median peak memory by 72 MB on Lean and 26 MB on Init compared
 with the first format 2 loader. The subsequent timing results are
 mixed. See FASTER.md for cold, warm and uncached comparisons.
 
+**Parallel checking.** Keeping only the 512 heaviest jobs in a
+priority queue and scoping workers to the check cut eight-worker
+median warm totals from 0.665 to 0.644 s on Init, 1.101 to 1.039 s
+on Std and 1.579 to 1.434 s on Lean versus 220453f. These are nine
+interleaved pairs on the M1 Max. Smaller sessions saved memory but
+slowed Lean. Keep the existing size pending larger-library profiles.
+See FASTER.md for the Rust review through slean 1066636f3 and
+Gruszka 3e395ad.
+
 **Kernel review.** Both checkers now enforce the same visibility
 rules inside inductive blocks, even after inference on a later line.
 The store also accepts partial definitions whose `all` metadata names

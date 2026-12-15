@@ -111,32 +111,34 @@ let init ?pool ~jobs ~grain n f =
    items while a share has plenty left and shrinks towards one item as
    it runs out, so the end of a share is never one long claim running
    on alone. *)
-let init_near ?pool ~jobs ~singles ~grain n f =
+(* The first argument to [f] identifies a worker for this batch only.
+   It stays the same when the worker helps with another share. *)
+let init_near_indexed ?pool ~jobs ~singles ~grain n f =
   if jobs < 1 || grain < 1 || singles < 0 || singles > n then invalid_arg "invalid parallelism";
   let count = min n (min jobs capacity) in
-  if count <= 1 then Iarray.init n f
+  if count <= 1 then Iarray.init n (f 0)
   else begin
     let rest = n - singles in
     let lo s = singles + s * rest / count in
     let next = Array.init count (fun s -> Atomic.make (lo s)) in
     let single = Atomic.make 0 and ids = Atomic.make 0 in
     let slots = Array.make n (Error (Failure "unclaimed work item")) in
-    let run i = slots.(i) <- (try Ok (f i) with ex -> Error ex) in
-    let rec singles_ () =
+    let run me i = slots.(i) <- (try Ok (f me i) with ex -> Error ex) in
+    let rec singles_ me =
       let i = Atomic.fetch_and_add single 1 in
-      if i < singles then (run i; singles_ ()) in
-    let rec share s =
+      if i < singles then (run me i; singles_ me) in
+    let rec share me s =
       let c = Atomic.get next.(s) and stop = lo (s+1) in
       if c < stop then begin
         let k = max 1 (min grain ((stop - c) / (2 * count))) in
         if Atomic.compare_and_set next.(s) c (c + k) then
-          for i = c to c + k - 1 do run i done;
-        share s
+          for i = c to c + k - 1 do run me i done;
+        share me s
       end in
     let work () =
       let me = Atomic.fetch_and_add ids 1 mod count in
-      singles_ ();
-      for k = 0 to count - 1 do share ((me + k) mod count) done in
+      singles_ me;
+      for k = 0 to count - 1 do share me ((me + k) mod count) done in
     (match pool with
     | Some dispatch -> dispatch (count-1) work
     | None ->
@@ -146,3 +148,6 @@ let init_near ?pool ~jobs ~singles ~grain n f =
       List.iter Domain.join workers);
     Iarray.init n (fun i -> match slots.(i) with Ok x -> x | Error ex -> raise ex)
   end
+
+let init_near ?pool ~jobs ~singles ~grain n f =
+  init_near_indexed ?pool ~jobs ~singles ~grain n (fun _ -> f)

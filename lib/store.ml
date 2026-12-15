@@ -246,11 +246,14 @@ let[@inline] set_term s id h x y z mask latest =
   nodes.%(p+4) <- mask;
   s.latest.%(id) <- latest
 
-(* End the arena's session: its chunks go back to the store. *)
-let clear s a =
+(* The last session of a worker only needs to return its chunks. *)
+let release_chunks s a =
   if a.held <> [] then
     Mutex.protect s.chunks.lock (fun () -> s.chunks.free <- List.rev_append a.held s.chunks.free);
-  a.held <- []; a.next <- 0; a.stop <- 0;
+  a.held <- []; a.next <- 0; a.stop <- 0
+
+let clear s a =
+  release_chunks s a;
   List.iter (fun m ->
     Array.iter (fun p -> if p != no_page then a.spare <- p :: a.spare) a.pages.(m);
     a.pages.(m) <- [||]) a.touched;

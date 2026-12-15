@@ -1075,3 +1075,84 @@ Wall times are mixed. Median instructions fell in all seven samples,
 including 34.09 → 33.81 billion for warm Init with eight workers.
 The clearest improvement is less live memory during direct decoding.
 Recheck Init after the next kernel change.
+
+## Rust review and worker lifetime, 2026-12-15
+
+Reviewed slean cde3f9a7f → 1066636f3 and Gruszka 5f61b5d → 3e395ad.
+The timings here compare LeanOx builds on this M1 Max, with Lean 4.36.
+The older Rust comparison table above still belongs to its original
+builds.
+
+- **Proofs.** Gruszka's shared terms and private proof blocks are now
+  in format 2. slean 4236da688 defers proof bodies in the source files,
+  which LeanOx already does on a direct load.
+- **Soundness and coverage.** The slean 2f720ea98 audit exposed a
+  same-block visibility gap in LeanOx. The two codebases arrived at the
+  bad verdict differently. LeanOx opened the entire line too early even
+  on a cold check. The fix in 220453f also covers a primed inference
+  cache. That commit adapts 19200fe30 for compiler-generated partial
+  definitions. The Lean module in test/data/PartialBlock.lean exercises
+  the actual object layout.
+- **Wide frames.** slean 6a52857ee and 17c1f344c intern just the values
+  read by a wide closure. LeanOx already trims up to 60 slots and keeps
+  larger environments whole. In an instrumented eight-worker run, 2,791
+  of 1,531,144 trims on Init and 86,522 of 4,548,335 on Lean exceeded
+  60. These are frequencies, not costs. Measure retained slots and time
+  on a large recursive match before adding a second frame layout.
+- **Memory.** slean e461361e7 releases tables grown by a large proof,
+  while feb7a02c1 and 939c3d9b7 bound concurrent heavy proofs and defer
+  some checks. Only one session on each of Init and Lean crossed four
+  times the target value count in the instrumented runs. Check this
+  again on larger libraries. LeanOx did have a more immediate retention
+  problem. A process-wide list for statistics held every past store
+  worker, even without statistics enabled. The new scheduler scopes
+  evaluators and bridges to one invocation. A weak-reference test
+  checks that keeping counts does not retain the store.
+
+### Size of a worker session
+
+Gruszka 074c031 budgets twice a core's share of L2. The performance
+cores here share 12 MiB across four cores. slean 92d3b2722 divides
+a budget across workers. LeanOx measures sessions in values, whose
+spines, environments and side tables vary in size. A byte budget
+cannot be converted to values by counting the value record alone.
+
+A temporary instrumented build tried five sizes from 32,768 through
+131,072. The three smaller sizes were repeated in rotating order,
+nine warm runs each at eight workers. Cells are minimum / median total
+seconds, followed by median peak MB.
+
+| Root | 32,768 values | 49,152 values | 65,536 values |
+| --- | --- | --- | --- |
+| Init | .625 / .669, 351 | .632 / .664, 370 | .632 / .678, 399 |
+| Std | 1.076 / 1.135, 491 | 1.056 / 1.100, 514 | 1.056 / 1.106, 540 |
+| Lean | 1.474 / 1.591, 674 | 1.493 / 1.587, 708 | 1.470 / 1.549, 727 |
+
+The smaller sessions save memory but cost extra work and lose time on
+Lean. Keep the current 65,536 values with more than two store workers.
+The experimental switches and counters are absent from release code.
+
+### Select the first 512 jobs without sorting the closure
+
+A run with no matching declaration under LEANOX_ONLY spent 116–136 ms
+in the Lean kernel phase, including planning, scheduling and primitive
+setup. Only the first 512 jobs need ranking. A min-priority queue keeps
+those jobs while scanning weights once. Its lightest entry is a cutoff
+for the rest of the scan. Earlier positions win ties, and all remaining
+jobs keep their order. One inverse permutation marks the winners and
+restores the output order. No weight or position has to fit a bit field.
+
+Against 220453f, isolated warm caches, interleaved AB/BA. Seconds are
+minimum / median. The last column is median peak MB.
+
+| Root | Jobs | Pairs | Total before | Total after | Kernel before | Kernel after | RSS |
+| --- | ---: | ---: | --- | --- | --- | --- | --- |
+| Init | 8 | 9 | .652 / .665 | .609 / .644 | .606 / .621 | .564 / .599 | 400 → 403 |
+| Std | 8 | 9 | 1.075 / 1.101 | 1.012 / 1.039 | 1.006 / 1.032 | .943 / .967 | 540 → 540 |
+| Lean | 8 | 9 | 1.488 / 1.579 | 1.395 / 1.434 | 1.353 / 1.438 | 1.259 / 1.296 | 719 → 720 |
+| Init | 1 | 3 | 3.950 / 3.993 | 3.883 / 3.929 | 3.880 / 3.924 | 3.813 / 3.858 | 191 → 191 |
+
+Reproduce on macOS with `tools/ab.sh Lean 9 BEFORE AFTER 8`. The helper
+warms each build separately, checks exit status and error counts, and
+reports elapsed times, cycles, instructions and peak memory. Use
+`LEANOX_CACHE=off` for direct decoding.

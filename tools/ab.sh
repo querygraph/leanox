@@ -1,19 +1,57 @@
 #!/bin/zsh
-# tools/ab.sh LIB N A B : compare two leanox executables (say a build of
-# main and a build of a branch) on LIB.olean, one checking domain,
-# interleaved N runs each. Prints minimum and median cycles and the median
-# instruction count. Background load only adds cycles, so on a busy
-# machine the minima are the figures to compare.
-L="$(cd "$(dirname $0)/.." && lean --print-libdir)"; lib=$1; n=$2; a=$3; b=$4
-for i in $(seq $n); do for e in A B; do
-  exe=$a; [[ $e == B ]] && exe=$b
-  LEANOX_LOAD_JOBS=1 /usr/bin/time -l $exe check -j 1 "$L/$lib.olean" 2>&1 | awk -v e=$e '/instructions retired/{i=$1} /cycles elapsed/{c=$1} / errors/{err=$3} END{print e, c, i, err}'
-done; done | /usr/bin/python3 -c '
-import sys,statistics as st
-d={}
-for l in sys.stdin:
-  e,c,i,err=l.split(); d.setdefault(e,[]).append((int(c),int(i),err))
-for e in sorted(d):
-  cs=[x[0] for x in d[e]]; ins=[x[1] for x in d[e]]
-  print(e,"cycles min %.2fG median %.2fG  instr %.2fG  errors %s"%(min(cs)/1e9,st.median(cs)/1e9,st.median(ins)/1e9,set(x[2] for x in d[e])))
-'
+# tools/ab.sh LIB PAIRS A B [JOBS]
+# Interleave two release builds on macOS. Use LEANOX_CACHE=off to
+# measure direct decoding. Each warm build needs its own store directory
+# because writing the same root with a different build evicts the old one.
+set -eu
+libdir="$(cd "$(dirname "$0")/.." && lean --print-libdir)"
+exec /usr/bin/python3 - "$libdir" "$@" <<'PY'
+from pathlib import Path
+from statistics import median
+from subprocess import run, PIPE, STDOUT
+from tempfile import TemporaryDirectory
+import os
+import re
+import sys
+
+if len(sys.argv) not in (6, 7):
+    sys.exit("usage: tools/ab.sh LIB PAIRS A B [JOBS]")
+_, libdir, module, pairs, a, b, *rest = sys.argv
+jobs = rest[0] if rest else "1"
+if int(pairs) < 1 or int(jobs) < 1:
+    sys.exit("PAIRS and JOBS must be positive")
+root = Path(libdir) / (module + ".olean")
+cache_off = os.environ.get("LEANOX_CACHE") == "off"
+
+def measure(exe, directory):
+    env = dict(os.environ, LEANOX_CACHE="off" if cache_off else str(directory))
+    env.setdefault("LEANOX_LOAD_JOBS", jobs)
+    cmd = ["/usr/bin/time", "-l", exe, "check", "-j", jobs, root]
+    result = run(cmd, env=env, stdout=PIPE, stderr=STDOUT, text=True)
+    output = result.stdout
+    if result.returncode or ", 0 errors," not in output or "leanox: store cache" in output:
+        sys.exit(output)
+    def number(pattern):
+        m = re.search(pattern, output)
+        if not m:
+            sys.exit("missing timing field " + pattern + "\n" + output)
+        return float(m[1])
+    return (number(r"total ([0-9.]+)s"), number(r"kernel ([0-9.]+)s"),
+            number(r"(\d+)\s+cycles elapsed") / 1e9,
+            number(r"(\d+)\s+instructions retired") / 1e9,
+            number(r"(\d+)\s+maximum resident set size") / 1e6)
+
+results = {"A": [], "B": []}
+with TemporaryDirectory(prefix="leanox-ab-") as directory:
+    builds = [("A", a), ("B", b)]
+    for name, exe in builds:
+        measure(exe, Path(directory) / name)
+    for i in range(int(pairs)):
+        for name, exe in (builds if i % 2 == 0 else reversed(builds)):
+            results[name].append(measure(exe, Path(directory) / name))
+
+print(module, jobs, "workers,", pairs, "pairs,", "direct" if cache_off else "warm")
+print("minimum/median    total s, kernel s, cycles G, instructions G, peak MB")
+for name, samples in results.items():
+    print(name, *(f"{min(xs):.4f}/{median(xs):.4f}" for xs in zip(*samples)))
+PY

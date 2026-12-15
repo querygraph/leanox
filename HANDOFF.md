@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Schedule only the largest jobs, release finished workers
+
+Kernel_schedule keeps a min-queue of the 512 largest bodies. One
+inverse permutation marks selected jobs and restores result order.
+Parallel.init_near_indexed assigns a worker index for the batch, so
+evaluators and bridges can live in local arrays. No global worker list,
+mutex or lingering domain-local reference is needed. Each check returns
+the final session's proof chunks. The CLI still reports statistics and
+slowest declarations. The library now accepts an optional counts array
+from Kernel.counts and passes that array to Kernel.report_counts.
+
+schedule_test compares the order with a stable sort including ties and
+large weights, exercises concurrent dispatch, and checks chunk return
+and store collection while counts remain live. Against 220453f, median
+warm eight-worker total time dropped 3.3% on Init, 5.6% on Std and
+9.2% on Lean. See FASTER.md for the repeated measurements and the Rust
+ideas tested and deferred. tools/ab.sh now isolates the two caches.
+
 ## 2026-12-15 · Visibility within declaration blocks
 
 Replayed slean's five audit cases from 2f720ea98 at 1, 4 and 8 domains
