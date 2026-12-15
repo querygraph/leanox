@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-14: what the redesign is worth, measured
+
+- `Varray` is one polymorphic module for the interpreter and compiled
+  code, locked by one compare-and-set; region arrays are frozen behind a
+  reader.
+- `Ir_eval` exposes its value operations (`field`, `scalar`,
+  `set_scalar`, `tag`, `the_obj`) and a registry of compiled functions
+  (`Ir_eval.register`): a machine runs a registered function in place of
+  its IR. `ir_run`'s main is `Ir_main.main`.
+- `ir_aot --values --emit ROOT DIR` compiles over `Ir_value` and writes a
+  runner (`DIR/aot_run.exe`: `ir_run` with the functions registered).
+  Everything compiled code does not define goes through the machine, so
+  initializers, constants and evalConst work unchanged.
+- Bench n=100000: interpreted 4.80 s, compiled over `Ir_value` 3.53 s,
+  compiled over OxCaml values 0.36 s. Front end (`compileFile`, 11,751
+  functions, 239 units, 570 s to build): front-end test 41.5 s against
+  46.0 s interpreted, all equal. So the representation is the redesign's
+  win (about 10x); removing interpretation about 1.3x.
+- Next: the interpreter and runtime functions over OxCaml values (GOAL.md,
+  redesign step 2).
+
 ## 2026-12-14: all of Init on LeanOx
 
 - `test/init_build.py ... 8 Init`: 668 of 668 modules equal to Lean, 0
