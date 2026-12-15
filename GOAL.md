@@ -86,9 +86,11 @@ changing session sizes or the evaluator layout.
 the installed Lean modules with proofs deferred, LeanOx took 2.275 s
 median and slean 5143adf36 took 3.179 s. The tools report different
 declaration totals. An earlier LeanOx build (79985fc) took 1.470 s
-with its mapped store. On the same Init export, LeanOx took 6.635 s
-and slean .739 s on NDJSON. Gruszka 3e395ad took .538 s on packed
-Susz, excluding packing. See FASTER.md for the workloads and counts.
+with its mapped store. On the same Init export, slean took .739 s on
+NDJSON and Gruszka 3e395ad took .538 s on packed Susz, excluding
+packing. Overlapping parsing and ordered resolution cut LeanOx's
+NDJSON time from 6.62 to 5.55 s, with 3.37 s still in the loader.
+See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial
 showed a dependable time saving.

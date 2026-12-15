@@ -6,6 +6,11 @@
    (LEANOX_CACHE off))))
 
 (test
+ (name reader_test)
+ (modules reader_test)
+ (libraries leanox_core))
+
+(test
  (name test)
  (modules test)
  (libraries leanox)

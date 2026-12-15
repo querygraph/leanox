@@ -1,5 +1,6 @@
 #!/bin/zsh
-# tools/ab.sh LIB PAIRS A B [JOBS]
+# tools/ab.sh MODULE_OR_FILE PAIRS A B [JOBS]
+# Give an installed module name or a path ending in .olean or .ndjson.
 # Interleave two release builds on macOS. Use LEANOX_CACHE=off to
 # measure direct decoding. Each warm build needs its own store directory
 # because writing the same root with a different build evicts the old one.
@@ -15,13 +16,16 @@ import re
 import sys
 
 if len(sys.argv) not in (6, 7):
-    sys.exit("usage: tools/ab.sh LIB PAIRS A B [JOBS]")
+    sys.exit("usage: tools/ab.sh MODULE_OR_FILE PAIRS A B [JOBS]")
 _, libdir, module, pairs, a, b, *rest = sys.argv
 jobs = rest[0] if rest else "1"
 if int(pairs) < 1 or int(jobs) < 1:
     sys.exit("PAIRS and JOBS must be positive")
-root = Path(libdir) / (module + ".olean")
-cache_off = os.environ.get("LEANOX_CACHE") == "off"
+if module.endswith((".olean", ".ndjson")):
+    root = Path(module)
+else:
+    root = Path(libdir) / (module.replace(".", "/") + ".olean")
+cache_off = root.suffix == ".ndjson" or os.environ.get("LEANOX_CACHE") == "off"
 
 def measure(exe, directory):
     env = dict(os.environ, LEANOX_CACHE="off" if cache_off else str(directory))
@@ -36,7 +40,7 @@ def measure(exe, directory):
         if not m:
             sys.exit("missing timing field " + pattern + "\n" + output)
         return float(m[1])
-    return (number(r"total ([0-9.]+)s"), number(r"kernel ([0-9.]+)s"),
+    return (number(r"total ([0-9.]+)s"), number(r"load ([0-9.]+)s"), number(r"kernel ([0-9.]+)s"),
             number(r"(\d+)\s+cycles elapsed") / 1e9,
             number(r"(\d+)\s+instructions retired") / 1e9,
             number(r"(\d+)\s+maximum resident set size") / 1e6)
@@ -51,7 +55,7 @@ with TemporaryDirectory(prefix="leanox-ab-") as directory:
             results[name].append(measure(exe, Path(directory) / name))
 
 print(module, jobs, "workers,", pairs, "pairs,", "direct" if cache_off else "warm")
-print("minimum/median    total s, kernel s, cycles G, instructions G, peak MB")
+print("minimum/median    total s, load s, kernel s, cycles G, instructions G, peak MB")
 for name, samples in results.items():
     print(name, *(f"{min(xs):.4f}/{median(xs):.4f}" for xs in zip(*samples)))
 PY

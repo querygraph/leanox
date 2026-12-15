@@ -168,27 +168,11 @@ let load ~jobs next =
          | _ -> fail "unknown declaration %s" k)
     | _ -> fail "ambiguous record"
   in
-  let rec loop pool offset =
-    let rec batch n acc =
-      if n = 0 then acc else match next () with
-      | None -> acc | Some s -> batch (n-1) (s::acc)
-    in
-    let lines = Iarray.of_list (List.rev (batch 65536 [])) in
-    let n = Iarray.length lines in
-    if n > 0 then begin
-      let records = Parallel.init ~pool ~jobs ~grain:256 n (fun i ->
-        Record.decode (Iarray.get lines i)) in
-      Iarray.iteri (fun i r ->
-        let line = offset + i + 1 in
-        at line (fun () -> match r with
-          | Record.Json x -> consume line x
-          | Invalid s -> fail "%s" s
-          | Application (id,fn,arg) -> add_expr id (make a (App (expr_id fn,expr_id arg))))
-      ) records;
-      loop pool (offset+n)
-    end
-  in
-  Parallel.with_pool (fun pool -> loop pool 0);
+  Record.iter ~jobs next (fun line r ->
+    at line (fun () -> match r with
+      | Record.Json x -> consume line x
+      | Invalid s -> fail "%s" s
+      | Application (id,fn,arg) -> add_expr id (make a (App (expr_id fn,expr_id arg)))));
   if !decls = [] then fail "no declarations";
   Env.of_list ~last_id:a.next (List.rev !decls)
 

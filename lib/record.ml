@@ -36,3 +36,38 @@ let decode s =
     if after s k "}" <> String.length s then raise Fallback;
     Application (id,fn,arg)
   with Fallback -> json ()
+
+(* Decode blocks in parallel. Only the caller resolves references, in
+   file order. It consumes the previous batch while the workers decode
+   the next, then joins them. No line buffer escapes a batch. *)
+let iter ~jobs next emit =
+  let grain = 256 in
+  let lines = Array.make 16384 "" in
+  let rec read i =
+    if i = Array.length lines then i else
+    match next () with
+    | None -> i
+    | Some s -> lines.(i) <- s; read (i+1)
+  in
+  let block n k =
+    let #(first,stop) = Parallel.range ~grain n k in
+    Iarray.init (stop-first) (fun i -> decode lines.(first+i))
+  in
+  Parallel.with_workers (fun dispatch ->
+    let pending = ref [: :] and line = ref 0 in
+    let flush () =
+      Iarray.iter (Iarray.iter (fun r -> incr line; emit !line r)) !pending;
+      pending := [: :]
+    in
+    let pool n work = dispatch n ~main:(fun () -> flush (); work ()) work in
+    let rec loop () =
+      let n = read 0 in
+      if n = 0 then flush () else begin
+        let records = Parallel.init ~pool ~jobs ~grain:1 (Parallel.chunks ~grain n) (block n) in
+        (* A single worker runs inline, without submitting to the pool. *)
+        flush ();
+        pending := records;
+        loop ()
+      end
+    in
+    loop ())

@@ -1749,3 +1749,52 @@ Before dropping unnecessary elaborator metadata on constant lookups,
 eleven pairs gave 1.589 / 1.614 → 1.631 / 1.652 s at one domain.
 The frontend results changed direction between runs. Seven pairs
 before the metadata change gave 6.21 / 6.65 → 6.21 / 6.46 s.
+Against the domain-local build alone, another seven pairs on one
+domain gave 1.619 / 1.645 → 1.583 / 1.619 s on the binder test.
+Median instructions fell from 27.86 to 27.31 B and peak RSS from
+812 to 809 MB.
+
+## Overlap decoding and resolution of exports, 2026-12-15
+
+In slean 5143adf36, `slean-ndjson/src/read.rs` parses later chunks
+while assembling earlier ones. LeanOx can overlap the same two steps
+without assuming dense expression ids. The coordinator owns every
+lookup and insertion. Workers read a fixed batch of lines and return
+immutable blocks of decoded records. A block occupies one scheduler
+slot. The coordinator resolves the preceding batch before helping the
+workers. A single worker runs inline. Reusing the line buffer also
+removes two lists per batch.
+
+Compared release builds of `Reader.file` on the Arena Init export in
+one process per run. Each constructed 59,979 LeanOx declarations.
+The two readers used the same term representation. Times are minimum
+and median seconds on the M1 Max, excluding proof checking. The last
+two columns are process medians.
+
+| Domains | Pairs | Before | Overlapped | Instructions, B | Peak RSS, MB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 5 | 6.832 / 6.889 | 6.674 / 6.691 | 73.87 → 71.36 | 903 → 899 |
+| 8 | 7 | 4.314 / 4.385 | 3.334 / 3.368 | 78.22 → 63.79 | 1042 → 889 |
+
+At one domain, allocated bytes fell from 4,350 to 3,986 MB. With
+multiple domains the coordinator's allocation counter omits worker
+allocations. Use process peak memory for that comparison.
+
+Five alternating pairs of complete `check -j 8` commands against
+aab0f90 on the same export. Both accepted 59,979 declarations with
+zero errors, including constructors and recursors. Total time is
+the wall time from `/usr/bin/time -l`. The component timers run
+inside LeanOx.
+
+| Build | Load, min / median s | Kernel, min / median s | Total, min / median s | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before | 4.372 / 4.420 | 2.136 / 2.153 | 6.59 / 6.62 | 127.24 | 1833 |
+| Overlapped | 3.273 / 3.367 | 2.069 / 2.168 | 5.48 / 5.55 | 113.32 | 1787 |
+
+The end-to-end median fell 16%. Most of the remaining gap with
+slean is still in the loader. To compare two binaries using LeanOx's
+internal timers, including the load time, run
+
+```sh
+tools/ab.sh _ref/arena/_build/tests/init.ndjson 5 "$before" "$after" 8
+```

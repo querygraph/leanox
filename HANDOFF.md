@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Parse exports while resolving the preceding batch
+
+Adapted slean's chunked reader to the existing domain pool. A block
+of 256 records shares one scheduling slot. The coordinator consumes
+the previous batch in order while the workers decode the next. A
+65,537-application test spans multiple batches and exercises both a
+short tail and an earlier bad reference. Release tests and oracles
+passed. `tools/ab.sh` now also accepts file paths and reports load time.
+
+Five pairs of complete checks on Arena Init NDJSON at eight domains
+gave 6.62 → 5.55 s median and 1833 → 1787 MB peak RSS. Both accepted
+59,979 declarations. Isolated loading improved on both one and eight
+domains. See FASTER.md for timings and the Rust input formats.
+
 ## 2026-12-15 · Exercise slean's kernel cases and the Std set lemmas
 
 `make slean-kernel` ran the pinned Lean and LeanOx frontends on ten

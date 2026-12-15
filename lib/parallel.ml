@@ -22,7 +22,7 @@ let range ~grain n k =
 (* One coordinator submits batches synchronously. Grow on demand and wake
    only the workers needed for this batch. The coordinator also does work.
    The lock protects the mailboxes, completion count and shutdown flag. *)
-let with_pool use =
+let with_workers use =
   let lock = Mutex.create () and finished = Condition.create () in
   let workers = Dynarray.create () and closed = ref false in
   let remaining = ref 0 and failure = ref None in
@@ -47,7 +47,7 @@ let with_pool use =
     Dynarray.add_last workers (worker,ready,task)
   in
   let owner = Domain.self () and busy = ref false in
-  let dispatch extra run =
+  let dispatch extra ~main run =
     if Domain.self () <> owner || !busy || !closed then invalid_arg "inactive or busy pool";
     while Dynarray.length workers < extra do add_worker () done;
     busy := true;
@@ -58,7 +58,7 @@ let with_pool use =
         task := Some run;
         Condition.signal ready
       done);
-    let error = try run (); None with ex -> Some ex in
+    let error = try main (); None with ex -> Some ex in
     Mutex.protect lock (fun () ->
       while !remaining > 0 do Condition.wait finished lock done);
     busy := false;
@@ -72,6 +72,9 @@ let with_pool use =
       closed := true;
       Dynarray.iter (fun (_,ready,_) -> Condition.signal ready) workers);
     Dynarray.iter (fun (worker,_,_) -> Domain.join worker) workers)
+
+let with_pool use =
+  with_workers (fun dispatch -> use (fun n work -> dispatch n ~main:work work))
 
 let init ?pool ~jobs ~grain n f =
   if jobs < 1 then invalid_arg "invalid parallelism";
