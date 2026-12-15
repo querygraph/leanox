@@ -97,6 +97,17 @@ let[@inline] is_num v = L.is_int v || L.block_tag v = Obj.custom_tag
 let[@inline] to_z v : Z.t =
   if is_num v then L.obj v else fail "expected a number, found a %s" (kind v)
 let[@inline] to_int v = if L.is_int v then (L.obj v : int) else Z.to_int (to_z v)
+
+(* A machine word shares the representation of its unsigned bit pattern
+   as a Nat. Only patterns above [max_int] cross the Zarith boundary. *)
+let[@inline] of_uint64 n =
+  if Int64.unsigned_compare n (Int64.of_int max_int) <= 0 then of_int (Int64.to_int n)
+  else of_z (Z.of_int64_unsigned n)
+
+let[@inline] to_uint64 v =
+  if L.is_int v && (L.obj v : int) >= 0 then Int64.of_int (L.obj v)
+  else Z.to_int64_unsigned (to_z v)
+
 let to_bool v = Z.sign (to_z v) <> 0
 let small what v =
   if L.is_int v then (L.obj v : int)
@@ -109,7 +120,7 @@ module Region = struct
 
   let rec child r at = pointer r (Compact.i64 r.part.data at)
   and pointer r bits =
-    if Int64.logand bits 1L = 1L then of_z (Z.of_int64_unsigned (Int64.shift_right_logical bits 1))
+    if Int64.logand bits 1L = 1L then of_uint64 (Int64.shift_right_logical bits 1)
     else
       let ptr = Int64.to_int bits in
       let rec find r =
@@ -338,7 +349,7 @@ let bytes_of (t:Ir.ty) = match t with
 (* A scalar value of type T from its bits. *)
 let of_bits (t:Ir.ty) w = match t with
   | UInt8 | UInt16 | UInt32 -> of_int (Int64.to_int w)
-  | UInt64 | USize -> of_z (Z.of_int64_unsigned w)
+  | UInt64 | USize -> of_uint64 w
   | Ir.Float -> of_float (Int64.float_of_bits w)
   | Float32 -> of_float (Int32.float_of_bits (Int64.to_int32 w))
   | _ -> fail "unsupported scalar field type"
@@ -358,7 +369,7 @@ let set_scalar x off (t:Ir.ty) v =
   let width = bytes_of t in
   if off < 0 || off + width > 8 * L.words o then fail "scalar field out of range";
   let bits = match t with
-    | UInt8 | UInt16 | UInt32 | UInt64 | USize when is_num v -> Z.to_int64_unsigned (to_z v)
+    | UInt8 | UInt16 | UInt32 | UInt64 | USize when is_num v -> to_uint64 v
     | Ir.Float -> (match host v with
         | Float f -> Int64.bits_of_float f
         | _ -> fail "unsupported scalar field write")

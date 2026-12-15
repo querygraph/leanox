@@ -1,91 +1,8 @@
 (* Definitions for the functions Lean IR declares extern. Arguments
    arrive without erased and void positions, in declaration order. Each
    entry follows the semantics of the corresponding Lean definition.
-   Machine words wrap at their width and live in the same integer
-   representation as other scalars. A signed word (Int8 to Int64, ISize)
-   is held as its unsigned bit pattern, as Lean lays it out; only the
-   operations that read its sign differ. *)
+   Ir_word handles fixed-width arithmetic and conversions. *)
 open Ir_value
-
-
-let mask bits = Z.pred (Z.shift_left Z.one bits)
-let wrap bits n = Z.logand n (mask bits)
-(* The width of a word family, and whether it is signed. *)
-let width = function
-  | "UInt8" -> Some (8,false) | "UInt16" -> Some (16,false) | "UInt32" -> Some (32,false)
-  | "UInt64" | "USize" -> Some (64,false)
-  | "Int8" -> Some (8,true) | "Int16" -> Some (16,true) | "Int32" -> Some (32,true)
-  | "Int64" | "ISize" -> Some (64,true)
-  | _ -> None
-
-(* The two's complement value of a bit pattern. *)
-let signed_value bits n =
-  if Z.testbit n (bits - 1) then Z.sub n (Z.shift_left Z.one bits) else n
-
-(* A double rounded once to single precision. *)
-let to_single f = Int32.float_of_bits (Int32.bits_of_float f)
-
-(* An integer rounded once to a float. Past 2^53 a double holds it only
-   approximately, so its leading 30 bits, with a sticky bit for the rest,
-   are scaled instead: one rounding, to either precision. *)
-let float_of_z ~single n =
-  let round = if single then to_single else Fun.id in
-  let m = Z.abs n in
-  let f = if Z.numbits m <= 53 then Z.to_float m else begin
-      let k = Z.numbits m - 30 in
-      let top = Z.shift_right m k in
-      let sticky = if Z.sign (Z.extract m 0 k) <> 0 then Z.one else Z.zero in
-      Float.ldexp (Z.to_float (Z.logor (Z.shift_left top 1) sticky)) (k - 1)
-    end in
-  round (if Z.sign n < 0 then Float.neg f else f)
-
-(* The operation of a word family, chosen once when the function is
-   resolved; None when the family has no such operation. *)
-let word ~signed bits op : (value list -> value option) option =
-  let w n = Some (of_z (wrap bits n)) and flag x = Some (of_bool x) in
-  (* What the pattern stands for: its signed value for a signed word. *)
-  let v n = if signed then signed_value bits n else n in
-  (* Shift amounts are taken modulo the width, as a non-negative number. *)
-  let shift n = Z.to_int (Z.erem (v n) (Z.of_int bits)) in
-  let unary f = Some (function [a] -> f (to_z a) | _ -> None) in
-  let binary f = Some (function [a;b] -> f (to_z a) (to_z b) | _ -> None) in
-  let into n = unary (fun a -> Some (of_z (wrap n (v a)))) in
-  match op with
-  | "add" -> binary (fun a b -> w (Z.add a b))
-  | "sub" -> binary (fun a b -> w (Z.sub a b))
-  | "mul" -> binary (fun a b -> w (Z.mul a b))
-  (* Division truncates toward zero and the remainder takes the sign of
-     the dividend (BitVec.sdiv, srem); by zero, the quotient is zero and
-     the remainder the dividend. For unsigned words these are Nat's. *)
-  | "div" -> binary (fun a b -> w (if Z.sign b = 0 then Z.zero else Z.div (v a) (v b)))
-  | "mod" -> binary (fun a b -> w (if Z.sign b = 0 then a else Z.rem (v a) (v b)))
-  | "abs" -> unary (fun a -> w (Z.abs (v a)))
-  | "land" -> binary (fun a b -> w (Z.logand a b))
-  | "lor" -> binary (fun a b -> w (Z.logor a b))
-  | "xor" -> binary (fun a b -> w (Z.logxor a b))
-  | "shiftLeft" -> binary (fun a n -> w (Z.shift_left a (shift n)))
-  | "shiftRight" -> binary (fun a n -> w (Z.shift_right (v a) (shift n)))
-  | "complement" -> unary (fun a -> w (Z.lognot a))
-  | "neg" -> unary (fun a -> w (Z.neg a))
-  | "decEq" -> binary (fun a b -> flag (Z.equal a b))
-  | "decLt" -> binary (fun a b -> flag (Z.lt (v a) (v b)))
-  | "decLe" -> binary (fun a b -> flag (Z.leq (v a) (v b)))
-  | "repr" -> unary (fun a -> Some (of_string (Z.to_string (v a))))
-  | "ofNat" | "ofNatLT" | "ofNat32" | "ofInt" -> unary w
-  | "toNat" | "toBitVec" | "ofBitVec" -> unary (fun a -> Some (of_z a))
-  | "toInt" -> unary (fun a -> Some (of_z (v a)))
-  (* Conversions to unsigned words truncate the pattern; to signed words
-     they sign-extend or truncate the value. *)
-  | "toUInt8" -> unary (fun a -> Some (of_z (wrap 8 a)))
-  | "toUInt16" -> unary (fun a -> Some (of_z (wrap 16 a)))
-  | "toUInt32" -> unary (fun a -> Some (of_z (wrap 32 a)))
-  | "toUInt64" | "toUSize" -> unary (fun a -> Some (of_z (wrap 64 a)))
-  | "toInt8" -> into 8 | "toInt16" -> into 16 | "toInt32" -> into 32
-  | "toInt64" | "toISize" -> into 64
-  | "log2" -> unary (fun a -> Some (of_int (if Z.sign a = 0 then 0 else Z.numbits a - 1)))
-  | "toFloat" -> unary (fun a -> Some (of_float (float_of_z ~single:false (v a))))
-  | "toFloat32" -> unary (fun a -> Some (of_float (float_of_z ~single:true (v a))))
-  | _ -> None
 
 let char_at s i =
   if i < 0 || i >= String.length s then None else
@@ -119,19 +36,6 @@ let float2 = function
   | "add" -> Some ( +. ) | "sub" -> Some ( -. ) | "mul" -> Some ( *. ) | "div" -> Some ( /. )
   | "pow" -> Some Float.pow | "atan2" -> Some Float.atan2 | _ -> None
 
-(* Conversions to machine words saturate, and NaN becomes zero, as
-   lean.h's lean_float_to_uint8 and lean_float_to_int8 do. *)
-let float_to_word bits f =
-  if Float.is_nan f then Z.zero else
-  let top = mask bits in
-  if f <= 0. then Z.zero else if f >= Z.to_float top then top else Z.of_float f
-let float_to_signed bits f =
-  if Float.is_nan f then Z.zero else
-  let top = Z.shift_left Z.one (bits - 1) in
-  let v = if f >= Z.to_float top then Z.pred top
-    else if f <= Z.to_float (Z.neg top) then Z.neg top else Z.of_float f in
-  wrap bits v
-
 (* IEEE 754-2019 minimum and maximum: a NaN operand is the result, and -0
    is below +0. The Number forms let a number win over NaN. *)
 let ieee_min a b =
@@ -148,23 +52,22 @@ let number f a b = if Float.is_nan a then b else if Float.is_nan b then a else f
    (sin and the others) are the double ones rounded, which may differ from
    C's float versions in the last place. *)
 let float_op ~single op : (value list -> value option) option =
-  let r f = if single then to_single f else f in
+  let r f = if single then Ir_word.to_single f else f in
   let num f = Some (of_float (r f)) and flag b = Some (of_bool b) in
   let unary f = Some (function [a] -> f (to_float a) | _ -> None) in
   let binary f = Some (function [a;b] -> f (to_float a) (to_float b) | _ -> None) in
-  let to_word bits = unary (fun f -> Some (of_z (float_to_word bits f))) in
-  let to_signed bits = unary (fun f -> Some (of_z (float_to_signed bits f))) in
   match op with
   (* The IEEE model of a float is its bit pattern (ofModel and toModel
      are lean_float32_of_bits and lean_float32_to_bits). *)
   | "ofBits" | "ofModel" -> Some (function
-      | [n] -> let n = to_z n in
-          Some (of_float (if single then Int32.float_of_bits (Z.to_int32_unsigned n)
-                          else Int64.float_of_bits (Z.to_int64_unsigned n)))
+      | [n] ->
+          Some (of_float (if single then Int32.float_of_bits (Z.to_int32_unsigned (to_z n))
+                          else Int64.float_of_bits (to_uint64 n)))
       | _ -> None)
-  | "toBits" | "toModel" -> unary (fun f -> Some (of_z (if single then Z.of_int32_unsigned (Int32.bits_of_float f)
-                                            else Z.of_int64_unsigned (Int64.bits_of_float f))))
-  | "ofNat" | "ofInt" -> Some (function [n] -> Some (of_float (float_of_z ~single (to_z n))) | _ -> None)
+  | "toBits" | "toModel" -> unary (fun f ->
+      Some (if single then of_z (Z.of_int32_unsigned (Int32.bits_of_float f))
+            else of_uint64 (Int64.bits_of_float f)))
+  | "ofNat" | "ofInt" -> Some (function [n] -> Some (of_float (Ir_word.float_of_z ~single (to_z n))) | _ -> None)
   | "ofScientific" -> Some (function
       | [m;sign;e] ->
           num (float_of_string
@@ -179,12 +82,8 @@ let float_op ~single op : (value list -> value option) option =
   | "isNaN" -> unary (fun a -> flag (Float.is_nan a))
   | "isInf" -> unary (fun a -> flag (Float.abs a = infinity))
   | "isFinite" -> unary (fun a -> flag (Float.is_finite a))
-  | "toUInt8" -> to_word 8 | "toUInt16" -> to_word 16 | "toUInt32" -> to_word 32
-  | "toUInt64" | "toUSize" -> to_word 64
-  | "toInt8" -> to_signed 8 | "toInt16" -> to_signed 16 | "toInt32" -> to_signed 32
-  | "toInt64" | "toISize" -> to_signed 64
   | "toFloat" -> unary (fun a -> Some (of_float a))
-  | "toFloat32" -> unary (fun a -> Some (of_float (to_single a)))
+  | "toFloat32" -> unary (fun a -> Some (of_float (Ir_word.to_single a)))
   | "frExp" -> unary (fun a ->
       let m,e = Float.frexp a in
       Some (obj 0 [|of_float m; of_int (if Float.is_finite a then e else 0)|]))
@@ -202,6 +101,10 @@ let float_op ~single op : (value list -> value option) option =
   | "maximum" -> binary (fun a b -> num (ieee_max a b))
   | "minimumNumber" -> binary (fun a b -> num (number ieee_min a b))
   | "maximumNumber" -> binary (fun a b -> num (number ieee_max a b))
+  | _ when String.starts_with ~prefix:"to" op ->
+      Option.bind (Ir_word.target op) (fun width ->
+        let convert = Ir_word.from_float width in
+        unary (fun a -> Some (convert a)))
   | _ ->
       match float1 op with
       | Some f -> unary (fun a -> num (f a))
@@ -240,7 +143,7 @@ let byte_op op : (value list -> value option) option =
       let c = String.compare (to_bytes a) (to_bytes b) in
       Some (of_int (if c < 0 then 0 else if c = 0 then 1 else 2))
   | "validateUTF8",[s] -> flag (String.is_valid_utf_8 (to_bytes s))
-  | "hash",[s] -> Some (of_z (wrap 64 (Z.of_int64 (Hash64.string (to_bytes s)))))
+  | "hash",[s] -> Some (of_uint64 (Hash64.string (to_bytes s)))
   (* As Lean defines it: dest up to destOff, then len bytes of src from
      srcOff, then the rest of dest after what they replace; every bound
      clamped to the sizes. *)
@@ -328,9 +231,9 @@ let resolve_named name : (context -> value list -> value option) option =
   | "Int.decNonneg" -> unary (fun a -> bool (Z.sign (to_z a) >= 0))
   | "strictOr" -> test2 (fun a b -> Z.sign a <> 0 || Z.sign b <> 0)
   | "strictAnd" -> test2 (fun a b -> Z.sign a <> 0 && Z.sign b <> 0)
-  | "mixHash" -> nat2 (fun a b ->
-      wrap 64 (Z.of_int64 (Hash64.mix (Z.to_int64_unsigned a) (Z.to_int64_unsigned b))))
-  | "String.hash" -> unary (fun s -> nat (wrap 64 (Z.of_int64 (Hash64.string (to_string s)))))
+  | "mixHash" -> binary (fun a b ->
+      Some (of_uint64 (Hash64.mix (to_uint64 a) (to_uint64 b))))
+  | "String.hash" -> unary (fun s -> Some (of_uint64 (Hash64.string (to_string s))))
   | "String.append" | "String.Internal.append" -> binary (fun a b -> str (to_string a ^ to_string b))
   | "String.decEq" -> binary (fun a b -> bool (String.equal (to_string a) (to_string b)))
   | "String.decidableLT" -> binary (fun a b -> bool (String.compare (to_string a) (to_string b) < 0))
@@ -492,7 +395,7 @@ let resolve_object name : (context -> value list -> value option) option =
               | _ -> unit)
       | _ -> None)
   | "String.Slice.hash" -> Some (fun _ -> function
-      | [v] -> ok (of_z (wrap 64 (Z.of_int64 (Hash64.string (slice name v))))) | _ -> None)
+      | [v] -> ok (of_uint64 (Hash64.string (slice name v))) | _ -> None)
   | "String.Slice.instDecidableLt" -> Some (fun _ -> function
       | [a;b] -> ok (of_bool (String.compare (slice name a) (slice name b) < 0)) | _ -> None)
   | "ByteSlice.beq" -> Some (fun _ -> function
@@ -532,8 +435,8 @@ let resolve name =
   | Some i ->
       let family = String.sub name 0 i
       and op = String.sub name (i+1) (String.length name - i - 1) in
-      match width family with
-      | Some (bits,signed) -> Option.map (fun f _ args -> f args) (word ~signed bits op)
+      match Ir_word.family family with
+      | Some width -> Option.map (fun f _ args -> f args) (Ir_word.resolve width op)
       | None ->
           match family with
           | "Float" | "Float32" ->

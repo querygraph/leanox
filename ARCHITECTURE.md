@@ -667,13 +667,17 @@ amortized. Without that bound, old versions of `PersistentHashMap` nodes
 
 [Ir_runtime](lib/ir_runtime.ml) defines extern functions over these values.
 The evaluator removes erased and `void` arguments first, using the declared
-parameter types. Machine word, float and byte array operations share one
-implementation per family; signed words (`Int8` to `Int64`, `ISize`) are
-the unsigned family read through their sign, since Lean lays them out as
-their bit patterns, `Float32` is the `Float` family with each result
-rounded once to single precision, and `FloatArray` is a persistent array
-of floats. A family chooses its operation when the function is resolved,
-not on every call, so an operation it lacks is counted as open.
+parameter types. A family chooses its operation when the function is
+resolved, so an operation it lacks is counted as open.
+
+[Ir_word](lib/ir_word.ml) implements all ten machine word types. Values
+on the interpreter stack have the same representation as their unsigned
+bit pattern as a Nat. The arithmetic itself uses native 64-bit operations.
+The low bits give wrapping results at every width. Division, comparison
+and arithmetic right shifts read signed operands through sign extension.
+An integer converted to `Float` rounds directly to double. For `Float32`
+the conversion preserves a guard bit and whether any lower bit was set,
+so a double rounding cannot turn a near miss into a tie.
 
 [Ir_os](lib/ir_os.ml) is the operating system as Lean's `IO` sees it:
 handles and the standard streams, paths, directories and metadata, the

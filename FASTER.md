@@ -1497,3 +1497,36 @@ used `check --olean --roots=Lean "$L" --cold-proofs -j 8` with
 These measurements include visible machine load variation. They compare
 whole commands with different declaration totals. The Gruszka packed
 export numbers above have a different input format and timing boundary.
+
+## Fixed-width arithmetic in the IR runtime, 2026-12-15
+
+slean a134b94ae uses machine words in `lean-obj/src/lean_h.rs`. Lean's
+header defines shifts modulo the width, truncating division and casts
+directly to float or double. The LeanOx interpreter rebuilt a Zarith mask
+on every operation. Ir_word now chooses a native mask and the operand
+interpretation once per operation. Hashing, projections and expression
+metadata all use the same Ir_value conversions at the boundary.
+
+The old conversion of a UInt64 to double kept only 30 significant bits
+plus a sticky bit. For 2^63 + 2^30 + 7 the interpreter returned bits
+4890909195328552960. Lean returned 4890909195324882944. Probe.Words
+tests the repair, signed division overflow, oversized shift counts,
+wide integer truncation and Float32 midpoints on either side of a tie.
+
+M1 Max, release builds, b023f14 and the word change, eight domains,
+five alternating pairs after warm-up. The two loops are in
+`test/data/ir/Probe/WordBench.lean`. The runner linked their stand-alone
+module, Front and the installed library. Each batch ran one call per
+domain via `--calls`, using the listed n through n + 7. Times are minimum
+/ median seconds for evaluation alone. Instructions and peak RSS are
+process medians, including linking. Each pair produced identical output.
+
+| Function | n | Before | Native words | Instructions G | Peak MB |
+| --- | ---: | --- | --- | --- | --- |
+| scramble | 400000 | .458 / .470 | .335 / .341 | 58.46 → 45.97 | 750 → 751 |
+| mapBench | 40000 | .458 / .515 | .374 / .388 | 41.87 → 34.65 | 884 → 883 |
+
+The first loop combines 32- and 64-bit shifts, multiplications and xor.
+The second constructs Lean names, inserts them into a Std.HashMap and
+looks them up. The second includes allocation and persistent arrays.
+Neither time is a prediction of whole-file elaboration speed.

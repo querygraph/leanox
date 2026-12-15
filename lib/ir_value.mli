@@ -38,6 +38,8 @@ module Varray = Varray
 val unit : value
 val of_z : Z.t -> value
 val of_int : int -> value
+val of_uint64 : int64 -> value
+val to_uint64 : value -> int64
 val of_bool : bool -> value
 val is_num : value -> bool
 val to_z : value -> Z.t

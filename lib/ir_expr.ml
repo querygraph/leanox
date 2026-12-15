@@ -58,7 +58,6 @@ let loose_range e = bits (data e) 44 20
 let has_fvar e = bits (data e) 40 1 = 1
 let has_mvar e = bits (data e) 41 2 <> 0
 let level_depth l = bits (data l) 40 24
-let u64 d = of_z (Z.of_int64_unsigned d)
 
 (* Expression constructors, by tag. *)
 let bvar = 0 and fvar = 1 and mvar = 2 and sort = 3 and const = 4 and app = 5
@@ -71,7 +70,7 @@ let mk_data h range depth flags =
   match small_index range with
   | Some r when r >= 0 && r <= 0xfffff ->
       let ( + ) = Int64.add and sl = Int64.shift_left in
-      u64 (Int64.logand h 0xffffffffL + sl (Int64.of_int (min depth 255)) 32
+      of_uint64 (Int64.logand h 0xffffffffL + sl (Int64.of_int (min depth 255)) 32
            + sl (Int64.of_int flags) 40 + sl (Int64.of_int r) 44)
   | _ -> fail "too many bound variables"
 
@@ -79,7 +78,7 @@ let mk_app_data f a =
   let depth d = bits d 32 8 and range d = bits d 44 20 in
   let h = Int64.logand (Hash64.mix f a) 0xffffffffL in
   let sl = Int64.shift_left in
-  u64 (Int64.logor (Int64.logand (Int64.logor f a) (sl 15L 40))
+  of_uint64 (Int64.logor (Int64.logand (Int64.logor f a) (sl 15L 40))
          (Int64.logor h (Int64.logor (sl (Int64.of_int (min 255 (max (depth f) (depth a) + 1))) 32)
                            (sl (Int64.of_int (max (range f) (range a))) 44))))
 
@@ -87,7 +86,7 @@ let level_mk_data h depth has_mvar has_param =
   match small_index depth with
   | Some d when d >= 0 && d <= 0xffffff ->
       let sl = Int64.shift_left in
-      u64 (Int64.add (Int64.logand h 0xffffffffL)
+      of_uint64 (Int64.add (Int64.logand h 0xffffffffL)
              (Int64.add (sl (Int64.of_int has_mvar) 32)
                 (Int64.add (sl (Int64.of_int has_param) 33) (sl (Int64.of_int d) 40))))
   | _ -> fail "universe level depth is too big"
@@ -520,16 +519,16 @@ let resolve name : (context -> value list -> value option) option =
     | _ -> fail "invalid range for Expr.%s" what in
   let index v = match small_index v with Some n when n >= 0 && n < 1 lsl 31 -> Some n | _ -> None in
   match name with
-  | "Lean.Expr.data" -> Some (fun _ -> function [e] -> ok (u64 (data e)) | _ -> None)
+  | "Lean.Expr.data" -> Some (fun _ -> function [e] -> ok (of_uint64 (data e)) | _ -> None)
   | "Lean.Expr.mkData" -> Some (fun _ -> function
       | [h;r;d;a;b;c;e] ->
-          ok (mk_data (Z.to_int64_unsigned (to_z h)) r (to_int d)
+          ok (mk_data (to_uint64 h) r (to_int d)
                 (to_int a + 2 * to_int b + 4 * to_int c + 8 * to_int e))
       | _ -> None)
   | "Lean.Expr.mkAppData" -> Some (fun _ -> function
-      | [f;a] -> ok (mk_app_data (Z.to_int64_unsigned (to_z f)) (Z.to_int64_unsigned (to_z a))) | _ -> None)
+      | [f;a] -> ok (mk_app_data (to_uint64 f) (to_uint64 a)) | _ -> None)
   | "Lean.Level.mkData" -> Some (fun _ -> function
-      | [h;d;m;p] -> ok (level_mk_data (Z.to_int64_unsigned (to_z h)) d (to_int m) (to_int p))
+      | [h;d;m;p] -> ok (level_mk_data (to_uint64 h) d (to_int m) (to_int p))
       | _ -> None)
   | "Lean.Level.beq" -> Some (fun _ -> function [a;b] -> ok (of_bool (level_eq a b)) | _ -> None)
   | "Lean.Expr.eqv" -> Some (fun ctx -> function

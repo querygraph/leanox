@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Native machine arithmetic for interpreted IR
+
+Ir_word implements the signed and unsigned families at every width
+over Int64. Ir_value owns unsigned word conversions, shared by scalar
+fields, expression metadata and hashes. The old double conversion
+dropped significant bits above 2^53. Probe.Words reproduces the error
+against b023f14 and now agrees with Lean including at Float32 midpoints.
+
+The release IR runner passed test/ir_eval.py on one and eight domains
+with the new word oracle and both loops from Probe.WordBench. Five
+alternating pairs on eight domains gave median evaluation .470 → .341 s
+for scramble and .515 → .388 s for mapBench. FASTER.md records scope
+and counts. Lean's front end already compiled Std.Data.HashMap.Basic
+and Std.Data.HashSet.Basic against that output in the baseline run.
+Next measure the call boundary and exercise the full dependency chains
+from the installed Init library.
+
 ## 2026-12-15 · Read existing stores before reserving cache output
 
 slean 36773e605 avoids filling a cache that cannot be written. LeanOx
