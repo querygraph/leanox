@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Verso sees the documented signature
+
+The release oracle exposed a pre-existing failure on the stock
+Init.Data.Iterators.Consumers.Total source. The original binary could
+not resolve it.ensureTermination inside the method's own docstring.
+Verso.context opens the checked signature using the declaration's
+labels and dependent domains. It keeps section locals and the binder
+metadata for functions and instances. The implementation alone cannot
+introduce a name in an explicitly typed signature.
+
+test/verso.py compares dot notation, self-reference, dependent binders
+and a body-only name with Lean 4.36.0. The native checks ran at one
+and four domains. All 34 default stock modules passed, including both
+iterator consumers. Lean replayed 12 declarations from each.
+
 ## 2026-12-15 · Schedule only the largest jobs, release finished workers
 
 Kernel_schedule keeps a min-queue of the 512 largest bodies. One

@@ -1770,11 +1770,12 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
               fail "%s:%d:%d: inline Lean: %s" path row col msg in
             try
               let local = extend env output.declarations in
-              let d = List.hd (List.rev output.declarations) in
+              let d = match List.find_opt (fun (d : Env.decl) -> d.name = cmd.name) output.declarations with
+                | Some d -> d
+                | None -> List.hd (List.rev output.declarations) in
               let c = checker ~fuel local {d with line=line+1} in
-              List.iter (fun (_,_,x) -> c.a.locals <- max c.a.locals x.top) vs;
               let syntax = Verso.parse args st in
-              let v = elab cmd.scope c (Section.context vs) None syntax in
+              let v = elab cmd.scope c (Verso.context c vs) None syntax in
               ignore (infer c true v)
             with Failure msg ->
               let row,col = Verso.location row col code st msg in

@@ -284,6 +284,18 @@ The source scheduler tracks layers for both readers and writers of the simp inde
 
 [Scope](lib/scope.ml) shares name candidates between dependency analysis and elaboration. [Section](lib/section.ml) builds immutable lists of typed locals. Each variable command depends on its predecessor in that scope. Workers extend the enclosing local numbering independently. An inferred universe can occur only in a section variable's type. Workers collect these levels in binder order before adding signature levels and drop unused parameters when closing the declaration. Turning off `autoImplicit` leaves those variables usable without introducing new level names. Definitions collect free locals from both value and type, following dependencies through binder types. Theorems restrict the proof context to the statement's dependencies, explicitly included variables and applicable local instances. Only closed declarations enter the kernel. The oracle suite compares selected section types, binder metadata and universe parameters with standard Lean.
 
+### Inline documentation
+
+With `doc.verso` enabled, [Verso](lib/verso.ml) parses inline Lean
+terms for dependency discovery and checks them after the declaration
+has been added, including on an incremental cache hit. Each example
+gets a fresh checker. It opens the declaration's checked type in
+parameter order, instantiating each dependent domain with the preceding
+locals. The labels on the signature supply the names. Instance and
+function binders keep their elaboration metadata. A local can then
+serve as a receiver in ordinary dot notation. A name introduced only
+in the body of an explicitly typed definition stays out of scope.
+
 ### Name resolution
 
 [Parser.scoped](lib/parser.ml) processes namespace directives in source order before scheduling. Plain opens carry their exclusions. Explicit selections and renames record a source name and its canonical target, so `open Engine renaming Choice → Pick` also resolves `Pick.first`. A renamed name can refer to a protected declaration. An atomic lookup through a plain open skips it. A closer namespace takes priority over the root and its overloads. Nested `in` directives restore the preceding lexical scope after the target command.

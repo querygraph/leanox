@@ -9,6 +9,10 @@ set_option doc.verso true
 def earlier := 10
 /-- {lean (type := "Nat")}`earlier + 1` and {lean}`1 : Nat`. -/
 def documented := earlier
+/-- {lean}`n.succ` and {lean}`withParameter n`. -/
+def withParameter (n : Nat) := n
+/-- {lean}`f x : α`. -/
+def dependent {α : Type} (f : α → α) (x : α) : α := f x
 end
 /-- {lean}`notInScope` -/
 def noVerso := 1
@@ -31,6 +35,8 @@ with TemporaryDirectory() as tmp:
                 assert location in result.stdout, result.stdout
 
     check(valid)
+    check('set_option doc.verso true\n/-- {lean}`w.succ` -/\n'
+          'def bodyOnly : Nat → Nat := fun w => w\n', ':2:11:')
     for newline in ('\n', '\r\n'):
         for code, offender in [('Nat.succ "x"', '"x"'), ('unknownItem', 'unknownItem')]:
             line = 'αβ {lean}`Nat.zero` then {lean}`' + code + '`. -/'

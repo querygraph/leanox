@@ -37,6 +37,31 @@ let iter (doc:Lexer.doc) check =
     end else (advance i; scan (i+1)) in
   scan 0
 
+(* Inline terms are elaborated in the declaration's telescope. Reopen
+   the checked signature in order so later parameters see the same
+   locals as earlier ones. A name found only in the implementation
+   of an explicitly typed definition is out of scope here. *)
+let context (c : Type_checker.checker) vs =
+  let open Term in
+  List.iter (fun (_,_,x) -> c.a.locals <- max c.a.locals x.top) vs;
+  let rec bind ctx names kinds domains ty =
+    match names,ty.node with
+    | name::rest,Pi (dom,body) ->
+        let kind,kinds = Env.next_binder kinds in
+        let x = fresh c.a (Recursor.domain dom) in
+        let domains = match domains with
+          | [] -> []
+          | ks::more ->
+              if ks <> [] then c.local_binders <- (x.id,([],ks)) :: c.local_binders;
+              more in
+        let ctx = if name = "_" || name = "" then ctx else (name,x)::ctx in
+        let ctx = if kind = Env.Instance || Application.class_type c.env dom
+          then ("$instance",x)::ctx else ctx in
+        bind ctx rest kinds domains (inst c.a body x)
+    | _ -> ctx in
+  let d = c.decl in
+  bind (Section.context vs) d.labels d.binders d.domains d.ty
+
 let stream code =
   let buf = Lexing.from_string code in
   let rec tokens acc =

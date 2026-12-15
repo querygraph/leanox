@@ -98,6 +98,11 @@ of the memory: it is the bar the kernel now aims at. Charts: `bench/compare.png`
 puts Init at 4.35 s against Gruszka's 3.05 s on one worker. Profile cache
 misses by instruction before changing the evaluator layout again.
 
+**Native source coverage.** Inline Verso terms now see parameters of
+the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
+source builds and Lean replays its 12 declarations, including
+`Iter.ensureTermination` with dot notation in its documentation.
+
 **Coverage: the main gap.**
 - Runtime: 201 runtime externs are still open (762 covered natively or by
   family, 66 by exported Lean code); Lean's own front end reaches 16 of
