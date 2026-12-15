@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-14: AOT compiles in units; Init on LeanOx
+
+- Full `Init` build on LeanOx: 441 of 668 modules equal to Lean, 1
+  different (`Init.Data.String.PosRaw`: the kernel bridge did not know
+  `String.ofList`, a name the kernel introduces for string literals; now
+  built from its components). Rerun in progress.
+- `tools/ir_aot --emit ROOT DIR` writes one unit per Lean module, with
+  modules that call each other through exports merged (strongly connected
+  components), and functions within a unit in strongly connected groups.
+  The runtime is its own library, `tools/aot/rt`. `--stub` replaces the
+  runtime functions by typed stubs, to measure compiling.
+- The front end as one file did not compile in 40 minutes (16 GB); as 235
+  units it compiles in 85 s (4.7 GB peak). Compiling all of Lean ahead of
+  time is practical.
+- Out-of-heap blocks with `NOT_MARKABLE` headers, mixed layout included,
+  survive full collections and compaction (scratch test): frozen regions
+  can be OCaml's own format.
+- Bench: 392 ms with sound version arrays (one file, idle machine); 513 ms
+  as units on a machine busy with the Init build: compare interleaved.
+
 ## 2026-12-14 · Runtime redesign: AOT prototype, 15x over the interpreter
 
 - User: "Start the redesign".
