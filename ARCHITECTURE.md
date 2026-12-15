@@ -578,6 +578,13 @@ into the parts it depends on. Reading every part of `Init`, `Std` and
 0.16 s on eight, with memory equal to the files; decoding everything
 eagerly took 28 s and 9.4 GB.
 
+`CompactedRegion.save` (the same module) writes a value's object graph
+with `Compact_write`, the writer LeanOx's own `.olean` output uses, at the
+address Lean derives from the key's hash, walking the graph once and
+sharing by identity. A `Compactor` remembers what earlier parts of a
+module wrote, so `.server` and `.private` parts point into them. Lean
+imports the `.olean` files Lean's front end writes on LeanOx.
+
 Module initialization runs as a compiled program's does before `main`
 (`Ir_eval.initialize`): for the module of the called function, its
 imports first, then each `builtin_init` and `init` entry of the module in

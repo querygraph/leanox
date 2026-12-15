@@ -62,11 +62,11 @@ at sixteen on the Xeon. Charts: `bench/compare.png`, data
 so kernel speed is a regression guard now, not the focus.
 
 **Coverage: the main gap.**
-- Runtime: 203 runtime externs are still open (760 covered natively or by
-  family, 66 by exported Lean code); Lean's own front end reaches 18 of
+- Runtime: 202 runtime externs are still open (761 covered natively or by
+  family, 66 by exported Lean code); Lean's own front end reaches 17 of
   them (`tools/ir_reach`). Apart from the SAT solver (10), dynamic
   libraries (3) and Windows time zones (2): `runInit` (user
-  `initialize`), `Kernel.check`, `.olean` writing (`CompactedRegion.save`).
+  `initialize`) and `Kernel.check`.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,
@@ -78,7 +78,9 @@ so kernel speed is a regression guard now, not the focus.
   macros and notation, `cases`, `induction`, `simp`, `decide`, `omega`
   and `#eval`, output equal to Lean's (5.5–8 s against under 1 s in
   Lean, of which 1.2 s is linking and initializing and 0.7 s one full
-  collection that finds the promises Lean's elaborator drops).
+  collection that finds the promises Lean's elaborator drops). It writes
+  `.olean` files that Lean imports and uses (`#eval`, theorems, axioms
+  as with Lean's own file).
 - Speed of the IR evaluator on front-end work: importing `Lean` takes
   4.9 s of evaluation (96 million steps, one domain), against about 1 s
   in Lean. The evaluator is the speed target once coverage is there.
