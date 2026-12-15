@@ -13,9 +13,11 @@ let () =
   let jobs = Domain.recommended_domain_count () in
   let dirs = Olean.search_path path [] in
   let fail fmt = Printf.ksprintf (fun s -> prerr_endline s; exit 1) fmt in
-  let file = Filename.temp_file "leanox" ".store" in
+  (* A directory of its own: writing a cache evicts its namesakes. *)
+  let dir = Filename.temp_dir "leanox" "" in
+  let file = Filename.concat dir (Store_cache.file_name path dirs) in
   let a,_,b = Store_cache.rebuild ~jobs file path dirs in
-  Sys.remove file;
+  Sys.remove file; Sys.rmdir dir;
   let b = match b with Ok b -> b | Error why -> fail "%s" why in
   if a.terms <> b.terms then fail "terms %d %d" a.terms b.terms;
   for i = 0 to S.width * a.terms - 1 do

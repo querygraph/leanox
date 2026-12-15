@@ -1,18 +1,59 @@
 # LeanOx development handoff
 
-## 2026-12-15 (late): in flight at the usage limit
+## 2026-12-15 · Shared proof terms in the frozen store
 
-- compact-blocks branch (worktree .claude/worktrees/agent-a4d07bb3e13599fff):
-  90e2554 "Proof blocks own only what one proof reaches: relocated in one
-  pass, no memo" (gruszka-style blocks, FASTER.md gap 2, bound 4-7% on
-  Init). Docs were uncommitted when the limit hit; read its FASTER.md /
-  HANDOFF.md diff, rerun all checks (runtest, cache_compare on Init,
-  Init/Lean -j 8 cold+warm with LEANOX_CACHE under scratch) and the A/B,
-  then merge only if not slower. It also measures the recompute-3-words
-  variant: the user still has to decide that one.
-- Profile vs Gruszka (67dfe8e): Init 1 worker 4.35 s vs 3.05 s (1.43x);
-  checker logic level; the gap is the evaluator's memory reads per
-  operation: needs a cache-miss profile by instruction before building.
+Integrated compact-blocks (90e2554, e36902e) with format 2. The reader
+also rejects negative proof sources, which would bypass relocation.
+Kept the stored metadata. The smaller recompute experiment repeats the
+decoder's rules and costs extra instructions. It remains on its branch.
+
+Release runtest passed on e36902e. cache_compare matched direct decoding
+of Init's 45,588 proofs in sessions of 1, 64 and all, and Lean's 89,752
+in sessions of 64. The merged reader passed test/olean.sh and checked
+Init, Std and Lean cold and warm with eight workers and zero errors.
+Seven warm
+interleaved runs per build at eight workers, min/median seconds against
+538ab34, gave Init 0.633/0.678 → 0.582/0.658 and Lean 1.548/1.570 →
+1.493/1.527. Separate scratch caches are essential since the writer's
+identity includes its executable. Cache sizes fell to 185 and 431 MB.
+With caching disabled, Lean median peak RSS rose from 1,236 to 1,417 MB.
+See FASTER.md for the design and the first comparison.
+
+Next for Beta is the kernel query bridge, especially Kernel.check on
+expressions with free variables and binder metadata. For kernel speed,
+the remaining gap to Gruszka needs a cache-miss profile by instruction.
+
+## 2026-12-15: proof blocks own only their proof (branch compact-blocks)
+
+State: branch compact-blocks off checkpoint/simp-index (67dfe8e), not
+merged; a second branch compact-blocks-recompute holds one more commit,
+the recompute variant, for the open decision. dune runtest passes; Init
+(66150) and Lean (212552) check with 0 errors cold and warm, both
+branches; cache_compare identical on Init (sessions 1, 64, all) and Lean.
+
+- Measured: Init's blocks held 7.84 M terms for 5.78 M objects; 0.68 M
+  objects are reached by two or more proofs of their module. They now go
+  in the store, as Gruszka's MAIN holds every term not reached by one
+  theorem alone: the load's walk decodes an object into the module's
+  segment when a second proof meets it. Store terms Init 1.60 -> 2.28 M,
+  Lean 7.20 -> 8.37 M. A proof then decodes to the same terms whatever
+  its session did before, so relocation is one pass with no memo pages
+  and the arena is still exactly the file decoder's.
+- Cache format 2: block terms 6 words (object word gone). Init cache
+  267 -> 185 MB, Lean 570 -> 431 MB. Warm, min/median of 5 against
+  67dfe8e: Init -j 1 4.03/4.16 -> 3.89/3.95 s, -j 8 0.67/0.68 ->
+  0.62/0.63; Lean -j 1 9.07/9.49 -> 8.72/9.10, -j 8 1.59/1.69 ->
+  1.51/1.62. Cold -j 8 Init 1.45 -> 1.29 s, Lean 3.46 -> 3.32 s
+  (medians). Peak RSS within 15 MB warm; with LEANOX_CACHE=off the load
+  is 0.03-0.06 s longer and RSS +30 MB Init, +155 MB Lean.
+- Open decision (the user's): recompute variant (format 3, branch
+  compact-blocks-recompute): kind and operands only, the rest made again
+  at relocation. Init cache 124 MB, Lean 330 MB; warm time between base
+  and stored (Init -j 1 3.93/4.01 s, +0.6 G instructions over stored;
+  a 7-run repeat put it 2-4% behind stored on Init -j 1).
+  Table in FASTER.md, last section.
+- tools/cache_compare now writes into a directory of its own (it failed
+  on its temp file's name since `evict`).
 
 ## 2026-12-15 (night): caching eval_at measured, not kept; environments done
 

@@ -114,6 +114,8 @@ module type TARGET = sig
      decoding the proof later gives the proof that term, as decoding the
      proof with the module would have. *)
   val shared : t -> int -> int
+  (* An Expr object [where], at the address given, met again. *)
+  val again : t -> int -> int -> unit
   (* A new term, for the Expr object [where]: head, operands, support. *)
   val add : t -> int -> int -> int -> int -> int -> int -> int
   val word : t -> int -> int -> int       (* word k of a term added *)
@@ -164,7 +166,7 @@ module Decoder (T : TARGET) = struct
     let img = o.img in
     let at = where o p in
     let m = T.recall t at in
-    if m > 0 then m - 1 else
+    if m > 0 then (T.again t at p; m - 1) else
     let m = if T.walk then T.shared t at else -1 in
     if m >= 0 then (T.remember t at (m + 1); m)
     else begin
@@ -252,6 +254,9 @@ type decoder = {
   seg_nats : Z.t Dynarray.t;
   seg_strs : string Dynarray.t;
   seg_proofs : int Dynarray.t;      (* the objects of the module's theorems' proofs *)
+  (* While the proofs are walked, the terms added, each the object's
+     word above bit 32 and the term (see [walker]). *)
+  mutable added : int Dynarray.t option;
 }
 
 (* Memo buffers, reused from module to module: a domain decoding holds
@@ -277,7 +282,8 @@ let decoder pool names (src : source) =
        which proofs, not decoded here, are most. *)
     seg_nodes = S.buffer ~capacity:(Array.fold_left (fun n p -> n + size p.data / 48) 0 parts) ();
     seg_levels = S.buffer (); seg_lists = Dynarray.create ();
-    seg_nats = Dynarray.create (); seg_strs = Dynarray.create (); seg_proofs = Dynarray.create () } in
+    seg_nats = Dynarray.create (); seg_strs = Dynarray.create (); seg_proofs = Dynarray.create ();
+    added = None } in
   (* Level 0 is zero and list 0 is empty in every segment. *)
   S.push3 d.seg_levels S.zero 0 0;
   Hashtbl.add d.level_ids (S.zero,0,0) 0;
@@ -290,7 +296,12 @@ module Into_segment = struct
   let[@inline] recall d at = Ints.get d.memo (slot d.o at)
   let[@inline] remember d at v = Ints.set d.memo (slot d.o at) v
   let shared _ _ = -1
-  let add d _ h a b c mask = let i = d.seg_nodes.len / S.width in S.push5 d.seg_nodes h a b c mask; i
+  let again _ _ _ = ()
+  let add d at h a b c mask =
+    let i = d.seg_nodes.len / S.width in
+    S.push5 d.seg_nodes h a b c mask;
+    (match d.added with Some l -> Dynarray.add_last l ((slot d.o at lsl 32) lor i) | None -> ());
+    i
   let[@inline] word d i k = d.seg_nodes.data.S.%(S.width*i+k)
   let level_node d k a b =
     match Hashtbl.find_opt d.level_ids (k,a,b) with
@@ -322,10 +333,24 @@ module Segment = Decoder (Into_segment)
    the walk remembers, + 1, for an Expr the set of the module's own
    constants below it, for a Name its constant. A set is an index into
    [sets], sorted constants; 0 is the empty set, which most subtrees of
-   a proof have. *)
+   a proof have.
+
+   The walk also decides which terms of the proofs are the store's: an
+   Expr object that two of the module's proofs reach, unless it is a
+   term of the module already, is decoded into the module's segment
+   when the second proof meets it, and with it everything below it.
+   So each object a worker makes a term of in its arena is reached by
+   one proof only, and a worker that decodes several proofs of a module
+   never meets one of them in another's terms: a proof's terms are the
+   same whatever was decoded before it in the session. That is what
+   lets a cached proof block (Store_cache) be put in an arena in one
+   pass, as Gruszka's blocks are: what a block does not own is the
+   store's. *)
 type walker = {
   wd : decoder;
   memo : Ints.t;
+  owner : Ints.t;                   (* by object word, the proof that first walked it, + 1 *)
+  mutable proof : int;              (* the proof walked, + 1 *)
   own : (int,unit) Hashtbl.t;       (* the constants the module declares *)
   sets : int array Dynarray.t;
   singles : (int,int) Hashtbl.t;    (* by own constant, its set *)
@@ -388,7 +413,13 @@ module Walk = Decoder (struct
   type t = walker
   let walk = true
   let[@inline] recall w at = Ints.get w.memo (slot w.wd.o at)
-  let[@inline] remember w at v = Ints.set w.memo (slot w.wd.o at) v
+  let[@inline] remember w at v =
+    let i = slot w.wd.o at in Ints.set w.memo i v; Ints.set w.owner i w.proof
+  (* Met by a second proof and not yet the module's: decoded there. *)
+  let again w at p =
+    let i = slot w.wd.o at in
+    if Ints.get w.owner i <> w.proof && Ints.get w.wd.memo i = 0 then
+      ignore (Segment.expr w.wd.o w.wd p)
   let shared w at =
     let i = slot w.wd.o at in
     let m = Ints.get w.wd.memo i - 1 in
@@ -429,8 +460,7 @@ end)
    each a word above bit 32 and the value + 1, in order), which start
    each page of the arena's memo; and the universe names. [late] gives a
    new term's [latest] from its kind and operands, as for the store's.
-   A [trace], when there is one, gets for each new term the word of the
-   object it was decoded from and its id (see Store_cache). *)
+   A [trace], when there is one, gets each new term's id (see Store_cache). *)
 type into = { store : S.t; arena : S.arena; o : objects; pages : Ints.t array; known : int array;
               params : (string,int) Hashtbl.t; late : int -> int -> int -> int -> int;
               trace : S.buffer option }
@@ -460,13 +490,14 @@ module Proof = Decoder (struct
   let[@inline] recall t at = let w = slot t.o at in Ints.get (page t w) (w land (1 lsl S.page_bits - 1))
   let[@inline] remember t at v = let w = slot t.o at in Ints.set (page t w) (w land (1 lsl S.page_bits - 1)) v
   let shared _ _ = -1
-  let add t at h a b c mask =
+  let again _ _ _ = ()
+  let add t _ h a b c mask =
     let i = S.alloc t.store t.arena in
     let nodes = t.store.nodes and p = S.width * i in
     Ints.set nodes p h; Ints.set nodes (p+1) a; Ints.set nodes (p+2) b; Ints.set nodes (p+3) c;
     Ints.set nodes (p+4) mask;
     Ints.set t.store.latest i (t.late (h land 15) a b c);
-    (match t.trace with Some b -> S.push b (slot t.o at); S.push b i | None -> ());
+    (match t.trace with Some b -> S.push b i | None -> ());
     i
   let[@inline] word t i k = Ints.get t.store.nodes (S.width*i+k)
   let level_node t k a b = S.arena_level t.store t.arena k a b
@@ -583,6 +614,7 @@ let dependencies d stamp walker mentioned literal serial (e : entry) =
    | S.Defn { value; _ } | Opaque value -> visit value; -1
    | Thm j ->
        let before = walker.count in
+       walker.proof <- j + 1;
        let s = Walk.expr d.o walker (Dynarray.get d.seg_proofs j) in
        Array.iter add (Dynarray.get walker.sets s);
        walker.count - before
@@ -610,17 +642,19 @@ let decode pool names owner (src : source) =
     if proofs > 0 then Array.iter (fun (e : entry) -> Hashtbl.replace own e.id ()) entries;
     let sets = Dynarray.create () in
     Dynarray.add_last sets [||];
-    let walker = { wd = d; memo = (if proofs > 0 then take pool (words d.o) else d.memo); own; sets;
+    let walker = { wd = d; memo = (if proofs > 0 then take pool (words d.o) else d.memo);
+                   owner = (if proofs > 0 then take pool (words d.o) else d.memo); proof = 0; own; sets;
                    singles = Hashtbl.create 64;
                    term_sets = Ints.make (if proofs > 0 then d.seg_nodes.len / S.width + 1 else 0) 0;
                    terms_met = Dynarray.create (); consts_met = Dynarray.create ();
                    literal; count = 0 } in
+    d.added <- Some walker.terms_met;
     let sizes = Array.make proofs 0 in
     Array.iteri (fun i e ->
       let size = dependencies d stamp walker mentioned literal (first + i + 1) e in
       match e.kind with S.Thm j -> sizes.(j) <- size | _ -> ()) entries;
     give pool d.memo;
-    if proofs > 0 then give pool walker.memo;
+    if proofs > 0 then (give pool walker.memo; give pool walker.owner);
     (* Decoded terms keep nothing of the files. A module's parts are read
        by no one else: those with no proof are given back now, and the
        pages of the others, which workers read again for the proofs. *)
@@ -664,12 +698,10 @@ let same (nodes : Ints.t) levels lists nats strs x y =
   term x y
 
 (* What a store cache needs of a load besides the store (Store_cache):
-   by module, how many object words it has (proof blocks name objects by
-   word); a proof decoded into a fresh arena with its trace (see [into]);
-   and a way to give back the files and the term arrays at once, when the
+   a proof decoded into a fresh arena with its trace (see [into]); and a
+   way to give back the files and the term arrays at once, when the
    store is replaced by the one the cache maps. *)
 type extra = {
-  words : int array;
   traced : S.buffer -> S.arena -> S.proof -> int;
   release : unit -> unit;
 }
@@ -981,8 +1013,7 @@ let load ~jobs ~dirs ?(opened=ignore) path =
       order = Dynarray.to_array order; ids; ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases;
       known = S.known constant; proofs; chunks = S.chunks terms; decode = (fun s a p -> decode s a p); checked } in
   store,
-  { words = Array.map words images;
-    traced = (fun trace arena pr -> decode ~trace store arena pr);
+  { traced = (fun trace arena pr -> decode ~trace store arena pr);
     release = (fun () ->
       Array.iter (fun o -> release o.img) images;
       Ints.unreserve nodes; Ints.unreserve latest) }

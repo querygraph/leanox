@@ -43,29 +43,25 @@ the evaluator, the kernel and the parallel scheduling of their work.
 The hand-written front end (`leanox native`) stays only while it is the
 comparison point; once Lean's front end runs on LeanOx, it goes.
 
-## Where we stand (2026-12-14)
+## Where we stand (2026-12-15)
 
 **Kernel: done to the bar.** `leanox check` verifies Lean's `Init`, `Std`
 and `Lean` libraries from their `.olean` files (212,552 declarations, 0
 errors), with an evaluation kernel over a frozen store shared by all
 domains.
 
-**Next structural step (user's choice, 2026-12-15): a store cache.**
-Loading is 24% of Init's and 33% of Lean's eight-thread wall time, and
-workers decode proofs at about 70 ns an object. The store LeanOx builds
-from a closure of .olean files is written once to a cache file and
-mapped on later runs: the term array mapped into the start of the term
-reservation, the other tables read in, and each theorem's proof stored
-pre-decoded as a block a worker relocates into its arena instead of
-decoding. Valid only for the exact sources: every .olean of the closure
-by device, inode, size, modification and change time (a write to a file
-changes its change time, which only root can set), plus LeanOx's own
-build and format version; anything else rebuilds it. The cache is
-trusted like the .olean files themselves (documented).
-Built on branch store-cache (2026-12-15): warm runs load Lean in 0.14 s
-(was 0.85), kernel 10% faster on one domain, peak RSS Lean -j 1 981 ->
-421 MB, -j 8 1286 -> 797 MB; Lean -j 8 total 2.39 -> 1.66 s. The first
-run writes it: ~3 s extra on Lean, 570 MB on disk (FASTER.md).
+**Store cache and proof blocks.** The first check of a root builds a
+store for its closure, keyed by the LeanOx build, format, search path,
+resolved imports and file stamps. Later checks map its term arrays and
+read proof blocks on demand. The cache is trusted like the inputs.
+Format 2 promotes terms shared by proofs to the frozen store. A worker
+can relocate the rest in one pass. Init's cache fell from 267 to 185 MB,
+Lean's from 570 to 431 MB. On the M1 Max with eight workers, median
+warm total time fell from 0.678 to 0.658 s on Init and from 1.570 to
+1.527 s on Lean (seven interleaved pairs). With caching off, the larger
+store costs memory, about 180 MB on Lean in this run. See FASTER.md.
+
+Earlier kernel comparisons, before the store cache and evaluator changes:
 
 | Kernel, seconds | 1 thread | 8 threads | 16 threads |
 | --- | --- | --- | --- |
@@ -75,13 +71,14 @@ run writes it: ~3 s extra on Lean, 570 MB on disk (FASTER.md).
 | Lean, Xeon 18-core: LeanOx / slean | 13.19 / 11.52 | 3.81 / 3.68 | 2.93 / 3.02 |
 | Std, Xeon 18-core: LeanOx / slean | 9.80 / 8.22 | 2.52 / 2.61 | 1.80 / 2.24 |
 
-About 1.2x slean on one thread; ahead at eight threads on the M1 Max and
+In those runs, about 1.2x slean on one thread; ahead at eight threads on the M1 Max and
 at sixteen on the Xeon. Gruszka (a Rust kernel, measured 2026-12-14 on the M1
 Max, `FASTER.md`) is about 2x faster than our kernel on one and on eight
 workers (Lean: 5.39 s / 1.01 s against our 10.1 s / 2.44 s), with a tenth
 of the memory: it is the bar the kernel now aims at. Charts: `bench/compare.png`, data
-`bench/morrobay.json`. Remaining kernel ideas are worth a few percent each,
-so kernel speed is a regression guard now, not the focus.
+`bench/morrobay.json`. The December 15 profile after the evaluator changes and before format 2
+puts Init at 4.35 s against Gruszka's 3.05 s on one worker. Profile cache
+misses by instruction before changing the evaluator layout again.
 
 **Coverage: the main gap.**
 - Runtime: 201 runtime externs are still open (762 covered natively or by
@@ -138,7 +135,13 @@ so kernel speed is a regression guard now, not the focus.
   `CompactedRegion.save`, the interpreter over the same values (for code
   the front end defines), and the compile time of all of Lean's IR.
 
-## Next milestone
+## Next milestone toward Beta
+
+Keep the many-domain checker fast while expanding Lean's own front end.
+Compare runtime results on one and eight domains with Lean 4.36.0, then
+exercise the standard library beyond Init. The remaining runtime and
+interoperability gaps below are open.
+
 
 1. The kernel bridge: ~~definitions, theorems, axioms, inductive types
    (nested too), casesOn, evalConst, quotients~~ (done); `Kernel.check`.
