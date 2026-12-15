@@ -8,7 +8,11 @@ FASTER.md ("Lazy proofs, bounded and designed"): peak RSS Init 720 -> 350
 MB, Lean 1.78 -> 1.09 GB with proofs not decoded; theorem unfoldings are
 rare. Key decision: no branch in `node` (measured +5%); one reserved
 index space, store in the prefix, worker chunks above from an atomic
-counter. Start with step 1.
+counter. Step 1 done (store in a reservation, Ints.reserve, flat);
+next step 2: the chunk allocator and S.Thm holding a proof reference
+decoded by the worker. Note: Bigarray's CAML_BA_MAPPED_FILE finalizer
+aborts outside the Unix library; reservations are CAML_BA_EXTERNAL with
+a Gc.finalise unmap.
 
 ## 2026-12-20: .olean files mapped, unmapped per module after decoding
 
