@@ -283,7 +283,8 @@ evaluation and comparison misses, unfoldings) with its knobs build
 against ours (`LEANOX_STATS`), to find whether the gap is work done or
 cost per operation before porting anything.
 
-**Profiles compared on Init** (one worker, `sample` at 1 ms, own time by
+**Profiles compared on Init** (superseded by "Profile against Gruszka,
+after environments" at the end; one worker, `sample` at 1 ms, own time by
 function grouped by role; seconds are the share times each run: Gruszka
 2.9 s in all, our kernel 5.3 s):
 
@@ -812,3 +813,166 @@ but `check_chain`'s 2.85 M environments were worth about 2% of Init
 cycles and this result says the evaluations they would give up are no
 cheaper to remember: the bound is under 1%. The next gap to Gruszka is
 not in environments.
+
+## Profile against Gruszka, after environments
+
+Re-profiled on 2026-12-15 at 4e1bad7 (after the casesOn and matcher
+shortcuts, lazy proofs, the store cache, environments as runs and
+`eval_at`), with the method of "Profiles compared on Init" above:
+Init, one worker, `sample` at 1 ms, own time by function grouped by
+role, two profiles of each checker summed (LeanOx 8,001 samples,
+Gruszka 5,695), seconds being the share times the median unprofiled
+run. Gruszka is the 0.3.5 release build in ~/src/lean/gruszka on the
+same `Init.susz`; LeanOx is `check -j 1` with `LEANOX_LOAD_JOBS=1` and
+a warm store cache.
+
+Totals, five runs each, interleaved (M1 Max, load average 5-6):
+
+| | Gruszka | LeanOx | ratio |
+| --- | --: | --: | --: |
+| wall, min / median | 3.01 / 3.05 s | 4.31 / 4.35 s (load 0.085 s) | 1.43 |
+| cycles, min / median | 8.01 / 8.13 G | 11.48 / 11.57 G | 1.42 |
+| instructions | 20.24 G | 31.97 G | 1.58 |
+| peak RSS | 173 MB | 183 MB | |
+
+At the last comparison (2026-12-14) the numbers were 2.89 s against
+5.9 s and 20.2 G against 44.4 G instructions: the gap fell from 2x to
+1.43x, and memory is at parity.
+
+| | Gruszka | LeanOx | gap |
+| --- | --: | --: | --: |
+| evaluation (`eval`, `eval_at`, `eval_node`, `apply_from`, `spread`; Gruszka `thunk_nv`, `eval_loop`, `eval_node`, `beta_from`) | 0.50 s | 1.15 s | +0.65 s |
+| interning values and spines (`intern_join`, `closure`, `add_value`; `neu_spine`, `intern_vmap`) | 0.37 s | 0.84 s | +0.47 s |
+| decoding proofs (`relocate`, `pread`; `decode_block`) | 0.11 s | 0.29 s | +0.18 s |
+| environments (`frame_at`, `bind1`, `frame_of`, `agree`; `push_env`, `prune_build`, `same_used_entries`) | 0.38 s | 0.50 s | +0.11 s |
+| comparison (`defeq`, `alike`, `quick`, `same_args`; `defeq_ne`, `same_term`, `same_val`) | 0.25 s | 0.36 s | +0.10 s |
+| unfolding, rules, whnf | 0.17 s | 0.23 s | +0.05 s |
+| universe levels | 0.09 s | 0.08 s | -0.01 s |
+| GC, allocation, libc | 0.07 s | 0.05 s | -0.02 s |
+| other | 0.09 s | 0.07 s | -0.02 s |
+| other tables and memos (Gruszka's term names `nm_node`/`nv`, hash maps, session clears; our `Int_table`, table fills) | 0.14 s | 0.05 s | -0.09 s |
+| inference (`infer`, `check_chain`, `check_args`, `check_lam`, `open_local`; `infer_full`, `infer_core`, `sh_get`, `eq_sh`, `domain_neutral`) | 0.87 s | 0.74 s | -0.13 s |
+| total | 3.05 s | 4.35 s | +1.30 s |
+
+Environments went from +0.80 s to +0.11 s and inference is now ours.
+The checker's logic (inference, comparison, unfolding, levels) costs
+the same in both (1.41 s against 1.38 s); the evaluator (evaluation,
+interning, environments) is +1.24 s of the +1.30 s.
+
+Operation counts (`LEANOX_STATS` with temporary counters in a scratch
+copy; Gruszka's `cnt` build with `SK_DECL_INSTR=1`):
+
+| | Gruszka | LeanOx |
+| --- | --: | --: |
+| values made | 7.65 M (2.2 M of them thunks) | 6.75 M |
+| neutral spines interned: calls / found / made | 9.09 / 4.17 / 4.91 M | 15.28 / 10.36 / 4.92 M |
+| other interns | 13.7 M | 8.2 M |
+| `eval_at` calls: variables / closed / applications / binders | | 57.7 M: 23.6 / 19.3 / 11.4 / 2.7 M |
+| closed terms through the front table (hits) | | 34.5 M (30.6 M) |
+| open evaluations through the lossy cache (hits) | | 8.8 M (4.1 M) |
+| proof terms decoded or relocated | | 7.84 M read, 1.87 M found in the memo, 5.97 M made |
+
+Our evaluations by the innermost caller: checking an application's
+arguments 34.1 M of 58.0 M (domains 10.0 M, argument values the
+codomain reads 6.8 M, codomains 10.6 M, `check_args` 6.8 M),
+`check_lam` 5.2 M, `whnf` 7.6 M, `defeq` 9.6 M, other inference 1.5 M;
+of the spine interns, 8.3 M of 15.3 M come from checking applications.
+(`sample` cannot attribute LeanOx time to callers: most OCaml stacks
+come back unwalked, so callers were counted instead.)
+
+### 1. Evaluation (+0.65 s) and interning (+0.47 s)
+
+These two are one path: an application's spine is evaluated argument
+by argument (`eval_at`, `eval_node`) and, when the head is not a
+lambda, interned whole (`apply_from` -> `mk_apps` -> `intern_join`).
+Both checkers make the same number of new neutral values (4.91 M and
+4.92 M), but we intern 6.2 M more spines that already exist (10.36 M
+found against 4.17 M).
+
+Where Gruszka avoids them is in checking applications (`infer_core`'s
+APP case in src/kernel/tc.rs): (a) a direct-mapped memo `tdm` resumes
+at the longest prefix of the spine already checked in an environment
+agreeing on the entries the prefix reads; (b) a domain that is an
+application is checked against the argument's inferred type without
+evaluating it (`domain_neutral`: the type's spine is matched against
+the domain term, variables read from the environment, inner
+applications through the canonical-application memo); (c) an argument
+is pushed as a thunk, or found through `cdm`, a direct-mapped memo of
+neutral applications keyed by (term, level substitution) and validated
+by comparing only the environment entries the term reads
+(`same_used_entries`), not by an exact key; (d) a Pi codomain stays a
+(term, environment) pair and is evaluated only when it is not a Pi.
+We evaluate every domain, every argument a codomain reads, and every
+codomain, and `eval_at` has no memo at all.
+
+Bounded by porting (b) into a scratch copy (`dom_match`: an
+application domain whose evaluation would be exactly the inferred
+type, decided by reading variables and closed terms and matching the
+spine, so false says nothing): it decides 1.98 M of 2.65 M application
+domains, `eval_at` calls fall 57.7 -> 48.7 M and spine interns 15.3 ->
+13.1 M, Init checks with 0 errors. Interleaved against the same build
+without it: 5 runs, cycles min 11.51 -> 11.49 G, median 11.58 ->
+11.74 G; 7 runs, min 11.28 -> 11.43 G, median 11.63 -> 11.57 G;
+instructions 31.97 -> 31.75 G (-0.7%). No change in cycles. Like the
+`eval_at` caches above, this says a re-evaluation that finds an
+existing value is cheap: the value's record and spine are in the cache
+because something just touched them. The count gap is not where the
+time is; (a), (c) and (d) remove more of the same kind of work, and
+lazy arguments were measured slower before.
+
+What the time is: per operation, on memory. The hottest instructions
+in `eval_at` and `eval` are the first read of a term's node (stores'
+`nodes`, five 32-bit words a term, read at random as bodies are
+walked), then the front table's compare (a 393 KB direct-mapped table);
+in `intern_join` they are the read of the `vtab` slot and of the value
+record it names (the samples land on the instructions just after
+those loads). Gruszka pays the same reads per call (`sp.find` reads
+its table, the value, the spine); its call costs about 35 ns against
+our 44 ns (`neu_spine` 0.32 s for 9.09 M, `intern_join` 0.67 s for
+15.28 M). Its table keeps a 32-bit hash tag beside each id, so a
+colliding slot is passed without reading the value; we pass 0.13
+colliding slots a call, so tags would save at most 2 M record reads
+(about 0.05 s). Bound for interning by table design: matching
+Gruszka's cost per call, 9 ns x 15.3 M = 0.14 s (3%); the count gap,
+measured above, about nothing.
+
+### 2. Decoding proofs (+0.18 s)
+
+We read 7.84 M block terms (45.8 K blocks, 222 MB by `pread`, 0.07
+s) and relocate each (0.22 s): a memo probe per object (the page
+table that shares terms between proofs of a session; 24% are found
+there), a rewrite of its ids, and six words written. That is 37 ns a
+term made. A block repeats every subterm it shares with other proofs
+of the module (7.8 M block terms for 5.8 M distinct), which is why the
+memo probe is needed. Gruszka's blocks (`decode_block`, `push_expr` in
+src/kernel/env.rs) refer to a shared term by its id in the main store
+(`Ref::Main`) and to their own terms by position (`Ref::Block`), so
+decoding is one linear pass over a compact stream (Init.susz is 36 MB
+in all, against our 267 MB cache), with no memo to probe; ranges and
+used masks are computed from the children as each node is pushed.
+Bound: 0.18 s (4% of Init on one worker) to reach Gruszka's cost,
+0.29 s (6.7%) if decoding were free. The same change shrinks the cache
+file and the cold run's write, since shared terms are written once.
+
+### 3. Environments (+0.11 s) and comparison (+0.10 s)
+
+Environments are now Gruszka's layout and count; what is left is
+`frame_at` hashing a frame's values where Gruszka's `prune` first
+probes a direct-mapped table keyed by (environment, used mask), and
+`bind1` for binders. Comparison is `alike` (0.10 s), which Gruszka's
+`same_term` matches. Each is under 3% and has no single cause.
+
+### Recommendation
+
+The evaluator holds nearly all of the gap, but no structural change
+in what it computes is left to bound: fewer environments (done),
+lazy arguments, `eval_at` caches and now Gruszka's domain check each
+remove evaluations that turn out to be cheap. What remains is the cost
+of the reads each operation makes (term nodes, the front table, the
+value table and records), which needs a cache-miss profile by
+instruction, not counts, before anything is built. The one structural
+change with a measured bound is the proof blocks: blocks that refer to
+the module's shared terms by store id and to their own by position,
+decoded in one pass with no memo (Gruszka's Main/Block references).
+Worth up to 0.18-0.29 s on Init with one worker (4-7%), in the
+workers (so at every thread count), and a smaller cache file.
