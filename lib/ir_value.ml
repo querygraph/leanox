@@ -42,11 +42,16 @@ and target = Named of string | Host of (value list -> value)
    cell owns the buffer and older cells record how they differ from it,
    so a program that uses an array linearly updates in place, as Lean's
    runtime does for unshared arrays, and a shared array stays correct
-   without reference counts. A machine never shares cells across domains. *)
+   without reference counts. The root counts the differences recorded
+   against its buffer; once they reach the buffer's length, the next
+   update copies instead, as Lean copies a shared array. So reaching any
+   version takes at most about as many steps as the array is long, and
+   copies cost one step per update, amortized. A machine never shares
+   cells across domains. *)
 and varray = { cell : cell; length : int; mutable id : int [@atomic] }
 and cell = { mutable state : state }
 and state =
-  | Root of value array
+  | Root of value array * int
   | Diff of int * value * cell
   (* An array of a compacted region: its region and the byte offset of
      its first element. The first update copies it into a buffer. *)
@@ -128,28 +133,31 @@ let small what = function
 
 module Varray = struct
   let filler = Int Z.zero
-  let of_array a = {cell={state=Root a};length=Array.length a;id=0}
+  let of_array a = {cell={state=Root (a,0)};length=Array.length a;id=0}
   let empty () = of_array [||]
 
-  (* Make this cell own the buffer by reversing the differences. *)
-  let buffer cell =
+  (* Make this cell own the buffer by reversing the differences, and
+     return the buffer with the count of differences against it. *)
+  let root cell =
     let rec path acc c = match c.state with
-      | Root buf -> buf,acc
+      | Root (buf,k) -> buf,k,acc
       | Frozen (r,at) ->
           let n = Compact.word r.part.data (at-16) in
           let buf = Array.init n (fun i -> Region.child r (at+8*i)) in
-          c.state <- Root buf; buf,acc
+          c.state <- Root (buf,0); buf,0,acc
       | Diff (_,_,next) -> path (c::acc) next in
-    let buf,older = path [] cell in
+    let buf,k,older = path [] cell in
     List.iter (fun c ->
       match c.state with
       | Diff (i,v,next) ->
           let shadowed = buf.(i) in
           buf.(i) <- v;
           next.state <- Diff (i,shadowed,c);
-          c.state <- Root buf
+          c.state <- Root (buf,k)
       | Root _ | Frozen _ -> assert false) older;
-    buf
+    buf,k
+
+  let buffer cell = fst (root cell)
 
   let get a i = match a.cell.state with
     | Frozen (r,at) -> Region.child r (at+8*i)
@@ -157,19 +165,21 @@ module Varray = struct
   let to_array a = Array.sub (buffer a.cell) 0 a.length
 
   let store cell i v =
-    let buf = buffer cell in
-    let buf =
-      if i < Array.length buf then buf else begin
-        let wider = Array.make (max 4 (2 * (i+1))) filler in
-        Array.blit buf 0 wider 0 (Array.length buf);
-        wider
-      end in
-    (* A slot beyond the old buffer holds the filler in every version. *)
-    let shadowed = buf.(i) in
-    let next = {state=Root buf} in
-    buf.(i) <- v;
-    cell.state <- Diff (i,shadowed,next);
-    next
+    let buf,k = root cell in
+    let n = Array.length buf in
+    if i < n && k < max 4 n then begin
+      let shadowed = buf.(i) in
+      let next = {state=Root (buf,k+1)} in
+      buf.(i) <- v;
+      cell.state <- Diff (i,shadowed,next);
+      next
+    end else begin
+      (* A new buffer, wider if needed; older versions keep the old one. *)
+      let fresh = Array.make (if i < n then n else max 4 (2 * (i+1))) filler in
+      Array.blit buf 0 fresh 0 n;
+      fresh.(i) <- v;
+      {state=Root (fresh,0)}
+    end
 
   let set a i v = {a with cell=store a.cell i v;id=0}
   let push a v = {cell=store a.cell a.length v;length=a.length+1;id=0}

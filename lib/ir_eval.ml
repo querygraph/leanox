@@ -78,6 +78,10 @@ and code =
   | SSet of int * int * Ir.ty * int * code
   | Case of int * int array * code array * code option
   | Ret of Ir.arg
+  (* The variable is dead from here on: Lean's dec and del mark where a
+     frame drops a reference. Clearing it lets the collector reclaim
+     what Lean would free, which is how a dropped promise is noticed. *)
+  | Clear of int * code
   (* A call whose result is returned at once runs in constant stack. *)
   | Tail of expr
   | Unreachable
@@ -184,7 +188,8 @@ let resolve m (d:Ir.decl) body =
     | SetTag (x,c,k) -> SetTag (x,c,code k)
     | USet (x,i,y,k) -> SSet (x,8*i,USize,y,code k)
     | SSet (x,n,off,y,t,k) -> SSet (x,8*n + off,t,y,code k)
-    | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> code k
+    | Inc (_,_,k) -> code k
+    | Dec (x,_,k) | Del (x,k) -> Clear (x,code k)
     | Case (_,x,_,alts) ->
         let tags = ref [] and bodies = ref [] and default = ref None in
         Iarray.iter (function
@@ -316,6 +321,7 @@ and run m f frame params code args =
             (match default with Some k -> k | None -> fail "%s: missing IR branch" f.name)
           else if tags.(i) = tag then bodies.(i) else choose (i+1) in
         body (choose 0)
+    | Clear (x,k) -> vars.(x) <- unit; body k
     | Ret x -> arg x
     | Tail (Call (g,ys)) -> invoke m g (values ys)
     | Tail (Apply (x,ys)) -> apply m vars.(x) (values ys)

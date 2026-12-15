@@ -591,3 +591,19 @@ public def imported (n : Nat) : IO String := do
   let name := names[n % names.size]!
   let some c := env.find? name | return s!"missing {name}"
   return s!"{names.size} {env.header.moduleNames} {name} {c.type.dbgToString} {(env.getModuleIdxFor? name).map (·.toNat)}"
+
+/-- A dropped promise resolves its `result?` to none, on the main thread
+and inside a pool task; one resolved first keeps its value. -/
+public def droppedPromises (n : Nat) : IO String := do
+  let lost : Task (Option Nat) ← do
+    let p ← IO.Promise.new (α := Nat)
+    pure p.result?
+  let kept : Task (Option Nat) ← do
+    let p ← IO.Promise.new (α := Nat)
+    p.resolve n
+    pure p.result?
+  let inner ← IO.asTask do
+    let p ← IO.Promise.new (α := Nat)
+    let t := p.result?
+    return (← IO.wait t).isNone
+  return s!"{lost.get} {kept.get} {inner.get.toOption}"

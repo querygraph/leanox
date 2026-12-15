@@ -67,6 +67,67 @@ let on_fill c k =
 type _ Effect.t += Await : cell -> unit Effect.t
 
 let workers = max 1 (Parallel.capacity - 1)
+
+(* Dropped promises. Lean resolves a promise to none when its last
+   reference goes; here the collector tells. Unresolved promises are held
+   weakly. When everything that runs is waiting (some wait is on an
+   unfilled cell and no worker has a job), a dropped promise may be what
+   they wait for, so a full collection runs and every promise it
+   reclaimed resolves to none. Collections are spaced so they take at most
+   a tenth of the time; one put off runs later on the collector's domain,
+   so a program that is stuck always gets one. *)
+let busy = Atomic.make 0
+let waiting = Atomic.make 0
+let promises : (promise Weak.t * cell) list ref = ref []
+(* Resolved entries leave at each collection, and whenever the table has
+   doubled since it was last pruned. *)
+let pruned = ref 0 and entries = ref 0
+let promises_lock = Mutex.create ()
+
+let stuck () = Atomic.get busy = 0 && Atomic.get waiting > 0
+
+(* Resolve the promises the collector reclaimed; say whether there were any. *)
+let sweep () =
+  let dropped = Mutex.protect promises_lock (fun () ->
+    let live,dropped = List.partition (fun (w,c) -> Weak.check w 0)
+        (List.filter (fun (_,c) -> pending c) !promises) in
+    promises := live; entries := List.length live; pruned := !entries; dropped) in
+  List.iter (fun (_,c) -> fill c (Done unit)) dropped;
+  dropped <> []
+
+let minors = Atomic.make 0 and majors = Atomic.make 0
+
+(* A dropped promise is usually young, so a minor collection comes first. *)
+let collect ~full =
+  Gc.minor (); Atomic.incr minors;
+  if not (sweep ()) && full then (Gc.full_major (); Atomic.incr majors; ignore (sweep ()))
+
+let requested = ref false and earliest = ref 0.
+let collector_lock = Mutex.create () and collector_wake = Condition.create ()
+(* Started by the first request, from whichever domain makes it. *)
+let collector_started = Atomic.make false
+let collector () = (Domain.spawn [@alert "-do_not_spawn_domains"]) (fun () ->
+  while true do
+    Mutex.lock collector_lock;
+    while not !requested do Condition.wait collector_wake collector_lock done;
+    requested := false;
+    Mutex.unlock collector_lock;
+    if stuck () then collect ~full:false;
+    let pause = !earliest -. Unix.gettimeofday () in
+    if pause > 0. then Unix.sleepf pause;
+    if stuck () then begin
+      let t = Unix.gettimeofday () in
+      collect ~full:true;
+      let now = Unix.gettimeofday () in
+      earliest := now +. 9. *. (now -. t)
+    end
+  done)
+
+let request_collection () =
+  if stuck () then begin
+    if not (Atomic.exchange collector_started true) then ignore (collector ());
+    Mutex.protect collector_lock (fun () -> requested := true; Condition.signal collector_wake)
+  end
 let lock = Mutex.create ()
 let work = Condition.create ()
 let fresh : (unit -> unit) Queue.t = Queue.create ()
@@ -94,21 +155,11 @@ let fiber i job =
     effc = fun (type a) (e : a Effect.t) -> match e with
       | Await c -> Some (fun (k : (a,unit) Effect.Deep.continuation) ->
           let task = Domain.DLS.get current in
-          on_fill c (fun () -> push resumes.(i) (fun () ->
-            Domain.DLS.set current task; Effect.Deep.continue k ())))
+          Atomic.incr waiting;
+          on_fill c (fun () ->
+            Atomic.decr waiting;
+            push resumes.(i) (fun () -> Domain.DLS.set current task; Effect.Deep.continue k ())))
       | _ -> None }
-
-(* Promises the collector reclaimed unresolved. A finaliser may run at
-   any allocation, even while this domain holds a lock, so it only
-   records the promise; safe points resolve it to none. *)
-let dropped : cell list Atomic.t = Atomic.make []
-let rec drop c =
-  let l = Atomic.get dropped in
-  if not (Atomic.compare_and_set dropped l (c :: l)) then drop c
-let drain () =
-  match Atomic.exchange dropped [] with
-  | [] -> ()
-  | cells ->  List.iter (fun c -> fill c (Done unit)) cells
 
 let start () =
   if not (Atomic.exchange started true) then
@@ -117,11 +168,13 @@ let start () =
       ignore (spawn (fun () ->
         Domain.DLS.set worker (Some i);
         while true do
-          drain ();
           Mutex.lock lock;
           let job = next i in
           Mutex.unlock lock;
-          fiber i job
+          Atomic.incr busy;
+          fiber i job;
+          Atomic.decr busy;
+          request_collection ()
         done))
     done
 
@@ -137,16 +190,18 @@ let submit c body =
   start (); push fresh job
 
 let rec get c =
-  drain ();
   match Atomic.get c.outcome with
   | Done v -> v
   | Failed e -> raise e
   | Pending ->
       if Domain.DLS.get worker <> None then Effect.perform (Await c)
       else begin
+        Atomic.incr waiting;
+        request_collection ();
         Mutex.lock c.lock;
         while pending c do Condition.wait c.finished c.lock done;
-        Mutex.unlock c.lock
+        Mutex.unlock c.lock;
+        Atomic.decr waiting
       end;
       get c
 
@@ -178,7 +233,15 @@ let chain (ctx:context) t f =
    result to none, as Lean's does when its last reference goes. *)
 let promise () =
   let p = {result=cell ()} in
-  Gc.finalise (fun p -> drop p.result) p;
+  let w = Weak.create 1 in
+  Weak.set w 0 (Some p);
+  Mutex.protect promises_lock (fun () ->
+    promises := (w,p.result) :: !promises;
+    incr entries;
+    if !entries > 2 * max 64 !pruned then begin
+      promises := List.filter (fun (_,c) -> pending c) !promises;
+      entries := List.length !promises; pruned := !entries
+    end);
   p
 
 (* Locks. A monitor guards some state; acquiring waits on a cell until
@@ -343,3 +406,5 @@ let resolve name : (context -> value list -> value option) option =
   | "Std.Condvar.notifyAll" -> unit_after (function
       | [Foreign (Condvar cv)] -> release cv.c ignore | _ -> bad ())
   | _ -> None
+let () = at_exit (fun () -> if Sys.getenv_opt "LEANOX_GC_TRACE" <> None then
+  Printf.eprintf "collections: %d minor, %d full\n%!" (Atomic.get minors) (Atomic.get majors))

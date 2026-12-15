@@ -448,8 +448,10 @@ of the modules' declarations and of the symbols they export. `link` decodes
 the companions on separate domains and indexes them once. Any number of
 machines then run over one program, each on its own domain with its own
 step budget. A machine resolves a function the first time it is called:
-callee names become direct references, reference count statements are
-dropped, join points get slots in the frame, and a call whose result is
+callee names become direct references, `inc` is dropped and `dec`/`del`
+clear the variable's slot (Lean's reference counting marks there that the
+frame lets go, so the collector can reclaim what Lean would free), join
+points get slots in the frame, and a call whose result is
 returned immediately becomes a tail call, so IR loops run in constant
 stack. A constant is evaluated once per machine.
 
@@ -462,7 +464,13 @@ fields keep their object fields and a byte string for `usize` and packed
 scalar fields. Arrays are persistent: the newest version owns the buffer
 and older versions record their differences, so linear use updates in
 place, as Lean does for unshared arrays, and shared use stays correct
-without reference counts. Strings and byte arrays still copy on update.
+without reference counts. The root counts the differences recorded
+against its buffer, and once they reach the array's length the next
+update copies instead, as Lean copies a shared array: any version is then
+at most about n steps from its buffer, and copies cost O(1) per update
+amortized. Without that bound, old versions of `PersistentHashMap` nodes
+(32 slots) sat 40,000 differences away and initializing `Lean` took
+80 s; it takes 0.55 s. Strings and byte arrays still copy on update.
 
 [Ir_runtime](lib/ir_runtime.ml) defines extern functions over these values.
 The evaluator removes erased and `void` arguments first, using the declared
@@ -532,8 +540,14 @@ waits for those promises on the task pool. Timers are built on alarms;
 TCP sockets are nonblocking descriptors whose waiting operations each
 register a one-shot watcher that resolves the operation's promise.
 Lean's reference counts resolve a dropped promise to `none` as soon as
-its last holder lets go; here that happens when the collector reclaims
-it, so such a promise stays pending longer but never resolves to a value.
+its last holder lets go, and Lean's front end depends on it. Here the
+collector tells: `Ir_task` holds unresolved promises weakly, and when
+everything that runs is waiting (a wait on an unfilled cell, no worker
+with a job) it runs a minor collection, then if nothing was found a full
+one, and resolves every reclaimed promise to `none`. Full collections
+are spaced to take at most a tenth of the time; one put off runs later on
+a collector domain, so a stuck program always gets one. This relies on
+frames clearing dead variables at `dec`, above.
 
 [Ir_task](lib/ir_task.ml) runs Lean's tasks on OxCaml domains. A task is a
 cell filled once: a spawned task fills it by a job on the pool, a promise

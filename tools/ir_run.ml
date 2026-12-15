@@ -39,11 +39,13 @@ let invoke ~fuel program fn args =
    call prints its error and the others continue. *)
 let () =
   let dirs = ref [] and jobs = ref Leanox_core.Parallel.capacity and fuel = ref 100_000_000 in
-  let rest = ref [] and calls = ref None in
+  let rest = ref [] and calls = ref None and inits = ref [] in
   Arg.parse ["-I",Arg.String (fun d -> dirs := d :: !dirs),"DIR compiled modules";
              "-j",Arg.Set_int jobs,"N domains";
              "--fuel",Arg.Set_int fuel,"N step budget for each call";
-             "--calls",Arg.String (fun f -> calls := Some f),"FILE one call per line"]
+             "--calls",Arg.String (fun f -> calls := Some f),"FILE one call per line";
+             "--init",Arg.String (fun m -> inits := m :: !inits),
+             "MODULE initialize MODULE first, as a program linking it does (e.g. Lean for the front end)"]
     (fun a -> rest := a :: !rest) "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE)";
   let start = Unix.gettimeofday () in
   let program = Ir_eval.link_dirs ~jobs:!jobs (List.rev !dirs) in
@@ -52,6 +54,9 @@ let () =
     (* The modules of the called functions, with their imports, are
        initialized first, on this domain. *)
     let m = Ir_eval.machine ~fuel:max_int program in
+    List.iter (fun name ->
+      if not (Hashtbl.mem program.Ir_eval.modules name) then failwith ("unknown module " ^ name);
+      Ir_eval.initialize m name) (List.rev !inits);
     Iarray.iter (function
       | fn::_ -> Option.iter (Ir_eval.initialize m) (Hashtbl.find_opt program.Ir_eval.owner fn)
       | [] -> ()) lines in
@@ -66,7 +71,7 @@ let () =
   (try init_program lines with Failure msg -> print_endline ("error: " ^ msg); exit 1);
   let initialized = Unix.gettimeofday () in
   if Sys.getenv_opt "LEANOX_INIT_COUNT" <> None then
-    Printf.eprintf "initialized %d modules, %d values\n" (Hashtbl.length program.Ir_eval.started)
+    Printf.eprintf "initialized %d modules, %d values\n%!" (Hashtbl.length program.Ir_eval.started)
       (Hashtbl.length program.Ir_eval.initialized);
   let results = Leanox_core.Parallel.init ~jobs:!jobs ~grain:1 (Iarray.length lines) (fun i ->
     match Iarray.get lines i with
