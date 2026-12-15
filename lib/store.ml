@@ -237,14 +237,29 @@ let[@inline] span_id span i =
   let j = i - span.first in
   span.rest.(j / chunk) + j mod chunk
 
-let[@inline] set_term s id h x y z mask latest =
-  let nodes = s.nodes and p = width * id in
+let[@inline] write_term nodes latest id h x y z mask line =
+  let p = width * id in
   nodes.%(p) <- h;
   nodes.%(p+1) <- x;
   nodes.%(p+2) <- y;
   nodes.%(p+3) <- z;
   nodes.%(p+4) <- mask;
-  s.latest.%(id) <- latest
+  latest.%(id) <- line
+
+let[@inline] set_term s id h x y z mask line =
+  write_term s.nodes s.latest id h x y z mask line
+
+(* Children already have their latest lines. The source supplies the
+   lines of constants and the dependencies of its literal encoding. *)
+let[@inline always] latest_line latest ~line ~nat_line ~str_line k a b c =
+  let max = Stdlib.max in
+  if k = const then line a
+  else if k = app || k = lam || k = pi then max latest.%(a) latest.%(b)
+  else if k = let_ then max latest.%(a) (max latest.%(b) latest.%(c))
+  else if k = proj then max (line a) latest.%(c)
+  else if k = nat then nat_line
+  else if k = str then str_line
+  else 0
 
 (* The last session of a worker only needs to return its chunks. *)
 let release_chunks s a =
@@ -384,132 +399,3 @@ let known constant = {
   char = constant "Char"; char_of_nat = constant "Char.ofNat";
   list_nil = constant "List.nil"; list_cons = constant "List.cons";
   bool_true = constant "Bool.true"; bool_false = constant "Bool.false" }
-
-let of_env (env : Env.t) =
-  let open Term in
-  let count = Iarray.length env.decls in
-  let ids = Hashtbl.create (2 * count) in
-  Iarray.iteri (fun i (d : Env.decl) -> Hashtbl.replace ids d.name i) env.decls;
-  let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
-  let params = Hashtbl.create 64 and param_names = Dynarray.create () in
-  let param_id s = match Hashtbl.find_opt params s with
-    | Some i -> i
-    | None ->
-        let i = Dynarray.length param_names in
-        Hashtbl.add params s i; Dynarray.add_last param_names s; i in
-  let levels = buffer () and level_ids = Hashtbl.create 256 in
-  let level_node k a b = match Hashtbl.find_opt level_ids (k,a,b) with
-    | Some i -> i
-    | None ->
-        let i = levels.len / 3 in
-        push3 levels k a b;
-        Hashtbl.add level_ids (k,a,b) i; i in
-  ignore (level_node zero 0 0);
-  let rec level = function
-    | Level.Zero -> 0
-    | Succ a -> level_node succ (level a) 0
-    | Max (a,b) -> let a = level a in level_node max a (level b)
-    | Imax (a,b) -> let a = level a in level_node imax a (level b)
-    | Param p -> level_node param (param_id p) 0 in
-  let lists = Dynarray.create () and list_ids = Hashtbl.create 256 in
-  let level_list us =
-    let key = List.map level us in
-    match Hashtbl.find_opt list_ids key with
-    | Some i -> i
-    | None ->
-        let i = Dynarray.length lists in
-        Dynarray.add_last lists (Array.of_list key); Hashtbl.add list_ids key i; i in
-  ignore (level_list []);
-  let nodes = buffer () and nats = Dynarray.create () and strs = Dynarray.create () in
-  let latest = buffer () in
-  let line_of name = match Hashtbl.find_opt ids name with
-    | Some i -> (Iarray.get env.decls i).line
-    | None -> 0x3FFFFFFF in
-  let nat_line = line_of "Nat" and string_line = line_of "String" in
-  let seen = Ids.create 65536 in
-  let support i = nodes.data.%(width*i+4) in
-  let rec term (e : Term.t) =
-    match Ids.find_opt seen e.id with
-    | Some i -> i
-    | None ->
-        let last i = latest.data.%(i) in
-        let late = ref 0 in
-        let term e = let i = term e in late := Stdlib.max !late (last i); i in
-        let k,a,b,c,m = match e.node with
-          | Bound i -> bound,i,0,0,(if i >= 30 then beyond else 1 lsl i)
-          | Sort u -> sort,level u,0,0,0
-          | Const (s,us) -> late := line_of s; const,constant s,level_list us,0,0
-          | App (f,x) ->
-              let f = term f in let x = term x in
-              (* The third word of an application is its spine length. *)
-              let len = if nodes.data.%(width*f) land 15 = app then nodes.data.%(width*f+3) + 1 else 1 in
-              app,f,x,len,support f lor support x
-          | Lam (d,body) ->
-              let d = term d in let body = term body in
-              lam,d,body,0,support d lor under (support body)
-          | Pi (d,body) ->
-              let d = term d in let body = term body in
-              pi,d,body,0,support d lor under (support body)
-          | Let (ty,v,body) ->
-              let ty = term ty in let v = term v in let body = term body in
-              let_,ty,v,body,support ty lor support v lor under (support body)
-          | Nat n -> late := nat_line; Dynarray.add_last nats n; nat,Dynarray.length nats - 1,0,0,0
-          | Str s -> late := string_line; Dynarray.add_last strs s; str,Dynarray.length strs - 1,0,0,0
-          | Proj (s,i,x) -> let x = term x in late := Stdlib.max !late (line_of s); proj,constant s,i,x,support x
-          | Local _ -> failwith "local constant in a declaration" in
-        let i = nodes.len / width in
-        push5 nodes (k lor (if e.poly then 16 else 0) lor (e.loose lsl range_shift)) a b c m;
-        push latest (Stdlib.min !late 0x3FFFFFFF);
-        Ids.add seen e.id i; i in
-  let scopes = Hashtbl.create 64 and proofs = Dynarray.create () in
-  let decls = Array.init count (fun i ->
-    let d : Env.decl = Iarray.get env.decls i in
-    let params = Array.of_list (List.map param_id d.params) in
-    let scope = match Hashtbl.find_opt scopes params with
-      | Some s -> s
-      | None -> let s = Hashtbl.length scopes + 1 in Hashtbl.add scopes params s; s in
-    let root e = term e in
-    let ty = root d.ty in
-    let kind = match d.kind with
-      | Env.Axiom -> Axiom
-      | Definition (rank,v) -> Defn { value = root v; rank }
-      | Theorem v ->
-          let root = root v in
-          Dynarray.add_last proofs { source = -1; root; size = abs (root - ty) };
-          Thm (Dynarray.length proofs - 1)
-      | Opaque v -> Opaque (root v)
-      | Inductive k ->
-          Induct { params = k.params; indices = k.indices; recursive = k.recursive;
-                   ctors = Array.of_list (List.map constant k.ctors);
-                   all = Array.of_list (List.map constant k.all); nested = k.nested;
-                   reflexive = k.reflexive }
-      | Constructor k ->
-          Ctor { parent = constant k.parent; index = k.index; params = k.params; fields = k.fields }
-      | Recursor r ->
-          let rules = Array.of_list (List.map (fun (x : Env.rule) ->
-            { ctor = constant x.ctor; fields = x.fields; rhs = root x.rhs }) r.rules) in
-          let major = match r.rules with
-            | [] -> -1
-            | x::_ ->
-                (match Env.Names.find_opt x.ctor env.names with
-                 | Some { kind = Constructor k; _ } -> constant k.parent
-                 | _ -> -1) in
-          Rec { params = r.params; indices = r.indices; prefix = r.prefix; k = r.k; rules; major;
-                all = Array.of_list (List.map constant r.all); motives = r.motives; minors = r.minors }
-      | Quotient ->
-          Quot (match d.name with
-            | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
-    { name = d.name; params; scope; ty; kind; line = d.line; safety = safe }) in
-  let terms = nodes.len / width in
-  if terms > max_terms then failwith "Store: too many terms";
-  let nodes =
-    let r = Ints.reserve (width * max_terms) in
-    Bigarray.Array1.blit (Bigarray.Array1.sub nodes.data 0 nodes.len) (Bigarray.Array1.sub r 0 nodes.len); r in
-  let cases = cases_of nodes decls in
-  { nodes; terms; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
-    lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
-    params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
-    ops = operations decls; cases; matchers = matchers_of nodes decls cases; known = known constant;
-    proofs = Dynarray.to_array proofs; chunks = chunks terms;
-    decode = (fun _ _ _ -> invalid_arg "Store.decode: every proof is a term");
-    checked = ignore }

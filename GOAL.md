@@ -92,6 +92,10 @@ packing. Overlapping parsing and ordered resolution cut LeanOx's
 NDJSON time from 6.62 to 5.55 s, with 3.37 s still in the loader.
 The subsequent review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
+Writing reachable terms directly into the frozen arrays cut median
+Init export time again from 5.57 to 4.45 s at eight domains and
+12.28 to 11.24 s at one. At eight domains reading accounts for
+3.36 s, so reducing intermediate allocations there is the next target.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial

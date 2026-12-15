@@ -15,7 +15,10 @@ module Natural = Natural
 module Olean = Olean
 module Olean_store = Olean_store
 module Store_cache = Store_cache
-module Store = Store
+module Store = struct
+  include Store
+  let of_env = Store_pack.of_env
+end
 module Nbe = Nbe
 module Parser = Parser
 module Primitive = Primitive

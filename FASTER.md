@@ -1838,3 +1838,44 @@ instructions and 942 → 942 MB. Five pairs at one domain gave
 1.630 / 1.635 → 1.645 / 1.657 s, 27.31 → 27.32 B instructions
 and 809 → 809 MB. The time changes are small and in the slower
 direction. These comparisons do not establish zero overhead.
+
+## Freeze exports directly into the store, 2026-12-15
+
+slean f639ef078's `slean-ndjson/src/read.rs` writes common expression
+records into their final slots. LeanOx also checks environments built
+by the elaborator. They can have holes, scratch ids and unreachable
+terms. Keep the children-first walk and use its packed term count as
+the write position. A zero-filled reservation replaces hashing for
+positive arena ids. Other ids retain the same lookup semantics.
+No worker starts until the store is frozen.
+
+`tools/bench_export.exe JOBS EXPORT [SNAPSHOT]` separates reading
+from packing. The optional snapshot records the used words, side
+tables, declarations and proof references. Snapshots from before and
+after matched byte for byte on the Arena exports. Heap allocations
+during packing exclude the reserved arrays, which count toward process
+RSS as their pages are written.
+
+| Export | Declarations | Packed terms | Heap MB before | Heap MB after |
+| --- | ---: | ---: | ---: | ---: |
+| Init | 59,979 | 6,137,092 | 460.8 | 30.5 |
+| Std | 103,885 | 9,928,514 | 807.2 | 58.5 |
+
+Complete checks against 4df2dbe on the M1 Max, release builds,
+`LEANOX_CACHE=off`, warm-up followed by alternating pairs with
+`tools/ab.sh`. Times are minimum / median seconds from LeanOx. The
+kernel timer includes packing for NDJSON. The installed Lean check
+exercises the shared visibility calculation on the other input path.
+
+| Input | Domains | Pairs | Total before | Total after | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Init NDJSON | 1 | 3 | 12.174 / 12.285 | 11.096 / 11.243 | 117.29 → 107.70 | 1512 → 1182 |
+| Init NDJSON | 8 | 5 | 5.462 / 5.569 | 4.395 / 4.448 | 113.63 → 103.63 | 1781 → 1440 |
+| Lean .olean | 8 | 7 | 2.227 / 2.387 | 2.193 / 2.374 | 105.82 → 105.51 | 1213 → 1213 |
+
+The first abstraction added a partial application in the inner loop.
+Passing all operands together lets OxCaml inline the rule into each
+loader. The compiled .olean function has the same instruction count
+as before. The seven pairs show no clear change in its end-to-end
+time. For the Init export at eight domains the median kernel phase
+fell from 2.170 to 1.084 s, leaving 3.362 s in the reader.

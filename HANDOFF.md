@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Freeze reachable terms once
+
+Applied slean's direct-placement idea from the NDJSON reader to
+LeanOx's environment packer. Store_pack owns traversal and relocation.
+The store owns the word layout and visibility rule shared by both
+loaders. Store.of_env remains the public entry point.
+
+The release tests and oracle passed. The final specialization removed
+a partial application in the inner loop. The mixed-id arena test
+and both complete export comparisons passed again. Init and Std had
+byte-identical snapshots for 6,137,092 and 9,928,514 packed terms.
+Use tools/bench_export.exe for packing allocations, tools/ab.sh for
+the whole check. Five alternating pairs against 4df2dbe brought Init
+NDJSON from 5.57 to 4.45 s median at eight domains. The installed
+Lean closure was effectively level. See FASTER.md.
+
+Two source builds are checking the full Std set roots with the
+4df2dbe frontend. The separate build from Init.Prelude uses only
+its own outputs for source dependencies. Verify the clients and
+generated roots before claiming either result.
+
 ## 2026-12-15 · Preserve error order on pending cancellation
 
 Reviewed slean 5143adf36 → f639ef078. Gruszka stayed at 3e395ad.

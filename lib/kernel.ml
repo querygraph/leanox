@@ -70,7 +70,7 @@ let workers ~jobs ~crowded store =
    needs the bridge and private proof chunks. *)
 let run_export ~jobs ~fuel env =
   let required = Primitive.required env in
-  let workers = if evaluating then Some (workers ~jobs ~crowded:false (Store.of_env env)) else None in
+  let workers = if evaluating then Some (workers ~jobs ~crowded:false (Store_pack.of_env env)) else None in
   let name i = (Iarray.get env.decls i).name in
   Schedule.run ~jobs ~name (Iarray.length env.decls) (fun slot i ->
     let d = Iarray.get env.decls i in
@@ -168,7 +168,7 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
    every kind of declaration through the flat store. *)
 let run ~jobs ~fuel env =
   if Sys.getenv_opt "LEANOX_STORE" <> None && evaluating then begin
-    let store = Store.of_env env in
+    let store = Store_pack.of_env env in
     let results = run_store ~jobs ~fuel store in
     Iarray.mapi (fun i r ->
       Option.map (fun msg -> Iarray.get env.decls store.order.(i),msg) r) results

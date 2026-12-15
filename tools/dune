@@ -63,3 +63,8 @@
  (name nbe_profile)
  (modules nbe_profile)
  (libraries leanox unix))
+
+(executable
+ (name bench_export)
+ (modules bench_export)
+ (libraries leanox unix))

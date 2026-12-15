@@ -44,7 +44,21 @@ signatures and reconstructs recursor shapes when evaluation could erase
 syntax. The elaborator also uses this checker. For exports,
 `LEANOX_KERNEL=subst` selects it throughout.
 
-**Frozen terms.** [Store.of_env](lib/store.ml) flattens an environment into one off-heap array of 32-bit words ([Ints](lib/ints.ml)), five per term: a head (kind, a universe flag, the loose bound variable range), three operands and a support mask whose bit i says the term mentions loose variable i. Constants are indices into the declaration array, so visibility is one integer comparison. Every domain reads the store without synchronization, and the collector never scans it.
+**Frozen terms.** [Store.of_env](lib/store_pack.ml) visits the terms
+reachable from declarations, children first. It writes them directly
+into the store's reserved arrays. A temporary array maps each positive
+arena id through the environment's high-water mark to its packed id
+plus one. Zero means unseen. Scratch and outlying ids go in a separate
+table. Neither the traversal order nor sharing depends on source ids
+being consecutive.
+
+The [store](lib/store.ml) uses five 32-bit words per term off the heap.
+They hold a head (kind, universe flag and loose variable range), three
+operands and a support mask for loose variables. The export and
+`.olean` loaders share the rule for computing the last declaration
+line a term depends on. Visibility is one integer comparison. Every
+domain reads the frozen terms without synchronization and the collector
+never scans them.
 
 **Proofs stay in their files.** Proofs account for 78% of terms on Init
 and 57% on Lean. A theorem points to a module and a root object.

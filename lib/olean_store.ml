@@ -73,14 +73,7 @@ let visibility ~jobs ~ids ~lines ~node_base nodes =
   let line_named s = match Hashtbl.find_opt ids s with Some c -> line c | None -> 0x3FFFFFFF in
   let nat_line = line_named "Nat"
   and str_line = List.fold_left (fun l s -> max l (line_named s)) 0 Store_walk.string_constants in
-  let late k a b c =
-    if k = S.const then line a
-    else if k = S.app || k = S.lam || k = S.pi then max (Ints.get latest a) (Ints.get latest b)
-    else if k = S.let_ then max (Ints.get latest a) (max (Ints.get latest b) (Ints.get latest c))
-    else if k = S.proj then max (line a) (Ints.get latest c)
-    else if k = S.nat then nat_line
-    else if k = S.str then str_line
-    else 0 in
+  let late k a b c = S.latest_line latest ~line ~nat_line ~str_line k a b c in
   ignore (Parallel.init ~jobs ~grain:1 count (fun m ->
     for i = node_base.(m) to node_base.(m+1) - 1 do
       let p = S.width * i in
