@@ -1,5 +1,10 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Runtime-call fast path: no gain
+
+- Tried passing runtime-call arguments through unchanged when all are relevant and none packed (skip `strip`): 6.9–7.1 s vs 7.0 s. Reverted.
+- Conclusion recorded in GOAL.md: the interpreter's remaining cost is spread (dispatch ~27%, GC ~20%, C calls ~15%); the next step worth taking is bounding an ahead-of-time IR → OxCaml compiler with unboxed scalars (Lean compiles IR to C the same way), rather than more evaluator tuning.
+
 ## 2026-12-14 · IR-level profile of the front end (measurement only)
 
 - Temporary instrumentation (reverted): time per runtime function, calls per compiled function, on `Basics.lean`.
