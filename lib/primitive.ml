@@ -112,4 +112,10 @@ let check required d =
           x.params = y.params && x.fields = y.fields -> ()
       | Recursor x,Recursor y when x.all = y.all -> ()
       | Theorem _,Theorem _ | Axiom,Axiom | Quotient,Quotient -> ()
+      (* Lean's elaborator first adds a definition or theorem as an axiom
+         of the same type (addAsAxioms) and then drops that environment.
+         The pinned declaration, whose type was compared above, is a
+         model of the axiom, so the kernel's arithmetic on the name stays
+         consistent. *)
+      | _,Axiom -> ()
       | _ -> reject "declaration kind or inductive shape"

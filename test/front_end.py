@@ -14,8 +14,10 @@ from tempfile import TemporaryDirectory
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 data = root / 'data/front'
-# Each fixture with the modules it imports, which Lean compiles first.
-fixtures = [('Basics', []), ('InitUse', ['Inits']), ('Quot', [])]
+# Each fixture module with the modules it imports, which Lean compiles
+# first. A fixture's source is in data/front, or Lean's own when the
+# toolchain has it (Init.Prelude); its client is data/front/NAME.use.lean.
+fixtures = [('Basics', []), ('InitUse', ['Inits']), ('Quot', []), ('Init.Prelude', [])]
 
 with TemporaryDirectory() as tmp:
     tmp = Path(tmp)
@@ -28,6 +30,12 @@ with TemporaryDirectory() as tmp:
     built = package / '.lake/build/lib/lean'
     installed = run(['lean', '--print-libdir'], cwd=package, text=True, capture_output=True,
                     check=True).stdout.strip()
+    sources = Path(run(['lean', '--print-prefix'], cwd=package, text=True, capture_output=True,
+                       check=True).stdout.strip()) / 'src/lean'
+
+    def source(module):
+        path = module.replace('.', '/') + '.lean'
+        return data / f'{module}.lean' if (data / f'{module}.lean').exists() else sources / path
 
     for name, deps in fixtures:
         ours, theirs = tmp / name / 'ours', tmp / name / 'theirs'
@@ -36,21 +44,25 @@ with TemporaryDirectory() as tmp:
             # The pinned toolchain, for every `lean` run here, LeanOx's included.
             shutil.copy(root.parent / 'lean-toolchain', d / 'lean-toolchain')
             for m in deps + [name]:
-                shutil.copy(data / f'{m}.lean', d / f'{m}.lean')
+                (d / m.replace('.', '/')).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(source(m), d / (m.replace('.', '/') + '.lean'))
             shutil.copy(data / f'{name}.use.lean', d / 'Use.lean')
             for m in deps:
-                run(['lean', '-o', f'{m}.olean', f'{m}.lean'], cwd=d, capture_output=True, check=True,
-                    env={**os.environ, 'LEAN_PATH': str(d)})
-        expected = run(['lean', '-o', f'{name}.olean', f'{name}.lean'], cwd=theirs,
+                stem = m.replace('.', '/')
+                run(['lean', '-o', f'{stem}.olean', f'{stem}.lean'], cwd=d, capture_output=True,
+                    check=True, env={**os.environ, 'LEAN_PATH': str(d)})
+        stem = name.replace('.', '/')
+        expected = run(['lean', '-o', f'{stem}.olean', f'{stem}.lean'], cwd=theirs,
                        text=True, capture_output=True,
                        env={**os.environ, 'LEAN_PATH': str(theirs)}).stdout
         result = run([runner, '-I', built, '-I', installed, '--init', 'Lean', 'Front.compile', '0'],
                      cwd=ours, text=True, capture_output=True, timeout=900,
-                     env={**os.environ, 'LEANOX_FILE': f'{name}.lean', 'LEAN_PATH': str(ours),
-                          'LEANOX_OLEAN': f'{name}.olean', 'LEANOX_MODULE': name})
+                     env={**os.environ, 'LEANOX_FILE': f'{stem}.lean', 'LEAN_PATH': str(ours),
+                          'LEANOX_OLEAN': f'{stem}.olean', 'LEANOX_MODULE': name})
         assert result.returncode == 0, result.stdout + result.stderr
-        # The runner prints the function's result (empty) and its timing.
-        messages = result.stdout.rsplit('\n', 2)[0] + '\n'
+        # The runner prints the function's result, empty, as a last line.
+        assert result.stdout.endswith('\n'), result.stdout
+        messages = result.stdout[:-1]
         assert messages == expected, (messages, expected)
         assert all(l.startswith('link ') for l in result.stderr.splitlines()), result.stderr
         used = [run(['lean', 'Use.lean'], cwd=d, text=True, capture_output=True,

@@ -16,10 +16,14 @@ let () =
   List.iter (fun name ->
     let d = find name in
     require (Names.mem name required) ("unprotected primitive " ^ name);
-    failure (fun () -> Primitive.check required {d with kind=Axiom});
+    (* An axiom of the reference type, as Lean's elaborator adds before
+       the definition, has the reference as a model; of another type,
+       or another arity, it is refused. *)
+    Primitive.check required {d with kind=Axiom};
     failure (fun () -> Primitive.check required {d with params="extra"::d.params});
     let wrong_ty = make (arena ~shared:false) (Sort (Succ (Succ (Succ Zero)))) in
-    failure (fun () -> Primitive.check required {d with ty=wrong_ty}))
+    failure (fun () -> Primitive.check required {d with ty=wrong_ty});
+    failure (fun () -> Primitive.check required {d with ty=wrong_ty; kind=Axiom}))
     Primitive.roots;
   (* A different opaque body is legal in the kernel, but cannot use the
      compiler's implementation of mixHash. Unrelated roots still compile. *)

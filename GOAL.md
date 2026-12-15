@@ -103,5 +103,7 @@ so kernel speed is a regression guard now, not the focus.
    (nested too), casesOn, evalConst, quotients~~ (done); `Kernel.check`.
 2. ~~Lean's `importModules` on the runtime.~~ Done.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
-   equal to Lean's; then `Init` itself, in parallel, producing `.olean`
+   equal to Lean's (done); `Init.Prelude` itself (done: 28 s against
+   Lean's 1.2 s, its `.olean` used by Lean as Lean's own, in the
+   front-end test); then all of `Init`, in parallel, producing `.olean`
    files Lean accepts.
