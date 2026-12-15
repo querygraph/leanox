@@ -208,6 +208,12 @@ The profile of our kernel on Init (top of stack): `eval` 468 samples,
 `infer` 286, `extend` 223, `check_chain` 149, `frame_at` 127, `trim` 110:
 evaluation and the environment and spine tables, the costs of item 4.
 
+Tried: item 4's first child kept beside an environment (two more words
+per environment record; `push` reads them before probing the table). On
+Init, interleaved, five runs each: cycles minimum 13.48G before and
+13.56G after, instructions 43.19G and 43.70G. Not kept: our pushes already
+find their table slot in cache.
+
 Next: build Gruszka (`cargo build --release`; `cargo install susz`;
 `susz pack _build/bench/Init.ndjson Init.susz`), measure it on Init and
 Lean at 1 and 8 workers, then compare operation counts (values made,
