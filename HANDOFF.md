@@ -1,5 +1,37 @@
 # LeanOx development handoff
 
+## 2026-12-15: proof blocks own only their proof (branch compact-blocks)
+
+State: branch compact-blocks off checkpoint/simp-index (67dfe8e), not
+merged; a second branch compact-blocks-recompute holds one more commit,
+the recompute variant, for the open decision. dune runtest passes; Init
+(66150) and Lean (212552) check with 0 errors cold and warm, both
+branches; cache_compare identical on Init (sessions 1, 64, all) and Lean.
+
+- Measured: Init's blocks held 7.84 M terms for 5.78 M objects; 0.68 M
+  objects are reached by two or more proofs of their module. They now go
+  in the store, as Gruszka's MAIN holds every term not reached by one
+  theorem alone: the load's walk decodes an object into the module's
+  segment when a second proof meets it. Store terms Init 1.60 -> 2.28 M,
+  Lean 7.20 -> 8.37 M. A proof then decodes to the same terms whatever
+  its session did before, so relocation is one pass with no memo pages
+  and the arena is still exactly the file decoder's.
+- Cache format 2: block terms 6 words (object word gone). Init cache
+  267 -> 185 MB, Lean 570 -> 431 MB. Warm, min/median of 5 against
+  67dfe8e: Init -j 1 4.03/4.16 -> 3.89/3.95 s, -j 8 0.67/0.68 ->
+  0.62/0.63; Lean -j 1 9.07/9.49 -> 8.72/9.10, -j 8 1.59/1.69 ->
+  1.51/1.62. Cold -j 8 Init 1.45 -> 1.29 s, Lean 3.46 -> 3.32 s
+  (medians). Peak RSS within 15 MB warm; with LEANOX_CACHE=off the load
+  is 0.03-0.06 s longer and RSS +30 MB Init, +155 MB Lean.
+- Open decision (the user's): recompute variant (format 3, branch
+  compact-blocks-recompute): kind and operands only, the rest made again
+  at relocation. Init cache 124 MB, Lean 330 MB; warm time between base
+  and stored (Init -j 1 3.93/4.01 s, +0.6 G instructions over stored;
+  a 7-run repeat put it 2-4% behind stored on Init -j 1).
+  Table in FASTER.md, last section.
+- tools/cache_compare now writes into a directory of its own (it failed
+  on its temp file's name since `evict`).
+
 ## 2026-12-15 (night): caching eval_at measured, not kept; environments done
 
 An agent measured caching eval_at (branch chain-memo, WIP e25fd76): 15-20%

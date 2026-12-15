@@ -953,6 +953,7 @@ used masks are computed from the children as each node is pushed.
 Bound: 0.18 s (4% of Init on one worker) to reach Gruszka's cost,
 0.29 s (6.7%) if decoding were free. The same change shrinks the cache
 file and the cold run's write, since shared terms are written once.
+Built: see "Proof blocks that own only their proof" below.
 
 ### 3. Environments (+0.11 s) and comparison (+0.10 s)
 
@@ -976,3 +977,70 @@ the module's shared terms by store id and to their own by position,
 decoded in one pass with no memo (Gruszka's Main/Block references).
 Worth up to 0.18-0.29 s on Init with one worker (4-7%), in the
 workers (so at every thread count), and a smaller cache file.
+
+## Proof blocks that own only their proof (branch compact-blocks)
+
+Gap 2 above, built. Measured first: on Init, the 45,588 blocks held
+7.84 M terms for 5.78 M distinct objects; 0.68 M objects are reached by
+two or more proofs of their module (12% of the distinct), and they
+made 2.74 M of the block terms, four blocks each on average. Three
+ways to stop repeating them: repeat them anyway with no memo (fresh
+copies per proof, so the arena would differ from the file's and the
+kernel's caches would see different ids for the same term), a shared
+block per module decoded once per worker session (whole, needed or
+not, and again in every session), or what Gruszka's pack does, MAIN
+holding every term not reached by exactly one theorem. The last is
+taken: the load's walk, which already visits every object of a
+module's proofs once, decodes an object into the module's segment
+when a second proof meets it (the `again` hook of the decoder; owner
+of each object word kept beside the walk's memo), and records it like
+the terms the proofs share with types and values. Then no two proofs
+of a module make a term of the same object, a proof decodes to the
+same terms whatever its session decoded before, and a block needs no
+memo: one linear pass, references to the store or to earlier terms of
+the block. The file decoder is unchanged (it still probes, for a
+proof's own sharing and for constants) and `cache_compare` holds
+exactly (Init 45,588 proofs, 5.10 M arena terms, sessions of 1, 64 and
+all; Lean 89,752 proofs, 8.44 M). Store terms: Init 1.60 -> 2.28 M,
+Lean 7.20 -> 8.37 M; they are decoded once per process, mapped from
+the cache, and shared by every domain and session.
+
+Two block formats, interleaved against the base (67dfe8e), warm, each
+with its own cache, M1 Max at load average 6-10; min / median of 5
+(cold: 3) runs, wall seconds:
+
+| | base | stored (6 words) | recompute (kind + operands) |
+| --- | --: | --: | --: |
+| Init -j 1 | 4.03 / 4.16 | 3.89 / 3.95 | 3.93 / 4.01 |
+| Init -j 1 cycles, instructions | 10.76 / 11.11 G, 31.95 G | 10.38 / 10.55 G, 31.16 G | 10.49 / 10.72 G, 31.78 G |
+| Init -j 8 | 0.67 / 0.68 | 0.62 / 0.63 | 0.63 / 0.64 |
+| Lean -j 1 | 9.07 / 9.49 | 8.72 / 9.10 | 8.61 / 9.19 |
+| Lean -j 8 | 1.59 / 1.69 | 1.51 / 1.62 | 1.49 / 1.75 |
+| Init cold -j 8 | 1.38 / 1.45 | 1.28 / 1.29 | 1.27 / 1.32 |
+| Lean cold -j 8 | 3.39 / 3.46 | 3.29 / 3.32 | 3.26 / 3.41 |
+| Init cache file | 267 MB | 185 MB | 124 MB |
+| Lean cache file | 570 MB | 431 MB | 330 MB |
+| peak RSS Init -j 1 / -j 8 warm | 175 / 406 MB | 185 / 392 MB | 188 / 389 MB |
+| peak RSS Lean -j 1 / -j 8 warm | 382 / 714 MB | 396 / 700 MB | 397 / 681 MB |
+
+- Stored: a block term is head, operands, support and `latest` (the
+  object word goes: nothing reads it now). Recompute (branch
+  compact-blocks-recompute, one commit on top): a term is its kind and
+  one to three operands, and relocation makes the head's flags and
+  range, an application's spine length, the support and `latest` from
+  its operands as the decoder does (`Olean_store.late` shared by both;
+  the head and support rules are written a second time, beside the
+  decoder's). It is 2.3 words a term against 6, a third smaller file,
+  and more work per term (+0.6 G instructions on Init -j 1). Repeated
+  on Init -j 1 alone, 7 runs (load average up to 16): stored 3.98 /
+  4.15 s, cycles 10.61 / 11.08 G; recompute 4.13 / 4.24 s, 11.03 /
+  11.20 G: recompute about 2-4% slower than stored, still no slower
+  than the base median. Lean -j 8 repeated: base 1.79 / 2.11, stored
+  1.63 / 1.79, recompute 1.55 / 1.79.
+- Without the cache (`LEANOX_CACHE=off`, -j 8) the load decodes the
+  shared terms: Init load 0.268 -> 0.302 s, Lean 0.885 -> 0.947 s,
+  repaid in the kernel (total Init 1.00 -> 1.01 s, Lean 2.55 -> 2.53
+  s); peak RSS Init 582 -> 612 MB, Lean 1175 -> 1330 MB.
+- A malformed level or literal inside a shared proof term now fails
+  the module's load (the segment decoder reads them; the walk does
+  not) instead of that theorem's check. Both reject.
