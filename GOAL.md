@@ -57,7 +57,10 @@ domains.
 | Std, Xeon 18-core: LeanOx / slean | 9.80 / 8.22 | 2.52 / 2.61 | 1.80 / 2.24 |
 
 About 1.2x slean on one thread; ahead at eight threads on the M1 Max and
-at sixteen on the Xeon. Charts: `bench/compare.png`, data
+at sixteen on the Xeon. Gruszka (a Rust kernel, measured 2026-12-14 on the M1
+Max, `FASTER.md`) is about 2x faster than our kernel on one and on eight
+workers (Lean: 5.39 s / 1.01 s against our 10.1 s / 2.44 s), with a tenth
+of the memory: it is the bar the kernel now aims at. Charts: `bench/compare.png`, data
 `bench/morrobay.json`. Remaining kernel ideas are worth a few percent each,
 so kernel speed is a regression guard now, not the focus.
 

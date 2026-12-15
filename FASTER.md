@@ -214,7 +214,22 @@ Init, interleaved, five runs each: cycles minimum 13.48G before and
 13.56G after, instructions 43.19G and 43.70G. Not kept: our pushes already
 find their table slot in cache.
 
-Next: build Gruszka (`cargo build --release`; `cargo install susz`;
+**Measured head to head** (M1 Max, 2026-12-14; Gruszka 0.3.5 release
+build, input packed beforehand with `susz pack`, 0.44 s for Init; LeanOx
+from the `.olean` files):
+
+| | Gruszka | LeanOx |
+| --- | --- | --- |
+| Init, 1 worker | 2.89 s, 20.2 G instr, 167 MB | 5.9 s (kernel 4.9), 44.4 G, 1.1 GB |
+| Init, 8 workers | 0.49 s | 1.04 s |
+| Lean, 1 worker | 5.39 s, 38.4 G instr, 324 MB | 10.1 s (kernel 8.8), 95.4 G, 3.4 GB |
+| Lean, 8 workers | 1.01 s, 601 MB | 2.44 s (kernel 1.6), 3.4 GB |
+
+So Gruszka is about 2x faster than our kernel on one worker and on eight,
+does 2.5x fewer instructions on Lean, and holds a tenth of the memory.
+It is now the bar, ahead of slean.
+
+Then: build Gruszka (`cargo build --release`; `cargo install susz`;
 `susz pack _build/bench/Init.ndjson Init.susz`), measure it on Init and
 Lean at 1 and 8 workers, then compare operation counts (values made,
 evaluation and comparison misses, unfoldings) with its knobs build
