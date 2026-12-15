@@ -1,3 +1,10 @@
+; Tests never use the user's store cache: test/olean.sh tests it in its
+; own directory.
+(env
+ (_
+  (env-vars
+   (LEANOX_CACHE off))))
+
 (test
  (name test)
  (modules test)
