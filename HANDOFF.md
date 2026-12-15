@@ -18,6 +18,11 @@ and Lean check with 0 errors.
 - Running: an agent doing redesign phase B (Ir_value over Lean_obj) on
   branch `ir-value-lean-obj` in a worktree under .claude/worktrees.
   Review its report, run all tests, merge only if green.
+- Unfoldings compared per constant with Gruszka (its `knobs` build at
+  ~/src/lean/gruszka/target-knobs, `SK_UNFOLD_HIST=1`): our extra ones
+  are repeats lost at session resets; larger sessions cut them below
+  Gruszka's but cost more cycles (cache). The lever is a smaller working
+  set (value and environment size), see FASTER.md.
 - Next kernel ideas from Gruszka's tc.rs (~/src/lean/gruszka/src/kernel):
   see its other "direct" paths (rec_rule, unfold_raw, delta_info),
   hash-consed list environments (bound in FASTER.md).

@@ -337,3 +337,15 @@ are the likely source; they come with fixed limits (arity 16, 3 splits,
 justify. Next: check first that our extra unfoldings are repeats of the
 same value (memos lost to sessions or the lossy evaluation cache) rather
 than distinct calls, which rules would not need to save.
+
+Checked: the extra unfoldings are repeats lost when a session resets.
+With sessions of 2^21 values instead of 2^17 Init unfolds 1.06 M times
+(fewer than Gruszka) and makes 5.29 M values, but runs slower: Init, one
+worker, interleaved, cycles min against 2^17: 2^18 +3%, 2^19 +10%, 2^21
++18%, while instructions fall 2-4%. So the tables' size, not the
+reduction strategy, is what costs: a larger working set misses the cache
+more than recomputing costs. Derived rules are not needed to match
+Gruszka's unfolding count; what Gruszka has that we lack is a working
+set small enough to keep memos longer (it holds a tenth of our memory).
+The lever is the size of a value and of an environment, not more
+memoization.
