@@ -1,5 +1,9 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Front-end test
+
+- `test/front_end.py` (oracle alias): Lake builds `test/data/front/Front.lean` (`Front.compile`: runFrontend with `oleanFileName?`, file/module/olean from `LEANOX_FILE`/`LEANOX_MODULE`/`LEANOX_OLEAN`); for each fixture (`Basics.lean`: t1 + t4) LeanOx's messages equal `lean -o`'s, and `lean` importing LeanOx's `.olean` prints what it prints importing its own (`Basics.use.lean`). Each work directory carries `lean-toolchain`: elan's default in a temp dir is 4.37, which both `lean` and Front's `lean --print-prefix` would pick. 11 s.
+
 ## 2026-12-14 · CompactedRegion.save: LeanOx writes .olean files Lean imports
 
 - `Ir_region.save` writes a runtime value graph with `Compact_write` at base = Name hash (`u64_of key 0`, anonymous 1723) urem 0x7f0000000000, 64 KiB aligned (as `Lean_hash.base`); memo by `address` (sharing by identity; Compact_write also hash-conses ctors and strings); Packed values copied (`view` for non-ctors); Nat via `Compact_write.nat`, small negative Int as the boxed 32-bit pattern, Float as a boxed 8-byte ctor, ByteArray as sarray 248 width 1, Thunk 251 (value, null closure); closures and other kinds fail loudly. `Compactor {written; next}` chains parts (next = end rounded to 64 KiB, as olean_write). allowClosures=true is refused.
