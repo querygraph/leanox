@@ -1,5 +1,27 @@
 # LeanOx development handoff
 
+## 2026-12-14 (night): casesOn and matchers reduced directly (from Gruszka)
+
+State: branch checkpoint/simp-index, committed; make test passes, Init
+and Lean check with 0 errors.
+
+- b837a00: `Store.cases_of` recognises a casesOn from its value (recursor
+  applied in order, minor wrappers dropping the induction hypotheses);
+  `Nbe.unfold` applies the picked minor premise directly. Rule selection
+  is one function, `with_rule`, shared with `reduce_rec`.
+- 1e64d41: `Store.matchers_of` (a body that is a casesOn application);
+  unfolding evaluates only the major premise and the picked minor.
+- Together on Init, one domain: instructions 43.45G -> 38.61G (-11%),
+  values 8.37M -> 6.75M, unfoldings 1.95M -> 1.58M. Lean: 92.4G -> 85.2G.
+  Cycles are noisy (machine loaded); re-measure with tools/ab.sh when
+  quiet and update FASTER.md's head-to-head table.
+- Running: an agent doing redesign phase B (Ir_value over Lean_obj) on
+  branch `ir-value-lean-obj` in a worktree under .claude/worktrees.
+  Review its report, run all tests, merge only if green.
+- Next kernel ideas from Gruszka's tc.rs (~/src/lean/gruszka/src/kernel):
+  see its other "direct" paths (rec_rule, unfold_raw, delta_info),
+  hash-consed list environments (bound in FASTER.md).
+
 ## 2026-12-14 (late): Gruszka comparison; Ir_value abstracted
 
 State: branch checkpoint/simp-index, everything committed. make build,
