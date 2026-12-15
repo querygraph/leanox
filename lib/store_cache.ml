@@ -81,6 +81,20 @@ let file_name root dirs =
   let base = Filename.remove_extension (Filename.basename root) in
   Printf.sprintf "%s-%s.store" base (Digest.to_hex (Digest.string (String.concat "\000" (root :: dirs))))
 
+(* One cache a root name: writing one removes the others of that name
+   (made for other search paths, or for a file of the same name
+   elsewhere), so the directory grows with the roots checked, not with
+   every way of reaching them. A reader that has one of them mapped
+   keeps it until it is done. *)
+let evict file =
+  let dir = Filename.dirname file and own = Filename.basename file in
+  let stem = String.sub own 0 (String.length own - 32 - String.length ".store") in
+  let others = try Sys.readdir dir with Sys_error _ -> [||] in
+  Array.iter (fun f ->
+    if f <> own && String.length f = String.length own
+       && String.starts_with ~prefix:stem f && Filename.check_suffix f ".store"
+    then try Sys.remove (Filename.concat dir f) with Sys_error _ -> ()) others
+
 let up x = (x + align - 1) / align * align
 
 (* The hash of a range of the file, in parallel pieces. *)
@@ -306,7 +320,8 @@ let write ~jobs file (store : S.t) (extra : Olean_store.extra) (h : header) =
     Bytes.blit_string (Lazy.force identity) 0 p 72 16;
     write_all fd p 0;
     Unix.close fd;
-    Unix.rename tmp file
+    Unix.rename tmp file;
+    evict file
   with
   | () -> ()
   | exception e -> (try Unix.close fd with _ -> ()); (try Unix.unlink tmp with _ -> ()); raise e

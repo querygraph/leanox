@@ -8,9 +8,9 @@ directory, one per temporary directory). All tests pass; Init and Lean
 0 errors cold and warm. Warm check -j 8: Init load 0.046 s (was 0.24),
 Lean 0.14 s (was 0.85), peak RSS Lean 808 MB (was 1.29 GB). Cold run:
 Lean load ~5 s (decode every proof into blocks, write 570 MB).
-Open: (1) no eviction: every distinct root/search path leaves a file
-(Init 267 MB, Lean 570 MB) in ~/Library/Caches/leanox; add a size cap or
-keep only the newest per root; (2) blocks are 7 words a term and repeat
+Eviction: writing a cache removes the other caches of the same root
+name (Store_cache.evict), so the directory grows with the roots checked.
+Open:  blocks are 7 words a term and repeat
 subterms shared between a module's proofs: recomputing mask, spine
 length and latest at relocation (4 words) or sharing a module's common
 terms would halve the file and the cold cost (the agent left this as a
