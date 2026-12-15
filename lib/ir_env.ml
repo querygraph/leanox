@@ -90,8 +90,27 @@ let eval_const (ctx:context) env name_value =
       let n = Iarray.length d.params in
       obj 1 [|if n = 0 then ctx.call name [] else closure (Named name) n []|]
 
+(* Lean.runInit: run the initializer of an imported declaration whose
+   module the program was not compiled with, and give the declaration
+   its value, as the program does for its own modules. *)
+let run_init (ctx:context) env decl init =
+  match define ctx env init with
+  | exception Unknown name -> raise (Ir_os.Lean_error (Ir_os.user_error ("unknown declaration '" ^ name ^ "'")))
+  | name,d ->
+      let action = if Iarray.length d.params = 0 then ctx.call name [] else closure (Named name) (Iarray.length d.params) [] in
+      match ctx.apply action [unit] with
+      | Obj {tag=0;fields=[|v|];_} ->
+          let names = Hashtbl.create 4 in
+          let decoder = D.{ctx=();table=Term.Ids.create 8;on_name=Hashtbl.replace names} in
+          ctx.set_initialized (D.name decoder decl) v
+      | Obj {tag=1;fields=[|e|];_} -> raise (Ir_os.Lean_error e)
+      | v -> fail "initializer %s returned a %s" name (kind v)
+
 let resolve name : (context -> value list -> value option) option =
   match name with
+  | "Lean.runInit" -> Some (fun ctx -> function
+      | [env;_opts;decl;init] -> Some (Ir_os.result (fun () -> run_init ctx env decl init; unit))
+      | _ -> None)
   | "_private.Lean.Environment.0.Lean.Environment.evalConstCore" -> Some (fun ctx -> function
       | [env;_opts;name] -> Some (eval_const ctx env name) | _ -> None)
   | _ -> None

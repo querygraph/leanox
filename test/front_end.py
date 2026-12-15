@@ -14,7 +14,8 @@ from tempfile import TemporaryDirectory
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 data = root / 'data/front'
-fixtures = ['Basics']
+# Each fixture with the modules it imports, which Lean compiles first.
+fixtures = [('Basics', []), ('InitUse', ['Inits'])]
 
 with TemporaryDirectory() as tmp:
     tmp = Path(tmp)
@@ -28,20 +29,24 @@ with TemporaryDirectory() as tmp:
     installed = run(['lean', '--print-libdir'], cwd=package, text=True, capture_output=True,
                     check=True).stdout.strip()
 
-    for name in fixtures:
-        source = data / f'{name}.lean'
-        ours, theirs = tmp / 'ours', tmp / 'theirs'
+    for name, deps in fixtures:
+        ours, theirs = tmp / name / 'ours', tmp / name / 'theirs'
         for d in (ours, theirs):
-            d.mkdir()
+            d.mkdir(parents=True)
             # The pinned toolchain, for every `lean` run here, LeanOx's included.
             shutil.copy(root.parent / 'lean-toolchain', d / 'lean-toolchain')
-            shutil.copy(source, d / f'{name}.lean')
+            for m in deps + [name]:
+                shutil.copy(data / f'{m}.lean', d / f'{m}.lean')
             shutil.copy(data / f'{name}.use.lean', d / 'Use.lean')
+            for m in deps:
+                run(['lean', '-o', f'{m}.olean', f'{m}.lean'], cwd=d, capture_output=True, check=True,
+                    env={**os.environ, 'LEAN_PATH': str(d)})
         expected = run(['lean', '-o', f'{name}.olean', f'{name}.lean'], cwd=theirs,
-                       text=True, capture_output=True).stdout
+                       text=True, capture_output=True,
+                       env={**os.environ, 'LEAN_PATH': str(theirs)}).stdout
         result = run([runner, '-I', built, '-I', installed, '--init', 'Lean', 'Front.compile', '0'],
                      cwd=ours, text=True, capture_output=True, timeout=900,
-                     env={**os.environ, 'LEANOX_FILE': f'{name}.lean',
+                     env={**os.environ, 'LEANOX_FILE': f'{name}.lean', 'LEAN_PATH': str(ours),
                           'LEANOX_OLEAN': f'{name}.olean', 'LEANOX_MODULE': name})
         assert result.returncode == 0, result.stdout + result.stderr
         # The runner prints the function's result (empty) and its timing.

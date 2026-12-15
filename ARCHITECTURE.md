@@ -557,7 +557,10 @@ its declaration once declared, since closures and evaluated constants
 refer to it by name; Lean reuses names across environments (each
 `#eval` compiles its own `_eval`), so a declaration that differs from
 the program's, and whatever calls it, is declared under a fresh
-version of its name.
+version of its name. `runInit` runs the initializer of an imported
+declaration whose module the program does not have, the same way, and
+gives the declaration the value (`context.set_initialized`), as module
+initialization does for the program's own modules.
 
 Compacted regions (`.olean` parts) are read in place, as Lean maps
 them. `Lean.CompactedRegion.read` ([Ir_region](lib/ir_region.ml)) loads a
@@ -587,7 +590,9 @@ imports the `.olean` files Lean's front end writes on LeanOx.
 [The front-end test](test/front_end.py) runs Lean's front end on LeanOx
 over [fixtures](test/data/front) through [Front.lean](test/data/front/Front.lean),
 compares the messages with `lean -o` byte for byte, and has Lean import
-both `.olean` files and print the same.
+both `.olean` files and print the same. A fixture may import modules
+Lean compiles first (`InitUse` imports `Inits`, whose initializers run
+through `runInit`).
 
 Module initialization runs as a compiled program's does before `main`
 (`Ir_eval.initialize`): for the module of the called function, its

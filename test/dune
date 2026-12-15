@@ -293,5 +293,5 @@
 
 (rule
  (alias oracle)
- (deps front_end.py data/front/Front.lean data/front/Basics.lean data/front/Basics.use.lean ../lean-toolchain)
+ (deps front_end.py (glob_files data/front/*.lean) ../lean-toolchain)
  (action (run python3 front_end.py %{exe:../tools/ir_run.exe})))

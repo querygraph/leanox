@@ -78,6 +78,8 @@ type context = {
   decl : string -> Ir.decl option;
   compiled_in : string -> string option;
   define : Ir.decl -> unit;
+  (* Give a declaration the value its initializer computed. *)
+  set_initialized : string -> value -> unit;
 }
 
 let fail = Compact.fail

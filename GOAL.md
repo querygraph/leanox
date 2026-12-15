@@ -62,11 +62,10 @@ at sixteen on the Xeon. Charts: `bench/compare.png`, data
 so kernel speed is a regression guard now, not the focus.
 
 **Coverage: the main gap.**
-- Runtime: 202 runtime externs are still open (761 covered natively or by
-  family, 66 by exported Lean code); Lean's own front end reaches 17 of
+- Runtime: 201 runtime externs are still open (762 covered natively or by
+  family, 66 by exported Lean code); Lean's own front end reaches 16 of
   them (`tools/ir_reach`). Apart from the SAT solver (10), dynamic
-  libraries (3) and Windows time zones (2): `runInit` (user
-  `initialize`) and `Kernel.check`.
+  libraries (3) and Windows time zones (2): `Kernel.check`.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,
