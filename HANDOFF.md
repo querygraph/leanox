@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-15 (late): in flight at the usage limit
+
+- compact-blocks branch (worktree .claude/worktrees/agent-a4d07bb3e13599fff):
+  90e2554 "Proof blocks own only what one proof reaches: relocated in one
+  pass, no memo" (gruszka-style blocks, FASTER.md gap 2, bound 4-7% on
+  Init). Docs were uncommitted when the limit hit; read its FASTER.md /
+  HANDOFF.md diff, rerun all checks (runtest, cache_compare on Init,
+  Init/Lean -j 8 cold+warm with LEANOX_CACHE under scratch) and the A/B,
+  then merge only if not slower. It also measures the recompute-3-words
+  variant: the user still has to decide that one.
+- Profile vs Gruszka (67dfe8e): Init 1 worker 4.35 s vs 3.05 s (1.43x);
+  checker logic level; the gap is the evaluator's memory reads per
+  operation: needs a cache-miss profile by instruction before building.
+
 ## 2026-12-15 (night): caching eval_at measured, not kept; environments done
 
 An agent measured caching eval_at (branch chain-memo, WIP e25fd76): 15-20%
