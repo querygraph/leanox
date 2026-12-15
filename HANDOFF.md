@@ -15,7 +15,8 @@ make test and the IR oracle pass after the merge below.
   `leanox_alloc_ctor`; host values as an extensible variant). Then
   `ir_aot --values` code and the prototype runtime (tools/aot/rt) become
   one backend, which measured 13x the interpreter on the bench.
-  Suggested: add lib/ir_value.mli with `value` abstract first.
+  lib/ir_value.mli now makes `value` (and `packed`) abstract: the
+  compiler enforces it.
   `ir_aot --values` output (tools/aot/values, gitignored) must be
   regenerated after interface changes (ir_aot emits the new calls).
 - **Gruszka** (~/src/lean/gruszka, built by the user; counters build in
