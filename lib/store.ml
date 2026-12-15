@@ -40,6 +40,9 @@ type known = {
 (* A definition that is a case analysis: its recursor, and how many
    arguments it takes before the minor premise it picks is applied. *)
 type cases = { recursor : int; arity : int }
+(* A definition whose body, under [arity] lambdas, is a casesOn applied
+   to the terms [args]. *)
+type matcher = { cases_on : int; arity : int; args : int array }
 
 type t = {
   nodes : Ints.t;
@@ -57,6 +60,7 @@ type t = {
   ids : (string,int) Hashtbl.t;     (* constants by name *)
   ops : Primitive.operation option array;   (* native Nat operations by constant *)
   cases : cases option array;       (* by constant, see cases_of *)
+  matchers : matcher option array;  (* by constant, see matchers_of *)
   known : known;
 }
 
@@ -99,11 +103,19 @@ let operations decls = Array.map (fun d -> Option.map snd (Primitive.binary d.na
    rule and beta would give. The universe levels do not matter: they
    reach only the induction hypotheses, which the wrapper drops. Read
    from the value, not the name. *)
+let kind_at nodes t = nodes.%(width*t) land 15 and op_at nodes t k = nodes.%(width*t+k)
+(* A term under its leading lambdas, and how many there are. *)
+let lambdas nodes t =
+  let rec go t l = if kind_at nodes t = lam then go (op_at nodes t 2) (l + 1) else t, l in go t 0
+(* An application's head and arguments. *)
+let spine nodes t =
+  let rec go t acc = if kind_at nodes t = app then go (op_at nodes t 1) (op_at nodes t 2 :: acc) else t, Array.of_list acc in
+  go t []
+
 let cases_of (nodes : Ints.t) decls =
-  let kind t = nodes.%(width*t) land 15 and op t k = nodes.%(width*t+k) in
+  let kind = kind_at nodes and op = op_at nodes in
   let rec strip t n = if n > 0 && kind t = lam then strip (op t 2) (n - 1) else t, n in
-  let lambdas t = let rec go t l = if kind t = lam then go (op t 2) (l + 1) else t, l in go t 0 in
-  let spine t = let rec go t acc = if kind t = app then go (op t 1) (op t 2 :: acc) else t, Array.of_list acc in go t [] in
+  let lambdas = lambdas nodes and spine = spine nodes in
   let bv t i = kind t = bound && op t 1 = i in
   let shape value =
     let body, l = lambdas value in
@@ -132,6 +144,20 @@ let cases_of (nodes : Ints.t) decls =
         if !ok then Some { recursor; arity = l } else None
     | _ -> None in
   Array.map (fun d -> match d.kind with Defn { value; _ } -> shape value | _ -> None) decls
+
+(* Is a definition a matcher: lambdas over a casesOn applied to at least
+   its arguments? Applied to enough arguments, only the casesOn's major
+   premise and the minor premise it picks need values. *)
+let matchers_of nodes decls (cases : cases option array) =
+  Array.mapi (fun n d -> match d.kind with
+    | Defn { value; _ } ->
+        let body, arity = lambdas nodes value in
+        let f, args = spine nodes body in
+        if kind_at nodes f <> const || op_at nodes f 1 = n then None else
+        (match cases.(op_at nodes f 1) with
+         | Some c when Array.length args >= c.arity -> Some { cases_on = op_at nodes f 1; arity; args }
+         | _ -> None)
+    | _ -> None) decls
 let known constant = {
   nat = constant "Nat"; nat_zero = constant "Nat.zero"; nat_succ = constant "Nat.succ";
   string = constant "String"; string_of_list = constant "String.ofList";
@@ -252,7 +278,8 @@ let of_env (env : Env.t) =
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind; line = d.line; safety = safe }) in
   let nodes = Ints.sub nodes.data nodes.len in
+  let cases = cases_of nodes decls in
   { nodes; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
     lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
     params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
-    ops = operations decls; cases = cases_of nodes decls; known = known constant }
+    ops = operations decls; cases; matchers = matchers_of nodes decls cases; known = known constant }

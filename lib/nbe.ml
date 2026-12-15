@@ -1119,6 +1119,35 @@ and cases w v (c : S.cases) =
       set_sp w base; result
   | _ -> -1
 
+(* A matcher applied to enough arguments: its casesOn's major premise
+   evaluated, and of the minor premises only the one picked. *)
+and matcher w v n (m : S.matcher) =
+  match w.store.cases.(m.cases_on) with
+  | Some c when nargs w v >= m.arity -> begin
+      match w.store.decls.(c.recursor).kind with
+      | S.Rec r ->
+          let base = spread w v in
+          let stop = get_sp w in
+          let env = extend w 0 base (base + m.arity) in
+          let sub = sub_of w n (vb w (head w v)) in
+          let major = r.params + 1 + r.indices in
+          let fire i field =
+            let nf = r.rules.(i).S.fields and extra = Array.length m.args - c.arity
+            and rest = stop - base - m.arity in
+            let minor = eval w m.args.(major + 1 + i) env sub in
+            let start = reserve w (nf + extra + rest) in
+            for j = 0 to nf - 1 do let x = field j in w.stack.%(start+j) <- x done;
+            for j = 0 to extra - 1 do
+              let x = eval w m.args.(c.arity + j) env sub in w.stack.%(start+nf+j) <- x done;
+            Ints.blit w.stack (base + m.arity) w.stack (start + nf + extra) rest;
+            apply_from w minor start (start + nf + extra + rest) in
+          let result =
+            with_rule w c.recursor r.params r.indices r.k r.rules r.major (eval w m.args.(major) env sub) fire in
+          set_sp w base; result
+      | _ -> -1
+    end
+  | _ -> -1
+
 and whnf w v0 =
   let t = tag w v0 in
   if t <> vapp && t <> vproj && t <> vconst then v0 else
@@ -1187,9 +1216,9 @@ and unfold w v =
     let m = Ints.get w.vals (val_width*v+unfold_memo) in
     if m >= 0 then m else begin
       tick w; count w unfoldings;
-      let r = match w.store.cases.(n) with
-        | Some c when tag w v = vapp -> cases w v c
-        | _ -> -1 in
+      let r = if tag w v <> vapp then -1 else match w.store.cases.(n) with
+        | Some c -> cases w v c
+        | None -> match w.store.matchers.(n) with Some m -> matcher w v n m | None -> -1 in
       let r = if r >= 0 then r else begin
         let f = eval w body 0 (sub_of w n (vb w h)) in
         if tag w v = vapp then apply_spine w f v else f
