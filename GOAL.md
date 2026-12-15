@@ -148,7 +148,15 @@ so kernel speed is a regression guard now, not the focus.
    2. The interpreter and the runtime functions over `Lean_obj` (for code
       the front end defines at run time), replacing `Ir_value`. Phase A
       done (no module outside `ir_value.ml` depends on the representation);
-      phase B, reimplementing `Ir_value` over `Lean_obj`, is next. This is
+      phase B, reimplementing `Ir_value` over `Lean_obj`, is next. Its two
+      decisions: (a) identity for `ptrAddrUnsafe` is one trailing raw
+      word in every constructor block, 0 until first asked and then
+      claimed by compare-and-set (a C stub on the raw word), as the
+      `id` field of today's records; Lean's own header is 8 bytes, so
+      memory stays at parity; (b) region objects stay `Packed` host
+      values read through the accessors until step 4 freezes regions in
+      OCaml's format; until then compiled code reads fields through
+      `Ir_value`, not directly. This is
       where the speed is. The same compiled bench: interpreted 4.8 s;
       compiled over `Ir_value` 3.5 s (1.36x); compiled over OxCaml values
       0.36 s (13x). The whole front end compiled over `Ir_value`
