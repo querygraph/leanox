@@ -54,7 +54,7 @@ type worker = {
   mutable vtab : Ints.t;        (* value id + 1 by hash, 0 when free *)
   mutable spine : Ints.t;       (* the arguments of every application *)
   (* Environments, described where they are made, and the pool that
-     holds the values of frames. *)
+     holds their values. *)
   mutable envs : Ints.t;
   mutable slots : Ints.t;
   trims : Memo_cache.t;
@@ -87,7 +87,6 @@ type worker = {
   equal : Int_table.t;
   front : Ints.t;               (* three words: closed term, substitution, value *)
   closed : Int_table.t;         (* the value of a closed term, by term and substitution *)
-  collapsed : Int_table.t;      (* full runs that became frames *)
   seen_in : Memo_cache.t;       (* open applications: the environment last checked in *)
   seen_ty : Memo_cache.t;       (* and the type found there *)
   session : int;                (* values held before a new session starts *)
@@ -138,7 +137,7 @@ let create ?(crowded=false) store = {
   infers = Memo_cache.create (if crowded then 13 else 15);
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
   seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
-  masks = Int_table.create 10; wides = Int_table.create 8; collapsed = Int_table.create 8;
+  masks = Int_table.create 10; wides = Int_table.create 8;
   arena = S.arena (); arena_wides = Int_table.create 4;
   stack = Ints.make 1024 0;
   limit = 0; mode = S.safe; scope = 0; params = [||];
@@ -150,7 +149,7 @@ let reset w =
   Ints.set w.regs 30 0;   (* the placeholder value, made again on demand *)
   set_nvals w (0); set_nspine w (0); set_nslots w (0); set_nenvs w (1); w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
   List.iter Int_table.clear
-    [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed; w.closed; w.arena_wides];
+    [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.closed; w.arena_wides];
   S.clear w.store w.arena;
   Memo_cache.clear w.level_memo;
   Memo_cache.clear w.evals; Memo_cache.clear w.infers; Memo_cache.clear w.trims;
@@ -467,20 +466,18 @@ let mk_app w f x =
   let r = mk_apps w f base (base+1) in
   set_sp w (base); r
 
-(* Environment 0 is empty. An environment is a frame, which holds all
-   of its values side by side, or one value pushed on another
-   environment. A run of pushes over a frame is at most env_run long,
-   and every node of a run knows the frame below it, so a variable is
-   found in at most env_run steps or by one index into a frame. A longer
-   run becomes a frame. Pushing is one small record. Record words:
-   tail, head (for a frame, where its values start), number of
-   variables, marks (bit 0 a free variable inside, bit 1 a frame, above
-   them the position in the run), the frame below the run (for a frame,
-   the hash of its values), and where in the slot pool a run node keeps
-   the run's values side by side, innermost first, so a variable in the
-   run is one read. *)
-let env_run = 8
-
+(* Environment 0 is empty. Every environment holds all of its values
+   side by side in the slot pool, outermost first, so variable i is one
+   read. It is made in one of two ways, each hash-consed: one value
+   pushed on another environment (by the value and that environment),
+   or a frame built whole by trimming (by its values). A push whose
+   environment's values end at the top of the pool writes only the new
+   value there, so a chain of pushes, the usual way an environment
+   grows, copies nothing; a push on an environment that has been pushed
+   on before copies its values first. Record words: the environment
+   pushed on, the value pushed, the number of variables, marks (bit 0 a
+   free variable inside, bit 1 a frame), the hash of a frame's values,
+   and where the values start. *)
 let[@inline] roll30 h x = roll h x land 0x3FFFFFFF
 
 let env_hash w id =
@@ -488,13 +485,13 @@ let env_hash w id =
   if Ints.get w.envs (q+3) land 2 <> 0 then mix (Ints.get w.envs (q+4)) (Ints.get w.envs (q+2)) 2
   else mix (Ints.get w.envs (q+1)) (Ints.get w.envs q) 1
 
-let add_env w slot tail head len marks base values =
+let add_env w slot tail head len marks hash start =
   let id = (get_nenvs w) in
   if env_width * id + env_width > Ints.length w.envs then w.envs <- Ints.grow w.envs env_width 0;
   let envs = w.envs in
   let p = env_width * id in
   Ints.set envs p tail; Ints.set envs (p+1) head; Ints.set envs (p+2) len;
-  Ints.set envs (p+3) marks; Ints.set envs (p+4) base; Ints.set envs (p+5) values;
+  Ints.set envs (p+3) marks; Ints.set envs (p+4) hash; Ints.set envs (p+5) start;
   set_nenvs w (id + 1); count w frames;
   Ints.set w.etab slot (id + 1);
   if 2 * (get_nenvs w) > Ints.length w.etab - 1 then begin
@@ -509,26 +506,16 @@ let add_env w slot tail head len marks base values =
   end;
   id
 
+let[@inline] env_len w env = Ints.get w.envs (env_width*env+2)
+
 let[@inline] lookup w env i =
   let envs = w.envs in
   let q = env_width * env in
-  let marks = Ints.get envs (q+3) in
-  if marks land 2 <> 0 then begin
-    if i < Ints.get envs (q+2) then Ints.get w.slots (Ints.get envs (q+1) + i)
-    else fail "loose bound variable"
-  end else begin
-    (* No walk down the run: its values are side by side. *)
-    let depth = marks lsr 2 in
-    if i < depth then Ints.get w.slots (Ints.get envs (q+5) + i)
-    else begin
-      let qb = env_width * Ints.get envs (q+4) and k = i - depth in
-      if Ints.get envs (qb+3) land 2 <> 0 && k < Ints.get envs (qb+2)
-      then Ints.get w.slots (Ints.get envs (qb+1) + k)
-      else fail "loose bound variable"
-    end
-  end
+  let len = Ints.get envs (q+2) in
+  if i < len then Ints.get w.slots (Ints.get envs (q+5) + len - 1 - i)
+  else fail "loose bound variable"
 
-(* The frame of the n values at the end of the slot pool, variable 0
+(* The frame of the n values at the end of the slot pool, outermost
    first. If there is one already, the values are dropped. *)
 let frame_at w n =
   if n = 0 then 0 else begin
@@ -547,7 +534,7 @@ let frame_at w n =
         let q = env_width * id in
         if Ints.get envs (q+3) land 2 <> 0 && Ints.get envs (q+4) = h && Ints.get envs (q+2) = n
            && begin
-             let at = Ints.get envs (q+1) and same = ref true and j = ref 0 in
+             let at = Ints.get envs (q+5) and same = ref true and j = ref 0 in
              while !same && !j < n do
                if Ints.get slots (at + !j) <> Ints.get slots (start + !j) then same := false;
                incr j
@@ -562,7 +549,7 @@ let frame_at w n =
     else begin
       let opened = ref false in
       for j = start to start + n - 1 do if is_open w (Ints.get slots j) then opened := true done;
-      add_env w !i 0 start n (2 lor (if !opened then 1 else 0)) h 0
+      add_env w !i 0 0 n (2 lor (if !opened then 1 else 0)) h start
     end
   end
 
@@ -586,30 +573,19 @@ let[@inline] push w env v =
   do () done;
   if !found >= 0 then !found else begin
     let q = env_width * env in
-    let marks = Ints.get envs (q+3) and len = Ints.get envs (q+2) in
-    let on_frame = marks land 2 <> 0 || len = 0 in
-    let depth = if on_frame then 1 else (marks lsr 2) + 1 in
-    if depth > env_run then begin
-      (* The run is full: all the values, innermost first, as a frame. *)
-      let known = Int_table.find w.collapsed v env 0 in
-      if known >= 0 then known else begin
-        slot_room w (len + 1);
-        let at = (get_nslots w) in
-        Ints.set w.slots at v;
-        for k = 0 to len - 1 do Ints.set w.slots (at + 1 + k) (lookup w env k) done;
-        set_nslots w (at + len + 1);
-        let r = frame_at w (len + 1) in
-        Int_table.add w.collapsed v env 0 r; r
-      end
+    let len = Ints.get envs (q+2) and start = Ints.get envs (q+5) in
+    let opened = Ints.get envs (q+3) land 1 <> 0 || is_open w v in
+    let top = get_nslots w in
+    if start + len = top then begin
+      slot_room w 1;
+      Ints.set w.slots top v; set_nslots w (top + 1);
+      add_env w !i env v (len + 1) (if opened then 1 else 0) 0 start
     end else begin
-      let base = if on_frame then env else Ints.get envs (q+4) in
-      let opened = marks land 1 <> 0 || is_open w v in
-      slot_room w depth;
-      let at = get_nslots w and slots = w.slots in
-      Ints.set slots at v;
-      if depth > 1 then Ints.blit slots (Ints.get envs (q+5)) slots (at + 1) (depth - 1);
-      set_nslots w (at + depth);
-      add_env w !i env v (len + 1) ((depth lsl 2) lor (if opened then 1 else 0)) base at
+      slot_room w (len + 1);
+      let slots = w.slots in
+      Ints.blit slots start slots top len;
+      Ints.set slots (top + len) v; set_nslots w (top + len + 1);
+      add_env w !i env v (len + 1) (if opened then 1 else 0) 0 top
     end
   end
 
@@ -680,7 +656,7 @@ let wide_trim w env range t =
         let at = (get_nslots w) in
         let hole = dummy w in
         for i = 0 to range - 1 do
-          Ints.set w.slots (at + i) (if support land (1 lsl i) <> 0 then lookup w env i else hole)
+          Ints.set w.slots (at + range - 1 - i) (if support land (1 lsl i) <> 0 then lookup w env i else hole)
         done;
         set_nslots w (at + range);
         let r = frame_at w range in
@@ -695,7 +671,7 @@ let trim w env t =
   else if range > 30 then wide_trim w env range t
   else begin
     let full = (1 lsl range) - 1 in
-    if Ints.get w.envs (env_width*env+2) = range && support land full = full then env
+    if env_len w env = range && support land full = full then env
     else begin
       let tp = Memo_cache.slot w.trims env range support in
       let m = Memo_cache.find_at w.trims tp env range support in
@@ -704,7 +680,7 @@ let trim w env t =
         let at = (get_nslots w) in
         let hole = dummy w in
         for i = 0 to range - 1 do
-          Ints.set w.slots (at + i) (if support land (1 lsl i) <> 0 then lookup w env i else hole)
+          Ints.set w.slots (at + range - 1 - i) (if support land (1 lsl i) <> 0 then lookup w env i else hole)
         done;
         set_nslots w (at + range);
         let r = frame_at w range in

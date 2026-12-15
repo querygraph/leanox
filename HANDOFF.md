@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-15: environments as runs (branch list-envs)
+
+State: branch list-envs off checkpoint/simp-index (c024b1e), not merged;
+dune runtest passes; Init (66150) and Lean (212552) check with 0 errors
+(LEANOX_CACHE=off).
+
+- Asked: environments as hash-consed cons lists (FASTER.md said Gruszka
+  uses them). Built three list shapes as replacements; all lost on Init,
+  one domain: plain cons cells +4% cycles (209 M walk steps for 33 M
+  lookups), placeholders without cells +8%, skew-binary jump pointers
+  +7%. Details in FASTER.md.
+- Gruszka 0.3.5's environments are in fact runs in one slot pool, read
+  in one index, appended in place when the parent ends at the top of the
+  pool. Kept that: `lib/nbe.ml` environments are one kind of run (no run
+  limit, no frame/run branch in `lookup`, no `collapsed` table). Init
+  cycles min -0.8% / median -2.1%, Lean -2.5% / -2.8%, instructions
+  -1.3% / -1.4%; check -j 8 Init 1.10 -> 1.07 s, Lean 2.80 -> 2.64 s.
+- Next for environments: fewer of them (skip pushing an argument the
+  body never reads; first-order recursor rules without an environment),
+  not another layout.
+
 ## 2026-12-15 (evening): store cache merged
 
 store-cache (76446bc, ad36e51) merged; test/dune sets LEANOX_CACHE=off

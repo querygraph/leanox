@@ -607,3 +607,56 @@ first run (builds, writes, then maps the file), warm = later runs:
   length and `latest` can be recomputed from the operands (7 -> 4 words,
   but a second copy of the decoder's rules), or the module's proofs
   could share one block's common terms.
+
+**Environments: cons lists built and measured, runs kept** (branch
+list-envs). Reading Gruszka 0.3.5's code (`push_env`, `push_loc`,
+`env_get`, `prune_build` in src/kernel/tc.rs) showed its environments
+are not linked lists: each is a run `(start, length)` in one slot pool,
+oldest first, read in one index; a push whose parent's run ends at the
+top of the pool appends in place, any other push copies the parent's
+run; a trimmed closure gets a whole frame. Three list shapes were built
+as replacements of ours and measured against the branch point (c024b1e),
+`tools/ab.sh Init 3`, one domain, interleaved (load 5-7):
+
+| | cycles min / median | instructions |
+| --- | --- | --- |
+| frames + runs of 8 (before) | 16.91 / 17.07 G | 43.42 G |
+| hash-consed cons cells, lookup walks | 17.63 / 17.77 G (+4%) | 44.27 G |
+| cons cells, placeholders take no cell | 18.52 / 18.55 G (+8%) | 46.16 G |
+| cons cells with skew-binary jump pointers | 18.22 / 18.34 G (+7%) | 44.82 G |
+
+The plain list: 35.0 M pushes made 8.6 M cells (one probe each, no
+copying) and 2.07 M trims pushed 12.5 M cells (a trim keeps the bottom
+run of read variables as it is and pushes only those above it), but
+33.1 M lookups walked 209 M steps (6.3 each), half of them over
+placeholders. Skipping placeholders (a cell records its position, a
+placeholder push is the same cell one longer) halves the steps but adds
+a position test and a placeholder read to every lookup; jump pointers
+cut deep walks but add two words a cell and a branch a step. A lookup
+that is one read is worth more than the copies it costs.
+
+Kept: Gruszka's actual shape. Every environment is a run in the slot
+pool, outermost first; lookup is one bounds test and one read with no
+frame/run branch; a push at the top of the pool writes one value; frames
+from `trim` are the same kind of run, so pushing on a fresh frame is in
+place too. The run limit, the collapse of a full run into a frame and the
+`collapsed` table are gone. On Init 7.45 M new pushes: 3.16 M in place,
+4.29 M copy 18.1 M values (before: 10.1 M pushes copied 33.2 M); trims
+build 2.09 M frames of 16.5 M values, 0.80 M new. Measured against
+c024b1e, interleaved, load 5-7:
+
+| | before | runs |
+| --- | --- | --- |
+| Init, `ab.sh` 5 runs: cycles min / median | 16.76 / 17.10 G | 16.62 / 16.74 G (-0.8% / -2.1%) |
+| Init instructions | 43.45 G | 42.89 G (-1.3%) |
+| Lean, `ab.sh` 3 runs: cycles min / median | 38.18 / 38.54 G | 37.22 / 37.47 G (-2.5% / -2.8%) |
+| Lean instructions | 95.72 G | 94.37 G (-1.4%) |
+| Init `check -j 8` wall, min of 3 | 1.10 s | 1.07 s |
+| Lean `check -j 8` wall, min of 3 | 2.80 s | 2.64 s |
+| Lean `-j 8` peak RSS | 1.26-1.31 GB | 1.28-1.32 GB |
+
+So the environment gap with Gruszka (1.06 s against 0.26 s) is not its
+representation, which is now the same; what remains is how many
+environments are made and read (Gruszka skips pushing arguments a body
+never reads, `ARG_SKIP`, and applies first-order recursor rules without
+an environment).
