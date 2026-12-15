@@ -84,7 +84,7 @@ let report_counts total =
   Array.iteri (fun i name -> Printf.eprintf "  %-18s %d\n" name total.(i)) Nbe.count_names
 
 (* Each worker owns one evaluator and lazily materializes the terms
-   it needs for quotient and primitive checks. Only the counters, if
+   it needs for syntactic recursor, quotient and primitive checks. Only the counters, if
    requested, survive the run. *)
 let run_store ?counts ~jobs ~fuel (store : Store.t) =
   let evaluators = workers ~jobs ~crowded:(jobs > 2) store in
@@ -119,7 +119,11 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
        | Rec r ->
            (* All the recursors of a block are checked at its first. *)
            let first = Array.length r.all = 0 || store.decls.(r.all.(0)).name ^ ".rec" = d.name in
-           if first then nbe Nbe.check_recursors c;
+           if first then begin
+             if Store_recursor.needs_syntax store r.all then
+               check_decl ~rules:false ~required ~fuel (bridge ()).env (term_decl c)
+             else nbe Store_recursor.check c
+           end;
            nbe Nbe.check_recursor c
        | Induct _ | Ctor _ ->
            if Names.mem d.name required then Primitive.check required (term_decl c);

@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Check recursive shape before local reductions
+
+Gruszka's kernel/induct.rs keeps syntax during nested occurrence
+discovery. In LeanOx a constructor DAG containing beta redexes, lets
+or projections selects the existing Recursor validator through
+Store_bridge. The decision precedes validation. Ordinary blocks use
+Store_recursor, separated from Nbe. All paths still check positivity,
+visibility, signatures and rule types. See FASTER.md for the measured
+cost of using syntax unconditionally, for every lambda, and selectively.
+
+Stock Lean's generated RecursiveSyntax module gave two metadata errors
+before the change and zero afterwards. Release `@runtest` and `@oracle`
+passed. On Arena b26c629, four workers, small, core, perf and Cedar,
+each path passed all 273 tests and every individual verdict matched.
+Both now accept nested-redex-aux and vanishing-occurrence. Additional
+tests at one and eight workers rejected an altered recursion flag in
+the validator and a missing nested family in the export reader.
+
 ## 2026-12-15 · Pair open inference results and refresh the Rust comparison
 
 Gruszka c6d3c56 reuses a checked type when the environments agree

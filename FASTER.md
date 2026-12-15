@@ -1313,3 +1313,34 @@ gave .605 / .618 → .597 / .601 on Init and 1.414 / 1.440 → 1.387 /
 1.398 on Lean. Median cycles fell 11.83 → 11.63 G and 27.07 → 26.30 G.
 Median RSS moved 400 → 400 MB and 723 → 728 MB. The fixed saving in
 table storage is smaller than the run-to-run variation in process RSS.
+
+### Keeping constructor syntax when it matters
+
+In Gruszka 3e395ad, `src/kernel/induct.rs` keeps a syntactic closure for
+the nested occurrence test. LeanOx already has an unreduced term view
+in Store_bridge. We tried three ways of using it. The goal was to match
+Lean's recursive flag and distinct nested families without giving up
+the flat checker for ordinary inductive types. Every build still
+checks rule types and positivity.
+
+- Generating recursors for every block fixed the two Arena examples
+  but increased the Lean median from 1.468 to 1.526 s, 75.70 to
+  79.18 G instructions and 722 to 783 MB in the rotating measurement
+  series above (five runs per build).
+- Using syntax for any lambda, let or projection still sent ordinary
+  functions to the generator. On Lean, seven pairs against 33d7a7b
+  went from 1.426 to 1.506 s and 724 to 750 MB.
+- Looking for an actual beta redex, let or projection in constructor
+  types keeps ordinary binders on the evaluator path. Seven pairs on
+  Lean in reverse order gave 1.387 / 1.397 → 1.414 / 1.436 s, 75.77 →
+  75.80 G median instructions and 722 → 722 MB median RSS.
+
+The last comparison had a small elapsed-time increase. Nine pairs of
+the combined changes against 79985fc gave mixed results. Times are
+minimum / median warm load plus kernel seconds at eight workers.
+
+| Root | Before | After | Instructions G | Peak RSS MB |
+| --- | ---: | ---: | ---: | ---: |
+| Init | .610 / .675 | .619 / .658 | 33.73 → 33.81 | 402 → 402 |
+| Std | 1.032 / 1.087 | 1.055 / 1.105 | 59.87 → 59.91 | 531 → 540 |
+| Lean | 1.406 / 1.498 | 1.413 / 1.516 | 75.77 → 75.86 | 725 → 726 |

@@ -93,11 +93,11 @@ rules inside inductive blocks, even after inference on a later line.
 The store also accepts partial definitions whose `all` metadata names
 inductive types, as in Mathlib's `compile_inductive`. Reproduced on
 Lean 4.36.0 with a generated module. Full Mathlib remains unverified.
-Two Kernel Arena cases that allow either result still differ between
-checkers. The flat store rejects `nested-redex-aux` and
-`vanishing-occurrence` where the export checker and Lean accept them.
-Compare syntactic occurrences before evaluation when reconstructing
-inductive metadata. Keep the positivity and recursor checks intact.
+The store now agrees with Lean and the export checker on both
+`nested-redex-aux` and `vanishing-occurrence`. Constructor syntax drives
+the choice of recursor check. A generated Lean module also tests both
+cases through the installed module loader. Broader nested inductive
+coverage still needs differential testing.
 
 Earlier kernel comparisons, before the store cache and evaluator changes:
 

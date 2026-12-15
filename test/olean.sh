@@ -33,6 +33,11 @@ if "$checker" check -I "$lib" "$tmp/Imported.olean" unsafeId; then exit 1; fi
 lean -R data -o "$tmp/PartialBlock.olean" data/PartialBlock.lean
 "$checker" check -j 4 -I "$lib" "$tmp/PartialBlock.olean"
 
+# Lean distinguishes nested families and counts recursive occurrences
+# before reducing the arguments of constructor fields.
+lean -R data -o "$tmp/RecursiveSyntax.olean" data/RecursiveSyntax.lean
+"$checker" check -j 4 -I "$lib" "$tmp/RecursiveSyntax.olean"
+
 # A name is data even if the corresponding constant has no checked term.
 mkdir -p "$tmp/src"
 cat > "$tmp/src/Quoted.lean" <<'EOF'
