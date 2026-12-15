@@ -47,20 +47,19 @@ let define (ctx:context) env name_value =
     match ctx.compiled_in name with
     | None -> false
     | Some m ->
-        match ctx.call "Lean.Environment.getModuleIdxFor?" [env;value] with
-        | Int _ -> false
-        | some ->
-            let i = match field_of some 0 with Int z -> Z.to_int z | _ -> -1 in
-            match view (Lazy.force modules) with
-            | Array a when i >= 0 && i < a.Varray.length -> D.name decoder (Varray.get a i) = m
-            | _ -> false in
+        match to_option (ctx.call "Lean.Environment.getModuleIdxFor?" [env;value]) with
+        | None -> false
+        | Some i ->
+            let i = if is_num i then to_int i else -1 in
+            let a = to_varray (view (Lazy.force modules)) in
+            i >= 0 && i < a.Varray.length && D.name decoder (Varray.get a i) = m in
   let fetched = Hashtbl.create 64 in
   let rec visit name value =
     if not (Hashtbl.mem fetched name) && not (compiled name value) then
-      match ctx.call find_interp [env;value] with
-      | Int _ -> ()
-      | some ->
-          let d = Decls.decl () (D.name decoder) (field_of some 0) in
+      match to_option (ctx.call find_interp [env;value]) with
+      | None -> ()
+      | Some d ->
+          let d = Decls.decl () (D.name decoder) d in
           Hashtbl.add fetched name d;
           List.iter (fun f -> Option.iter (visit f) (Hashtbl.find_opt names f)) (callees d) in
   visit name name_value;
@@ -85,7 +84,7 @@ let define (ctx:context) env name_value =
 
 let eval_const (ctx:context) env name_value =
   match define ctx env name_value with
-  | exception Unknown name -> obj 0 [|Str ("unknown declaration '" ^ name ^ "'")|]
+  | exception Unknown name -> obj 0 [|of_string ("unknown declaration '" ^ name ^ "'")|]
   | name,d ->
       let n = Iarray.length d.params in
       obj 1 [|if n = 0 then ctx.call name [] else closure (Named name) n []|]
@@ -98,13 +97,15 @@ let run_init (ctx:context) env decl init =
   | exception Unknown name -> raise (Ir_os.Lean_error (Ir_os.user_error ("unknown declaration '" ^ name ^ "'")))
   | name,d ->
       let action = if Iarray.length d.params = 0 then ctx.call name [] else closure (Named name) (Iarray.length d.params) [] in
-      match ctx.apply action [unit] with
-      | Obj {tag=0;fields=[|v|];_} ->
+      (* EStateM.Result: ok (tag 0) or error (tag 1). *)
+      let r = ctx.apply action [unit] in
+      match if is_ctor r then tag r else -1 with
+      | 0 ->
           let names = Hashtbl.create 4 in
           let decoder = D.{ctx=();table=Term.Ids.create 8;on_name=Hashtbl.replace names} in
-          ctx.set_initialized (D.name decoder decl) v
-      | Obj {tag=1;fields=[|e|];_} -> raise (Ir_os.Lean_error e)
-      | v -> fail "initializer %s returned a %s" name (kind v)
+          ctx.set_initialized (D.name decoder decl) (field r 0)
+      | 1 -> raise (Ir_os.Lean_error (field r 0))
+      | _ -> fail "initializer %s returned a %s" name (kind r)
 
 let resolve name : (context -> value list -> value option) option =
   match name with

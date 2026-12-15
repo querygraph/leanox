@@ -123,7 +123,7 @@ let create program = {machine=Ir_eval.machine ~fuel:0 program;
 let string_of_chars cs =
   let b = Buffer.create 16 in
   List.iter (fun v -> Ir_runtime.push_char b (small "character" v)) cs;
-  Str (Buffer.contents b)
+  of_string (Buffer.contents b)
 
 let rec encode t c ty term =
   let head,targs = spine (whnf c ty) in
@@ -133,17 +133,16 @@ let rec encode t c ty term =
   | _ ->
   match head.node,targs with
   | Const ("Nat",_),[] ->
-      (match value.node with Nat n -> Int n | _ -> unsupported "stuck natural number")
+      (match value.node with Nat n -> of_z n | _ -> unsupported "stuck natural number")
   | Const ("Int",_),[] ->
       (match spine value with
        | {node=Const ("Int.ofNat",_);_},[n] -> encode t c (const c "Nat") n
        | {node=Const ("Int.negSucc",_);_},[n] ->
-           (match encode t c (const c "Nat") n with
-            | Int n -> Int (Z.neg (Z.succ n)) | _ -> assert false)
+           of_z (Z.neg (Z.succ (to_z (encode t c (const c "Nat") n))))
        | _ -> unsupported "stuck integer")
   | Const ("String",_),[] ->
       (match spine value with
-       | {node=Str s;_},[] -> Str s
+       | {node=Term.Str s;_},[] -> of_string s
        | {node=Const (("String.ofList"|"String.mk"),_);_},[cs] ->
            let list = mk c (App (mk c (Const ("List",[Level.Zero])),const c "Char")) in
            string_of_chars (list_of "string" (encode t c list cs))
@@ -152,7 +151,7 @@ let rec encode t c ty term =
       (match spine value with
        | {node=Const ("Array.mk",_);_},[_;xs] ->
            let list = mk c (App (mk c (Const ("List",us)),elt)) in
-           Array (Varray.of_array (Array.of_list (list_of "array" (encode t c list xs))))
+           of_array (Array.of_list (list_of "array" (encode t c list xs)))
        | _ -> unsupported "stuck array")
   | Const (name,us),_ ->
       let _,nparams,_,ctors = match inductive c name with
@@ -183,11 +182,13 @@ let rec encode t c ty term =
            let objects = List.filter (fun f -> slot f = None) relevant
            and scalars = List.filter (fun f -> slot f <> None) relevant in
            let offsets,size = scalar_offsets (List.filter_map slot scalars) in
-           let o = {tag=index;scalars=Bytes.make size '\000';id=0;
-                    fields=Array.of_list (List.map (fun (x,(dom,_,_)) -> encode t c dom x) objects)} in
+           let fields = Array.of_list (List.map (fun (x,(dom,_,_)) -> encode t c dom x) objects) in
+           let v = with_scalars index fields (Bytes.make size '\000') in
+           (* Scalar offsets count the object fields before them. *)
+           let base = 8 * Array.length fields in
            List.iter2 (fun ((x,(dom,_,_)) as f) off ->
-             Ir_eval.write_scalar o off (Option.get (slot f)) (encode t c dom x)) scalars offsets;
-           Obj o)
+             set_scalar v (base + off) (Option.get (slot f)) (encode t c dom x)) scalars offsets;
+           v)
   | Pi _,[] ->
       (* A function becomes a closure that reduces in the kernel. Its
          arguments and result cross the same conversion. *)
@@ -215,19 +216,21 @@ and decode t c ty v =
 
 and structural t c ty v =
   let head,targs = spine (whnf c ty) in
-  match head.node,targs,v with
-  | Const ("Nat",_),[],Int n when Z.sign n >= 0 -> nat c n
-  | Const ("Int",_),[],Int n ->
+  match head.node,targs with
+  | Const ("Nat",_),[] when is_num v && Z.sign (to_z v) >= 0 -> nat c (to_z v)
+  | Const ("Int",_),[] when is_num v ->
+      let n = to_z v in
       if Z.sign n >= 0 then mk c (App (const c "Int.ofNat",nat c n))
       else mk c (App (const c "Int.negSucc",nat c (Z.pred (Z.neg n))))
-  | Const ("String",_),[],Str s -> mk c (Str s)
-  | Const ("Array",us),[elt],Array a ->
+  | Const ("String",_),[] when is_string v -> mk c (Term.Str (to_string v))
+  | Const ("Array",us),[elt] when is_array v ->
+      let a = to_varray v in
       let nil = mk c (App (mk c (Const ("List.nil",us)),elt)) in
       let cons x rest = apps c.a (mk c (Const ("List.cons",us))) [elt;x;rest] in
       let xs = Array.fold_right (fun x rest -> cons (structural t c elt x) rest)
           (Varray.to_array a) nil in
       apps c.a (mk c (Const ("Array.mk",us))) [elt;xs]
-  | Const (name,us),_,_ when not (List.mem name ["Nat";"Int";"String";"Array"]) ->
+  | Const (name,us),_ when not (List.mem name ["Nat";"Int";"String";"Array"]) ->
       let _,nparams,_,ctors = match inductive c name with
         | Some i -> i | None -> unsupported "type %s" name in
       let params = List.take nparams targs in
@@ -254,7 +257,7 @@ and structural t c ty v =
               let off = List.hd !offsets in
               offsets := List.tl !offsets;
               (match scalars with
-               | Some o -> structural t c dom (Ir_eval.read_scalar o.scalars 0 (Bytes.length o.scalars) off ty),()
+               | Some o -> structural t c dom (scalar o (8 * nfields o + off) ty),()
                | None -> unsupported "missing scalar field of %s" ctor)
           | Boxed ->
               (match !rest with
@@ -265,7 +268,7 @@ and structural t c ty v =
       (match ctors,v with
        | [ctor],_ when List.length (relevant ctor) = 1 ->
            (match relevant ctor,v with
-            | [Scalar _],Int _ ->
+            | [Scalar _],_ when is_num v ->
                 (* A wrapped machine word: rebuild through its one field. *)
                 let _,_,_,count = constructor c ctor in
                 let stored = fields c ctor us params count (fun i dom _ ->
@@ -274,10 +277,11 @@ and structural t c ty v =
                   | _ -> structural t c dom v,()) in
                 apps c.a (mk c (Const (ctor,us))) (params @ List.map fst stored)
             | _ -> build ctor [v] None)
-       | _,Int n when Z.fits_int n && Z.sign n >= 0 && Z.to_int n < List.length ctors ->
-           build (List.nth ctors (Z.to_int n)) [] None
-       | _,Obj o when o.tag < List.length ctors ->
-           build (List.nth ctors o.tag) (Array.to_list o.fields) (Some o)
+       | _,_ when is_num v && Z.fits_int (to_z v) && Z.sign (to_z v) >= 0
+                  && to_int v < List.length ctors ->
+           build (List.nth ctors (to_int v)) [] None
+       | _,_ when is_ctor v && tag v < List.length ctors ->
+           build (List.nth ctors (tag v)) (Array.to_list (Ir_value.fields v)) (Some v)
        | _ -> unsupported "value of %s" name)
   | _ -> unsupported "result of type %s" (show ty)
 

@@ -63,9 +63,6 @@ type context = {
 }
 
 let fail = Compact.fail
-let unit = Int Z.zero
-let of_bool b = Int (if b then Z.one else Z.zero)
-let of_int n = Int (Z.of_int n)
 
 let kind = function
   | Int _ -> "scalar" | Float _ -> "float" | Str _ -> "string" | Array _ -> "array"
@@ -122,14 +119,80 @@ module Region = struct
     len
 end
 
+module Varray = Varray
+
+(* Every other module builds, reads and takes apart values through the
+   functions below, never through the constructors of [value], so the
+   representation can change here alone. A function that expects one
+   kind of value fails, naming the kind it found, when given another. *)
+
+(* Numbers: Nat, Int, machine words, characters and constructors without
+   fields share one representation. *)
+let unit = Int Z.zero
+let[@inline] of_z n = Int n
+let of_int n = Int (Z.of_int n)
+let of_bool b = if b then Int Z.one else unit
+let[@inline] is_num = function Int _ -> true | _ -> false
+let[@inline] to_z = function
+  | Int n -> n
+  | v -> fail "expected a number, found a %s" (kind v)
+let[@inline] to_int v = Z.to_int (to_z v)
+let to_bool v = Z.sign (to_z v) <> 0
 let small what = function
   | Int n when Z.fits_int n -> Z.to_int n
   | v -> fail "%s: expected a small number, found a %s" what (kind v)
 
-module Varray = Varray
+let[@inline] of_float f = Float f
+let[@inline] to_float = function
+  | Float f -> f
+  | v -> fail "expected a float, found a %s" (kind v)
 
-(* Constructors with scalar or object fields. *)
+(* String, and ByteArray, whose bytes an OxCaml string holds. *)
+let[@inline] of_string s = Str s
+let[@inline] is_string = function Str _ -> true | _ -> false
+let[@inline] to_string = function
+  | Str s -> s
+  | v -> fail "expected a string, found a %s" (kind v)
+let[@inline] of_bytes s = Bytes s
+let[@inline] to_bytes = function
+  | Bytes s -> s
+  | v -> fail "expected a byte array, found a %s" (kind v)
+
+(* Arrays, persistent (Varray). *)
+let[@inline] of_varray a = Array a
+let[@inline] is_array = function Array _ -> true | _ -> false
+let[@inline] to_varray = function
+  | Array a -> a
+  | v -> fail "expected an array, found a %s" (kind v)
+let of_array a = Array (Varray.of_array a)
+let to_array v = Varray.to_array (to_varray v)
+
+(* Closures: a function, its arity and the arguments it has so far. *)
+let closure fn arity args = Closure {fn;arity;args;id=0}
+let[@inline] to_closure = function
+  | Closure c -> c.fn,c.arity,c.args
+  | v -> fail "expected a closure, found a %s" (kind v)
+
+(* References (ST.Ref), thunks, and host objects. *)
+let of_ref v = Cell {contents=v;id=0}
+let[@inline] the_ref = function
+  | Cell r -> r
+  | v -> fail "expected a reference, found a %s" (kind v)
+let ref_get v = (the_ref v).contents
+let ref_set v x = (the_ref v).contents <- x
+let[@inline] of_thunk t = Thunk t
+let force = function
+  | Thunk t -> Lazy.force t
+  | v -> fail "expected a thunk, found a %s" (kind v)
+let[@inline] of_foreign f = Foreign f
+let[@inline] to_foreign = function
+  | Foreign f -> f
+  | v -> fail "expected a host object, found a %s" (kind v)
+
+(* Constructors with object fields, then scalars: usize fields, then
+   packed scalars in declaration order of offsets. *)
 let obj tag fields = Obj {tag;fields;scalars=Bytes.empty;id=0}
+let with_scalars tag fields scalars = Obj {tag;fields;scalars;id=0}
 
 (* The same object: physically, or one compacted object read twice. *)
 let same a b = a == b || match a,b with
@@ -168,27 +231,46 @@ let view = function
        (* A view would copy a reference and lose its updates. *)
        | t -> ignore v; fail "unsupported compacted object kind %d at 0x%x" t id)
   | v -> v
-let with_scalars tag fields scalars = Obj {tag;fields;scalars;id=0}
-let closure fn arity args = Closure {fn;arity;args;id=0}
 
-(* Constructors read alike whether built here or compacted. A field that
-   is a leaf (a string, a big number, an array) comes decoded; a
-   constructor stays where it lies. *)
-let leaf = function Packed p as v when Region.tag p > Region.max_ctor -> view v | v -> v
-let tag_of = function
-  | Int n -> Z.to_int n
+(* Constructors read alike whether built here or compacted. A scalar is
+   a constructor without fields, its tag its value. *)
+let is_ctor = function Obj _ -> true | Packed p -> Region.tag p <= Region.max_ctor | _ -> false
+let[@inline] tag = function
+  | Int n when Z.fits_int n -> Z.to_int n
   | Obj o -> o.tag
   | Packed p -> Region.tag p
   | v -> fail "expected a constructor, found a %s" (kind v)
-let field_of v i = match v with
-  | Obj o -> leaf o.fields.(i)
-  | Packed p -> leaf (Region.field p i)
+let nfields = function
+  | Obj o -> Array.length o.fields
+  | Packed p -> fst (Region.shape p)
+  | _ -> 0
+(* A field as it is stored: a compacted object stays compacted. *)
+let[@inline] field v i = match v with
+  | Obj o -> o.fields.(i)
+  | Packed p -> Region.field p i
   | v -> fail "expected a constructor, found a %s" (kind v)
+(* A field ready to read: one that is a compacted leaf (a string, a big
+   number, an array) comes decoded; a constructor stays where it lies. *)
+let leaf = function Packed p as v when Region.tag p > Region.max_ctor -> view v | v -> v
+let field_of v i = leaf (field v i)
+let fields = function
+  | Obj o -> o.fields
+  | Packed p -> Array.init (fst (Region.shape p)) (Region.field p)
+  | v -> fail "expected a constructor, found a %s" (kind v)
+
+(* Updates, which only code that owns a constructor it built makes. *)
+let the_obj = function
+  | Obj o -> o
+  | v -> fail "expected a constructor, found a %s" (kind v)
+let set_field v i x = (the_obj v).fields.(i) <- x
+let set_tag v t = (the_obj v).tag <- t
+
 (* The scalar area of a constructor: bytes, start and length. *)
 let scalars_of = function
   | Obj o -> o.scalars,0,Bytes.length o.scalars
   | Packed p -> Region.scalars p
   | v -> fail "expected a constructor, found a %s" (kind v)
+(* Scalars by byte offset into the scalar area. *)
 let u64_of v off =
   let b,start,len = scalars_of v in
   if off < 0 || off+8 > len then fail "scalar field out of range";
@@ -197,7 +279,87 @@ let u8_of v off =
   let b,start,len = scalars_of v in
   if off < 0 || off >= len then fail "scalar field out of range";
   Bytes.get_uint8 b (start+off)
-let is_ctor = function Obj _ -> true | Packed p -> Region.tag p <= Region.max_ctor | _ -> false
+
+let bytes_of (t:Ir.ty) = match t with
+  | UInt8 -> 1 | UInt16 -> 2 | UInt32 | Float32 -> 4 | UInt64 | USize | Ir.Float -> 8
+  | _ -> fail "unsupported scalar field type"
+
+(* The scalar of type T at OFF of the LEN scalar bytes starting at START of B. *)
+let read_scalar b start len off (t:Ir.ty) =
+  if off < 0 || off + bytes_of t > len then fail "scalar field out of range";
+  let off = start + off in
+  match t with
+  | UInt8 -> of_int (Bytes.get_uint8 b off)
+  | UInt16 -> of_int (Bytes.get_uint16_le b off)
+  | UInt32 -> Int (Z.of_int32_unsigned (Bytes.get_int32_le b off))
+  | UInt64 | USize -> Int (Z.of_int64_unsigned (Bytes.get_int64_le b off))
+  | Ir.Float -> Float (Int64.float_of_bits (Bytes.get_int64_le b off))
+  | Float32 -> Float (Int32.float_of_bits (Bytes.get_int32_le b off))
+  | _ -> fail "unsupported scalar field type"
+
+(* A scalar of type T, as a value, at byte OFF of a constructor counting
+   its object fields, as the IR's sproj and sset count. *)
+let scalar v off t = match v with
+  | Obj o -> read_scalar o.scalars 0 (Bytes.length o.scalars) (off - 8*Array.length o.fields) t
+  | Packed p ->
+      let n,_ = Region.shape p in
+      let b,start,len = Region.scalars p in
+      read_scalar b start len (off - 8*n) t
+  | v -> fail "expected a constructor, found a %s" (kind v)
+
+let set_scalar x off (t:Ir.ty) v =
+  let o = the_obj x in
+  let off = off - 8 * Array.length o.fields in
+  if off < 0 || off + bytes_of t > Bytes.length o.scalars then fail "scalar field out of range";
+  match t,v with
+  | UInt8,Int n -> Bytes.set_uint8 o.scalars off (Z.to_int n)
+  | UInt16,Int n -> Bytes.set_uint16_le o.scalars off (Z.to_int n)
+  | UInt32,Int n -> Bytes.set_int32_le o.scalars off (Z.to_int32_unsigned n)
+  | (UInt64|USize),Int n -> Bytes.set_int64_le o.scalars off (Z.to_int64_unsigned n)
+  | Ir.Float,Float f -> Bytes.set_int64_le o.scalars off (Int64.bits_of_float f)
+  | Float32,Float f -> Bytes.set_int32_le o.scalars off (Int32.bits_of_float f)
+  | _ -> fail "unsupported scalar field write"
+
+(* Lists and options, as Lean lays them out. *)
+let list_of what v =
+  let rec loop acc = function
+    | Int _ -> List.rev acc
+    | Obj {tag=1;fields=[|x;rest|];_} -> loop (x::acc) rest
+    | Packed _ as v -> loop acc (view v)
+    | v -> fail "%s: expected a list, found a %s" what (kind v) in
+  loop [] v
+let to_list xs = List.fold_right (fun x rest -> obj 1 [|x;rest|]) xs unit
+let of_option = function Some v -> obj 1 [|v|] | None -> unit
+let to_option = function Int _ -> None | v -> Some (field_of v 0)
+
+(* What a value is, for the few places that take any value: showing it,
+   saving it in a region. A compacted constructor stays compacted (read
+   it with [tag], [field] and [scalars_of]); other compacted values come
+   decoded. *)
+type view =
+  | Number of Z.t
+  | Floating of float
+  | String of string
+  | Elements of varray
+  | Byte_array of string
+  | Constructor
+  | Function of target
+  | Reference
+  | Suspension of value Lazy.t
+  | Opaque of foreign
+
+let rec classify = function
+  | Int n -> Number n
+  | Float f -> Floating f
+  | Str s -> String s
+  | Array a -> Elements a
+  | Bytes s -> Byte_array s
+  | Obj _ -> Constructor
+  | Closure c -> Function c.fn
+  | Cell _ -> Reference
+  | Thunk t -> Suspension t
+  | Foreign f -> Opaque f
+  | Packed _ as v -> if is_ctor v then Constructor else classify (view v)
 
 (* ptrAddrUnsafe. Lean compares addresses to decide that two values are
    the same object (ptrEq, PtrSet, its caches), so equal addresses must
@@ -244,11 +406,15 @@ let address v =
         | None -> let a = fresh_address () in Leaves.add leaves v a; a)
   | Packed p -> Region.address p
   | Thunk _ | Foreign _ -> fail "ptrAddrUnsafe of a %s" (kind v)
-let list_of what v =
-  let rec loop acc = function
-    | Int _ -> List.rev acc
-    | Obj {tag=1;fields=[|x;rest|];_} -> loop (x::acc) rest
-    | Packed _ as v -> loop acc (view v)
-    | v -> fail "%s: expected a list, found a %s" what (kind v) in
-  loop [] v
-let to_list xs = List.fold_right (fun x rest -> obj 1 [|x;rest|]) xs unit
+
+(* ShareCommon's view of objects: one level of structure, whose fields
+   must be the same objects. *)
+let shallow_equal a b = match a,b with
+  | Obj a,Obj b ->
+      a == b || (a.tag = b.tag && Bytes.equal a.scalars b.scalars
+                 && Array.length a.fields = Array.length b.fields
+                 && Array.for_all2 (fun x y -> address x = address y) a.fields b.fields)
+  | _ -> address a = address b
+let shallow_hash = function
+  | Obj o -> Hashtbl.hash (o.tag, Bytes.to_string o.scalars, Array.map address o.fields)
+  | a -> Hashtbl.hash (address a)

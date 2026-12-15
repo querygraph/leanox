@@ -15,15 +15,12 @@
 open Ir_value
 open Ir_expr
 
-let some_value = function Int _ -> None | v -> Some (field v 0)
 
 (* Tables keyed by name, with Lean's name equality and stored hash. *)
 module Names = Hashtbl.Make (struct
   type t = value
   let equal = name_eq
-  let hash = function
-    | Int _ -> 1723
-    | v -> Int64.to_int (u64_of v 0)
+  let hash v = if is_num v then 1723 else Int64.to_int (u64_of v 0)
 end)
 
 type state = { ctx : context; mutable mctx : value }
@@ -59,7 +56,7 @@ let level_visitor st =
   let rec visit l =
     if not (level_has_mvar l) then l
     else if tag l = 5 then
-      match some_value (call st "Lean.getLevelMVarAssignmentExp" [st.mctx;field l 0]) with
+      match to_option (call st "Lean.getLevelMVarAssignmentExp" [st.mctx;field l 0]) with
       | None -> l
       | Some a when not (level_has_mvar a) -> a
       | Some a ->
@@ -85,9 +82,8 @@ let level_visitor st =
 (* List.map that keeps the list when nothing changes and shares the
    suffix after the last change, mapping from the end as the C++ does. *)
 let map_reuse f l =
-  let rec cells acc = function
-    | Int _ -> acc
-    | c -> let t = field c 1 in cells ((c,field c 0,t) :: acc) t in
+  let rec cells acc c =
+    if is_num c then acc else let t = field c 1 in cells ((c,field c 0,t) :: acc) t in
   let rec from_end = function
     | [] -> l
     | (_,h,t) :: earlier ->
@@ -125,14 +121,14 @@ let apply_beta st f rev =
 let expr_mvar e = bits (data e) 41 1 = 1
 
 let pending st mid =
-  match some_value (call st "Lean.MetavarContext.getDelayedMVarAssignmentExp" [st.mctx;mid]) with
+  match to_option (call st "Lean.MetavarContext.getDelayedMVarAssignmentExp" [st.mctx;mid]) with
   | Some d -> Some (call st "Lean.DelayedMetavarAssignment.fvarsExp" [d],
                     call st "Lean.DelayedMetavarAssignment.mvarIdPendingExp" [d])
   | None -> None
-let assignment st mid = some_value (call st "Lean.MetavarContext.getExprAssignmentExp" [st.mctx;mid])
+let assignment st mid = to_option (call st "Lean.MetavarContext.getExprAssignmentExp" [st.mctx;mid])
 let assign st mid v = st.mctx <- call st "Lean.assignExp" [st.mctx;mid;v]
-let size = function Array a -> a.Varray.length | v -> fail_kind "array" v
-let element a i = match a with Array a -> Varray.get a i | v -> fail_kind "array" v
+let size a = (to_varray a).Varray.length
+let element a i = Varray.get (to_varray a) i
 
 (* Pass 1. Returns the result and whether pass 2 is needed. *)
 let direct st e =

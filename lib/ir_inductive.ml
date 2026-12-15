@@ -23,7 +23,7 @@ type analysis = {
 }
 
 let rec lean_list = function [] -> unit | x :: rest -> obj 1 [|x;lean_list rest|]
-let nat n = Int (Z.of_int n)
+let nat = of_int
 
 (* Building expressions over locals, as Lean's kernel does with a local
    context: a local is a free variable with a name, a type and a binder
@@ -32,7 +32,7 @@ type local = { x : value; name : value; ty : value; bi : int }
 type builder = { ctx : context; prefix : value; mutable next : int }
 
 let builder (ctx:context) prefix =
-  {ctx;prefix=ctx.call "Lean.Name.mkSimple" [Str prefix];next=0}
+  {ctx;prefix=ctx.call "Lean.Name.mkSimple" [of_string prefix];next=0}
 
 let local b ?(consume=false) name ty bi =
   b.next <- b.next + 1;
@@ -40,7 +40,7 @@ let local b ?(consume=false) name ty bi =
   let ty = if consume then b.ctx.call "Lean.Expr.consumeTypeAnnotations" [ty] else ty in
   {x=b.ctx.call "Lean.mkFVar" [id];name;bi;ty}
 
-let is_pi e = E.tag e = E.pi
+let is_pi e = tag e = E.pi
 let binding_body e = field_of e 2
 (* A local for the binder of a Pi type. *)
 let local_for b ?consume t = local b ?consume (field_of t 0) (field_of t 1) (E.byte t 8)
@@ -58,7 +58,7 @@ let bind b ~lambda locals body =
 let app b f a = b.ctx.call "Lean.mkAppEx" [f;a]
 let apps b f = List.fold_left (app b) f
 let spine e =
-  let rec go e args = if E.tag e = E.app then go (field_of e 0) (field_of e 1 :: args) else e,args in
+  let rec go e args = if tag e = E.app then go (field_of e 0) (field_of e 1 :: args) else e,args in
   go e []
 
 (* Does a constant satisfying [p] occur in [e]? *)
@@ -68,7 +68,7 @@ let exists_const p e =
     let k = address e in
     not (Hashtbl.mem seen k) && begin
       Hashtbl.add seen k ();
-      match E.tag e with
+      match tag e with
       | 4 -> p (field_of e 0)
       | 5 -> occurs (field_of e 0) || occurs (field_of e 1)
       | 6 | 7 -> occurs (field_of e 1) || occurs (field_of e 2)
@@ -80,18 +80,16 @@ let exists_const p e =
   occurs e
 
 (* A name as text, for messages. *)
-let rec name_text n = match n with
-  | Obj _ | Packed _ when tag_of n = 1 ->
-      let p = name_text (field_of n 0) and s = match view (field_of n 1) with Str s -> s | _ -> "?" in
-      if p = "" then s else p ^ "." ^ s
-  | Obj _ | Packed _ when tag_of n = 2 ->
-      let p = name_text (field_of n 0) and s = match field_of n 1 with Int z -> Z.to_string z | _ -> "?" in
-      if p = "" then s else p ^ "." ^ s
-  | _ -> ""
+let rec name_text n =
+  if not (is_ctor n && (tag n = 1 || tag n = 2)) then "" else
+  let p = name_text (field_of n 0) and c = field_of n 1 in
+  let s = if tag n = 1 && is_string c then to_string c
+    else if tag n = 2 && is_num c then Z.to_string (to_z c) else "?" in
+  if p = "" then s else p ^ "." ^ s
 
-let small v = match v with
-  | Int n when Z.fits_int n -> Z.to_int n
-  | v -> fail "expected a small number, found a %s" (kind v)
+let small v =
+  if is_num v && Z.fits_int (to_z v) then to_int v
+  else fail "expected a small number, found a %s" (kind v)
 
 (* A family the recursors eliminate: a declared type, or an inductive
    type nested in a constructor (the List Tree of Tree.node : List Tree
@@ -124,9 +122,9 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   let b = builder ctx "_ind_fresh" in
   let unsafe = E.byte decl 0 = 1 in
   let lparams = field_of decl 0 in
-  let nparams = match field_of decl 1 with
-    | Int n when Z.fits_int n -> Z.to_int n
-    | _ -> fail "invalid inductive datatype, number of parameters is too big" in
+  let nparams = match E.small_index (field_of decl 1) with
+    | Some n -> n
+    | None -> fail "invalid inductive datatype, number of parameters is too big" in
   let types = Array.of_list (list_of "inductive types" (field_of decl 2)) in
   let ind_name t = field_of t 0 and ind_type t = field_of t 1 in
   let ctors t = list_of "constructors" (field_of t 2) in
@@ -168,11 +166,11 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   Array.iter (fun t ->
     add_family (ind_name t) levels param_xs (ind_type t)
       (List.map (fun c -> ctor_name c,ctor_type c) (ctors t))
-      (call "Lean.Name.mkStr" [ind_name t;Str "rec"])) types;
+      (call "Lean.Name.mkStr" [ind_name t;of_string "rec"])) types;
   (* The family an application belongs to, with its indices. *)
   let family_of t =
     let head,args = spine t in
-    if E.tag head <> E.const then None else
+    if tag head <> E.const then None else
     let rec search i =
       if i = Dynarray.length families then None else
       let f = Dynarray.get families i in
@@ -184,16 +182,16 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
       then Some (i,List.drop n args) else search (i+1) in
     search 0 in
   let main = ind_name types.(0) in
-  let main_rec = call "Lean.Name.mkStr" [main;Str "rec"] in
+  let main_rec = call "Lean.Name.mkStr" [main;of_string "rec"] in
   let info_of n = match find n with
-    | Some ci when tag_of ci = 5 -> field_of ci 0
+    | Some ci when tag ci = 5 -> field_of ci 0
     | _ -> fail "LeanOx kernel bridge: unknown inductive type %s" (name_text n) in
   (* A nested occurrence J As: J's whole block becomes families. *)
   let nest t =
     let head,args = spine t in
-    if E.tag head <> E.const || has_ind_occ head then false else
+    if tag head <> E.const || has_ind_occ head then false else
     match find (field_of head 0) with
-    | Some ci when tag_of ci = 5 ->
+    | Some ci when tag ci = 5 ->
         let v = field_of ci 0 in
         let np = small (field_of v 1) and ni = small (field_of v 2) in
         if List.length args <> np + ni || not (List.exists has_ind_occ (List.take np args)) then false
@@ -254,16 +252,16 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   let elim_level,rec_lparams,rec_levels = match a.elim with
     | None -> unit,lparams,levels
     | Some u ->
-        let n = call "Lean.Name.mkSimple" [Str u] in
+        let n = call "Lean.Name.mkSimple" [of_string u] in
         let l = call "Lean.mkLevelParam" [n] in
         l,obj 1 [|n;lparams|],obj 1 [|l;levels|] in
   (* Motives, majors and indices, one for each family. *)
   let infos = Array.mapi (fun i f ->
     let indices,_ = telescope f.after_params in
-    let major = local (call "Lean.Name.mkSimple" [Str "t"])
+    let major = local (call "Lean.Name.mkSimple" [of_string "t"])
         (apps (const f.fname f.levels) (f.args @ xs indices)) 0 in
     let motive_ty = pis indices (pis [major] (call "Lean.mkSort" [elim_level])) in
-    let name = call "Lean.Name.mkSimple" [Str "motive"] in
+    let name = call "Lean.Name.mkSimple" [of_string "motive"] in
     let name = if Array.length families > 1 then call "Lean.Name.appendIndexAfter" [name;nat (i+1)] else name in
     local name motive_ty 0,indices,major) families in
   let motive i = let m,_,_ = infos.(i) in m.x in
@@ -273,7 +271,7 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
     let goal = app (apps (motive i) c.indices) intro in
     let ihs = List.map (fun (u,(binders,(j,idx))) ->
       let ty = pis binders (app (apps (motive j) idx) (apps u.x (xs binders))) in
-      local (call "Lean.Name.appendAfter" [u.name;Str "_ih"]) ty 0) c.recursive in
+      local (call "Lean.Name.appendAfter" [u.name;of_string "_ih"]) ty 0) c.recursive in
     let name = call "Lean.Name.replacePrefix" [c.ctor;f.fname;unit] in
     local name (pis c.fields (pis ihs goal)) 0) cases.(i)) families in
   let all_minors = List.concat (Array.to_list minors) in
@@ -301,14 +299,13 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
 let cases_on (ctx:context) kenv n =
   let call = ctx.call in
   let b = builder ctx "_cnstr_fresh" in
-  let find n = match call "Lean.Kernel.Environment.find?" [kenv;n] with
-    | Int _ -> None | some -> Some (field_of some 0) in
+  let find n = to_option (call "Lean.Kernel.Environment.find?" [kenv;n]) in
   let ind = match find n with
-    | Some ci when tag_of ci = 5 -> field_of ci 0
+    | Some ci when tag ci = 5 -> field_of ci 0
     | _ -> fail "error in 'casesOn' generation, '%s' is not an inductive datatype" (name_text n) in
-  let rec_name = call "Lean.Name.mkStr" [n;Str "rec"] in
+  let rec_name = call "Lean.Name.mkStr" [n;of_string "rec"] in
   let rv = match find rec_name with
-    | Some ci when tag_of ci = 7 -> field_of ci 0
+    | Some ci when tag ci = 7 -> field_of ci 0
     | _ -> fail "unknown recursor of '%s'" (name_text n) in
   let cval v = field_of v 0 in
   let rec_lparams = field_of (cval rv) 1 and rec_type = field_of (cval rv) 2 in
@@ -324,8 +321,8 @@ let cases_on (ctx:context) kenv n =
   let nlevels v = List.length (list_of "level parameters" v) in
   let elim_level = if nlevels rec_lparams = nlevels (field_of (cval ind) 1) then unit
     else field_of levels 0 in
-  let punit = call "Lean.mkConst" [call "Lean.Name.mkSimple" [Str "PUnit"];lean_list [elim_level]] in
-  let star = call "Lean.mkConst" [call "Lean.Name.mkStr" [call "Lean.Name.mkSimple" [Str "PUnit"];Str "unit"];
+  let punit = call "Lean.mkConst" [call "Lean.Name.mkSimple" [of_string "PUnit"];lean_list [elim_level]] in
+  let star = call "Lean.mkConst" [call "Lean.Name.mkStr" [call "Lean.Name.mkSimple" [of_string "PUnit"];of_string "unit"];
                                   lean_list [elim_level]] in
   let rec to_unit ~lambda c =
     if is_pi c then
@@ -340,7 +337,7 @@ let cases_on (ctx:context) kenv n =
   let is_main_motive l = l == main_motive in
   let motive_args = List.map (fun m -> if is_main_motive m then m.x else to_unit ~lambda:true m.ty) motives in
   let tail = Array.to_list (Array.sub fvars (nparams+nmotives+nminors) (nindices+1)) in
-  let fvar_is l e = E.tag e = E.fvar && E.name_eq (field_of e 0) (field_of l.x 0) in
+  let fvar_is l e = tag e = E.fvar && E.name_eq (field_of e 0) (field_of l.x 0) in
   let new_minors = ref [] and minor_args = ref [] in
   let process minor is_main =
     let rec go t params non_rec =
@@ -364,7 +361,7 @@ let cases_on (ctx:context) kenv n =
   let minor_index = ref 0 in
   List.iter (fun j ->
     let count = match find j with
-      | Some ci when tag_of ci = 5 -> List.length (list_of "constructors" (field_of (field_of ci 0) 4))
+      | Some ci when tag ci = 5 -> List.length (list_of "constructors" (field_of (field_of ci 0) 4))
       | _ -> fail "unknown inductive type '%s'" (name_text j) in
     for _ = 1 to count do
       process fvars.(nparams+nmotives+ !minor_index) (E.name_eq j n);
@@ -380,10 +377,10 @@ let cases_on (ctx:context) kenv n =
   let ty = bind b ~lambda:false cases_params result_type in
   let value = bind b ~lambda:true cases_params rec_app in
   let unsafe e = exists_const (fun c -> match find c with
-    | Some ci -> (match call "Lean.ConstantInfo.isUnsafe" [ci] with Int z -> not (Z.equal z Z.zero) | _ -> false)
+    | Some ci -> let u = call "Lean.ConstantInfo.isUnsafe" [ci] in is_num u && to_bool u
     | None -> false) e in
   let safety = if unsafe ty || unsafe value then 0 else 1 in
-  let cases_name = call "Lean.Name.mkStr" [n;Str "casesOn"] in
+  let cases_name = call "Lean.Name.mkStr" [n;of_string "casesOn"] in
   obj 1 [|call "Lean.mkDefinitionValEx" [cases_name;rec_lparams;ty;value;of_int 1;of_int safety;lean_list [cases_name]]|]
 
 let resolve name : (context -> value list -> value option) option =
@@ -392,6 +389,6 @@ let resolve name : (context -> value list -> value option) option =
       | [kenv;n] ->
           Some (match cases_on ctx kenv n with
             | decl -> obj 1 [|decl|]
-            | exception Failure msg -> obj 0 [|obj 12 [|Str msg|]|])
+            | exception Failure msg -> obj 0 [|obj 12 [|of_string msg|]|])
       | _ -> None)
   | _ -> None

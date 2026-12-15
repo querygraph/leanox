@@ -37,6 +37,10 @@ type promise = { result : cell }
 
 type foreign += Task of cell | Promise of promise
 
+let the_promise v = match to_foreign v with
+  | Promise p -> p
+  | _ -> fail "expected a promise, found a %s" (kind v)
+
 let cell () = {outcome=Atomic.make Pending;lock=Mutex.create ();finished=Condition.create ();
                continuations=[];canceled=Atomic.make false;state=Atomic.make 0}
 
@@ -218,11 +222,12 @@ let rec get c =
       end;
       get c
 
-let task = function
-  | Foreign (Task c) -> c
+let task v =
   (* A task the compiled code built as Task.pure's constructor. *)
-  | Obj {tag=0;fields=[|v|];_} -> finished v
-  | v -> fail "expected a task, found a %s" (kind v)
+  if is_ctor v then finished (field v 0)
+  else match to_foreign v with
+    | Task c -> c
+    | _ -> fail "expected a task, found a %s" (kind v)
 
 (* A cell filled by f applied to t's value, on the pool. *)
 let after (ctx:context) t f =
@@ -325,38 +330,40 @@ let notify_one cv =
 let resolve name : (context -> value list -> value option) option =
   let ok = Option.some in
   let bad () = fail "%s: unexpected arguments" name in
+  (* The host object a lock or condition variable is. *)
+  let host = function [v] -> to_foreign v | _ -> bad () in
   let unit_after f = Some (fun _ args -> f args; ok unit) in
   let flag f = Some (fun _ args -> ok (of_bool (f args))) in
   match name with
-  | "Task.pure" -> Some (fun _ -> function [v] -> ok (Foreign (Task (finished v))) | _ -> None)
+  | "Task.pure" -> Some (fun _ -> function [v] -> ok (of_foreign (Task (finished v))) | _ -> None)
   | "Task.get" | "IO.wait" -> Some (fun _ -> function [t] -> ok (get (task t)) | _ -> None)
   | "Task.spawn" -> Some (fun ctx -> function
       | [f;_] ->
           let c = cell () in
           submit c (fun () -> (ctx.local ()).apply f [unit]);
-          ok (Foreign (Task c))
+          ok (of_foreign (Task c))
       | _ -> None)
   | "BaseIO.asTask" -> Some (fun ctx -> function
       | [act;_] ->
           let c = cell () in
           submit c (fun () -> (ctx.local ()).apply act [unit]);
-          ok (Foreign (Task c))
+          ok (of_foreign (Task c))
       | _ -> None)
   | "Task.map" -> Some (fun ctx -> function
       | [f;t;_;_] ->
-          ok (Foreign (Task (after ctx (task t) (fun ctx v -> ctx.apply f [v]))))
+          ok (of_foreign (Task (after ctx (task t) (fun ctx v -> ctx.apply f [v]))))
       | _ -> None)
   | "BaseIO.mapTask" -> Some (fun ctx -> function
       | [f;t;_;_] ->
-          ok (Foreign (Task (after ctx (task t) (fun ctx v -> ctx.apply f [v;unit]))))
+          ok (of_foreign (Task (after ctx (task t) (fun ctx v -> ctx.apply f [v;unit]))))
       | _ -> None)
   | "Task.bind" -> Some (fun ctx -> function
       | [t;f;_;_] ->
-          ok (Foreign (Task (chain ctx (task t) (fun ctx v -> ctx.apply f [v]))))
+          ok (of_foreign (Task (chain ctx (task t) (fun ctx v -> ctx.apply f [v]))))
       | _ -> None)
   | "BaseIO.bindTask" -> Some (fun ctx -> function
       | [t;f;_;_] ->
-          ok (Foreign (Task (chain ctx (task t) (fun ctx v -> ctx.apply f [v;unit]))))
+          ok (of_foreign (Task (chain ctx (task t) (fun ctx v -> ctx.apply f [v;unit]))))
       | _ -> None)
   | "IO.waitAny" -> Some (fun _ -> function
       | [ts] ->
@@ -370,54 +377,60 @@ let resolve name : (context -> value list -> value option) option =
       match Domain.DLS.get current with Some c -> Atomic.get c.canceled | None -> false)
   | "IO.getTaskState" -> Some (fun _ -> function
       | [t] -> ok (of_int (Atomic.get (task t).state)) | _ -> None)
-  | "IO.Promise.new" -> Some (fun _ _ -> ok (Foreign (Promise (promise ()))))
+  | "IO.Promise.new" -> Some (fun _ _ -> ok (of_foreign (Promise (promise ()))))
   | "IO.Promise.resolve" -> Some (fun _ -> function
-      | [v;Foreign (Promise p)] -> fill p.result (Done (obj 1 [|v|])); ok unit
+      | [v;p] -> fill (the_promise p).result (Done (of_option (Some v))); ok unit
       | _ -> None)
   | "IO.Promise.result?" -> Some (fun _ -> function
-      | [Foreign (Promise p)] -> ok (Foreign (Task p.result)) | _ -> None)
+      | [p] -> ok (of_foreign (Task (the_promise p).result)) | _ -> None)
   | "_private.Init.System.Promise.0.IO.Option.getOrBlock!" -> Some (fun _ -> function
-      | [Obj {tag=1;fields=[|v|];_}] -> ok v
-      | [_] ->
-          prerr_endline "PANIC: Promise dropped without being resolved";
-          ok (get (cell ()))
+      | [o] ->
+          (match to_option o with
+           | Some v -> ok v
+           | None ->
+               prerr_endline "PANIC: Promise dropped without being resolved";
+               ok (get (cell ())))
       | _ -> None)
-  | "Std.BaseMutex.new" -> Some (fun _ _ -> ok (Foreign (Lock {m=monitor ();held=false})))
-  | "Std.BaseMutex.lock" -> unit_after (function
-      | [Foreign (Lock l)] -> acquire l.m (take_lock l) | _ -> bad ())
-  | "Std.BaseMutex.tryLock" -> flag (function
-      | [Foreign (Lock l)] -> attempt l.m (take_lock l) | _ -> bad ())
-  | "Std.BaseMutex.unlock" -> unit_after (function
-      | [Foreign (Lock l)] -> release l.m (fun () -> l.held <- false) | _ -> bad ())
+  | "Std.BaseMutex.new" -> Some (fun _ _ -> ok (of_foreign (Lock {m=monitor ();held=false})))
+  | "Std.BaseMutex.lock" -> unit_after (fun a -> match host a with
+      | Lock l -> acquire l.m (take_lock l) | _ -> bad ())
+  | "Std.BaseMutex.tryLock" -> flag (fun a -> match host a with
+      | Lock l -> attempt l.m (take_lock l) | _ -> bad ())
+  | "Std.BaseMutex.unlock" -> unit_after (fun a -> match host a with
+      | Lock l -> release l.m (fun () -> l.held <- false) | _ -> bad ())
   | "Std.BaseRecursiveMutex.new" -> Some (fun _ _ ->
-      ok (Foreign (Recursive {r=monitor ();owner=On_domain (-1);depth=0})))
-  | "Std.BaseRecursiveMutex.lock" -> unit_after (function
-      | [Foreign (Recursive r)] -> acquire r.r (take_recursive r) | _ -> bad ())
-  | "Std.BaseRecursiveMutex.tryLock" -> flag (function
-      | [Foreign (Recursive r)] -> attempt r.r (take_recursive r) | _ -> bad ())
-  | "Std.BaseRecursiveMutex.unlock" -> unit_after (function
-      | [Foreign (Recursive r)] -> release r.r (fun () -> r.depth <- r.depth - 1) | _ -> bad ())
+      ok (of_foreign (Recursive {r=monitor ();owner=On_domain (-1);depth=0})))
+  | "Std.BaseRecursiveMutex.lock" -> unit_after (fun a -> match host a with
+      | Recursive r -> acquire r.r (take_recursive r) | _ -> bad ())
+  | "Std.BaseRecursiveMutex.tryLock" -> flag (fun a -> match host a with
+      | Recursive r -> attempt r.r (take_recursive r) | _ -> bad ())
+  | "Std.BaseRecursiveMutex.unlock" -> unit_after (fun a -> match host a with
+      | Recursive r -> release r.r (fun () -> r.depth <- r.depth - 1) | _ -> bad ())
   | "Std.BaseSharedMutex.new" -> Some (fun _ _ ->
-      ok (Foreign (Shared {s=monitor ();readers=0;writing=false})))
-  | "Std.BaseSharedMutex.read" -> unit_after (function
-      | [Foreign (Shared s)] -> acquire s.s (take_read s) | _ -> bad ())
-  | "Std.BaseSharedMutex.tryRead" -> flag (function
-      | [Foreign (Shared s)] -> attempt s.s (take_read s) | _ -> bad ())
-  | "Std.BaseSharedMutex.write" -> unit_after (function
-      | [Foreign (Shared s)] -> acquire s.s (take_write s) | _ -> bad ())
-  | "Std.BaseSharedMutex.tryWrite" -> flag (function
-      | [Foreign (Shared s)] -> attempt s.s (take_write s) | _ -> bad ())
-  | "Std.BaseSharedMutex.unlockRead" -> unit_after (function
-      | [Foreign (Shared s)] -> release s.s (fun () -> s.readers <- s.readers - 1) | _ -> bad ())
-  | "Std.BaseSharedMutex.unlockWrite" -> unit_after (function
-      | [Foreign (Shared s)] -> release s.s (fun () -> s.writing <- false) | _ -> bad ())
-  | "Std.Condvar.new" -> Some (fun _ _ -> ok (Foreign (Condvar {c=monitor ()})))
+      ok (of_foreign (Shared {s=monitor ();readers=0;writing=false})))
+  | "Std.BaseSharedMutex.read" -> unit_after (fun a -> match host a with
+      | Shared s -> acquire s.s (take_read s) | _ -> bad ())
+  | "Std.BaseSharedMutex.tryRead" -> flag (fun a -> match host a with
+      | Shared s -> attempt s.s (take_read s) | _ -> bad ())
+  | "Std.BaseSharedMutex.write" -> unit_after (fun a -> match host a with
+      | Shared s -> acquire s.s (take_write s) | _ -> bad ())
+  | "Std.BaseSharedMutex.tryWrite" -> flag (fun a -> match host a with
+      | Shared s -> attempt s.s (take_write s) | _ -> bad ())
+  | "Std.BaseSharedMutex.unlockRead" -> unit_after (fun a -> match host a with
+      | Shared s -> release s.s (fun () -> s.readers <- s.readers - 1) | _ -> bad ())
+  | "Std.BaseSharedMutex.unlockWrite" -> unit_after (fun a -> match host a with
+      | Shared s -> release s.s (fun () -> s.writing <- false) | _ -> bad ())
+  | "Std.Condvar.new" -> Some (fun _ _ -> ok (of_foreign (Condvar {c=monitor ()})))
   | "Std.Condvar.wait" -> unit_after (function
-      | [Foreign (Condvar cv);Foreign (Lock l)] -> wait cv l | _ -> bad ())
-  | "Std.Condvar.notifyOne" -> unit_after (function
-      | [Foreign (Condvar cv)] -> notify_one cv | _ -> bad ())
-  | "Std.Condvar.notifyAll" -> unit_after (function
-      | [Foreign (Condvar cv)] -> release cv.c ignore | _ -> bad ())
+      | [cv;l] ->
+          (match to_foreign cv,to_foreign l with
+           | Condvar cv,Lock l -> wait cv l
+           | _ -> bad ())
+      | _ -> bad ())
+  | "Std.Condvar.notifyOne" -> unit_after (fun a -> match host a with
+      | Condvar cv -> notify_one cv | _ -> bad ())
+  | "Std.Condvar.notifyAll" -> unit_after (fun a -> match host a with
+      | Condvar cv -> release cv.c ignore | _ -> bad ())
   | _ -> None
 let () = at_exit (fun () -> if Sys.getenv_opt "LEANOX_GC_TRACE" <> None then
   Printf.eprintf "collections: %d minor, %d full\n%!" (Atomic.get minors) (Atomic.get majors))

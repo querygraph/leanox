@@ -2,7 +2,7 @@
 
    Lean maps an .olean part and uses its objects in place. So does
    LeanOx: a part is read once into an immutable string and its root is
-   a packed value (Ir_value.Packed), read where it lies and decoded only
+   a compacted value (Ir_value.Region), read where it lies and decoded only
    as far as a runtime function looks. The bytes never change, so every
    domain shares one copy without locks. A .server or .private part
    points into the parts loaded before it, its dependencies. *)
@@ -35,7 +35,7 @@ let region_value path (r:region) root =
   let s = Bytes.make 25 '\000' in
   Bytes.set_int64_le s 0 (Int64.of_int (String.length r.part.data));
   Bytes.set_int64_le s 8 (Int64.of_int r.part.base);
-  with_scalars 0 [|Str path;root|] s
+  with_scalars 0 [|of_string path;root|] s
 
 (* Saving: Lean's CompactedRegion.save writes the object graph of a
    value as a compacted region mapped at an address derived from the key,
@@ -56,8 +56,8 @@ let save ~path ~key data prev =
         Hashtbl.create 4096,Int64.logand (Int64.unsigned_rem hash 0x7f0000000000L) (-65536L) in
   let h = Compact_write.create ~origin:(Int64.add base 96L) () in
   let scalar_ctor tag b = Compact_write.ctor h tag [] ~extra:b in
-  let rec write v = match v with
-    | Int z ->
+  let rec write v = match classify v with
+    | Number z ->
         if Z.sign z >= 0 then Compact_write.nat h z
         else if Z.geq z (Z.of_int (-0x80000000)) then
           (* Lean's small Int: the 32-bit pattern, boxed. *)
@@ -70,33 +70,31 @@ let save ~path ~key data prev =
         | None ->
             let p = object_ v in
             Hashtbl.replace written k p; p
-  and object_ v = match v with
-    | Packed _ when is_ctor v -> ctor v
-    | Packed _ -> object_ (view v)
-    | Obj _ -> ctor v
-    | Str s -> Compact_write.string h s
-    | Float f -> let b = Bytes.create 8 in Bytes.set_int64_le b 0 (Int64.bits_of_float f);
+  and object_ v = match classify v with
+    | Constructor -> ctor v
+    | String s -> Compact_write.string h s
+    | Floating f -> let b = Bytes.create 8 in Bytes.set_int64_le b 0 (Int64.bits_of_float f);
         scalar_ctor 0 (Bytes.to_string b)
-    | Array a -> Compact_write.array h (List.map write (Array.to_list (Varray.to_array a)))
-    | Bytes s ->
+    | Elements a -> Compact_write.array h (List.map write (Array.to_list (Varray.to_array a)))
+    | Byte_array s ->
         let n = String.length s in
         let addr = Compact_write.header h 1 1 248 in
         Compact_write.raw h (Int64.of_int n); Compact_write.raw h (Int64.of_int n);
         Buffer.add_string h.data s; Compact_write.pad h n;
         addr
-    | Thunk t ->
+    | Suspension t ->
         let value = write (Lazy.force t) in
         let addr = Compact_write.header h 24 0 251 in
         Compact_write.field h value; Compact_write.raw h 0L;
         addr
-    | Int _ -> assert false
-    | Closure _ -> fail "CompactedRegion.save: closures are not supported (allowClosures)"
-    | v -> fail "CompactedRegion.save: cannot compact a %s" (kind v)
+    | Number _ -> assert false
+    | Function _ -> fail "CompactedRegion.save: closures are not supported (allowClosures)"
+    | Reference | Opaque _ -> fail "CompactedRegion.save: cannot compact a %s" (kind v)
   and ctor v =
-    let n = Ir_objects.fields v in
+    let n = nfields v in
     let fields = List.init n (fun i -> write (field_of v i)) in
     let b,start,len = scalars_of v in
-    Compact_write.ctor h (tag_of v) fields ~extra:(Bytes.sub_string b start len) in
+    Compact_write.ctor h (tag v) fields ~extra:(Bytes.sub_string b start len) in
   let root = write data in
   Out_channel.with_open_bin path (fun oc ->
     output_bytes oc (Compact_write.preamble base root);
@@ -104,32 +102,27 @@ let save ~path ~key data prev =
   let next = Int64.logand (Int64.add (Compact_write.position h) 65535L) (-65536L) in
   Compactor {written;next}
 
-let path_of v = match field_of v 0 with
-  | Str path -> path
-  | v -> fail "expected a compacted region, found a %s" (kind v)
+let path_of v = to_string (field_of v 0)
 
 let resolve name : (context -> value list -> value option) option =
   match name with
   | "Lean.CompactedRegion.read" -> Some (fun _ -> function
-      | [Str path;Array deps] ->
+      | [path;deps] ->
+          let path = to_string path in
           Some (Ir_os.result (fun () ->
-            let deps = List.map path_of (Array.to_list (Varray.to_array deps)) in
+            let deps = List.map path_of (Array.to_list (to_array deps)) in
             let r,root = try read path deps
               with Failure msg -> raise (Ir_os.Lean_error (Ir_os.user_error msg)) in
             obj 0 [|root;region_value path r root|]))
       | _ -> None)
   | "Lean.CompactedRegion.save" -> Some (fun _ -> function
-      | [Str path;key;data;_deps;prev;allow] ->
+      | [path;key;data;_deps;prev;allow] ->
+          let path = to_string path in
           Some (Ir_os.result (fun () ->
-            (match allow with
-             | Int z when Z.equal z Z.zero -> ()
-             | _ -> raise (Ir_os.Lean_error (Ir_os.user_error "LeanOx: allowClosures is not supported")));
-            let prev = match prev with
-              | Int _ -> None
-              | some -> match field_of some 0 with
-                | Foreign f -> Some f
-                | v -> fail "expected a compactor, found a %s" (kind v) in
-            try Foreign (save ~path ~key data prev)
+            if not (is_num allow && not (to_bool allow)) then
+              raise (Ir_os.Lean_error (Ir_os.user_error "LeanOx: allowClosures is not supported"));
+            let prev = Option.map to_foreign (to_option prev) in
+            try of_foreign (save ~path ~key data prev)
             with Failure msg -> raise (Ir_os.Lean_error (Ir_os.user_error msg))))
       | _ -> None)
   | "Lean.CompactedRegion.free" -> Some (fun _ -> function

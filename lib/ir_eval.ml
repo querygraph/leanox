@@ -136,61 +136,9 @@ let here program =
 
 let relevant (p:Ir.param) = match p.ty with Erased | Void -> false | _ -> true
 
-let bytes_of (t:Ir.ty) = match t with
-  | UInt8 -> 1 | UInt16 -> 2 | UInt32 | Float32 -> 4 | UInt64 | USize | Float -> 8
-  | _ -> fail "unsupported scalar field type"
-
-(* A scalar field at OFF of the LEN scalar bytes starting at START of B. *)
-let read_scalar b start len off (t:Ir.ty) =
-  if off < 0 || off + bytes_of t > len then fail "scalar field out of range";
-  let off = start + off in
-  match t with
-  | UInt8 -> of_int (Bytes.get_uint8 b off)
-  | UInt16 -> of_int (Bytes.get_uint16_le b off)
-  | UInt32 -> Int (Z.of_int32_unsigned (Bytes.get_int32_le b off))
-  | UInt64 | USize -> Int (Z.of_int64_unsigned (Bytes.get_int64_le b off))
-  | Float -> Float (Int64.float_of_bits (Bytes.get_int64_le b off))
-  | Float32 -> Float (Int32.float_of_bits (Bytes.get_int32_le b off))
-  | _ -> fail "unsupported scalar field type"
-
-let write_scalar o off (t:Ir.ty) v =
-  if off < 0 || off + bytes_of t > Bytes.length o.scalars then fail "scalar field out of range";
-  match t,v with
-  | UInt8,Int n -> Bytes.set_uint8 o.scalars off (Z.to_int n)
-  | UInt16,Int n -> Bytes.set_uint16_le o.scalars off (Z.to_int n)
-  | UInt32,Int n -> Bytes.set_int32_le o.scalars off (Z.to_int32_unsigned n)
-  | (UInt64|USize),Int n -> Bytes.set_int64_le o.scalars off (Z.to_int64_unsigned n)
-  | Float,Float f -> Bytes.set_int64_le o.scalars off (Int64.bits_of_float f)
-  | Float32,Float f -> Bytes.set_int32_le o.scalars off (Int32.bits_of_float f)
-  | _ -> fail "unsupported scalar field write"
-
 let construct (c:Ir.ctor) fields =
   if c.size = 0 && c.usize = 0 && c.ssize = 0 then of_int c.cidx
   else with_scalars c.cidx fields (Bytes.make (8*c.usize + c.ssize) '\000')
-
-(* The operations on values that compiled code shares with [run]. *)
-let the_obj where = function
-  | Obj o -> o | v -> fail "%s: expected a constructor, found a %s" where (kind v)
-let field i = function
-  | Packed p -> Region.field p i
-  | v -> (the_obj "proj" v).fields.(i)
-(* The scalar at byte OFF of an object, counting its object fields. *)
-let scalar off t = function
-  | Packed p ->
-      let n,_ = Region.shape p in
-      let b,start,len = Region.scalars p in
-      read_scalar b start len (off - 8*n) t
-  | v ->
-      let o = the_obj "sproj" v in
-      read_scalar o.scalars 0 (Bytes.length o.scalars) (off - 8*Array.length o.fields) t
-let set_scalar x off t v =
-  let o = the_obj "sset" x in
-  write_scalar o (off - 8*Array.length o.fields) t v
-let tag where = function
-  | Int n when Z.fits_int n -> Z.to_int n
-  | Obj o -> o.tag
-  | Packed p -> Region.tag p
-  | v -> fail "%s: case on a %s" where (kind v)
 
 let initialized_value p name =
   Mutex.protect p.values_lock (fun () -> Hashtbl.find_opt p.initialized name)
@@ -262,8 +210,8 @@ let resolve m (d:Ir.decl) body =
     | Ir.Var x -> Ir.Var (var sc x)
     | Irrelevant -> Irrelevant) (Iarray.to_array ys) in
   let expr sc (t:Ir.ty) = function
-    | Ir.Num n -> Value (Int n)
-    | Str s -> Value (Str s)
+    | Ir.Num n -> Value (of_z n)
+    | Ir.Str s -> Value (of_string s)
     | Fap (f,ys) -> Call (lookup m f,args sc ys)
     | Pap (f,ys) -> let f = lookup m f in Partial (f,arity m f,args sc ys)
     | Ap (x,ys) -> Apply (var sc x,args sc ys)
@@ -367,21 +315,21 @@ and context m = {
     (lookup m name).state <- Constant v);
 }
 
-and apply m f args = match f,args with
-  | _,[] -> f
-  | Closure c,_ ->
-      let all = c.args @ args in
+and apply m f args = match args with
+  | [] -> f
+  | _ ->
+      let fn,arity,bound = to_closure f in
+      let all = bound @ args in
       let n = List.length all in
-      let enter args = match c.fn with
+      let enter args = match fn with
         | Named name -> invoke m (lookup m name) args
         | Host run -> run args in
-      if n < c.arity then closure c.fn c.arity all
-      else if n = c.arity then enter all
+      if n < arity then closure fn arity all
+      else if n = arity then enter all
       else
-        let now = List.filteri (fun i _ -> i < c.arity) all
-        and later = List.filteri (fun i _ -> i >= c.arity) all in
+        let now = List.filteri (fun i _ -> i < arity) all
+        and later = List.filteri (fun i _ -> i >= arity) all in
         apply m (enter now) later
-  | v,_ -> fail "applied a %s" (kind v)
 
 and run m f frame params code args =
   let vars = Array.make frame unit in
@@ -395,15 +343,14 @@ and run m f frame params code args =
   let values ys =
     let rec loop i acc = if i < 0 then acc else loop (i-1) (arg ys.(i) :: acc) in
     loop (Array.length ys - 1) [] in
-  let the_obj x = the_obj f.name vars.(x) in
   let expr = function
     | Value v -> v
     | Call (g,ys) -> invoke m g (values ys)
     | Partial (g,arity,ys) -> closure (Named g.name) arity (values ys)
     | Apply (x,ys) -> apply m vars.(x) (values ys)
     | Make (c,ys) -> construct c (Array.map arg ys)
-    | Field (i,x) -> field i vars.(x)
-    | Scalar (off,t,x) -> scalar off t vars.(x)
+    | Field (i,x) -> field vars.(x) i
+    | Scalar (off,t,x) -> scalar vars.(x) off t
     | Copy x -> vars.(x) in
   let rec body b = match b with
     (* Clearing a dead slot is not a step of the program. *)
@@ -418,11 +365,11 @@ and run m f frame params code args =
         let vs = Array.map arg ys in
         Array.iteri (fun i v -> vars.(j.params.(i)) <- v) vs;
         body j.body
-    | Set (x,i,y,k) -> (the_obj x).fields.(i) <- arg y; body k
-    | SetTag (x,c,k) -> (the_obj x).tag <- c; body k
+    | Set (x,i,y,k) -> set_field vars.(x) i (arg y); body k
+    | SetTag (x,c,k) -> set_tag vars.(x) c; body k
     | SSet (x,off,t,y,k) -> set_scalar vars.(x) off t vars.(y); body k
     | Case (x,tags,bodies,default) ->
-        let tag = tag f.name vars.(x) in
+        let tag = tag vars.(x) in
         let rec choose i =
           if i = Array.length tags then
             (match default with Some k -> k | None -> fail "%s: missing IR branch" f.name)
@@ -445,10 +392,9 @@ and run m f frame params code args =
 and initialize_module m ~startup root =
   let p = m.program in
   let fail_with action e =
-    let text = match e with
-      | Obj _ -> (try (match invoke m (lookup m "IO.Error.toString") [e] with Str s -> s | _ -> "?")
-                  with _ -> "?")
-      | _ -> "?" in
+    let text =
+      if not (is_ctor e) then "?"
+      else try to_string (invoke m (lookup m "IO.Error.toString") [e]) with _ -> "?" in
     fail "initializer %s failed: %s" action text in
   let rec start name =
     if not (Hashtbl.mem p.started name) then begin
@@ -457,16 +403,19 @@ and initialize_module m ~startup root =
         List.iter start md.imports;
         List.iter (fun (decl,init) ->
           let action = Option.value init ~default:decl in
-          match invoke m (lookup m action) [unit] with
-          | Obj {tag=0;fields=[|v|];_} ->
+          (* EStateM.Result: ok (tag 0) or error (tag 1). *)
+          let r = invoke m (lookup m action) [unit] in
+          match if is_ctor r then tag r else -1 with
+          | 0 ->
+              let v = field r 0 in
               if init <> None then begin
                 Mutex.protect p.values_lock (fun () -> Hashtbl.replace p.initialized decl v);
                 (match Hashtbl.find_opt m.fns decl with
                  | Some f -> f.state <- Constant v
                  | None -> ())
               end
-          | Obj {tag=1;fields=[|e|];_} -> fail_with action e
-          | v -> fail "initializer %s returned a %s" action (kind v)) md.inits)
+          | 1 -> fail_with action (field r 0)
+          | _ -> fail "initializer %s returned a %s" action (kind r)) md.inits)
         (Hashtbl.find_opt p.modules name)
     end in
   Mutex.protect p.init_lock (fun () ->
