@@ -282,3 +282,30 @@ Lean at 1 and 8 workers, then compare operation counts (values made,
 evaluation and comparison misses, unfoldings) with its knobs build
 against ours (`LEANOX_STATS`), to find whether the gap is work done or
 cost per operation before porting anything.
+
+**Profiles compared on Init** (one worker, `sample` at 1 ms, own time by
+function grouped by role; seconds are the share times each run: Gruszka
+2.9 s in all, our kernel 5.3 s):
+
+| | Gruszka | LeanOx | gap |
+| --- | --- | --- | --- |
+| evaluation (`eval`, `apply_from`, thunks) | 0.55 s | 1.59 s | +1.04 s |
+| environments (push, frames, `trim`, lookup) | 0.26 s | 1.06 s | +0.80 s |
+| interning values and spines | 0.43 s | 0.85 s | +0.41 s |
+| inference | 0.61 s | 0.95 s | +0.34 s |
+| reduction | 0.14 s | 0.32 s | +0.17 s |
+| comparison | 0.32 s | 0.21 s | -0.11 s |
+| load, GC, other | 0.55 s | 0.27 s | -0.29 s |
+
+Environments are the clearest structural gap (4x). Ours are frames plus
+runs of up to eight pushes, and a push copies the run's values into the
+slot pool so that a lookup is one read (`push` blits up to seven values;
+the ninth push copies the whole environment into a frame), and `trim`
+builds a new frame for every closure whose support is not the whole
+environment. Gruszka's are hash-consed linked lists: a push is one
+record, a one-entry environment is keyed by its value, and a lookup
+walks. Most of our eval calls come from `unfold` (a definition's body
+evaluated at its arguments), so evaluation's gap is likely the same
+environments seen from `eval`: `extend` per call and `lookup` per
+variable. Next: environments as hash-consed cons cells, bounded first by
+counting pushes, lookups and their depths on Init.
