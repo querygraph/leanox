@@ -37,6 +37,10 @@ type known = {
   bool_true : int; bool_false : int;
 }
 
+(* A definition that is a case analysis: its recursor, and how many
+   arguments it takes before the minor premise it picks is applied. *)
+type cases = { recursor : int; arity : int }
+
 type t = {
   nodes : Ints.t;
   (* By term, the last line on which a constant it mentions is declared.
@@ -52,6 +56,7 @@ type t = {
   order : int array;                (* the constants to check, dependencies first *)
   ids : (string,int) Hashtbl.t;     (* constants by name *)
   ops : Primitive.operation option array;   (* native Nat operations by constant *)
+  cases : cases option array;       (* by constant, see cases_of *)
   known : known;
 }
 
@@ -82,6 +87,51 @@ let push5 b x y z u v =
   b.len <- p + 5
 
 let operations decls = Array.map (fun d -> Option.map snd (Primitive.binary d.name)) decls
+
+(* Is a definition a casesOn: lambdas over the parameters, motive,
+   indices, major premise and minor premises, whose body is its recursor
+   (with one motive) applied to them in the recursor's order, each minor
+   premise wrapped in lambdas over exactly what the recursor's rule passes
+   it (the fields, then an induction hypothesis per recursive field) and
+   applied to the fields alone? Then, applied to enough arguments with
+   the major premise a constructor, it is the picked minor premise
+   applied to the fields and the arguments after: what unfolding, the
+   rule and beta would give. The universe levels do not matter: they
+   reach only the induction hypotheses, which the wrapper drops. Read
+   from the value, not the name. *)
+let cases_of (nodes : Ints.t) decls =
+  let kind t = nodes.%(width*t) land 15 and op t k = nodes.%(width*t+k) in
+  let rec strip t n = if n > 0 && kind t = lam then strip (op t 2) (n - 1) else t, n in
+  let lambdas t = let rec go t l = if kind t = lam then go (op t 2) (l + 1) else t, l in go t 0 in
+  let spine t = let rec go t acc = if kind t = app then go (op t 1) (op t 2 :: acc) else t, Array.of_list acc in go t [] in
+  let bv t i = kind t = bound && op t 1 = i in
+  let shape value =
+    let body, l = lambdas value in
+    let f, args = spine body in
+    if kind f <> const then None else
+    let recursor = op f 1 in
+    match decls.(recursor).kind with
+    | Rec { params = np; indices = ni; motives = 1; minors = nm; rules; prefix; _ }
+      when Array.length rules = nm && l = np + 1 + ni + 1 + nm && Array.length args = l ->
+        let var pos = l - 1 - pos in
+        let ok = ref true in
+        for i = 0 to np do if not (bv args.(i) (var i)) then ok := false done;
+        for k = 0 to ni do
+          if not (bv args.(np + 1 + nm + k) (var (np + 1 + k))) then ok := false done;
+        Array.iteri (fun j (r : rule) ->
+          (* the rule's right-hand side: lambdas over the prefix and the
+             fields, then the minor premise applied to what it takes *)
+          let rhs, left = strip r.rhs (prefix + r.fields) in
+          let _, passed = spine rhs in
+          let a, k = lambdas args.(np + 1 + j) in
+          let g, fs = spine a in
+          if left <> 0 || k <> Array.length passed || Array.length fs <> r.fields
+             || not (bv g (var (np + 1 + ni + 1 + j) + k))
+          then ok := false
+          else Array.iteri (fun i x -> if not (bv x (k - 1 - i)) then ok := false) fs) rules;
+        if !ok then Some { recursor; arity = l } else None
+    | _ -> None in
+  Array.map (fun d -> match d.kind with Defn { value; _ } -> shape value | _ -> None) decls
 let known constant = {
   nat = constant "Nat"; nat_zero = constant "Nat.zero"; nat_succ = constant "Nat.succ";
   string = constant "String"; string_of_list = constant "String.ofList";
@@ -201,7 +251,8 @@ let of_env (env : Env.t) =
           Quot (match d.name with
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind; line = d.line; safety = safe }) in
-  { nodes = Ints.sub nodes.data nodes.len; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
+  let nodes = Ints.sub nodes.data nodes.len in
+  { nodes; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
     lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
     params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
-    ops = operations decls; known = known constant }
+    ops = operations decls; cases = cases_of nodes decls; known = known constant }

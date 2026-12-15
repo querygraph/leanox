@@ -1032,68 +1032,92 @@ and reduce_rec w v h params indices prefix k rules major_ind =
     tick w;
     let base = spread w v in
     let stop = (get_sp w) in
-    let major = w.stack.%(base+pos) in
-    let rule_of m =
-      let mh = head w m in
-      if tag w mh <> vconst then -1 else begin
-        let c = va w mh and found = ref (-1) in
-        for i = 0 to Array.length rules - 1 do
-          if rules.(i).S.ctor = c && nargs w m >= rules.(i).fields then found := i
-        done;
-        !found
-      end in
     (* The rule's right-hand side takes the parameters, motives and
        minor premises, then the fields, then what follows the major. *)
     let fire i field =
       let r = rules.(i) in
-      let rhs = eval w r.rhs 0 (sub_of w (va w h) (vb w h)) in
+      let rhs = eval w r.S.rhs 0 (sub_of w (va w h) (vb w h)) in
       let n = prefix + r.fields + (stop - base - pos - 1) in
       let start = reserve w n in
       Ints.blit w.stack base w.stack start prefix;
       for j = 0 to r.fields - 1 do w.stack.%(start+prefix+j) <- field j done;
       Ints.blit w.stack (base+pos+1) w.stack (start+prefix+r.fields) (stop - base - pos - 1);
       apply_from w rhs start (start+n) in
-    let fields_of m i = let skip = nargs w m - rules.(i).fields in fun j -> arg w m (skip + j) in
-    let result =
-      let i = rule_of major in
-      if i >= 0 then fire i (fields_of major i) else
-      (* A structure is its constructor applied to its projections,
-         even when evaluating it would not expose the constructor. *)
-      let eta =
-        Array.length rules = 1 && indices = 0 && structure_like w major_ind && begin
-          let ty = whnf w (type_of w major) in
-          let th = head w ty in
-          tag w th = vconst && va w th = major_ind
-          && (list_length w (vb w h) > Array.length w.store.decls.(major_ind).params
-              || not (is_prop w ty))
-        end in
-      if eta then fire 0 (fun j -> proj w major_ind j major) else
-      (* K: a proof of an indexed proposition with one constructor
-         without fields is that constructor when the indices agree. *)
-      let by_k =
-        k && Array.length rules = 1 && rules.(0).fields = 0 && begin
-          let ty = whnf w (type_of w major) in
-          let th = head w ty in
-          tag w th = vconst && begin
-            let n = min params (nargs w ty) in
-            let at = reserve w n in
-            for i = 0 to n - 1 do w.stack.%(at+i) <- arg w ty i done;
-            let intro = mk_apps w (mk_const w rules.(0).ctor (vb w th)) at (at+n) in
-            set_sp w (at);
-            defeq w (type_of w intro) ty
-          end
-        end in
-      if by_k then fire 0 (fun _ -> 0) else begin
-        let m = whnf w major in
-        let m = match tag w m with
-          | t when t = vnat || t = vbig -> nat_ctor w m
-          | t when t = vstr -> whnf w (str_ctor w m)
-          | _ -> m in
-        let i = rule_of m in
-        if i >= 0 then fire i (fields_of m i) else -1
-      end in
+    let result = with_rule w (va w h) params indices k rules major_ind w.stack.%(base+pos) fire in
     set_sp w (base); result
   end
+
+(* The rule of a recursor that fires on a major premise: [fire i field]
+   with the rule's index and its fields, or -1 when none does. *)
+and with_rule w recursor params indices k rules major_ind major fire =
+  let rule_of m =
+    let mh = head w m in
+    if tag w mh <> vconst then -1 else begin
+      let c = va w mh and found = ref (-1) in
+      for i = 0 to Array.length rules - 1 do
+        if rules.(i).S.ctor = c && nargs w m >= rules.(i).fields then found := i
+      done;
+      !found
+    end in
+  let fields_of m i = let skip = nargs w m - rules.(i).S.fields in fun j -> arg w m (skip + j) in
+  let i = rule_of major in
+  if i >= 0 then fire i (fields_of major i) else
+  (* A structure is its constructor applied to its projections,
+     even when evaluating it would not expose the constructor. *)
+  let eta =
+    Array.length rules = 1 && indices = 0 && structure_like w major_ind && begin
+      let ty = whnf w (type_of w major) in
+      let th = head w ty in
+      tag w th = vconst && va w th = major_ind
+      && (Array.length w.store.decls.(recursor).params > Array.length w.store.decls.(major_ind).params
+          || not (is_prop w ty))
+    end in
+  if eta then fire 0 (fun j -> proj w major_ind j major) else
+  (* K: a proof of an indexed proposition with one constructor
+     without fields is that constructor when the indices agree. *)
+  let by_k =
+    k && Array.length rules = 1 && rules.(0).fields = 0 && begin
+      let ty = whnf w (type_of w major) in
+      let th = head w ty in
+      tag w th = vconst && begin
+        let n = min params (nargs w ty) in
+        let at = reserve w n in
+        for i = 0 to n - 1 do w.stack.%(at+i) <- arg w ty i done;
+        let intro = mk_apps w (mk_const w rules.(0).ctor (vb w th)) at (at+n) in
+        set_sp w (at);
+        defeq w (type_of w intro) ty
+      end
+    end in
+  if by_k then fire 0 (fun _ -> 0) else begin
+    let m = whnf w major in
+    let m = match tag w m with
+      | t when t = vnat || t = vbig -> nat_ctor w m
+      | t when t = vstr -> whnf w (str_ctor w m)
+      | _ -> m in
+    let i = rule_of m in
+    if i >= 0 then fire i (fields_of m i) else -1
+  end
+
+(* A casesOn applied to enough arguments, its major premise a
+   constructor: the picked minor premise applied to the fields and the
+   arguments after, which is what unfolding gives (see S.cases_of)
+   without the recursor's application, its rule or the closures of the
+   minor premises it does not pick. *)
+and cases w v (c : S.cases) =
+  match w.store.decls.(c.recursor).kind with
+  | S.Rec r when nargs w v >= c.arity ->
+      let base = spread w v in
+      let stop = get_sp w in
+      let major = r.params + 1 + r.indices in
+      let fire i field =
+        let nf = r.rules.(i).S.fields and rest = stop - base - c.arity in
+        let start = reserve w (nf + rest) in
+        for j = 0 to nf - 1 do w.stack.%(start+j) <- field j done;
+        Ints.blit w.stack (base + c.arity) w.stack (start + nf) rest;
+        apply_from w w.stack.%(base + major + 1 + i) start (start + nf + rest) in
+      let result = with_rule w c.recursor r.params r.indices r.k r.rules r.major w.stack.%(base + major) fire in
+      set_sp w base; result
+  | _ -> -1
 
 and whnf w v0 =
   let t = tag w v0 in
@@ -1163,8 +1187,13 @@ and unfold w v =
     let m = Ints.get w.vals (val_width*v+unfold_memo) in
     if m >= 0 then m else begin
       tick w; count w unfoldings;
-      let f = eval w body 0 (sub_of w n (vb w h)) in
-      let r = if tag w v = vapp then apply_spine w f v else f in
+      let r = match w.store.cases.(n) with
+        | Some c when tag w v = vapp -> cases w v c
+        | _ -> -1 in
+      let r = if r >= 0 then r else begin
+        let f = eval w body 0 (sub_of w n (vb w h)) in
+        if tag w v = vapp then apply_spine w f v else f
+      end in
       Ints.set w.vals (val_width*v+unfold_memo) r; r
     end
   end

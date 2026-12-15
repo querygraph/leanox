@@ -601,4 +601,4 @@ let load ~jobs ?(includes=[]) path =
   phase "decls";
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
   { S.nodes; latest = Ints.make 0 0; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
-    order = Dynarray.to_array order; ids; ops = S.operations decls; known = S.known constant }
+    order = Dynarray.to_array order; ids; ops = S.operations decls; cases = S.cases_of nodes decls; known = S.known constant }
