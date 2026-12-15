@@ -731,3 +731,84 @@ Open: the Lean instructions. An `eval_at` result could be remembered
 under a key made of the term and the slot values it reads, without an
 environment; and what is left (Init 2.03 M: trims, binders that open a
 free variable) is the next count to take.
+
+**`eval_at` results: counted, cached two ways, not kept** (branch
+chain-memo, off b84e9d1). How often `eval_at` evaluates the same
+application, projection or `let` again with the same values: keyed
+exactly by session, term, substitution and the values the term reads
+(stack slots and environment alike), unbounded, at each caller's call
+(one worker, `LEANOX_CACHE=off`; "saved" is the evaluations inside the
+repeated calls, not counting a repeat inside a repeat):
+
+| caller | Init calls | repeats | evaluations saved / spent | Lean calls | repeats | saved / spent |
+| --- | --: | --: | --: | --: | --: | --: |
+| beta (`apply_from`) | 2.45 M | 0.67 M (27%) | 2.43 / 24.7 M | 3.78 M | 0.96 M (25%) | 3.36 / 43.7 M |
+| matcher arguments | 0.10 M | 0.03 M | 0.10 / 0.29 M | 0.16 M | 0.04 M | 0.13 / 0.46 M |
+| `check_chain` domains | 2.37 M | 1.51 M (64%) | 3.79 / 7.09 M | 5.28 M | 3.73 M (71%) | 10.9 / 18.7 M |
+| `check_chain` codomains | 1.29 M | 0.54 M (42%) | 2.35 / 9.28 M | 2.60 M | 1.24 M (48%) | 10.5 / 25.7 M |
+
+Of all evaluations that is 15% on Init (8.7 of 57.4 M) and 20% on Lean
+(25 of 127 M). Keying by the closure's environment id and the stack
+values instead of all values read finds the same repeats within 1%.
+Domains repeat most and are small (Lean, `check_chain`: a term reading
+one value repeats 85% of the time, two 58%, three 50%); of the 10.5 M
+codomain evaluations saved on Lean, 4.4 M are in 70 calls reading 15-16
+values.
+
+Two keys were built, both sound (no hash stands for values):
+
+- The frame the term reads (`frame_of`, hash-consed, the trimmed
+  environment that would have been built), then `eval` in it, so the
+  result is in the evaluation cache under (term, frame, substitution).
+  Domains and codomains: Lean evaluation misses 35.6 -> 25.9 M, but
+  environments 5.56 -> 7.99 M; Lean instructions -3.3%, cycles min
+  29.92 -> 29.96 G; Init cycles min 12.59 -> 13.18 G, instructions
+  +1.5%. Domains alone: instructions unchanged, cycles +0.7%.
+  Codomains alone (the best, left in the code as `eval_memo`): Lean
+  `ab.sh` 5 cycles min / median 35.41 / 35.93 -> 35.33 / 35.84 G,
+  instructions 100.0 -> 97.5 G (-2.5%); Init two rounds of 5, 15.12 /
+  15.16 -> 15.15 / 15.46 G and 15.00 / 15.18 -> 15.28 / 15.38 G,
+  instructions +0.7%; `check -j 8` min of 3 Init 1.03 -> 1.07 s, Lean
+  2.60 -> 2.63 s.
+- A term that reads one value (its outermost variable), keyed by term,
+  value and substitution in a Memo_cache of its own: Lean evaluations
+  127.4 -> 122.4 M but instructions 100.0 -> 100.3 G and cycles min
+  35.59 -> 35.71 G; with frames for the rest, instructions 97.1 G and
+  cycles 35.88 G.
+
+So the repeats are many but cheap: what a repeated domain or codomain
+costs to evaluate again (mostly a closed term in the front table, a
+variable read and an application interned) is about what a frame or a
+probe costs to find it. The +5.8% instructions after b84e9d1 are paid
+for in cycles by the 6 M environments not made; recomputing is the
+cheaper side. Not kept; the codomain frame is left on the branch as WIP.
+
+Where Init's 2.03 M environments come from after b84e9d1 (new
+environments by caller, one worker; Lean in brackets, 5.56 M):
+
+| caller | calls | new |
+| --- | --: | --: |
+| closure frames in `eval_at` (lambdas and Pis in beta bodies, matcher arguments, chains) | 2.73 M | 679 K [1.39 M] |
+| trims: closures in `eval`, `check_lam`, `infer` of a lambda | 1.42 M | 222 K [652 K] |
+| `check_lam`: the lambda's side (opens a free variable, then `infer`) | 0.80 M | 309 K [940 K] |
+| `check_lam`: the expected type's side (evaluated only) | 0.80 M | 203 K [657 K] |
+| comparing binders (`binding`, evaluated only) | 0.45 M | 182 K [482 K] |
+| `infer` of a Pi body / lambda body / `let` body | 0.45 M | 203 K [718 K] |
+| instantiating a Pi: `apply_chain` / `apply_type` / `pi_apply` | 0.65 M | 187 K [533 K] |
+| `let` in `eval`, `let` or a wide binder in `eval_at` (`bind`) | 0.06 M | 43 K [187 K] |
+
+Grouped: closures' frames 0.90 M (44%), binders opening a free variable
+0.88 M (44%: 0.50 M that `infer` needs as its cache key, 0.39 M only
+evaluated), Pi instantiation 0.19 M (9%), `let` (with `infer` of a `let`
+body) 0.06 M (3%).
+
+Recommendation: stop reducing environments. What is left is either a
+closure's frame, which is the closure's identity (hash-consed, 2.73 M
+calls finding 0.68 M new), or an environment `infer` keys its cache by.
+The evaluated-only chains (expected side of `check_lam`, `binding`,
+`apply_chain`/`apply_type`/`pi_apply`: 0.57 M, 28%) could read their
+free variable or argument from a stack slot the way `check_chain` does,
+but `check_chain`'s 2.85 M environments were worth about 2% of Init
+cycles and this result says the evaluations they would give up are no
+cheaper to remember: the bound is under 1%. The next gap to Gruszka is
+not in environments.

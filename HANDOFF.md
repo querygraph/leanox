@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-15 (night): caching eval_at measured, not kept; environments done
+
+An agent measured caching eval_at (branch chain-memo, WIP e25fd76): 15-20%
+of evaluations repeat, but each is cheap; the best variant (codomains in
+check_chain) cut Lean instructions 2.5% with cycles within noise and Init
++2%, -j 8 slower: not kept. Init's remaining 2.03 M environments are
+closures' frames (44%, their identity) and binders opening a free
+variable (44%, infer's cache key): FASTER.md recommends no more
+environment work; the remaining gap to Gruszka is elsewhere. Next:
+re-profile the kernel by category against Gruszka with today's build
+(FASTER.md's table predates casesOn/matcher shortcuts, runs and eval_at).
+
 ## 2026-12-15: beta without environments (branch fewer-envs)
 
 State: branch fewer-envs off checkpoint/simp-index (7237f14), not
