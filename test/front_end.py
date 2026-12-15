@@ -18,7 +18,7 @@ data = root / 'data/front'
 # first. A fixture's source is in data/front, or Lean's own when the
 # toolchain has it (Init.Prelude); its client is data/front/NAME.use.lean.
 fixtures = [('Basics', []), ('InitUse', ['Inits']), ('Quot', []),
-            ('Queries', []), ('Init.Prelude', [])]
+            ('Queries', []), ('Sat', []), ('Init.Prelude', [])]
 
 with TemporaryDirectory() as tmp:
     tmp = Path(tmp)
@@ -31,8 +31,12 @@ with TemporaryDirectory() as tmp:
     built = package / '.lake/build/lib/lean'
     installed = run(['lean', '--print-libdir'], cwd=package, text=True, capture_output=True,
                     check=True).stdout.strip()
-    sources = Path(run(['lean', '--print-prefix'], cwd=package, text=True, capture_output=True,
-                       check=True).stdout.strip()) / 'src/lean'
+    prefix = Path(run(['lean', '--print-prefix'], cwd=package, text=True, capture_output=True,
+                      check=True).stdout.strip())
+    sources = prefix / 'src/lean'
+    # bv_decide obtains its LRAT proof from the executable next to lean.
+    # The IR runner lives elsewhere, so use the tactic's PATH lookup.
+    tool_path = os.pathsep.join((str(prefix / 'bin'), os.environ['PATH']))
 
     def source(module):
         path = module.replace('.', '/') + '.lean'
@@ -58,7 +62,8 @@ with TemporaryDirectory() as tmp:
                        env={**os.environ, 'LEAN_PATH': str(theirs)}).stdout
         result = run([runner, '-I', built, '-I', installed, '--init', 'Lean', 'Front.compile', '0'],
                      cwd=ours, text=True, capture_output=True, timeout=900,
-                     env={**os.environ, 'LEANOX_FILE': f'{stem}.lean', 'LEAN_PATH': str(ours),
+                     env={**os.environ, 'PATH': tool_path,
+                          'LEANOX_FILE': f'{stem}.lean', 'LEAN_PATH': str(ours),
                           'LEANOX_OLEAN': f'{stem}.olean', 'LEANOX_MODULE': name})
         assert result.returncode == 0, result.stdout + result.stderr
         # The runner prints the function's result, empty, as a last line.
@@ -66,7 +71,7 @@ with TemporaryDirectory() as tmp:
         messages = result.stdout[:-1]
         assert messages == expected, (messages, expected)
         assert all(l.startswith('link ') for l in result.stderr.splitlines()), result.stderr
-        used = [run(['lean', 'Use.lean'], cwd=d, text=True, capture_output=True,
+        used = [run(['lean', 'Use.lean'], cwd=d, text=True, capture_output=True, check=True,
                     env={**os.environ, 'LEAN_PATH': str(d)}).stdout for d in (ours, theirs)]
         assert used[0] == used[1], used
         assert used[0].count('\n') > 5, used[0]

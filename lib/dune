@@ -10,7 +10,15 @@
  (flags (:standard -open Leanox_core))
  (ocamlopt_flags (:standard -O3))
  (foreign_stubs (language c) (names compact_stubs ir_os_stubs lean_obj_stubs))
+ (foreign_stubs (language cxx) (names cadical_stubs)
+  (flags (:standard -std=c++14)) (include_dirs cadical))
+ (c_library_flags (:include cadical_link.sexp))
  (libraries leanox_core unix yojson zarith))
+
+(rule
+ (targets ir_cadical.ml cadical_solver.ml cadical_stubs.cpp cadical_link.sexp)
+ (deps ../lean-toolchain (source_tree cadical) (env_var LEANOX_CADICAL) (env_var PATH))
+ (action (run sh cadical/configure.sh)))
 
 (ocamllex lexer)
 

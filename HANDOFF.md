@@ -1,5 +1,36 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Bind incremental CaDiCaL for Lean's IR front end
+
+Reviewed slean-cadical 4bdc95963, 70f3d17c2 and c14a95130. The pinned
+4.36 runtime needs 47 calls, including the private signature. The
+solver owns a finalized handle. It can be interrupted from another
+domain through a native atomic flag. No OCaml callback runs there.
+The archive is the one shipped with Lean, with the matching MIT header
+from CaDiCaL rel-2.1.2. The standalone checker also built with
+`LEANOX_CADICAL=off`. The enabled macOS executable grew by 1.0 MB.
+The source preview now includes the foreign stubs and the license.
+
+Of 1,029 externs, 812 are native or covered by a family, 66 exported
+by Lean, 151 open. `tools/ir_reach` found five open out of 195,233
+functions reached, down from 15. The oracle compares the solver's
+signed model and incremental states, interrupts a pigeonhole search,
+reuses the solver, and checks five invalid calls in LeanOx alone.
+Lean imported the module written by the IR front end and used its
+`bv_decide +uf` theorem. The tactic requires the toolchain's command
+line solver on PATH. The release tests and oracles passed before a
+follow-up adjustment to status and output options. Recheck with the
+cache changes.
+
+M1 Max, seven alternating pairs, eight workers, 47cf148 vs this build.
+Warm Init minimum / median seconds .6104 / .6491 vs .6172 / .6267,
+median retired instructions 33.76 / 33.79 G, peak RSS 397 / 401 MB.
+The same 114 calls on the old Probe (kernel queries and additions,
+expressions, metavariables, hashes and words) produced identical bytes.
+Elapsed .70 / .74 vs .69 / .73 s, median peak RSS 781 MB on both.
+No claim of a speedup. The next pull moved slean to a134b94ae and kept
+Gruszka at 3e395ad.
+
 ## 2026-12-15 · Invalidate queued timer callbacks
 
 An IR comparison differed once on a canceled one-shot promise. That

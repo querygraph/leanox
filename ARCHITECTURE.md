@@ -843,12 +843,26 @@ Lean's does when its last reference goes, at the next safe point.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. The census reports coverage: of the 1,029 externs in the
-installed library, 751 have an OxCaml definition or belong to a covered
-family, 66 run as exported Lean code and 212 remain open. `tools/ir_reach`
-follows calls from Lean's front end and every initializer: 25 of the open
-externs are reached. Apart from the SAT solver and Windows time zones, they are the bridge to Lean's own front end: the kernel,
-environments, initializers, `.olean` regions and `mkCasesOn`.
+its IR instead. Of the installed library's 1,029 externs, 812 have a
+native definition or belong to a covered family, 66 run as exported
+Lean code and 151 remain open. `tools/ir_reach` follows calls from Lean's
+front end and every initializer. It reaches five open externs, three for
+dynamic libraries and two for Windows time zones.
+
+[Ir_cadical](lib/cadical/ir_cadical.ml) translates Lean's signed words
+and solver operations. Each [solver](lib/cadical/solver.ml) owns a
+[native handle](lib/cadical/stubs.cpp) and a lock. A search takes
+exclusive ownership, releases the lock and runs outside the OCaml
+runtime. A second domain can observe the searching state and set an
+atomic cancellation flag. The solver polls it without entering OCaml.
+The handle stays rooted until the search returns. Independent solvers
+share no lock.
+
+The binding uses CaDiCaL 2.1.2 from the Lean toolchain. Without it,
+47 externs remain open, ten reachable from the front end. With
+`bv_decide +uf`, Lean uses incremental SAT for refinement and separately
+invokes the command-line solver for an LRAT certificate. Lean's tactic
+checks that certificate. Kernel replay never invokes the IR runtime.
 
 [Ir_expr](lib/ir_expr.ml) implements the operations Lean's C++ runtime
 provides on names, levels and expressions as the IR represents them:

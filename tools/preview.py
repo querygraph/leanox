@@ -34,10 +34,11 @@ def source_files():
     top = ("LICENSE NOTICE PREVIEW.md README.md Why-LeanOx.md ARCHITECTURE.md BENCHMARKS.md VERSION "
            "Makefile dune-project lean-toolchain .gitignore")
     files = {name: Path(name) for name in top.split()}
-    extensions = {".ml", ".mli", ".mll", ".sh", ".py", ".lean", ".ndjson", ".binders"}
+    extensions = {".ml", ".mli", ".mll", ".sh", ".py", ".lean", ".ndjson", ".binders",
+                  ".c", ".h", ".cpp", ".hpp"}
     for directory in "bin lib examples proofs tools runtime test bridge".split():
         for p in Path(directory).rglob("*"):
-            if p.name in ("dune", "instances.txt") or p.suffix in extensions:
+            if p.name in ("dune", "instances.txt", "LICENSE") or p.suffix in extensions:
                 files[str(p)] = p
     return files
 
@@ -107,7 +108,7 @@ def main():
                     path in ("/opt/homebrew/opt/gmp/lib/libgmp.10.dylib",
                              "/usr/local/opt/gmp/lib/libgmp.10.dylib"), f"Unexpected dependency {path}")
         files = {name: tree / name for name in
-                 ("LICENSE", "NOTICE", "PREVIEW.md", "VERSION", "lean-toolchain",
+                 ("LICENSE", "NOTICE", "lib/cadical/LICENSE", "PREVIEW.md", "VERSION", "lean-toolchain",
                   "examples/Native.lean", "examples/Patterns.lean", "examples/Loops.lean",
                   "test/data/demo.ndjson", "test/data/altered-add.ndjson")}
         files["bin/leanox"] = binary

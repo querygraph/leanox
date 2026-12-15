@@ -38,6 +38,12 @@ make prove-scheduler prove-arrays JOBS=8
 
 Set `SWITCH` to use another OxCaml switch. The oracle tests require Python 3. The scheduler and array proofs, oracle tests and bootstrap frontend require the Lean toolchain pinned in `lean-toolchain`. Run the examples from this directory so elan selects it.
 
+The IR runtime uses the pinned toolchain's static CaDiCaL 2.1.2 library
+for incremental SAT solving. The checker builds without it. Set
+`LEANOX_CADICAL=off` at build time to omit the binding. To run
+`bv_decide` in the IR frontend, put `$(lean --print-prefix)/bin` on
+`PATH` so the tactic can obtain an LRAT proof from the matching executable.
+
 ## Try it
 
 ```sh

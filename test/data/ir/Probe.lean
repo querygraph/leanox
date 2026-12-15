@@ -1,4 +1,5 @@
 module
+public import Probe.Cadical
 public import Lean.Data.Json
 public import Std.Data.HashMap
 public import Std.Data.TreeMap

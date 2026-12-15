@@ -164,3 +164,8 @@ Lean.Meta.Match.MatchPatternAttr, Lean.Elab.Match and Lean.Attributes,
 and slean-meta-match/src/{match_/match_pattern_attr,meta_startup}.rs.
 The diagnostic replay bridge follows Lean 4.36.0's LeanChecker.checkExport,
 Lean.Replay and Lean.Util.FoldConsts.
+
+lib/cadical/cadical.hpp comes from CaDiCaL rel-2.1.2 at
+3ff42f04384489916f017acd6d5e7cbfa7257be7 (https://github.com/arminbiere/cadical).
+The IR runtime optionally links the matching CaDiCaL archive distributed
+with Lean. See lib/cadical/LICENSE for the MIT license and copyright notices.

@@ -8,6 +8,7 @@ from difflib import unified_diff
 from pathlib import Path
 from subprocess import run
 import os
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 
@@ -17,7 +18,7 @@ pure = ('sumTo ranges digits arrays lists big strings chars words hashing json '
         'options names structures thunks signedWords floats runtimeMisc identities expressions '
         'printed metavariables').split()
 actions = ('refs files tasks processes timers sockets initialized oleans '
-           'imported droppedPromises kernelQueries kernelAdds inductiveAdds regionSave').split()
+           'imported droppedPromises cadical kernelQueries kernelAdds inductiveAdds regionSave').split()
 arguments = (0, 7, 64, 41, 168, 300)
 
 with TemporaryDirectory() as tmp:
@@ -25,18 +26,19 @@ with TemporaryDirectory() as tmp:
     package.mkdir()
     (package / 'lean-toolchain').write_text((root.parent / 'lean-toolchain').read_text())
     (package / 'lakefile.toml').write_text('name = "probe"\n[[lean_lib]]\nname = "Probe"\n')
-    (package / 'Probe.lean').write_text((root / 'data/ir/Probe.lean').read_text())
+    shutil.copytree(root / 'data/ir', package, dirs_exist_ok=True)
     run(['lake', 'build', 'Probe'], cwd=package, capture_output=True, check=True)
     built = package / '.lake/build/lib/lean'
     installed = run(['lean', '--print-libdir'], text=True, capture_output=True,
                     check=True).stdout.strip()
 
     calls = [(f, n) for f in pure + actions for n in arguments]
+    calls.append(('cadicalCancel', 14))
     script = Path(tmp) / 'Run.lean'
     script.write_text('import Probe\n' + ''.join(
-        f'#eval do IO.println (← {f} {n})\n' if f in actions else f'#eval IO.println ({f} {n})\n'
+        f'#eval IO.println ({f} {n})\n' if f in pure else f'#eval do IO.println (← {f} {n})\n'
         for f, n in calls))
-    expected = run(['lean', script], text=True, capture_output=True, check=True,
+    expected = run(['lean', script], text=True, capture_output=True, check=True, timeout=120,
                    env={**os.environ, 'LEAN_PATH': str(built)}).stdout
     assert expected.count('\n') >= len(calls), expected
 
@@ -58,3 +60,10 @@ with TemporaryDirectory() as tmp:
     result = run([runner, '-I', built, '-I', installed, 'missing', '1'],
                  text=True, capture_output=True, timeout=600)
     assert result.returncode == 1 and 'unknown function missing' in result.stdout, result.stdout
+
+    # The native library aborts on a contract violation. Exercise the
+    # guards only on the LeanOx side, including an unfinished clause.
+    listing.write_text(''.join(f'cadicalInvalid {n}\n' for n in range(5)))
+    result = run([runner, '-I', built, '-I', installed, '--calls', listing],
+                 text=True, capture_output=True, timeout=60)
+    assert result.returncode == 1 and result.stdout.count('CaDiCaL') == 5, result

@@ -125,10 +125,15 @@ source builds and Lean replays its 12 declarations, including
 `Iter.ensureTermination` with dot notation in its documentation.
 
 **Coverage: the main gap.**
-- Runtime coverage now stands at 765 externs implemented natively or by
-  family and 66 by exported Lean code. Of 198 still open, Lean's own
-  front end reaches 15 (`tools/ir_reach`). These cover the SAT solver
-  (10), dynamic libraries (3) and Windows time zones (2).
+- With the pinned toolchain, 812 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 151 still open, Lean's own
+  front end reaches five (`tools/ir_reach`). Three load native libraries
+  and invoke initializers, and two query Windows time zones.
+- The runtime now covers all 47 CaDiCaL externs. The IR oracle checks
+  incremental solving, cancellation from another domain and reuse.
+  Lean imports a LeanOx-built module that uses `bv_decide +uf` to prove
+  congruence over bit vectors. The checker still works without the SAT
+  library. That build has 15 reachable open externs.
 - The kernel bridge now answers `Kernel.check` (used by `grind` through
   `checkWithKernel`), `Kernel.whnf` and `Kernel.isDefEq`. The IR oracle
   compares dependent binders, local contexts and expression metadata
