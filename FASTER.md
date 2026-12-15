@@ -229,6 +229,27 @@ So Gruszka is about 2x faster than our kernel on one worker and on eight,
 does 2.5x fewer instructions on Lean, and holds a tenth of the memory.
 It is now the bar, ahead of slean.
 
+**Work against cost** (Gruszka's `cnt` build, `SK_DECL_INSTR=1`, summed
+over Init's declarations; ours `LEANOX_STATS=1`, Init, one worker):
+
+| | Gruszka | LeanOx |
+| --- | --- | --- |
+| values made | 7.65 M | 8.37 M |
+| inferences (misses) | 3.61 M | 3.68 M |
+| comparisons | 2.30 M | 2.77 M |
+| unfoldings | 1.26 M | 1.95 M |
+| evaluations (misses) | 5.36 M | 13.8 M |
+| instructions per value made | about 2,600 | about 4,400 |
+
+The values and inferences agree; evaluations do not. `eval_node` evaluates
+every argument of an application where it meets it, while Gruszka makes an
+argument a thunk (term, environment, substitution), forced and memoized
+when something reads it, so an argument nobody reads is never evaluated.
+That is the structural difference to port first: lazy arguments, with a
+thunk's identity (term, trimmed environment, substitution) hash-consed as
+a closure's is, so comparisons by identity still hold before forcing. The
+extra unfoldings (1.95 M against 1.26 M) come second.
+
 Then: build Gruszka (`cargo build --release`; `cargo install susz`;
 `susz pack _build/bench/Init.ndjson Init.susz`), measure it on Init and
 Lean at 1 and 8 workers, then compare operation counts (values made,
