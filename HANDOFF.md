@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+## 2026-12-14: all of Init on LeanOx
+
+- `test/init_build.py ... 8 Init`: 668 of 668 modules equal to Lean, 0
+  different, 3299 s on 8 processes.
+- Bench on the idle machine, AOT in units: 350-385 ms (min 350) over five
+  runs; one file was 392 ms. Splitting into units costs nothing measurable.
+
 ## 2026-12-14: AOT compiles in units; Init on LeanOx
 
 - Full `Init` build on LeanOx: 441 of 668 modules equal to Lean, 1
