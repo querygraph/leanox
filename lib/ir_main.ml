@@ -2,23 +2,27 @@
    Arguments are natural numbers or, with a leading quote, strings.
    Functions in IO receive the world token automatically. *)
 
-let rec show = function
-  | Ir_value.Int n -> Z.to_string n
-  | Float f -> string_of_float f
-  | Str s -> Printf.sprintf "%S" s
-  | Array a -> "#[" ^ String.concat ", " (List.map show (Array.to_list (Ir_value.Varray.to_array a))) ^ "]"
-  | Bytes s -> Printf.sprintf "bytes %S" s
-  | Obj o -> Printf.sprintf "(ctor_%d%s)" o.tag
-      (String.concat "" (List.map (fun v -> " " ^ show v) (Array.to_list o.fields)))
-  | Closure {fn=Named name;_} -> "<closure " ^ name ^ ">"
-  | Closure _ -> "<closure>"
-  | Cell _ -> "<ref>" | Thunk _ -> "<thunk>" | Foreign _ -> "<host object>"
-  | Packed _ as v -> show (Ir_value.view v)
+let rec show v = match Ir_value.classify v with
+  | Number n -> Z.to_string n
+  | Floating f -> string_of_float f
+  | String s -> Printf.sprintf "%S" s
+  | Elements a -> "#[" ^ String.concat ", " (List.map show (Array.to_list (Ir_value.Varray.to_array a))) ^ "]"
+  | Byte_array s -> Printf.sprintf "bytes %S" s
+  | Constructor -> Printf.sprintf "(ctor_%d%s)" (Ir_value.tag v)
+      (String.concat "" (List.map (fun v -> " " ^ show v) (Array.to_list (Ir_value.fields v))))
+  | Function (Named name) -> "<closure " ^ name ^ ">"
+  | Function _ -> "<closure>"
+  | Reference -> "<ref>" | Suspension _ -> "<thunk>" | Opaque _ -> "<host object>"
 
-let render v = match Ir_value.view v with
-  | Ir_value.Str s -> s
-  | Obj {tag=0;fields=[|s|];_} as v -> (match Ir_value.view s with Str s -> s | _ -> show v)
-  | v -> show v
+(* A string, or a structure whose one field is a string, prints bare. *)
+let render v =
+  let v = Ir_value.view v in
+  let text v = let v = Ir_value.view v in if Ir_value.is_string v then Some (Ir_value.to_string v) else None in
+  match text v with
+  | Some s -> s
+  | None when Ir_value.is_ctor v && Ir_value.tag v = 0 && Ir_value.nfields v = 1 ->
+      Option.value (text (Ir_value.field v 0)) ~default:(show v)
+  | None -> show v
 
 let invoke ~fuel program fn args =
   let m = Ir_eval.machine ~fuel program in
@@ -26,8 +30,8 @@ let invoke ~fuel program fn args =
     | Some d -> d | None -> failwith ("unknown function " ^ fn) in
   let values = List.map (fun a ->
     if String.starts_with ~prefix:"'" a
-    then Ir_value.Str (String.sub a 1 (String.length a - 1))
-    else Ir_value.Int (Z.of_string a)) args in
+    then Ir_value.of_string (String.sub a 1 (String.length a - 1))
+    else Ir_value.of_z (Z.of_string a)) args in
   let missing = Iarray.length d.params - List.length values in
   let values = values @ List.init (max 0 missing) (fun _ -> Ir_value.unit) in
   let result = Ir_eval.call m fn values in

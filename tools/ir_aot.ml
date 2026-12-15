@@ -413,16 +413,16 @@ let emit_values (p:Ir_eval.program) root dir =
   let expr (t:Ir.ty) = function
     | Ir.Ctor (c,ys) | Reuse (_,c,_,ys) -> ctor c ys
     | Reset _ -> "unit"
-    | Proj (i,x) -> Printf.sprintf "(Ir_eval.field %d %s)" i (var x)
-    | UProj (i,x) -> Printf.sprintf "(Ir_eval.scalar %d Ir.USize %s)" (8*i) (var x)
-    | SProj (n,off,x) -> Printf.sprintf "(Ir_eval.scalar %d %s %s)" (8*n+off) (scalar_ty t) (var x)
+    | Proj (i,x) -> Printf.sprintf "(field %s %d)" (var x) i
+    | UProj (i,x) -> Printf.sprintf "(scalar %s %d Ir.USize)" (var x) (8*i)
+    | SProj (n,off,x) -> Printf.sprintf "(scalar %s %d %s)" (var x) (8*n+off) (scalar_ty t)
     | Fap (f,ys) -> call f ys
     | Pap (f,ys) ->
         Printf.sprintf "(closure (Named %S) %d %s)" f (Iarray.length (l.decl (l.target f)).params) (list ys)
     | Ap (x,ys) -> Printf.sprintf "(Ir_eval.apply m %s %s)" (var x) (list ys)
     | Box (_,x) | Unbox x -> var x
-    | Num n -> constant (Printf.sprintf "Int (Z.of_string %S)" (Z.to_string n))
-    | Str s -> constant (Printf.sprintf "Str %S" s)
+    | Num n -> constant (Printf.sprintf "of_z (Z.of_string %S)" (Z.to_string n))
+    | Str s -> constant (Printf.sprintf "of_string %S" s)
     | IsShared _ -> constant "of_bool true" in
   let rec body name ind (b:Ir.body) =
     let nl = "\n" ^ String.make ind ' ' in
@@ -437,20 +437,20 @@ let emit_values (p:Ir_eval.program) root dir =
     | Jump (j,ys) -> Printf.sprintf "j_%d %s" j
         (match Iarray.to_list ys with [] -> "()" | ys -> String.concat " " (List.map arg ys))
     | Set (x,i,y,k) ->
-        Printf.sprintf "(Ir_eval.the_obj %S %s).fields.(%d) <- %s;%s%s" name (var x) i (arg y) nl (body ind k)
+        Printf.sprintf "set_field %s %d %s;%s%s" (var x) i (arg y) nl (body ind k)
     | SetTag (x,c,k) ->
-        Printf.sprintf "(Ir_eval.the_obj %S %s).tag <- %d;%s%s" name (var x) c nl (body ind k)
+        Printf.sprintf "set_tag %s %d;%s%s" (var x) c nl (body ind k)
     | USet (x,i,y,k) ->
-        Printf.sprintf "Ir_eval.set_scalar %s %d Ir.USize %s;%s%s" (var x) (8*i) (var y) nl (body ind k)
+        Printf.sprintf "set_scalar %s %d Ir.USize %s;%s%s" (var x) (8*i) (var y) nl (body ind k)
     | SSet (x,n,off,y,t,k) ->
-        Printf.sprintf "Ir_eval.set_scalar %s %d %s %s;%s%s" (var x) (8*n+off) (scalar_ty t) (var y) nl (body ind k)
+        Printf.sprintf "set_scalar %s %d %s %s;%s%s" (var x) (8*n+off) (scalar_ty t) (var y) nl (body ind k)
     | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> body ind k
     | Case (_,x,_,alts) ->
         let arms = Iarray.to_list alts |> List.map (function
           | Ir.Alt (c,k) -> Printf.sprintf "%s| %d ->%s  %s" nl c.cidx nl (body (ind+2) k)
           | Default k -> Printf.sprintf "%s| _ ->%s  %s" nl nl (body (ind+2) k)) in
         let total = Iarray.exists (function Ir.Default _ -> true | _ -> false) alts in
-        Printf.sprintf "(match Ir_eval.tag %S %s with%s%s)" name (var x) (String.concat "" arms)
+        Printf.sprintf "(match tag %s with%s%s)" (var x) (String.concat "" arms)
           (if total then "" else Printf.sprintf "%s| _ -> fail \"%%s: missing IR branch\" %S" nl name)
     | Ret y -> arg y
     | Unreachable -> Printf.sprintf "fail \"%%s: reached unreachable code\" %S" name in

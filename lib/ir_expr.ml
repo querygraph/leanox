@@ -13,17 +13,25 @@
    C++ does by pointer. *)
 open Ir_value
 
+(* Atoms: name components and literals, each a string or a number.
+   Atoms of different kinds are neither equal nor ordered. *)
+let atom_eq x y =
+  if is_string x then is_string y && String.equal (to_string x) (to_string y)
+  else is_num x && is_num y && Z.equal (to_z x) (to_z y)
+let atom_compare x y =
+  if is_string x && is_string y then String.compare (to_string x) (to_string y)
+  else if is_num x && is_num y then Z.compare (to_z x) (to_z y)
+  else 0
+let nat_eq a b = is_num a && atom_eq a b
+let nat_lt a b = is_num a && atom_compare a b < 0
+
 (* Names compare by stored hash, then component by component. *)
-let rec name_eq a b = same a b || match a,b with
-  | Int a,Int b -> Z.equal a b
-  | (Obj _|Packed _),(Obj _|Packed _) ->
-      tag_of a = tag_of b && Int64.equal (u64_of a 0) (u64_of b 0)
-      && (match field_of a 1,field_of b 1 with
-          | Str x,Str y -> String.equal x y
-          | Int x,Int y -> Z.equal x y
-          | _ -> false)
-      && name_eq (field_of a 0) (field_of b 0)
-  | _ -> false
+let rec name_eq a b = same a b ||
+  if is_num a || is_num b then nat_eq a b
+  else is_ctor a && is_ctor b
+       && tag a = tag b && Int64.equal (u64_of a 0) (u64_of b 0)
+       && atom_eq (field_of a 1) (field_of b 1)
+       && name_eq (field_of a 0) (field_of b 0)
 
 (* Name order: component by component from the root, numbers before
    strings, then by value; a prefix comes first. *)
@@ -32,24 +40,17 @@ let name_compare a b =
   let rec go = function
     | [],[] -> 0 | [],_ -> -1 | _,[] -> 1
     | x :: xs,y :: ys ->
-        if tag_of x <> tag_of y then (if tag_of x = 1 then 1 else -1) else
-        let c = match field_of x 1,field_of y 1 with
-          | Str s,Str t -> String.compare s t
-          | Int m,Int n -> Z.compare m n
-          | _ -> 0 in
+        if tag x <> tag y then (if tag x = 1 then 1 else -1) else
+        let c = atom_compare (field_of x 1) (field_of y 1) in
         if c <> 0 then c else go (xs,ys) in
   go (limbs [] a,limbs [] b)
 
 (* The object view. Every level and expression carries its cached data
    word as the first scalar. *)
-let fail_kind what v = fail "%s: expected a %s, found a %s" what what (kind v)
-let tag = tag_of
 let field = field_of
 (* Level zero is a scalar: depth 0, and its hash is only compared with
    another zero's. *)
-let data = function
-  | Int _ -> 0L
-  | v -> u64_of v 0
+let data v = if is_num v then 0L else u64_of v 0
 let byte = u8_of
 let bits d lo n = Int64.to_int (Int64.shift_right_logical d lo) land (1 lsl n - 1)
 let hash v = bits (data v) 0 32
@@ -57,13 +58,13 @@ let loose_range e = bits (data e) 44 20
 let has_fvar e = bits (data e) 40 1 = 1
 let has_mvar e = bits (data e) 41 2 <> 0
 let level_depth l = bits (data l) 40 24
-let u64 d = Int (Z.of_int64_unsigned d)
+let u64 d = of_z (Z.of_int64_unsigned d)
 
 (* Expression constructors, by tag. *)
 let bvar = 0 and fvar = 1 and mvar = 2 and sort = 3 and const = 4 and app = 5
 and lam = 6 and pi = 7 and let_ = 8 and lit = 9 and mdata = 10 and proj = 11
 
-let small_index = function Int n when Z.fits_int n -> Some (Z.to_int n) | _ -> None
+let small_index v = if is_num v && Z.fits_int (to_z v) then Some (to_int v) else None
 
 (* lean_expr_mk_data and friends: pack the parts Lean computed. *)
 let mk_data h range depth flags =
@@ -102,10 +103,9 @@ let rec level_eq a b =
    | _ -> level_depth a = level_depth b && level_eq (field a 0) (field b 0)
           && level_eq (field a 1) (field b 1))
 
-let rec levels_eq a b = match a,b with
-  | Int _,Int _ -> true
-  | Int _,_ | _,Int _ -> false
-  | _ -> level_eq (field a 0) (field b 0) && levels_eq (field a 1) (field b 1)
+let rec levels_eq a b =
+  if is_num a || is_num b then is_num a && is_num b
+  else level_eq (field a 0) (field b 0) && levels_eq (field a 1) (field b 1)
 
 let rec level_lt ~use_hash a b =
   if same a b then false else
@@ -121,56 +121,50 @@ let rec level_lt ~use_hash a b =
         if not (level_eq (field a 0) (field b 0)) then level_lt ~use_hash (field a 0) (field b 0)
         else level_lt ~use_hash (field a 1) (field b 1)
 
-let rec levels_lt ~use_hash a b = match a,b with
-  | Int _,Int _ -> false
-  | Int _,_ -> true
-  | _,Int _ -> false
-  | _ ->
+let rec levels_lt ~use_hash a b =
+  if is_num b then false
+  else if is_num a then true
+  else
       let x = field a 0 and y = field b 0 in
       if level_eq x y then levels_lt ~use_hash (field a 1) (field b 1) else level_lt ~use_hash x y
 
 (* Literals: natVal, strVal. *)
-let lit_eq a b = tag a = tag b && (match field a 0,field b 0 with
-  | Str x,Str y -> String.equal x y | Int x,Int y -> Z.equal x y | _ -> false)
+let lit_eq a b = tag a = tag b && atom_eq (field a 0) (field b 0)
 let lit_lt a b =
-  if tag a <> tag b then tag a < tag b else match field a 0,field b 0 with
-  | Str x,Str y -> String.compare x y < 0 | Int x,Int y -> Z.lt x y | _ -> false
+  if tag a <> tag b then tag a < tag b else atom_compare (field a 0) (field b 0) < 0
 
 (* Metadata maps are lists of (name, value); values compare by Lean's
    own equality. *)
-let rec kvmap_eq (ctx:context) a b = match a,b with
-  | Int _,Int _ -> true
-  | Int _,_ | _,Int _ -> false
-  | _ ->
+let rec kvmap_eq (ctx:context) a b =
+  if is_num a || is_num b then is_num a && is_num b
+  else
       same a b ||
       let x = field a 0 and y = field b 0 in
       name_eq (field x 0) (field y 0)
-      && (same (field x 1) (field y 1) || ctx.call "Lean.DataValue.beqExp" [field x 1;field y 1] <> unit)
+      && (same (field x 1) (field y 1) || to_bool (ctx.call "Lean.DataValue.beqExp" [field x 1;field y 1]))
       && kvmap_eq ctx (field a 1) (field b 1)
 
 (* Data values: ofString, ofBool, ofName, ofNat, then others unordered. *)
 let data_value_lt (ctx:context) a b =
-  let get_bool d = ctx.call "Lean.DataValue.getBoolEx" [d] <> unit in
+  let get_bool d = to_bool (ctx.call "Lean.DataValue.getBoolEx" [d]) in
   if tag a <> tag b then tag a < tag b
   else if tag a = 1 then not (get_bool a) && get_bool b
-  else match tag a,field a 0,field b 0 with
-    | 0,Str x,Str y -> String.compare x y < 0
-    | 2,x,y -> name_compare x y < 0
-    | 3,Int x,Int y -> Z.lt x y
+  else match tag a with
+    | 0 -> is_string (field a 0) && atom_compare (field a 0) (field b 0) < 0
+    | 2 -> name_compare (field a 0) (field b 0) < 0
+    | 3 -> nat_lt (field a 0) (field b 0)
     | _ -> false
 
-let rec kvmap_lt ctx a b = match a,b with
-  | _,Int _ -> false
-  | Int _,_ -> true
-  | _ ->
+let rec kvmap_lt ctx a b =
+  if is_num b then false
+  else if is_num a then true
+  else
       if same a b then false else
       let x = field a 0 and y = field b 0 in
       let kv_lt x y =
         if not (name_eq (field x 0) (field y 0)) then name_compare (field x 0) (field y 0) < 0
         else data_value_lt ctx (field x 1) (field y 1) in
       if kv_lt x y then true else if kv_lt y x then false else kvmap_lt ctx (field a 1) (field b 1)
-
-let nat_eq a b = match a,b with Int x,Int y -> Z.equal x y | _ -> false
 
 (* Structural equality; [binders] also compares binder names and infos
    (Expr.equal), otherwise it is alpha equivalence (Expr.eqv). Pairs of
@@ -222,12 +216,12 @@ let rec less ctx ~use_hash a b =
   else if same a b then false
   else match tag a with
     | 9 -> lit_lt (field a 0) (field b 0)
-    | 0 -> (match field a 0,field b 0 with Int x,Int y -> Z.lt x y | _ -> false)
+    | 0 -> nat_lt (field a 0) (field b 0)
     | 10 -> if not (same (field a 1) (field b 1)) then lt (field a 1) (field b 1)
             else kvmap_lt ctx (field a 0) (field b 0)
     | 11 -> if not (same (field a 2) (field b 2)) then lt (field a 2) (field b 2)
             else if not (name_eq (field a 0) (field b 0)) then name_compare (field a 0) (field b 0) < 0
-            else (match field a 1,field b 1 with Int x,Int y -> Z.lt x y | _ -> false)
+            else nat_lt (field a 1) (field b 1)
     | 4 -> if not (name_eq (field a 0) (field b 0)) then name_compare (field a 0) (field b 0) < 0
            else levels_lt ~use_hash (field a 1) (field b 1)
     | 5 | 6 | 7 -> let i,j = if tag a = app then 0,1 else 1,2 in
@@ -279,7 +273,7 @@ let replace ctx f e =
         r in
   go e 0
 
-let mk_bvar (ctx:context) n = ctx.call "Lean.mkBVarEx" [Int n]
+let mk_bvar (ctx:context) n = ctx.call "Lean.mkBVarEx" [of_z n]
 
 (* Lift or lower the loose bound variables at or above [s] by [d]. *)
 let shift ctx ~up e s d =
@@ -288,10 +282,10 @@ let shift ctx ~up e s d =
     let s1 = s + offset in
     if s1 >= loose_range m then Some m
     else if tag m = bvar then
-      (match field m 0 with
-       | Int i when Z.geq i (Z.of_int s1) ->
-           Some (mk_bvar ctx ((if up then Z.add else Z.sub) i (Z.of_int d)))
-       | _ -> None)
+      (let i = field m 0 in
+       if is_num i && Z.geq (to_z i) (Z.of_int s1) then
+         Some (mk_bvar ctx ((if up then Z.add else Z.sub) (to_z i) (Z.of_int d)))
+       else None)
     else None) e
 
 (* Substitute [subst] for the loose bound variables 0 .. n-1, counted
@@ -302,13 +296,14 @@ let instantiate ctx ~rev e subst =
   else replace ctx (fun m offset ->
     if offset >= loose_range m then Some m
     else if tag m = bvar then
-      (match field m 0 with
-       | Int i when Z.geq i (Z.of_int offset) ->
-           if Z.lt i (Z.of_int (offset + n)) then
-             let v = Z.to_int i - offset in
-             Some (shift ctx ~up:true subst.(if rev then n - v - 1 else v) 0 offset)
-           else Some (mk_bvar ctx (Z.sub i (Z.of_int n)))
-       | _ -> None)
+      (let i = field m 0 in
+       if not (is_num i && Z.geq (to_z i) (Z.of_int offset)) then None
+       else
+         let i = to_z i in
+         if Z.lt i (Z.of_int (offset + n)) then
+           let v = Z.to_int i - offset in
+           Some (shift ctx ~up:true subst.(if rev then n - v - 1 else v) 0 offset)
+         else Some (mk_bvar ctx (Z.sub i (Z.of_int n))))
     else None) e
 
 (* Replace the free or meta variables among the first [n] of [xs] by
@@ -352,7 +347,7 @@ let has_loose_bvar e i =
   let rec visit e offset =
     let n = i + offset in
     if !found || n >= loose_range e then ()
-    else if tag e = bvar then found := nat_eq (field e 0) (Int (Z.of_int n))
+    else if tag e = bvar then found := nat_eq (field e 0) (of_int n)
     else if not (Hashtbl.mem seen (address e,offset)) then begin
       Hashtbl.replace seen (address e,offset) ();
       List.iter (fun (c,d) -> visit (field e c) (offset + d)) (children e)
@@ -360,23 +355,19 @@ let has_loose_bvar e i =
   if loose_range e > 0 then visit e 0;
   !found
 
-let option = function Some v -> obj 1 [|v|] | None -> unit
-
 let find (ctx:context) ~ext p e =
   let found = ref None in
   for_each ~partial:(not ext) (fun e ->
     if !found <> None then false
-    else match ctx.apply p [e] with
-      | Int n when Z.equal n Z.zero -> if ext then (found := Some e; false) else true
-      | Int n when Z.equal n Z.one -> if ext then true else (found := Some e; false)
+    else match small_index (ctx.apply p [e]) with
+      | Some 0 -> if ext then (found := Some e; false) else true
+      | Some 1 -> if ext then true else (found := Some e; false)
       | _ -> false) e;
-  option !found
+  of_option !found
 
 (* Expr.replaceImpl: a Lean function may answer for each subterm. *)
 let replace_with (ctx:context) f e =
-  replace ctx (fun m _ -> match ctx.apply f [m] with
-    | Int _ -> None
-    | r -> Some (field r 0)) e
+  replace ctx (fun m _ -> to_option (ctx.apply f [m])) e
 
 (* Expr.dbgToString: the kernel's printer (Lean 4.36 print.cpp). Bound
    variables of binders are opened as free variables named after the
@@ -384,18 +375,16 @@ let replace_with (ctx:context) f e =
 let to_string (ctx:context) e =
   let b = Buffer.create 64 in
   let add = Buffer.add_string b in
-  let anonymous n = match n with Int _ -> true | _ -> false in
+  let anonymous = is_num in
   let prefix n = field n 0 in
   let atomic_name n = anonymous n || anonymous (prefix n) in
   let numeral n = not (anonymous n) && tag n = 2 in
-  let nat v = match v with Int z -> Z.to_string z | _ -> "?" in
+  let nat v = if is_num v then Z.to_string (to_z v) else "?" in
   let rec name_core n =
     if not (anonymous (prefix n)) then (name_core (prefix n); add ".");
-    match field n 1 with
-    | Int z -> add (Z.to_string z)
-    | Str "" -> add "«»"
-    | Str s -> add s
-    | _ -> () in
+    let c = field n 1 in
+    if is_num c then add (nat c)
+    else if is_string c then add (match Ir_value.to_string c with "" -> "«»" | s -> s) in
   let name n = if anonymous n then add "[anonymous]" else name_core n in
   let escaped s =
     let s = match String.index_opt s '\000' with Some i -> String.sub s 0 i | None -> s in
@@ -403,6 +392,7 @@ let to_string (ctx:context) e =
       if s.[i] = '"' then Buffer.add_char b '\\';
       Buffer.add_char b s.[i]
     done in
+  let string v = if is_string v then escaped (Ir_value.to_string v) in
   let rec explicit l = match tag l with 0 -> true | 1 -> explicit (field l 0) | _ -> false in
   let rec level l =
     if explicit l then add (string_of_int (level_depth l))
@@ -429,7 +419,7 @@ let to_string (ctx:context) e =
       then (found := true; false)
       else true) t;
     !found in
-  let mk_str p s = ctx.call "Lean.Name.mkStr" [p;Str s] in
+  let mk_str p s = ctx.call "Lean.Name.mkStr" [p;of_string s] in
   let fresh body n =
     let rec numerical n = if atomic_name n then numeral n else numerical (prefix n) in
     let n = if numerical n then mk_str unit "x" else n in
@@ -463,18 +453,19 @@ let to_string (ctx:context) e =
            | 1,_ -> add (if ctx.call "Lean.DataValue.getBoolEx" [v] <> unit then "1" else "0")
            | 2,_ -> name (field v 0)
            | 3,_ -> add (nat (field v 0))
-           | 0,_ -> (match field v 0 with Str s -> escaped s | _ -> ())
+           | 0,_ -> string (field v 0)
            | _ -> ());
           add " ") (field a 0);
         print (field a 1); add "]"
-    | 11 -> child (field a 2); add "."; add (match field a 1 with Int z -> Z.to_string (Z.succ z) | _ -> "?")
+    | 11 -> child (field a 2); add "."; add (let i = field a 1 in if is_num i then Z.to_string (Z.succ (to_z i)) else "?")
     | 0 -> add "#"; add (nat (field a 0))
     | 4 ->
         name (field a 0);
-        (match field a 1 with
-         | Int _ -> ()
-         | ls -> add ".{"; let first = ref true in
-             list_iter (fun l -> if not !first then add ", "; first := false; level l) ls; add "}")
+        let ls = field a 1 in
+        if not (is_num ls) then begin
+          add ".{"; let first = ref true in
+          list_iter (fun l -> if not !first then add ", "; first := false; level l) ls; add "}"
+        end
     | 5 -> if tag (field a 0) = app then print (field a 0) else child (field a 0); add " "; child (field a 1)
     | 8 ->
         add (if byte a 8 <> 0 then "have " else "let ");
@@ -497,7 +488,7 @@ let to_string (ctx:context) e =
     | _ ->
         let v = field a 0 in
         if tag v = 0 then add (nat (field v 0))
-        else (add "\""; (match field v 0 with Str s -> escaped s | _ -> ()); add "\"")
+        else (add "\""; string (field v 0); add "\"")
   and child a = if atomic a then print a else (add "("; print a; add ")")
   and binding word e lambda =
     let k = tag e in
@@ -517,26 +508,23 @@ let to_string (ctx:context) e =
 
 let resolve name : (context -> value list -> value option) option =
   let ok = Option.some in
-  let exprs what = function
-    | Array a -> Varray.to_array a
-    | v -> fail_kind what v in
   let range what b e subst =
-    let s = exprs what subst in
+    let s = to_array subst in
     match small_index b,small_index e with
     | Some b,Some e when 0 <= b && b <= e && e <= Array.length s -> Array.sub s b (e - b)
     | _ -> fail "invalid range for Expr.%s" what in
-  let index = function Int n when Z.fits_int n && Z.sign n >= 0 && Z.numbits n < 32 -> Some (Z.to_int n) | _ -> None in
+  let index v = match small_index v with Some n when n >= 0 && n < 1 lsl 31 -> Some n | _ -> None in
   match name with
   | "Lean.Expr.data" -> Some (fun _ -> function [e] -> ok (u64 (data e)) | _ -> None)
   | "Lean.Expr.mkData" -> Some (fun _ -> function
-      | [Int h;r;Int d;Int a;Int b;Int c;Int e] ->
-          ok (mk_data (Z.to_int64_unsigned h) r (Z.to_int d)
-                (Z.to_int a + 2 * Z.to_int b + 4 * Z.to_int c + 8 * Z.to_int e))
+      | [h;r;d;a;b;c;e] ->
+          ok (mk_data (Z.to_int64_unsigned (to_z h)) r (to_int d)
+                (to_int a + 2 * to_int b + 4 * to_int c + 8 * to_int e))
       | _ -> None)
   | "Lean.Expr.mkAppData" -> Some (fun _ -> function
-      | [Int f;Int a] -> ok (mk_app_data (Z.to_int64_unsigned f) (Z.to_int64_unsigned a)) | _ -> None)
+      | [f;a] -> ok (mk_app_data (Z.to_int64_unsigned (to_z f)) (Z.to_int64_unsigned (to_z a))) | _ -> None)
   | "Lean.Level.mkData" -> Some (fun _ -> function
-      | [Int h;d;Int m;Int p] -> ok (level_mk_data (Z.to_int64_unsigned h) d (Z.to_int m) (Z.to_int p))
+      | [h;d;m;p] -> ok (level_mk_data (Z.to_int64_unsigned (to_z h)) d (to_int m) (to_int p))
       | _ -> None)
   | "Lean.Level.beq" -> Some (fun _ -> function [a;b] -> ok (of_bool (level_eq a b)) | _ -> None)
   | "Lean.Expr.eqv" -> Some (fun ctx -> function
@@ -551,16 +539,16 @@ let resolve name : (context -> value list -> value option) option =
       | [e;s] -> ok (instantiate ctx ~rev:false e [|s|]) | _ -> None)
   | "Lean.Expr.instantiate" | "Lean.Expr.instantiateRev" ->
       let rev = name = "Lean.Expr.instantiateRev" in
-      Some (fun ctx -> function [e;s] -> ok (instantiate ctx ~rev e (exprs name s)) | _ -> None)
+      Some (fun ctx -> function [e;s] -> ok (instantiate ctx ~rev e (to_array s)) | _ -> None)
   | "Lean.Expr.instantiateRange" | "Lean.Expr.instantiateRevRange" ->
       let rev = name = "Lean.Expr.instantiateRevRange" in
       let what = if rev then "instantiateRevRange" else "instantiateRange" in
       Some (fun ctx -> function [e;b;f;s] -> ok (instantiate ctx ~rev e (range what b f s)) | _ -> None)
   | "Lean.Expr.abstract" -> Some (fun ctx -> function
-      | [e;xs] -> let xs = exprs name xs in ok (abstract ctx e (Array.length xs) xs) | _ -> None)
+      | [e;xs] -> let xs = to_array xs in ok (abstract ctx e (Array.length xs) xs) | _ -> None)
   | "Lean.Expr.abstractRange" -> Some (fun ctx -> function
       | [e;n;xs] ->
-          let xs = exprs name xs in
+          let xs = to_array xs in
           let n = match small_index n with Some n -> min n (Array.length xs) | None -> Array.length xs in
           ok (abstract ctx e n xs)
       | _ -> None)
@@ -578,7 +566,7 @@ let resolve name : (context -> value list -> value option) option =
   | "Lean.Expr.findImpl?" | "Lean.Expr.findExtImpl?" ->
       let ext = name = "Lean.Expr.findExtImpl?" in
       Some (fun ctx -> function [p;e] -> ok (find ctx ~ext p e) | _ -> None)
-  | "Lean.Expr.dbgToString" -> Some (fun ctx -> function [e] -> ok (Str (to_string ctx e)) | _ -> None)
+  | "Lean.Expr.dbgToString" -> Some (fun ctx -> function [e] -> ok (of_string (to_string ctx e)) | _ -> None)
   | "Lean.Expr.replaceImpl" -> Some (fun ctx -> function
       | [f;e] -> ok (replace_with ctx f e) | _ -> None)
   | _ -> None

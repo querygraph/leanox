@@ -89,7 +89,7 @@ type timer = {
 type foreign += Timer of timer
 
 let timers = Mutex.create ()
-let resolved = Ir_task.(fun p -> fill p.result (Done (obj 1 [|unit|])))
+let resolved = Ir_task.(fun p -> fill p.result (Done (of_option (Some unit))))
 
 let rec arm t =
   t.alarm <- Some (at t.ms (fun () -> fire t))
@@ -145,7 +145,7 @@ type socket = {
 }
 type foreign += Socket of socket
 
-let socket fd = Foreign (Socket {fd=Some fd;options=[];reading=None;accepting=None;shut=false})
+let socket fd = of_foreign (Socket {fd=Some fd;options=[];reading=None;accepting=None;shut=false})
 let watch list fd f =
   start ();
   Mutex.protect lock (fun () -> list := (fd,f) :: !list);
@@ -155,19 +155,21 @@ let unwatch list fd = Mutex.protect lock (fun () -> list := List.filter (fun (d,
 let except_error e = obj 0 [|e|]
 let except_ok v = obj 1 [|v|]
 let failure e = except_error (Ir_os.io_error e)
-let settle (p:Ir_task.promise) v = Ir_task.fill p.result (Done (obj 1 [|v|]))
+let settle (p:Ir_task.promise) v = Ir_task.fill p.result (Done (of_option (Some v)))
 let dropped (p:Ir_task.promise) = Ir_task.fill p.result (Done unit)
-let async f = let p = Ir_task.promise () in f p; Foreign (Ir_task.Promise p)
+let async f = let p = Ir_task.promise () in f p; of_foreign (Ir_task.Promise p)
 let blocked = function Unix.EAGAIN | Unix.EWOULDBLOCK | Unix.EINTR -> true | _ -> false
 
 (* Socket addresses: v4 and v6, each an address and a 16-bit port. *)
-let to_sockaddr what = function
-  | Obj {tag;fields=[|Obj {fields=[|ip|];scalars;_}|];_} ->
-      let ws = Array.to_list (Ir_os.words what ip) in
-      let text = if tag = 0 then String.concat "." (List.map string_of_int ws)
-        else String.concat ":" (List.map (Printf.sprintf "%x") ws) in
-      Unix.ADDR_INET (Unix.inet_addr_of_string text,Bytes.get_uint16_le scalars 0)
-  | v -> fail "%s: expected a socket address, found a %s" what (kind v)
+let to_sockaddr what v =
+  if not (is_ctor v && is_ctor (field v 0)) then
+    fail "%s: expected a socket address, found a %s" what (kind v);
+  let a = field v 0 in
+  let ws = Array.to_list (Ir_os.words what (field a 0)) in
+  let text = if tag v = 0 then String.concat "." (List.map string_of_int ws)
+    else String.concat ":" (List.map (Printf.sprintf "%x") ws) in
+  (* The port is a scalar after the address's one object field. *)
+  Unix.ADDR_INET (Unix.inet_addr_of_string text,to_int (scalar a 8 Ir.UInt16))
 
 let of_sockaddr = function
   | Unix.ADDR_INET (a,port) ->
@@ -176,7 +178,7 @@ let of_sockaddr = function
         else 0,Option.get (Ir_os.ipv4_of_string text) in
       let scalars = Bytes.create 2 in
       Bytes.set_uint16_le scalars 0 port;
-      obj tag [|with_scalars 0 [|Array (Varray.of_array (Array.map of_int ws))|] scalars|]
+      obj tag [|with_scalars 0 [|of_array (Array.map of_int ws)|] scalars|]
   | Unix.ADDR_UNIX _ -> raise (Unix.Unix_error (Unix.EAFNOSUPPORT,"",""))
 
 let descriptor s = match s.fd with Some fd -> fd | None -> raise (Unix.Unix_error (Unix.ENOTCONN,"",""))
@@ -204,8 +206,7 @@ let connect s addr =
     | exception Unix.Unix_error (e,_,_) -> settle p (failure e))
 
 let send s data =
-  let data = String.concat "" (List.map (function Bytes b -> b | v -> fail "send: expected bytes, found a %s" (kind v))
-                                (Array.to_list data)) in
+  let data = String.concat "" (List.map to_bytes (Array.to_list data)) in
   let fd = descriptor s in
   async (fun p ->
     let n = String.length data in
@@ -236,7 +237,7 @@ let recv s size =
     let buf = Bytes.create (max 1 (min size (1 lsl 20))) in
     match Unix.read fd buf 0 (Bytes.length buf) with
     | 0 -> Some (except_ok unit)
-    | k -> Some (except_ok (obj 1 [|Bytes (Bytes.sub_string buf 0 k)|])))
+    | k -> Some (except_ok (of_option (Some (of_bytes (Bytes.sub_string buf 0 k))))))
 
 let accept_now fd =
   let c,_ = Unix.accept ~cloexec:true fd in
@@ -251,14 +252,18 @@ let cancel_wait slot clear fd =
 let socket_op name : (context -> value list -> value option) option =
   let io f = Some (fun _ args -> ok (Ir_os.result (fun () -> f args))) in
   let bad () = fail "%s: unexpected arguments" name in
-  let sock = function Foreign (Socket s) -> s | v -> fail "%s: expected a socket, found a %s" name (kind v) in
+  let sock v = match to_foreign v with
+    | Socket s -> s
+    | _ -> fail "%s: expected a socket, found a %s" name (kind v) in
   let prefix = "Std.Internal.UV.TCP.Socket." in
   if not (String.starts_with ~prefix name) then None else
   match String.sub name (String.length prefix) (String.length name - String.length prefix) with
-  | "new" -> io (fun _ -> Foreign (Socket {fd=None;options=[];reading=None;accepting=None;shut=false}))
+  | "new" -> io (fun _ -> of_foreign (Socket {fd=None;options=[];reading=None;accepting=None;shut=false}))
   | "connect" -> io (function [s;a] -> connect (sock s) a | _ -> bad ())
-  | "send" -> io (function [s;Array d] -> send (sock s) (Varray.to_array d) | _ -> bad ())
-  | "recv?" -> io (function [s;Int n] -> recv (sock s) (if Z.fits_int n then Z.to_int n else max_int) | _ -> bad ())
+  | "send" -> io (function [s;d] -> send (sock s) (to_array d) | _ -> bad ())
+  | "recv?" -> io (function
+      | [s;n] -> let n = to_z n in recv (sock s) (if Z.fits_int n then Z.to_int n else max_int)
+      | _ -> bad ())
   | "waitReadable" -> io (function
       | [s] -> let s = sock s in
           when_readable (fun p -> s.reading <- p) (descriptor s) (fun () -> Some (except_ok (of_bool true)))
@@ -274,7 +279,7 @@ let socket_op name : (context -> value list -> value option) option =
           Unix.setsockopt fd Unix.SO_REUSEADDR true;
           Unix.bind fd addr; unit
       | _ -> bad ())
-  | "listen" -> io (function [s;Int n] -> Unix.listen (descriptor (sock s)) (Z.to_int n); unit | _ -> bad ())
+  | "listen" -> io (function [s;n] -> Unix.listen (descriptor (sock s)) (to_int n); unit | _ -> bad ())
   | "accept" -> io (function
       | [s] -> let s = sock s in let fd = descriptor s in
           when_readable (fun p -> s.accepting <- p) fd (fun () -> Some (except_ok (accept_now fd)))
@@ -282,7 +287,7 @@ let socket_op name : (context -> value list -> value option) option =
   | "tryAccept" -> io (function
       | [s] ->
           (match accept_now (descriptor (sock s)) with
-           | c -> except_ok (obj 1 [|c|])
+           | c -> except_ok (of_option (Some c))
            | exception Unix.Unix_error (e,_,_) when blocked e -> except_ok unit
            | exception Unix.Unix_error (e,_,_) -> failure e)
       | _ -> bad ())
@@ -307,20 +312,23 @@ let socket_op name : (context -> value list -> value option) option =
   | "noDelay" -> io (function
       | [s] -> configure (sock s) (fun fd -> Unix.setsockopt fd Unix.TCP_NODELAY true); unit | _ -> bad ())
   | "keepAlive" -> io (function
-      | [s;Int on;Int d] ->
-          configure (sock s) (fun fd -> keepalive fd (not (Z.equal on Z.zero)) (Z.to_int d)); unit
+      | [s;on;d] ->
+          let on = to_bool on and d = to_int d in
+          configure (sock s) (fun fd -> keepalive fd on d); unit
       | _ -> bad ())
   | _ -> None
 
 let resolve name : (context -> value list -> value option) option =
-  let timer = function [Foreign (Timer t)] -> t | _ -> fail "%s: expected a timer" name in
+  let timer = function
+    | [t] -> (match to_foreign t with Timer t -> t | _ -> fail "%s: expected a timer" name)
+    | _ -> fail "%s: expected a timer" name in
   let io f = Some (fun _ args -> ok (Ir_os.result (fun () -> f args))) in
   match name with
   | "Std.Internal.UV.Timer.mk" -> io (function
-      | [Int ms;Int r] ->
-          Foreign (Timer {ms=Z.to_int ms;repeating=not (Z.equal r Z.zero);phase=Initial;promise=None;alarm=None})
+      | [ms;r] ->
+          of_foreign (Timer {ms=to_int ms;repeating=to_bool r;phase=Initial;promise=None;alarm=None})
       | _ -> fail "%s: unexpected arguments" name)
-  | "Std.Internal.UV.Timer.next" -> io (fun a -> Foreign (Ir_task.Promise (next (timer a))))
+  | "Std.Internal.UV.Timer.next" -> io (fun a -> of_foreign (Ir_task.Promise (next (timer a))))
   | "Std.Internal.UV.Timer.reset" -> io (fun a -> reset (timer a); unit)
   | "Std.Internal.UV.Timer.stop" -> io (fun a -> stop (timer a); unit)
   | "Std.Internal.UV.Timer.cancel" -> io (fun a -> cancel (timer a); unit)

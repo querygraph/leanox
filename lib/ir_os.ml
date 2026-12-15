@@ -23,10 +23,10 @@ external spawn : string -> string array -> string array -> string option -> Unix
   -> bool -> int = "leanox_spawn_bytecode" "leanox_spawn"
 external waitpid : int -> bool -> int = "leanox_waitpid"
 
-let nat n = Int (Z.of_int n)
-let some v = obj 1 [|v|]
+let nat = of_int
+let some v = of_option (Some v)
 let none = unit
-let option = function Some s -> some (Str s) | None -> none
+let option s = of_option (Option.map of_string s)
 
 (* A constructor with object fields and one UInt32 after them. *)
 let with_u32 tag fields n =
@@ -38,14 +38,14 @@ let with_u32 tag fields n =
    runtime gives it. Some constructors name the file. *)
 let io_error ?file e =
   let kind,code,details = lean_io_error e in
-  let details = Str details in
+  let details = of_string details in
   let fields = match kind with
-    | 10 | 11 -> [|Str (Option.value file ~default:""); details|]
+    | 10 | 11 -> [|of_string (Option.value file ~default:""); details|]
     | 0 | 12 | 13 | 14 | 15 | 16 -> [|option file; details|]
     | _ -> [|details|] in
   with_u32 kind fields code
 
-let user_error msg = obj 18 [|Str msg|]
+let user_error msg = obj 18 [|of_string msg|]
 
 (* Run an action that can fail. *)
 exception Lean_error of value
@@ -75,6 +75,10 @@ type handle = {
 and t = handle
 type foreign += Handle of handle
 
+let handle v = match to_foreign v with
+  | Handle h -> h
+  | _ -> fail "expected a handle, found a %s" (kind v)
+
 let wrap fd =
   {fd;lock=Mutex.create ();buffer=Bytes.create 16384;start=0;stop=0;closed=false;closes_first=None}
 
@@ -91,7 +95,7 @@ let opened_handle fd =
   Gc.finalise (fun h -> Mutex.protect h.lock (fun () -> close h)) h;
   h
 
-let opened fd = Foreign (Handle (opened_handle fd))
+let opened fd = of_foreign (Handle (opened_handle fd))
 
 let fill h =
   h.start < h.stop || begin
@@ -152,12 +156,12 @@ let stream h =
   let io f = result (fun () -> locked h f) in
   obj 0 [|
     host 1 (fun _ -> io (fun _ -> unit));
-    host 2 (function Int n :: _ -> io (fun h -> Bytes (read h (Z.to_int n)))
+    host 2 (function n :: _ -> io (fun h -> of_bytes (read h (to_int n)))
                    | _ -> fail "stream read");
-    host 2 (function Bytes s :: _ -> io (fun h -> write h s; unit)
+    host 2 (function s :: _ -> let s = to_bytes s in io (fun h -> write h s; unit)
                    | _ -> fail "stream write");
-    host 1 (fun _ -> io (fun h -> Str (get_line h)));
-    host 2 (function Str s :: _ -> io (fun h -> write h s; unit)
+    host 1 (fun _ -> io (fun h -> of_string (get_line h)));
+    host 2 (function s :: _ -> let s = to_string s in io (fun h -> write h s; unit)
                    | _ -> fail "stream putStr");
     host 1 (fun _ -> of_bool (Unix.isatty h.fd));
   |]
@@ -193,9 +197,9 @@ let read_dir path =
   Fun.protect ~finally:(fun () -> Unix.closedir d) (fun () ->
     let rec loop acc = match Unix.readdir d with
       | "." | ".." -> loop acc
-      | name -> loop (obj 0 [|Str path; Str name|] :: acc)
+      | name -> loop (obj 0 [|of_string path; of_string name|] :: acc)
       | exception End_of_file -> List.rev acc in
-    Array (Varray.of_array (Array.of_list (loop []))))
+    of_array (Array.of_list (loop [])))
 
 let random_bytes n =
   let ic = open_in_bin "/dev/urandom" in
@@ -220,15 +224,16 @@ type foreign += Process of process
 let environment inherited changes =
   let without key env =
     List.filter (fun kv -> not (String.starts_with ~prefix:(key ^ "=") kv)) env in
-  let change env = function
-    | Obj {fields=[|Str key; Obj {tag=1;fields=[|Str v|];_}|];_} -> without key env @ [key ^ "=" ^ v]
-    | Obj {fields=[|Str key; _|];_} -> without key env
-    | v -> fail "spawn: unexpected environment entry %s" (kind v) in
+  let change env entry =
+    if not (is_ctor entry) then fail "spawn: unexpected environment entry %s" (kind entry);
+    let key = to_string (field entry 0) in
+    match to_option (field entry 1) with
+    | Some v -> without key env @ [key ^ "=" ^ to_string v]
+    | None -> without key env in
   let base = if inherited then Array.to_list (Unix.environment ()) else [] in
   Array.of_list (List.fold_left change base changes)
 
-let strings what a = Array.map (function Str s -> s | v -> fail "%s: expected a string, found a %s" what (kind v))
-  (Varray.to_array a)
+let strings a = Array.map to_string (to_array a)
 
 (* Lean's Stdio: piped 0, inherit 1, null 2. For each standard stream,
    the descriptor the child gets and the handle the parent keeps. *)
@@ -240,35 +245,40 @@ let stream_ends i mode =
   | 1 -> [|Unix.stdin;Unix.stdout;Unix.stderr|].(i),None
   | _ -> Unix.openfile "/dev/null" [O_RDWR;O_CLOEXEC] 0,None
 
-let spawn_child = function
-  | Obj {fields=[|Obj config;Str cmd;Array args;cwd;Array env|];scalars;_} ->
-      let ends = Array.init 3 (fun i -> stream_ends i (Bytes.get_uint8 config.scalars i)) in
-      let child_fds = Array.map fst ends in
-      let owned = List.filter (fun fd -> not (List.memq fd [Unix.stdin;Unix.stdout;Unix.stderr]))
-          (Array.to_list child_fds) in
-      let cwd = match cwd with Obj {tag=1;fields=[|Str d|];_} -> Some d | _ -> None in
-      let env = environment (Bytes.get_uint8 scalars 0 <> 0) (Array.to_list (Varray.to_array env)) in
-      let setsid = Bytes.get_uint8 scalars 1 <> 0 in
-      (* Lean's child reports a directory it cannot enter or a program it
-         cannot run on its standard error and exits with 255. *)
-      let failing message =
-        spawn "/bin/sh" [|"sh";"-c";"printf '%s\\n' \"$1\" >&2; exit 255";"sh";message|]
-          env None child_fds setsid in
-      let usable d = try Sys.is_directory d with Sys_error _ -> false in
-      let pid = Fun.protect ~finally:(fun () -> List.iter Unix.close owned) (fun () ->
-        match cwd with
-        | Some d when not (usable d) -> failing ("could not change directory to " ^ d)
-        | _ ->
-            try spawn cmd (Array.append [|cmd|] (strings "spawn" args)) env cwd child_fds setsid
-            with Unix.Unix_error _ ->
-              failing (Printf.sprintf "could not execute external process '%s'" cmd)) in
-      let parent i = match snd ends.(i) with Some h -> Foreign (Handle h) | None -> unit in
-      obj 0 [|parent 0; parent 1; parent 2; Foreign (Process {pid;input=snd ends.(0)})|]
-  | v -> fail "spawn: unexpected arguments %s" (kind v)
+(* SpawnArgs: the StdioConfig (three Stdio bytes), cmd, args, cwd, env,
+   then the bytes inheritEnv and setsid. *)
+let spawn_child v =
+  if not (is_ctor v) then fail "spawn: unexpected arguments %s" (kind v);
+  let config = field v 0 and cmd = to_string (field v 1) and args = field v 2
+  and cwd = field v 3 and env = field v 4 in
+  let ends = Array.init 3 (fun i -> stream_ends i (u8_of config i)) in
+  let child_fds = Array.map fst ends in
+  let owned = List.filter (fun fd -> not (List.memq fd [Unix.stdin;Unix.stdout;Unix.stderr]))
+      (Array.to_list child_fds) in
+  let cwd = Option.map to_string (to_option cwd) in
+  let env = environment (u8_of v 0 <> 0) (Array.to_list (to_array env)) in
+  let setsid = u8_of v 1 <> 0 in
+  (* Lean's child reports a directory it cannot enter or a program it
+     cannot run on its standard error and exits with 255. *)
+  let failing message =
+    spawn "/bin/sh" [|"sh";"-c";"printf '%s\\n' \"$1\" >&2; exit 255";"sh";message|]
+      env None child_fds setsid in
+  let usable d = try Sys.is_directory d with Sys_error _ -> false in
+  let pid = Fun.protect ~finally:(fun () -> List.iter Unix.close owned) (fun () ->
+    match cwd with
+    | Some d when not (usable d) -> failing ("could not change directory to " ^ d)
+    | _ ->
+        try spawn cmd (Array.append [|cmd|] (strings args)) env cwd child_fds setsid
+        with Unix.Unix_error _ ->
+          failing (Printf.sprintf "could not execute external process '%s'" cmd)) in
+  let parent i = match snd ends.(i) with Some h -> of_foreign (Handle h) | None -> unit in
+  obj 0 [|parent 0; parent 1; parent 2; of_foreign (Process {pid;input=snd ends.(0)})|]
 
-let process = function
-  | Obj {fields=[|_;_;_;Foreign (Process p)|];_} -> p
-  | v -> fail "expected a child process, found a %s" (kind v)
+(* A Child: its three standard streams, then the process. *)
+let process v =
+  match if is_ctor v && nfields v = 4 then Some (to_foreign (field v 3)) else None with
+  | Some (Process p) -> p
+  | _ -> fail "expected a child process, found a %s" (kind v)
 
 (* Network addresses as libuv reads and writes them (inet_pton and
    inet_ntop), which Lean uses. An IPv4 address is its four octets, an
@@ -346,10 +356,8 @@ let ipv6_to_string w =
   if base >= 0 && base + len = 8 then Buffer.add_char b ':';
   Buffer.contents b
 
-let words what = function
-  | Array a -> Array.map (small what) (Varray.to_array a)
-  | v -> fail "%s: expected an address, found a %s" what (kind v)
-let address ws = some (Array (Varray.of_array (Array.map of_int ws)))
+let words what v = Array.map (small what) (to_array v)
+let address ws = some (of_array (Array.map of_int ws))
 
 (* How long a computation took, as Lean's profiler prints it. *)
 let elapsed seconds =
@@ -360,25 +368,25 @@ let version = Array.of_list (List.map int_of_string (String.split_on_char '.' Co
 let resolve name : (context -> value list -> value option) option =
   let ok = Option.some in
   let path_io f = Some (fun _ -> function
-    | Str p :: rest -> ok (result ~file:p (fun () -> f p rest))
+    | p :: rest -> let p = to_string p in ok (result ~file:p (fun () -> f p rest))
     | _ -> None) in
   let handle_io f = Some (fun _ -> function
-    | Foreign (Handle h) :: rest -> ok (result (fun () -> locked h (fun h -> f h rest)))
+    | h :: rest -> let h = handle h in ok (result (fun () -> locked h (fun h -> f h rest)))
     | _ -> None) in
   let constant v = Some (fun _ _ -> ok v) in
   let then_call f = Some (fun ctx args -> ok (f ctx args)) in
   match name with
   (* Handles. *)
   | "IO.FS.Handle.mk" -> path_io (fun p -> function
-      | [Int m] -> opened (Unix.openfile p (Unix.O_CLOEXEC :: mode_flags (Z.to_int m)) 0o666)
+      | [m] -> opened (Unix.openfile p (Unix.O_CLOEXEC :: mode_flags (to_int m)) 0o666)
       | _ -> fail "Handle.mk")
   | "IO.FS.Handle.read" -> handle_io (fun h -> function
-      | [Int n] -> Bytes (read h (Z.to_int n)) | _ -> fail "Handle.read")
-  | "IO.FS.Handle.getLine" -> handle_io (fun h _ -> Str (get_line h))
+      | [n] -> of_bytes (read h (to_int n)) | _ -> fail "Handle.read")
+  | "IO.FS.Handle.getLine" -> handle_io (fun h _ -> of_string (get_line h))
   | "IO.FS.Handle.write" -> handle_io (fun h -> function
-      | [Bytes s] -> write h s; unit | _ -> fail "Handle.write")
+      | [s] -> write h (to_bytes s); unit | _ -> fail "Handle.write")
   | "IO.FS.Handle.putStr" -> handle_io (fun h -> function
-      | [Str s] -> write h s; unit | _ -> fail "Handle.putStr")
+      | [s] -> write h (to_string s); unit | _ -> fail "Handle.putStr")
   | "IO.FS.Handle.flush" -> handle_io (fun _ _ -> unit)
   | "IO.FS.Handle.rewind" -> handle_io (fun h _ ->
       discard h; ignore (Unix.lseek h.fd 0 Unix.SEEK_SET); unit)
@@ -386,14 +394,14 @@ let resolve name : (context -> value list -> value option) option =
       let p = position h in discard h; ignore (Unix.lseek h.fd p Unix.SEEK_SET);
       Unix.ftruncate h.fd p; unit)
   | "IO.FS.Handle.lock" -> handle_io (fun h -> function
-      | [Int ex] -> ignore (flock h.fd (if Z.sign ex = 0 then 1 else 2) true); unit
+      | [ex] -> ignore (flock h.fd (if to_bool ex then 2 else 1) true); unit
       | _ -> fail "Handle.lock")
   | "IO.FS.Handle.tryLock" -> handle_io (fun h -> function
-      | [Int ex] -> of_bool (flock h.fd (if Z.sign ex = 0 then 1 else 2) false)
+      | [ex] -> of_bool (flock h.fd (if to_bool ex then 2 else 1) false)
       | _ -> fail "Handle.tryLock")
   | "IO.FS.Handle.unlock" -> handle_io (fun h _ -> ignore (flock h.fd 0 true); unit)
   | "IO.FS.Handle.isTty" -> Some (fun _ -> function
-      | [Foreign (Handle h)] -> ok (of_bool (Unix.isatty h.fd)) | _ -> None)
+      | [h] -> ok (of_bool (Unix.isatty (handle h).fd)) | _ -> None)
   (* The standard streams. *)
   | "IO.getStdin" -> Some (fun _ _ -> ok (Domain.DLS.get streams).(0))
   | "IO.getStdout" -> Some (fun _ _ -> ok (Domain.DLS.get streams).(1))
@@ -402,30 +410,30 @@ let resolve name : (context -> value list -> value option) option =
   | "IO.setStdout" -> Some (fun _ -> function [s] -> ok (swap 1 s) | _ -> None)
   | "IO.setStderr" -> Some (fun _ -> function [s] -> ok (swap 2 s) | _ -> None)
   (* Paths. *)
-  | "IO.FS.realPath" -> path_io (fun p _ -> Str (Unix.realpath p))
+  | "IO.FS.realPath" -> path_io (fun p _ -> of_string (Unix.realpath p))
   | "IO.FS.createDir" -> path_io (fun p _ -> Unix.mkdir p 0o777; unit)
   | "IO.FS.removeDir" -> path_io (fun p _ -> Unix.rmdir p; unit)
   | "IO.FS.removeFile" -> path_io (fun p _ -> Unix.unlink p; unit)
   | "IO.FS.rename" -> path_io (fun p -> function
-      | [Str q] -> Unix.rename p q; unit | _ -> fail "rename")
+      | [q] -> Unix.rename p (to_string q); unit | _ -> fail "rename")
   | "IO.FS.hardLink" -> path_io (fun p -> function
-      | [Str q] -> Unix.link p q; unit | _ -> fail "hardLink")
+      | [q] -> Unix.link p (to_string q); unit | _ -> fail "hardLink")
   | "IO.Prim.setAccessRights" -> path_io (fun p -> function
-      | [Int m] -> Unix.chmod p (Z.to_int m); unit | _ -> fail "setAccessRights")
+      | [m] -> Unix.chmod p (to_int m); unit | _ -> fail "setAccessRights")
   | "System.FilePath.readDir" -> path_io (fun p _ -> read_dir p)
   | "System.FilePath.metadata" -> path_io (fun p _ -> metadata ~follow:true p)
   | "System.FilePath.symlinkMetadata" -> path_io (fun p _ -> metadata ~follow:false p)
   | "IO.FS.createTempFile" -> Some (fun _ _ -> ok (result (fun () ->
       let p = Filename.temp_file "tmp." "" in
-      obj 0 [|opened (Unix.openfile p [O_RDWR;O_CLOEXEC] 0o600); Str p|])))
+      obj 0 [|opened (Unix.openfile p [O_RDWR;O_CLOEXEC] 0o600); of_string p|])))
   | "IO.FS.createTempDir" -> Some (fun _ _ -> ok (result (fun () ->
-      Str (Filename.temp_dir "tmp." ""))))
+      of_string (Filename.temp_dir "tmp." ""))))
   | "IO.currentDir" | "IO.Process.getCurrentDir" ->
-      Some (fun _ _ -> ok (result (fun () -> Str (Unix.getcwd ()))))
+      Some (fun _ _ -> ok (result (fun () -> of_string (Unix.getcwd ()))))
   | "IO.Process.setCurrentDir" -> path_io (fun p _ -> Unix.chdir p; unit)
-  | "IO.appPath" -> Some (fun _ _ -> ok (result (fun () -> Str (Unix.realpath Sys.executable_name))))
+  | "IO.appPath" -> Some (fun _ _ -> ok (result (fun () -> of_string (Unix.realpath Sys.executable_name))))
   (* The process and its environment. *)
-  | "IO.getEnv" -> Some (fun _ -> function [Str v] -> ok (option (Sys.getenv_opt v)) | _ -> None)
+  | "IO.getEnv" -> Some (fun _ -> function [v] -> ok (option (Sys.getenv_opt (to_string v))) | _ -> None)
   | "IO.Process.spawn" -> Some (fun _ -> function
       | [args] -> ok (result (fun () -> spawn_child args)) | _ -> None)
   | "IO.Process.Child.wait" -> Some (fun _ -> function
@@ -443,29 +451,30 @@ let resolve name : (context -> value list -> value option) option =
   | "IO.Process.Child.pid" -> Some (fun _ -> function
       | [_;child] -> ok (nat (process child).pid) | _ -> None)
   | "IO.Process.Child.takeStdin" -> Some (fun _ -> function
-      | [_;Obj {fields=[|input;out;err;Foreign (Process proc) as p|];_}] ->
-          List.iter (function
-            | Foreign (Handle h) -> Mutex.protect h.lock (fun () -> h.closes_first <- proc.input)
-            | _ -> ()) [out;err];
-          ok (result (fun () -> obj 0 [|input; obj 0 [|unit;out;err;p|]|]))
+      | [_;child] ->
+          let proc = process child in
+          let input = field child 0 and out = field child 1 and err = field child 2 in
+          List.iter (fun s -> if not (is_num s) then
+            Mutex.protect (handle s).lock (fun () -> (handle s).closes_first <- proc.input)) [out;err];
+          ok (result (fun () -> obj 0 [|input; obj 0 [|unit;out;err;field child 3|]|]))
       | _ -> None)
   | "IO.Process.getPID" -> Some (fun _ _ -> ok (nat (Unix.getpid ())))
-  | "IO.Process.exit" -> Some (fun _ -> function [Int c] -> exit (Z.to_int c) | _ -> None)
-  | "IO.Process.forceExit" -> Some (fun _ -> function [Int c] -> Unix._exit (Z.to_int c) | _ -> None)
+  | "IO.Process.exit" -> Some (fun _ -> function [c] -> exit (to_int c) | _ -> None)
+  | "IO.Process.forceExit" -> Some (fun _ -> function [c] -> Unix._exit (to_int c) | _ -> None)
   | "IO.getRandomBytes" -> Some (fun _ -> function
-      | [Int n] -> ok (result (fun () -> Bytes (random_bytes (Z.to_int n)))) | _ -> None)
+      | [n] -> ok (result (fun () -> of_bytes (random_bytes (to_int n)))) | _ -> None)
   | "IO.getTID" -> Some (fun _ _ -> ok (nat (Domain.self () :> int)))
   | "IO.initializing" -> Some (fun _ _ -> ok (of_bool (Atomic.get initializing)))
-  | "IO.getNumHeartbeats" -> Some (fun _ _ -> ok (Int !(Domain.DLS.get heartbeats)))
+  | "IO.getNumHeartbeats" -> Some (fun _ _ -> ok (of_z !(Domain.DLS.get heartbeats)))
   | "IO.setNumHeartbeats" -> Some (fun _ -> function
-      | [Int n] -> Domain.DLS.get heartbeats := n; ok unit | _ -> None)
+      | [n] -> Domain.DLS.get heartbeats := to_z n; ok unit | _ -> None)
   (* Clocks. *)
   | "IO.monoNanosNow" -> Some (fun _ _ -> ok (nat (mono_nanos ())))
   | "IO.monoMsNow" -> Some (fun _ _ -> ok (nat (mono_nanos () / 1_000_000)))
   | "Std.Time.Timestamp.now" -> Some (fun _ _ ->
       let sec,nsec = realtime () in ok (obj 0 [|obj 0 [|nat sec; nat nsec|]|]))
   (* The platform. *)
-  | "System.Platform.getTarget" -> constant (Str (target ()))
+  | "System.Platform.getTarget" -> constant (of_string (target ()))
   | "System.Platform.getIsOSX" -> constant (of_bool (on "darwin"))
   | "System.Platform.getIsLinux" -> constant (of_bool (on "linux"))
   | "System.Platform.getIsWindows" -> constant (of_bool Sys.win32)
@@ -476,11 +485,11 @@ let resolve name : (context -> value list -> value option) option =
   | "_private.Init.Meta.Defs.0.Lean.version.getMinor" -> constant (nat version.(1))
   | "_private.Init.Meta.Defs.0.Lean.version.getPatch" -> constant (nat version.(2))
   | "Lean.version.getIsRelease" -> constant (of_bool true)
-  | "Lean.version.getSpecialDesc" -> constant (Str "")
+  | "Lean.version.getSpecialDesc" -> constant (of_string "")
   | "_private.Lean.DocString.Links.0.Lean.getManualRoot" -> Some (fun _ _ ->
-      ok (Str (Option.value (Sys.getenv_opt "LEAN_MANUAL_ROOT")
+      ok (of_string (Option.value (Sys.getenv_opt "LEAN_MANUAL_ROOT")
                  ~default:("https://lean-lang.org/doc/reference/" ^ Compact.version ^ "/"))))
-  | "_private.Lean.Shell.0.Lean.Internal.getBuildType" -> constant (Str "Release")
+  | "_private.Lean.Shell.0.Lean.Internal.getBuildType" -> constant (of_string "Release")
   | "_private.Lean.Shell.0.Lean.Internal.getDefaultMaxMemory"
   | "_private.Lean.Shell.0.Lean.Internal.getDefaultMaxHeartbeat" -> constant (nat 0)
   | "_private.Lean.Shell.0.Lean.Internal.getDefaultVerbose" -> constant (of_bool true)
@@ -491,38 +500,40 @@ let resolve name : (context -> value list -> value option) option =
   | "_private.Lean.Shell.0.Lean.Internal.hasAddressSanitizer"
   | "Lean.Internal.hasLLVMBackend" | "Lean.Internal.isStage0" -> constant (of_bool false)
   | "_private.Lean.Shell.0.Lean.Internal.isMultiThread" -> constant (of_bool true)
-  | "Lean.maxSmallNatFn" -> constant (Int (Z.pred (Z.shift_left Z.one 63)))
-  | "Lean.getGithash" -> constant (Str Compact.commit)
+  | "Lean.maxSmallNatFn" -> constant (of_z (Z.pred (Z.shift_left Z.one 63)))
+  | "Lean.getGithash" -> constant (of_string Compact.commit)
   (* The libraries Lean's runtime links, as Lean 4.36 reports them. *)
   | "Lean.libUVVersionFn" -> constant (nat 78849)
   | "Lean.openSSLVersionFn" -> constant (nat 811597840)
   | "Std.Net.IPv4Addr.toString" -> Some (fun _ -> function
-      | [a] -> ok (Str (String.concat "." (List.map string_of_int (Array.to_list (words name a)))))
+      | [a] -> ok (of_string (String.concat "." (List.map string_of_int (Array.to_list (words name a)))))
       | _ -> None)
   | "Std.Net.IPv4Addr.ofString" -> Some (fun _ -> function
-      | [Str s] -> ok (match ipv4_of_string s with Some o -> address o | None -> none) | _ -> None)
+      | [s] -> ok (match ipv4_of_string (to_string s) with Some o -> address o | None -> none) | _ -> None)
   | "Std.Net.IPv6Addr.toString" -> Some (fun _ -> function
-      | [a] -> ok (Str (ipv6_to_string (words name a))) | _ -> None)
+      | [a] -> ok (of_string (ipv6_to_string (words name a))) | _ -> None)
   | "Std.Net.IPv6Addr.ofString" -> Some (fun _ -> function
-      | [Str s] -> ok (match ipv6_of_string s with Some w -> address w | None -> none) | _ -> None)
+      | [s] -> ok (match ipv6_of_string (to_string s) with Some w -> address w | None -> none) | _ -> None)
   (* timeit reports on the current standard error stream. *)
   | "timeit" -> Some (fun ctx -> function
-      | [Str msg;f] ->
+      | [msg;f] ->
+          let msg = to_string msg in
           let start = mono_nanos () in
           let r = ctx.apply f [unit] in
           let seconds = float_of_int (mono_nanos () - start) /. 1e9 in
-          (match (Domain.DLS.get streams).(2) with
-           | Obj {fields;_} -> ignore (ctx.apply fields.(4) [Str (msg ^ " " ^ elapsed seconds ^ "\n"); unit])
-           | _ -> ());
+          (* The stream's putStr. *)
+          let stderr = (Domain.DLS.get streams).(2) in
+          if is_ctor stderr then
+            ignore (ctx.apply (field stderr 4) [of_string (msg ^ " " ^ elapsed seconds ^ "\n"); unit]);
           ok r
       | _ -> None)
   | "allocprof" -> then_call (fun ctx -> function [_;f] -> ctx.apply f [unit] | _ -> fail "allocprof")
   | "Lean.displayCumulativeProfilingTimes" -> constant unit
   (* Debugging and profiling run the computation they wrap. *)
   | "dbgTrace" -> then_call (fun ctx -> function
-      | [Str msg;f] -> prerr_endline msg; ctx.apply f [unit] | _ -> fail "dbgTrace")
+      | [msg;f] -> prerr_endline (to_string msg); ctx.apply f [unit] | _ -> fail "dbgTrace")
   | "dbgSleep" -> then_call (fun ctx -> function
-      | [Int ms;f] -> Unix.sleepf (Z.to_float ms /. 1000.); ctx.apply f [unit]
+      | [ms;f] -> Unix.sleepf (Z.to_float (to_z ms) /. 1000.); ctx.apply f [unit]
       | _ -> fail "dbgSleep")
   | "dbgStackTrace" -> then_call (fun ctx -> function [f] -> ctx.apply f [unit] | _ -> fail "dbgStackTrace")
   | "dbgTraceIfShared" -> then_call (fun _ -> function [_;a] -> a | _ -> fail "dbgTraceIfShared")

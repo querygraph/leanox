@@ -64,7 +64,7 @@ let required () = Mutex.protect required_lock (fun () ->
 
 exception Kernel_error of value
 
-let other msg = obj 12 [|Str msg|]
+let other msg = obj 12 [|of_string msg|]
 
 (* Lean's kernel environment as a kernel Env: constants come from it
    when the checker asks, and a declaration of the given safety may not
@@ -76,7 +76,7 @@ let lean_name (ctx:context) name =
   match name_value name with
   | Some n -> n
   | None ->
-      List.fold_left (fun n s -> ctx.call "Lean.Name.mkStr" [n;Str s])
+      List.fold_left (fun n s -> ctx.call "Lean.Name.mkStr" [n;of_string s])
         unit (String.split_on_char '.' name)
 
 let env_of (ctx:context) kenv (safety:D.safety) block =
@@ -88,10 +88,10 @@ let env_of (ctx:context) kenv (safety:D.safety) block =
         let r = match Some (lean_name ctx name) with
           | None -> None
           | Some n ->
-              match ctx.call "Lean.Kernel.Environment.find?" [kenv;n] with
-              | Int _ -> None
-              | some ->
-                  let d,s = decode_constant (field_of some 0) in
+              match to_option (ctx.call "Lean.Kernel.Environment.find?" [kenv;n]) with
+              | None -> None
+              | Some ci ->
+                  let d,s = decode_constant ci in
                   (match safety,s with
                    | D.Safe,D.Unsafe | D.Partial,D.Unsafe ->
                        raise (Kernel_error (other ("invalid declaration, it uses unsafe declaration '" ^ name ^ "'")))
@@ -130,11 +130,10 @@ let analyze ctx kenv infos : Ir_inductive.analysis =
    its binder names and kinds, once Eq is in the environment. *)
 let quotient (ctx:context) kenv =
   let c = ctx.call in
-  let name s = List.fold_left (fun n s -> c "Lean.Name.mkStr" [n;Str s])
-      (c "Lean.Name.mkSimple" [Str (List.hd s)]) (List.tl s) in
-  (match c "Lean.Kernel.Environment.find?" [kenv;name ["Eq"]] with
-   | Int _ -> raise (Kernel_error (other "failed to initialize quot module, environment does not have 'Eq' type"))
-   | _ -> ());
+  let name s = List.fold_left (fun n s -> c "Lean.Name.mkStr" [n;of_string s])
+      (c "Lean.Name.mkSimple" [of_string (List.hd s)]) (List.tl s) in
+  if is_num (c "Lean.Kernel.Environment.find?" [kenv;name ["Eq"]]) then
+    raise (Kernel_error (other "failed to initialize quot module, environment does not have 'Eq' type"));
   let bv i = c "Lean.mkBVar" [Ir_inductive.nat i] in
   let pi ?(implicit=false) n ty body =
     c "Lean.mkForallEx" [name [n];ty;body;of_int (if implicit then 1 else 0)] in
@@ -167,13 +166,12 @@ let quotient (ctx:context) kenv =
 
 (* The ConstantInfo values a declaration adds, with what to check. *)
 let constants_of ctx kenv decl =
-  match tag_of decl with
+  match tag decl with
   | (0|1|2|3) as t -> [obj t [|field_of decl 0|]]
   | 5 -> List.map (fun v -> obj 1 [|v|]) (list_of "mutual definitions" (field_of decl 0))
   | 4 -> quotient ctx kenv
   | 6 ->
-      let find n = match ctx.call "Lean.Kernel.Environment.find?" [kenv;n] with
-        | Int _ -> None | some -> Some (field_of some 0) in
+      let find n = to_option (ctx.call "Lean.Kernel.Environment.find?" [kenv;n]) in
       Ir_inductive.build ctx ~find decl (analyze ctx kenv)
   | t -> fail "unknown declaration kind %d" t
 
@@ -184,11 +182,10 @@ let add (ctx:context) kenv decl ~check =
   try
     let infos = constants_of ctx kenv decl in
     List.iter (fun ci ->
-      match ctx.call "Lean.Kernel.Environment.find?" [kenv;constant_name ci] with
-      | Int _ -> ()
-      | _ -> raise (Kernel_error (obj 1 [|kenv;constant_name ci|]))) infos;
+      if not (is_num (ctx.call "Lean.Kernel.Environment.find?" [kenv;constant_name ci])) then
+        raise (Kernel_error (obj 1 [|kenv;constant_name ci|]))) infos;
     if check then begin
-      let decoded = decode_new ~sequential:(tag_of decl = 4) infos in
+      let decoded = decode_new ~sequential:(tag decl = 4) infos in
       match decoded with
       | (_,(D.Safe as safety))::_ ->
           let env = env_of ctx kenv safety (List.map fst decoded) in
@@ -200,7 +197,7 @@ let add (ctx:context) kenv decl ~check =
     end;
     let kenv = List.fold_left (fun k ci ->
       ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [k;ci]) kenv infos in
-    let kenv = if tag_of decl = 4
+    let kenv = if tag decl = 4
       then ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.markQuotInit" [kenv] else kenv in
     obj 1 [|kenv|]
   with
@@ -210,10 +207,11 @@ let add (ctx:context) kenv decl ~check =
 
 let elab_add (ctx:context) env decl ~check =
   let kenv = ctx.call "Lean.Environment.toKernelEnv" [env] in
-  match add ctx kenv decl ~check with
-  | Obj {tag=1;fields=[|kenv|];_} ->
-      obj 1 [|ctx.call "_private.Lean.Environment.0.Lean.Environment.updateBaseAfterKernelAdd" [env;kenv]|]
-  | r -> r
+  (* Except: error (tag 0) or ok (tag 1). *)
+  let r = add ctx kenv decl ~check in
+  if tag r = 1 then
+    obj 1 [|ctx.call "_private.Lean.Environment.0.Lean.Environment.updateBaseAfterKernelAdd" [env;field r 0]|]
+  else r
 
 let resolve name : (context -> value list -> value option) option =
   match name with
