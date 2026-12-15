@@ -896,6 +896,12 @@ stock Lean and checks the LeanOx roots with the separate proof checker.
 `make std-lemmas` runs the same sequence on the larger lemma closure.
 The [proof client](test/data/front/StdSetLemmas.use.lean) checks
 both explicit lemma applications and simplification.
+`make std-sets` builds the complete set imports. The
+[client](test/data/front/StdSetRoots.use.lean) exercises iterator
+lemmas, decidable equivalence and bounded tree slices. The same
+client runs under `make bootstrap-sets`, which adds `Init` as a
+source root and removes the installed base from the dependency
+exclusions. Each compiler then consumes its own generated `Init`.
 
 The optional [slean comparison](test/slean_kernel.py) uses source
 fixtures from a local checkout. Lean 4.36.0 supplies the expected

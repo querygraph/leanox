@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Verify the full Std set roots on installed Init
+
+The 47 previously verified modules formed a closed set of dependencies
+with sources identical to the pinned toolchain. Built the other 110 on
+4df2dbe and stock Lean with four processes. All messages matched.
+The run overlapped the fresh bootstrap and paused for measurements,
+so the elapsed time is unsuitable for a speed comparison.
+
+The stock client produced identical output, including the slice
+[3, 5, 7] and both iterator proof reports. With the cache off, the
+90617fb checker accepted 74,694 declarations through HashSet and
+55,610 through TreeSet at eight domains. The closures overlap.
+Use make std-sets for a clean rerun on installed Init. The separate
+825-module bootstrap is still in progress in _build/bootstrap-sets.
+The saved runner and revision there identify the frontend. Wait for
+the build log to finish before running the client and checking all
+three roots.
+
 ## 2026-12-15 · Freeze reachable terms once
 
 Applied slean's direct-placement idea from the NDJSON reader to

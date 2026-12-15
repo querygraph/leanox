@@ -43,8 +43,12 @@ modules and their `Std` imports with both Lean and the LeanOx IR runtime.
 It uses the installed `Init`, compares messages and runs a stock Lean
 client against each build. LeanOx then checks both generated roots.
 `make std-lemmas JOBS=4` extends this to the 47 modules through the
-two sets' `Lemmas` and checks proofs about insertion and union. Both
-tests require Python 3.9 or later.
+two sets' `Lemmas` and checks proofs about insertion and union.
+`make std-sets JOBS=4` builds all 157 `Std` modules for the complete
+set imports and tests iteration, equivalence and range queries.
+`make bootstrap-sets JOBS=8` also rebuilds `Init` on both sides and
+checks all three roots. Allow more than an hour for this last test.
+These tests require Python 3.9 or later.
 
 `make slean-kernel` compares Lean and LeanOx on ten source fixtures
 from the slean checkout in `~/src/lean/slean`. Set `SLEAN` to use a
