@@ -8,6 +8,7 @@ module S = Store
 
 type t = {
   store : S.t;
+  proofs : S.arena;              (* the proofs asked for, for the bridge's life *)
   arena : Term.arena;
   terms : Term.t Term.Ids.t;
   levels : (int,Level.t) Hashtbl.t;
@@ -20,12 +21,13 @@ let rec level b l : Level.t =
   match Hashtbl.find_opt b.levels l with
   | Some u -> u
   | None ->
-      let k = b.store.levels.(3*l) and x = b.store.levels.(3*l+1) and y = b.store.levels.(3*l+2) in
+      let word = S.level_at b.store b.proofs l in
+      let k = word 0 and x = word 1 and y = word 2 in
       let u : Level.t =
         if k = S.succ then Succ (level b x)
         else if k = S.max then Max (level b x,level b y)
         else if k = S.imax then Imax (level b x,level b y)
-        else if k = S.param then Param b.store.params.(x)
+        else if k = S.param then Param (S.param_at b.store b.proofs x)
         else Zero in
       Hashtbl.add b.levels l u; u
 
@@ -41,14 +43,14 @@ let rec term b t =
         if k = S.bound then Bound (node 1)
         else if k = S.sort then Sort (level b (node 1))
         else if k = S.const then
-          Const (name b (node 1),List.map (level b) (Array.to_list b.store.lists.(node 2)))
+          Const (name b (node 1),List.map (level b) (Array.to_list (S.list_at b.store b.proofs (node 2))))
         else if k = S.app then let f = term b (node 1) in App (f,term b (node 2))
         else if k = S.lam then let d = term b (node 1) in Lam (d,term b (node 2))
         else if k = S.pi then let d = term b (node 1) in Pi (d,term b (node 2))
         else if k = S.let_ then
           let ty = term b (node 1) in let v = term b (node 2) in Let (ty,v,term b (node 3))
-        else if k = S.nat then Nat b.store.nats.(node 1)
-        else if k = S.str then Str b.store.strs.(node 1)
+        else if k = S.nat then Nat (S.nat_at b.store b.proofs (node 1))
+        else if k = S.str then Str (S.str_at b.store b.proofs (node 1))
         else Proj (name b (node 1),node 2,term b (node 3)) in
       let e = Term.make b.arena n in
       Term.Ids.add b.terms t e; e
@@ -63,7 +65,7 @@ let decl b c =
         | S.Unusable _ -> None
         | Axiom -> Some Axiom
         | Defn { value; rank } -> Some (Definition (rank,term b value))
-        | Thm v -> Some (Theorem (term b v))
+        | Thm p -> Some (Theorem (term b (S.proof b.store b.proofs p)))
         | Opaque v -> Some (Opaque (term b v))
         | Induct k ->
             Some (Inductive { params = k.params; indices = k.indices; ctors = names k.ctors;
@@ -86,7 +88,7 @@ let decl b c =
       Hashtbl.add b.decls c result; result
 
 let create store =
-  let b = { store; arena = Term.arena ~shared:true; terms = Term.Ids.create 1024;
+  let b = { store; proofs = S.arena (); arena = Term.arena ~shared:true; terms = Term.Ids.create 1024;
             levels = Hashtbl.create 64; decls = Hashtbl.create 256;
             env = Env.of_list ~last_id:0 [] } in
   b.env <- { b.env with fallback = Some (fun s ->

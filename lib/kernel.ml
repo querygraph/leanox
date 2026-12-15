@@ -175,7 +175,8 @@ let run_store ~jobs ~fuel (store : Store.t) =
     let keys = Array.init n (fun i ->
       let d = store.decls.(store.order.(i)) in
       let w = match d.kind with
-        | Store.Defn { value; _ } | Thm value | Opaque value -> abs (value - d.ty)
+        | Store.Defn { value; _ } | Opaque value -> abs (value - d.ty)
+        | Thm p -> store.proofs.(p).size
         | _ -> 0 in
       (w lsl bits) lor (n - 1 - i)) in
     Array.sort (fun a b -> Int.compare b a) keys;

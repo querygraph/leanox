@@ -14,7 +14,7 @@ type rule = { ctor : int; fields : int; rhs : int }
 type kind =
   | Axiom
   | Defn of { value : int; rank : int }
-  | Thm of int
+  | Thm of int              (* its proof, by index into [proofs] *)
   | Opaque of int
   | Induct of { params : int; indices : int; ctors : int array; recursive : bool;
                 all : int array; nested : int; reflexive : bool }
@@ -44,8 +44,26 @@ type cases = { recursor : int; arity : int }
    to the terms [args]. *)
 type matcher = { cases_on : int; arity : int; args : int array }
 
+(* A growing run of 32-bit words off the heap. Filling one does not
+   wake the collector, and a store there needs no memory barrier. *)
+type buffer = { mutable data : Ints.t; mutable len : int }
+
+(* A theorem's proof. Proofs are most of an environment and each is
+   read about once, by the check of its theorem, so a loader may leave
+   them in their files: [source] is then the module the proof is read
+   from and [root] its object there, decoded on demand into the arena of
+   the worker that needs it. With [source] negative, [root] is a term of
+   the store. [size] is about how many terms the proof takes. *)
+type proof = { source : int; root : int; size : int }
+
+(* The term ids above a store's terms, handed out in chunks. A worker
+   writes only into chunks it holds and gives them back when its session
+   ends; no other domain reads them meanwhile. *)
+type chunks = { next : int Atomic.t; lock : Mutex.t; mutable free : int list }
+
 type t = {
   nodes : Ints.t;
+  terms : int;                      (* the store's terms; ids from here are chunks *)
   (* By term, the last line on which a constant it mentions is declared.
      Empty when the lines were derived from the mentions themselves, as
      for a store loaded from .olean files, where a cycle fails the load. *)
@@ -62,6 +80,37 @@ type t = {
   cases : cases option array;       (* by constant, see cases_of *)
   matchers : matcher option array;  (* by constant, see matchers_of *)
   known : known;
+  proofs : proof array;
+  chunks : chunks;
+  (* Decode a proof left in its file into an arena; and note that its
+     theorem's check has decoded it, so that the file's pages may go
+     once every proof there has been. *)
+  decode : t -> arena -> proof -> int;
+  checked : proof -> unit;
+}
+
+(* What a worker decodes from the files in one session: proof terms in
+   the chunks it holds, and the levels, level lists, literals and
+   universe names they introduce, numbered after the store's own. All
+   of it is forgotten, and the chunks given back, when the session ends. *)
+and arena = {
+  mutable next : int;               (* the next free id of the current chunk *)
+  mutable stop : int;
+  mutable held : int list;          (* where the chunks held start *)
+  (* By source module and page of its object words, what each object
+     decoded to, + 1: pages are made as the session reads the module. *)
+  mutable pages : Ints.t array array;
+  mutable touched : int list;       (* the modules with pages *)
+  mutable spare : Ints.t list;      (* pages of earlier sessions *)
+  decoded : Int_table.t;            (* by proof, its term *)
+  alevels : buffer;
+  level_ids : Int_table.t;
+  alists : int array Dynarray.t;
+  list_ids : (int list,int) Hashtbl.t;
+  anats : Z.t Dynarray.t;
+  astrs : string Dynarray.t;
+  aparams : string Dynarray.t;
+  param_ids : (string,int) Hashtbl.t;
 }
 
 let bound = 0 and sort = 1 and const = 2 and app = 3 and lam = 4 and pi = 5
@@ -78,9 +127,6 @@ let beyond = 1 lsl 30
 let under m = if m land beyond <> 0 then (m lsr 1) lor beyond lor (beyond lsr 1) else m lsr 1
 let zero = 0 and succ = 1 and max = 2 and imax = 3 and param = 4
 
-(* A growing run of 32-bit words off the heap. Filling one does not
-   wake the collector, and a store there needs no memory barrier. *)
-type buffer = { mutable data : Ints.t; mutable len : int }
 let ( .%() ) = Ints.get and ( .%()<- ) = Ints.set
 let buffer ?(capacity=1024) () = { data = Ints.make (Stdlib.max 16 capacity) 0; len = 0 }
 let room b n = if b.len + n > Ints.length b.data then b.data <- Ints.grow b.data n 0
@@ -94,6 +140,115 @@ let push5 b x y z u v =
   let data = b.data and p = b.len in
   data.%(p) <- x; data.%(p+1) <- y; data.%(p+2) <- z; data.%(p+3) <- u; data.%(p+4) <- v;
   b.len <- p + 5
+
+(* Term ids for workers: a chunk at a time, from those given back or
+   else from one counter. Only the 32-bit id space itself is a limit. *)
+let chunk = 1 lsl 16
+let chunks terms = { next = Atomic.make terms; lock = Mutex.create (); free = [] }
+let claim c =
+  match Mutex.protect c.lock (fun () ->
+    match c.free with x :: rest -> c.free <- rest; Some x | [] -> None) with
+  | Some x -> x
+  | None ->
+      let x = Atomic.fetch_and_add c.next chunk in
+      if x > max_terms - chunk then failwith "Store: the 2^31-1 term ids are exhausted";
+      x
+
+let page_bits = 8
+let no_page = Ints.make 0 0
+(* The pages of a module of [count] pages. *)
+let pages a m count =
+  if m >= Array.length a.pages then begin
+    let b = Array.make (Stdlib.max (m + 1) (2 * Array.length a.pages)) [||] in
+    Array.blit a.pages 0 b 0 (Array.length a.pages); a.pages <- b
+  end;
+  let d = a.pages.(m) in
+  if Array.length d > 0 then d else begin
+    let d = Array.make count no_page in
+    a.pages.(m) <- d; a.touched <- m :: a.touched; d
+  end
+(* A page of zeros. *)
+let page a =
+  match a.spare with
+  | p :: rest -> a.spare <- rest; Ints.fill p 0; p
+  | [] -> Ints.make (1 lsl page_bits) 0
+
+let arena () = {
+  next = 0; stop = 0; held = [];
+  pages = [||]; touched = []; spare = []; decoded = Int_table.create 8;
+  alevels = buffer (); level_ids = Int_table.create 6;
+  alists = Dynarray.create (); list_ids = Hashtbl.create 64;
+  anats = Dynarray.create (); astrs = Dynarray.create ();
+  aparams = Dynarray.create (); param_ids = Hashtbl.create 8 }
+
+(* A fresh term id of the arena. *)
+let alloc s a =
+  if a.next = a.stop then begin
+    let c = claim s.chunks in
+    a.held <- c :: a.held; a.next <- c; a.stop <- c + chunk
+  end;
+  let i = a.next in a.next <- i + 1; i
+
+(* End the arena's session: its chunks go back to the store. *)
+let clear s a =
+  if a.held <> [] then
+    Mutex.protect s.chunks.lock (fun () -> s.chunks.free <- List.rev_append a.held s.chunks.free);
+  a.held <- []; a.next <- 0; a.stop <- 0;
+  List.iter (fun m ->
+    Array.iter (fun p -> if p != no_page then a.spare <- p :: a.spare) a.pages.(m);
+    a.pages.(m) <- [||]) a.touched;
+  a.touched <- []; Int_table.clear a.decoded;
+  a.alevels.len <- 0; Int_table.clear a.level_ids;
+  Dynarray.clear a.alists; Hashtbl.reset a.list_ids;
+  Dynarray.clear a.anats; Dynarray.clear a.astrs;
+  Dynarray.clear a.aparams; Hashtbl.reset a.param_ids
+
+(* The arena's levels, lists, literals and universe names, numbered
+   after the store's. Level 0 and list 0 are the store's. *)
+let arena_level s a k x y =
+  let r = Int_table.find a.level_ids k x y in
+  if r >= 0 then r else begin
+    let i = Array.length s.levels / 3 + a.alevels.len / 3 in
+    push3 a.alevels k x y; Int_table.add a.level_ids k x y i; i
+  end
+let arena_list s a key =
+  match Hashtbl.find_opt a.list_ids key with
+  | Some i -> i
+  | None ->
+      let i = Array.length s.lists + Dynarray.length a.alists in
+      Dynarray.add_last a.alists (Array.of_list key); Hashtbl.add a.list_ids key i; i
+let arena_nat s a n = Dynarray.add_last a.anats n; Array.length s.nats + Dynarray.length a.anats - 1
+let arena_str s a x = Dynarray.add_last a.astrs x; Array.length s.strs + Dynarray.length a.astrs - 1
+let arena_param s a name =
+  match Hashtbl.find_opt a.param_ids name with
+  | Some i -> i
+  | None ->
+      let i = Array.length s.params + Dynarray.length a.aparams in
+      Dynarray.add_last a.aparams name; Hashtbl.add a.param_ids name i; i
+
+(* Reading them: one test, for what is read rarely and remembered. *)
+let[@inline] level_at s a l k =
+  let n = Array.length s.levels in
+  if 3 * l < n then Array.unsafe_get s.levels (3*l+k) else a.alevels.data.%(3*l-n+k)
+let list_at s a i =
+  let n = Array.length s.lists in if i < n then s.lists.(i) else Dynarray.get a.alists (i - n)
+let nat_at s a i = let n = Array.length s.nats in if i < n then s.nats.(i) else Dynarray.get a.anats (i - n)
+let str_at s a i = let n = Array.length s.strs in if i < n then s.strs.(i) else Dynarray.get a.astrs (i - n)
+let param_at s a i =
+  let n = Array.length s.params in if i < n then s.params.(i) else Dynarray.get a.aparams (i - n)
+
+(* A theorem's proof term, decoded into the arena when it is not yet. *)
+let proof s a p =
+  let pr = s.proofs.(p) in
+  if pr.source < 0 then pr.root else begin
+    let r = Int_table.find a.decoded p 0 0 in
+    if r >= 0 then r else begin
+      let r = s.decode s a pr in
+      Int_table.add a.decoded p 0 0 r; r
+    end
+  end
+(* The check of theorem's own proof has decoded it. *)
+let checked s p = let pr = s.proofs.(p) in if pr.source >= 0 then s.checked pr
 
 let operations decls = Array.map (fun d -> Option.map snd (Primitive.binary d.name)) decls
 
@@ -246,7 +401,7 @@ let of_env (env : Env.t) =
         push5 nodes (k lor (if e.poly then 16 else 0) lor (e.loose lsl range_shift)) a b c m;
         push latest (Stdlib.min !late 0x3FFFFFFF);
         Ids.add seen e.id i; i in
-  let scopes = Hashtbl.create 64 in
+  let scopes = Hashtbl.create 64 and proofs = Dynarray.create () in
   let decls = Array.init count (fun i ->
     let d : Env.decl = Iarray.get env.decls i in
     let params = Array.of_list (List.map param_id d.params) in
@@ -258,7 +413,10 @@ let of_env (env : Env.t) =
     let kind = match d.kind with
       | Env.Axiom -> Axiom
       | Definition (rank,v) -> Defn { value = root v; rank }
-      | Theorem v -> Thm (root v)
+      | Theorem v ->
+          let root = root v in
+          Dynarray.add_last proofs { source = -1; root; size = abs (root - ty) };
+          Thm (Dynarray.length proofs - 1)
       | Opaque v -> Opaque (root v)
       | Inductive k ->
           Induct { params = k.params; indices = k.indices; recursive = k.recursive;
@@ -282,12 +440,16 @@ let of_env (env : Env.t) =
           Quot (match d.name with
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind; line = d.line; safety = safe }) in
-  if nodes.len / width > max_terms then failwith "Store: too many terms";
+  let terms = nodes.len / width in
+  if terms > max_terms then failwith "Store: too many terms";
   let nodes =
     let r = Ints.reserve (width * max_terms) in
     Bigarray.Array1.blit (Bigarray.Array1.sub nodes.data 0 nodes.len) (Bigarray.Array1.sub r 0 nodes.len); r in
   let cases = cases_of nodes decls in
-  { nodes; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
+  { nodes; terms; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
     lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
     params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
-    ops = operations decls; cases; matchers = matchers_of nodes decls cases; known = known constant }
+    ops = operations decls; cases; matchers = matchers_of nodes decls cases; known = known constant;
+    proofs = Dynarray.to_array proofs; chunks = chunks terms;
+    decode = (fun _ _ _ -> invalid_arg "Store.decode: every proof is a term");
+    checked = ignore }

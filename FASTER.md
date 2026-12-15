@@ -456,3 +456,55 @@ checks or unfolds the theorem, with the mention checks (`dependencies`:
 line and safety) done there; levels, level lists and literals of proofs
 the same way; (3) a module's mapped parts released once its theorems are
 checked, mapped again for a later unfolding.
+
+**Lazy proofs, built (branch `lazy-proofs`).** Theorem proofs stay in
+their files; `S.Thm p` names a proof (module, root object), decoded by
+the worker that checks, unfolds or masks the theorem into its session's
+arena (term ids from 2^16-id chunks above the store's, levels, lists and
+literals numbered after the store's). The load walks each proof's objects
+for the constants it mentions, per declaration as `dependencies` visits
+terms, so the order and lines are unchanged. Measured, interleaved, 3
+runs each, old = 627a1ce, machine busy (load 6-15):
+
+| | old | new |
+|---|---|---|
+| Init -j 8 peak RSS | 684-690 MB | 627-640 MB |
+| Init -j 8 load / kernel | 0.26-0.30 / 0.65-0.71 s | 0.24-0.25 / 0.76-0.79 s |
+| Init -j 1 peak RSS | 587-627 MB | 455-468 MB |
+| Init -j 1 kernel | 3.79-3.93 s | 4.40-4.54 s |
+| Lean -j 8 peak RSS | 1543-1555 MB | 1215-1221 MB |
+| Lean -j 8 load / kernel | 0.82-0.91 / 1.40-1.46 s | 0.83-0.86 / 1.58-1.64 s |
+| Lean -j 1 peak RSS | 1412-1421 MB | 924-968 MB |
+| Lean -j 1 kernel | 8.23-8.64 s | 9.46-10.63 s |
+
+`tools/ab.sh Init 3` (one domain, load included): cycles min 12.57G ->
+14.17G (+13%), instructions 39.62G -> 43.15G (+9%). Store terms on Init
+7.39M -> 1.60M; the kernel makes the same values (6.69M vs 6.75M) and
+unfoldings. What the kernel time pays for: decoding the proofs (0.42 s
+of the 0.6 s on Init, one domain: ~70 ns an object, the memo a page
+table seeded from the load), now in the kernel instead of the load. The
+load is not faster: the walk (0.37 s of 0.76 s single-domain decode on
+Init) costs what decoding did, since an object is walked again for each
+declaration that reaches it, as terms were visited.
+
+Where the memory is: the load peak is now 380-395 MB on Init (was 573-
+585); at 8 domains the kernel phase adds about 250 MB (worker state,
+arenas, and the pages of modules whose theorems are not all checked yet:
+without giving those back when a module's last theorem is checked, the
+peak is 930 MB). One domain stays near 390 MB through the kernel and
+reaches 455 MB in its last seconds, as the old one rises by 60 MB there.
+
+Found on the way: sharing changes the path the kernel takes. With proof
+terms decoded apart from the module's types (no shared ids),
+`Lean.Grind.CommRing.Mon.mul_k_eq_mul` did not finish (it reduced
+`hugeFuel`, a million steps) in the context of the declarations checked
+before it, though it checked in 0.02 s alone. The decoded proof is
+structurally identical (compared for every proof on a module set); with
+the load's terms shared again (the walk records them and seeds the
+arena's memo) it checks as before. The kernel's heuristics depend on
+cache state; that fragility is the kernel's, not the decoder's.
+
+Next for memory: the per-worker state at 8 domains (vals, spines,
+tables, about 25 MB each); and the pages of a module read again for a
+proof, given back only when its last theorem is checked. For time: the
+walk (constants per declaration without walking shared objects again).

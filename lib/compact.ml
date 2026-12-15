@@ -48,6 +48,7 @@ let map path =
 external unmap : data -> unit = "leanox_unmap" [@@noalloc]
 
 type part = {
+  path : string;
   data : data;
   base : int;
   first : int;
@@ -57,6 +58,13 @@ type part = {
 }
 type image = part list
 let release (img : image) = List.iter (fun p -> unmap p.data) img
+
+(* Keep an image mapped but give back its resident pages, for an owner
+   that reads it again later and seldom: mapped pages that were read
+   count in the resident size until the system needs them. Pages that
+   cannot be given back stay. *)
+external drop_pages : data -> string -> bool = "leanox_drop" [@@noalloc]
+let drop (img : image) = List.iter (fun p -> ignore (drop_pages p.data p.path)) img
 
 let word data offset =
   let x = i64 data offset in
@@ -85,7 +93,7 @@ let part path =
   let first = start+8 in
   if limit < first || limit land 7 <> 0 then fail "misaligned olean data in %s" path;
   let root = word data start in
-  {data;base;first;limit;root;gmp=flags=1}
+  {path;data;base;first;limit;root;gmp=flags=1}
 
 type obj = { region : part; pos : int; tag : int; fields : int; size : int }
 

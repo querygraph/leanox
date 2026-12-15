@@ -1,5 +1,34 @@
 # LeanOx development handoff
 
+## 2026-12-21: lazy proofs built (branch lazy-proofs)
+
+State: branch lazy-proofs off checkpoint/simp-index (627a1ce), one
+commit, not merged; make test, IR oracle, front end pass; Init (66150)
+and Lean (212552) check with 0 errors.
+
+- Theorem proofs are not decoded at load. `S.Thm p` indexes
+  `store.proofs` ({source module; root object; size}); `Store.proof`
+  decodes into the worker's `Store.arena` on first use in a session
+  (check, unfold, `relevant`). One decoder, `Olean_store.Decoder`, a
+  functor over the target (segment, walk, arena).
+- The load walks each proof for its constants (same deps and order as
+  before), stops at objects the module's types already decoded, and
+  records those terms and every Name's constant; the arena's memo pages
+  are seeded from that, so proofs share the module's terms. Without that
+  sharing Mon.mul_k_eq_mul ran into hugeFuel (see FASTER.md).
+- Mapped modules with proofs stay mapped, pages given back after the
+  load walk and once the module's last theorem is checked
+  (`Compact.drop`: macOS remaps MAP_FIXED, since MADV_DONTNEED/FREE do
+  not drop private file pages there; Linux madvise).
+- Session lifetime: `Nbe.reset` calls `Store.clear` (chunks back to the
+  store's free list, tables cleared); wide supports of arena terms are
+  per session (`arena_wides`); `masks` holds only bit masks.
+- Peak RSS: Init -j 8 686 -> 635 MB, -j 1 609 -> 462; Lean -j 8 1550
+  -> 1219, -j 1 1416 -> 949. Kernel +12-16% (decode moved in); load
+  unchanged (the walk costs what decoding did). ab.sh Init: cycles
+  +13%, instructions +9%.
+- Next: a cheaper walk; per-worker state at 8 domains (~25 MB each).
+
 ## 2026-12-20 (later): lazy proofs chosen (user), designed and bounded
 
 The user chose lazy proofs (Gruszka's design) over a compact term layout

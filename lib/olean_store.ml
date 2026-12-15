@@ -26,6 +26,10 @@ type segment = {
   nats : Z.t Dynarray.t;
   strs : string Dynarray.t;
   entries : entry array;
+  proofs : (int * int) array;     (* by theorem of the module: its proof's object and size *)
+  img : image;                    (* mapped while it has proofs *)
+  terms_met : int array;          (* see [walker] *)
+  consts_met : int array;
 }
 
 (* Names are numbered before any term is decoded, so a term refers to a
@@ -60,15 +64,181 @@ let param names s =
         let i = Dynarray.length names.param_names in
         Hashtbl.add names.params s i; Dynarray.add_last names.param_names s; i)
 
+(* A module's objects, read by address. An object's word is its place
+   among the words of all the module's parts: [starts] is where each
+   part's words start. Nothing here changes, so every domain may read
+   it at once. *)
+type objects = { img : image; parts : part array; starts : int array }
+let objects img =
+  let parts = Array.of_list img in
+  let starts = Array.make (Array.length parts + 1) 0 in
+  Array.iteri (fun i p -> starts.(i+1) <- starts.(i) + size p.data / 8 + 1) parts;
+  { img; parts; starts }
+let words o = o.starts.(Array.length o.parts)
+let[@inline] slot o at = Array.unsafe_get o.starts (at lsr 40) + (at land 0xFFFFFFFFFF) lsr 3
+
+(* Where an object is: its part's number above bit 40 and its byte
+   offset there. Every kind of object has its own addresses, so what
+   each decoded to is remembered by address. *)
+let where o p =
+  let parts = o.parts in
+  let k = ref 0 in
+  while
+    if !k = Array.length parts then fail "address outside compacted regions: 0x%x" p;
+    let q = Array.unsafe_get parts !k in
+    let i = p - q.base in
+    i < q.first || i > q.limit - 8
+  do incr k done;
+  let pos = p - parts.(!k).base in
+  if pos land 7 <> 0 then fail "unaligned object address 0x%x" p;
+  (!k lsl 40) lor pos
+
+(* Where decoded objects go. The loader writes a module's types and
+   values into the module's segment, a worker writes a proof into its
+   arena, and the load walks a proof only for the constants it mentions.
+   One decoder reads the objects for all three. *)
+module type TARGET = sig
+  type t
+  (* Only the constants mentioned are wanted: levels, level lists and
+     the values of literals are not read. *)
+  val walk : bool
+  val recall : t -> int -> int            (* what the object [where] is decoded to, + 1, or 0 *)
+  val remember : t -> int -> int -> unit
+  (* In a walk, the term the Expr object [where] decoded to with the
+     rest of its module, or -1. The walk goes no further there: the
+     term's constants are read from the term, and a worker decoding the
+     proof later gives the proof that term, as decoding the proof with
+     the module would have. *)
+  val shared : t -> int -> int
+  val add : t -> int -> int -> int -> int -> int -> int   (* head, operands, support: a new term *)
+  val word : t -> int -> int -> int       (* word k of a term added *)
+  val level_node : t -> int -> int -> int -> int
+  val list_id : t -> int list -> int
+  val constant : t -> objects -> int -> int -> int   (* a Name object, at [where] and its address *)
+  val param : t -> objects -> int -> int            (* a Name object *)
+  val nat : t -> Z.t -> int
+  val str : t -> string -> int
+end
+
+module Decoder (T : TARGET) = struct
+  let const_at o t ptr =
+    let at = where o ptr in
+    let m = T.recall t at in
+    if m > 0 then m - 1 else begin
+      let i = T.constant t o at ptr in
+      T.remember t at (i + 1); i
+    end
+
+  let rec level o t p =
+    if T.walk || p = 1 then 0 else
+    let at = where o p in
+    let m = T.recall t at in
+    if m > 0 then m - 1 else begin
+        let ob = locate o.img p in
+        let child i = level o t (field ob i) in
+        let l = match ob.tag,ob.fields with
+          | 0,0 -> 0
+          | 1,1 -> T.level_node t S.succ (child 0) 0
+          | 2,2 -> let a = child 0 in T.level_node t S.max a (child 1)
+          | 3,2 -> let a = child 0 in T.level_node t S.imax a (child 1)
+          | 4,1 -> T.level_node t S.param (T.param t o (field ob 0)) 0
+          | _ -> fail "invalid level at 0x%x" p in
+        T.remember t at (l + 1); l
+    end
+
+  let level_list o t ptr =
+    if T.walk || ptr = 1 then 0 else
+    let at = where o ptr in
+    let m = T.recall t at in
+    if m > 0 then m - 1 else begin
+      let i = T.list_id t (list o.img (level o t) ptr) in
+      T.remember t at (i + 1); i
+    end
+
+  let rec expr o t p =
+    let img = o.img in
+    let at = where o p in
+    let m = T.recall t at in
+    if m > 0 then m - 1 else
+    let m = if T.walk then T.shared t at else -1 in
+    if m >= 0 then (T.remember t at (m + 1); m)
+    else begin
+      (* The object is read in place: no record is made for it. *)
+      let part = o.parts.(at lsr 40) and pos = at land 0xFFFFFFFFFF in
+      let data = part.data in
+      let tag = u8 data (pos+7) and fields = u8 data (pos+6) in
+      let size = u16 data (pos+4) in
+      if tag <= 243 && (size < 8+8*fields || size > part.limit-pos) then
+        fail "invalid constructor size at 0x%x" p;
+      let[@inline] field i =
+        let c = word data (pos+8+8*i) in
+        if c land 1 = 0 && (c land 7 <> 0 || c >= p) then fail "invalid child 0x%x of 0x%x" c p;
+        c in
+      let[@inline] small i =
+        let c = field i in
+        if c land 1 = 0 || c lsr 1 > 0xffffffff then fail "expected small Nat at 0x%x" p;
+        c lsr 1 in
+      let[@inline] byte off =
+        let i = 8 + 8*fields + off in
+        if i > size-1 then fail "invalid scalar at 0x%x" p;
+        u8 data (pos+i) in
+      let head i = T.word t i 0 and support i = T.word t i 4 in
+      let loose i = head i lsr S.range_shift and poly i = head i land 16 in
+      let add k a b c range flag mask = T.add t (k lor flag lor (range lsl S.range_shift)) a b c mask in
+      let r = match tag,fields with
+        | 0,1 ->
+            let i = small 0 in
+            add S.bound i 0 0 (i+1) 0 (if i >= 30 then S.beyond else 1 lsl i)
+        | 3,1 -> add S.sort (level o t (field 0)) 0 0 0 16 0
+        | 4,2 ->
+            let c = const_at o t (field 0) in
+            let us = level_list o t (field 1) in
+            add S.const c us 0 0 (if us = 0 then 0 else 16) 0
+        | 5,2 ->
+            let f = expr o t (field 0) in
+            let x = expr o t (field 1) in
+            (* The third word of an application is its spine length. *)
+            let len = if head f land 15 = S.app then T.word t f 3 + 1 else 1 in
+            add S.app f x len (max (loose f) (loose x)) (poly f lor poly x) (support f lor support x)
+        | (6|7),3 ->
+            if byte 8 > 3 then fail "invalid binder info";
+            let dom = expr o t (field 1) in
+            let body = expr o t (field 2) in
+            add (if tag = 6 then S.lam else S.pi) dom body 0
+              (max (loose dom) (loose body - 1)) (poly dom lor poly body)
+              (support dom lor S.under (support body))
+        | 8,4 ->
+            if byte 8 > 1 then fail "invalid boolean at 0x%x" p;
+            let ty = expr o t (field 1) in
+            let v = expr o t (field 2) in
+            let body = expr o t (field 3) in
+            add S.let_ ty v body (max (loose v) (max (loose ty) (loose body - 1)))
+              (poly ty lor poly v lor poly body)
+              (support ty lor support v lor S.under (support body))
+        | 9,1 ->
+            let lit = locate img (field 0) in
+            (match lit.tag,lit.fields with
+             | 0,1 -> add S.nat (T.nat t (if T.walk then Z.zero else literal_nat img lit)) 0 0 0 0 0
+             | 1,1 -> add S.str (T.str t (if T.walk then "" else string img (Compact.field lit 0))) 0 0 0 0 0
+             | _ -> fail "invalid literal at 0x%x" p)
+        | 10,2 -> expr o t (field 1)
+        | 11,3 ->
+            let s = const_at o t (field 0) in
+            let x = expr o t (field 2) in
+            add S.proj s (small 1) x (loose x) (poly x) (support x)
+        | _ -> fail "invalid or open Expr %d/%d at 0x%x" tag fields p in
+      T.remember t at (r + 1); r
+    end
+end
+
+(* A module decoded into its segment, with segment-local ids. *)
 type decoder = {
   src : source;
   names : names;
-  parts : part array;
-  memo : Ints.t;                    (* local term id + 1 at each object word of every part *)
-  starts : int array;               (* where each part's words start in memo *)
-  constants : (int,int) Hashtbl.t;  (* Name object -> constant *)
+  o : objects;
+  on : Olean_decode.names;          (* the module's names read so far *)
+  memo : Ints.t;                    (* what each object word decoded to, + 1 *)
   local_params : (string,int) Hashtbl.t;
-  level_at : (int,int) Hashtbl.t;
   level_ids : (int * int * int,int) Hashtbl.t;
   list_ids : (int list,int) Hashtbl.t;
   seg_nodes : S.buffer;
@@ -76,6 +246,7 @@ type decoder = {
   seg_lists : int array Dynarray.t;
   seg_nats : Z.t Dynarray.t;
   seg_strs : string Dynarray.t;
+  seg_proofs : int Dynarray.t;      (* the objects of the module's theorems' proofs *)
 }
 
 (* Memo buffers, reused from module to module: a domain decoding holds
@@ -90,181 +261,159 @@ let take pool n =
 let give pool b = Mutex.protect pool.lock (fun () -> pool.free <- b :: pool.free)
 
 let decoder pool names (src : source) =
-  let parts = Array.of_list src.names.ctx in
-  let starts = Array.make (Array.length parts + 1) 0 in
-  Array.iteri (fun i p -> starts.(i+1) <- starts.(i) + size p.data / 8 + 1) parts;
+  let o = objects src.names.ctx in
+  let parts = o.parts in
   let d = {
-    src; names; parts; starts;
-    memo = take pool starts.(Array.length parts);
-    constants = Hashtbl.create 256; local_params = Hashtbl.create 8;
-    level_at = Hashtbl.create 64; level_ids = Hashtbl.create 64; list_ids = Hashtbl.create 64;
-    (* About one node word for every eight bytes of expressions. *)
-    seg_nodes = S.buffer ~capacity:(Array.fold_left (fun n p -> n + size p.data / 12) 0 parts) ();
+    src; names; o; on = src.names;
+    memo = take pool (words o);
+    local_params = Hashtbl.create 8;
+    level_ids = Hashtbl.create 64; list_ids = Hashtbl.create 64;
+    (* About one node word for every eight bytes of expressions, of
+       which proofs, not decoded here, are most. *)
+    seg_nodes = S.buffer ~capacity:(Array.fold_left (fun n p -> n + size p.data / 48) 0 parts) ();
     seg_levels = S.buffer (); seg_lists = Dynarray.create ();
-    seg_nats = Dynarray.create (); seg_strs = Dynarray.create () } in
+    seg_nats = Dynarray.create (); seg_strs = Dynarray.create (); seg_proofs = Dynarray.create () } in
   (* Level 0 is zero and list 0 is empty in every segment. *)
   S.push3 d.seg_levels S.zero 0 0;
   Hashtbl.add d.level_ids (S.zero,0,0) 0;
   Dynarray.add_last d.seg_lists [||]; Hashtbl.add d.list_ids [] 0;
   d
 
-(* Where an object is: its part's number above bit 40 and its byte
-   offset there. Every kind of object has its own addresses, so one
-   array per part, indexed by offset, remembers what each decoded to. *)
-let where d p =
-  let parts = d.parts in
-  let k = ref 0 in
-  while
-    let q = Array.unsafe_get parts !k in
-    let i = p - q.base in
-    i < q.first || i > q.limit - 8
-  do
-    incr k;
-    if !k = Array.length parts then fail "address outside compacted regions: 0x%x" p
-  done;
-  let pos = p - parts.(!k).base in
-  if pos land 7 <> 0 then fail "unaligned object address 0x%x" p;
-  (!k lsl 40) lor pos
+module Into_segment = struct
+  type t = decoder
+  let walk = false
+  let[@inline] recall d at = Ints.get d.memo (slot d.o at)
+  let[@inline] remember d at v = Ints.set d.memo (slot d.o at) v
+  let shared _ _ = -1
+  let add d h a b c mask = let i = d.seg_nodes.len / S.width in S.push5 d.seg_nodes h a b c mask; i
+  let[@inline] word d i k = d.seg_nodes.data.S.%(S.width*i+k)
+  let level_node d k a b =
+    match Hashtbl.find_opt d.level_ids (k,a,b) with
+    | Some i -> i
+    | None ->
+        let i = d.seg_levels.len / 3 in
+        S.push3 d.seg_levels k a b;
+        Hashtbl.add d.level_ids (k,a,b) i; i
+  let list_id d key =
+    match Hashtbl.find_opt d.list_ids key with
+    | Some i -> i
+    | None ->
+        let i = Dynarray.length d.seg_lists in
+        Dynarray.add_last d.seg_lists (Array.of_list key); Hashtbl.add d.list_ids key i; i
+  let constant d _ _ ptr = constant d.names (name d.on ptr)
+  let param_named d s =
+    match Hashtbl.find_opt d.local_params s with
+    | Some i -> i
+    | None -> let i = param d.names s in Hashtbl.add d.local_params s i; i
+  let param d _ ptr = param_named d (name d.on ptr)
+  let nat d n = Dynarray.add_last d.seg_nats n; Dynarray.length d.seg_nats - 1
+  let str d x = Dynarray.add_last d.seg_strs x; Dynarray.length d.seg_strs - 1
+end
+module Segment = Decoder (Into_segment)
 
-let[@inline] recall d at = Ints.get d.memo (Array.unsafe_get d.starts (at lsr 40) + (at land 0xFFFFFFFFFF) lsr 3)
-let[@inline] remember d at v = Ints.set d.memo (Array.unsafe_get d.starts (at lsr 40) + (at land 0xFFFFFFFFFF) lsr 3) v
+(* A proof walked at load for what it mentions: an object is visited
+   once per declaration, as the declaration's terms are by
+   [dependencies]. *)
+type walker = {
+  wd : decoder;
+  stamp : Ints.t;                   (* by object word, the serial of the last declaration that met it *)
+  (* What objects of the proofs were resolved to at load, by word: the
+     segment term of an Expr decoded with the module, the constant of a
+     Name. Each a word above bit 32 and the value. *)
+  terms_met : int Dynarray.t;
+  consts_met : int Dynarray.t;
+  met : Bytes.t;                    (* by word, whether it is in one of them *)
+  mutable visit : int -> unit;      (* a term's constants, see [dependencies] *)
+  mutable serial : int;
+  mutable count : int;              (* terms the proof would take *)
+  mutable mention : int -> unit;
+  mutable literal : string -> unit;
+}
 
-let const_at d ptr =
-  let at = where d ptr in
-  let m = recall d at in
-  if m > 0 then m - 1 else begin
-    let i = constant d.names (name d.src.names ptr) in
-    remember d at (i + 1); i
+module Walk = Decoder (struct
+  type t = walker
+  let walk = true
+  let[@inline] recall w at = if Ints.get w.stamp (slot w.wd.o at) = w.serial then 1 else 0
+  let[@inline] remember w at _ = Ints.set w.stamp (slot w.wd.o at) w.serial
+  let shared w at =
+    let m = Ints.get w.wd.memo (slot w.wd.o at) - 1 in
+    if m >= 0 then begin
+      let i = slot w.wd.o at in
+      if Bytes.unsafe_get w.met i = '\000' then begin
+        Bytes.unsafe_set w.met i '\001'; Dynarray.add_last w.terms_met ((i lsl 32) lor m)
+      end;
+      w.visit m
+    end;
+    m
+  let add w _ _ _ _ _ = w.count <- w.count + 1; 0
+  let word _ _ _ = 0
+  let level_node _ _ _ _ = 0
+  let list_id _ _ = 0
+  let constant w _ at ptr =
+    let i = slot w.wd.o at in
+    (* The memo keeps what a Name resolved to, here as in the segment. *)
+    let m = Ints.get w.wd.memo i in
+    let c = if m > 0 then m - 1 else begin
+      let c = constant w.wd.names (name w.wd.on ptr) in Ints.set w.wd.memo i (c + 1); c
+    end in
+    if Bytes.unsafe_get w.met i = '\000' then begin
+      Bytes.unsafe_set w.met i '\001'; Dynarray.add_last w.consts_met ((i lsl 32) lor c)
+    end;
+    w.mention c; c
+  let param _ _ _ = 0
+  let nat w _ = w.literal "Nat"; 0
+  let str w _ = w.literal "String"; w.literal "Char.ofNat"; w.literal "String.ofList"; 0
+end)
+
+(* A proof decoded by a worker into its arena. What the load resolved
+   is read from what no one changes after it: by word, the constants
+   proofs mention and the terms they share with the module ([known],
+   each a word above bit 32 and the value + 1, in order), which start
+   each page of the arena's memo; and the universe names. *)
+type into = { store : S.t; arena : S.arena; o : objects; pages : Ints.t array; known : int array;
+              params : (string,int) Hashtbl.t }
+
+(* The arena's page of a module's memo, made if need be. *)
+let page t w =
+  let i = w lsr S.page_bits in
+  let p = Array.unsafe_get t.pages i in
+  if p != S.no_page then p else begin
+    let p = S.page t.arena in
+    let lo = i lsl S.page_bits in
+    let hi = lo + (1 lsl S.page_bits) in
+    let k = t.known in
+    (* the first entry at or after lo *)
+    let rec first a b = if a >= b then a else
+      let m = (a + b) / 2 in if k.(m) lsr 32 < lo then first (m + 1) b else first a m in
+    let j = ref (first 0 (Array.length k)) in
+    while !j < Array.length k && k.(!j) lsr 32 < hi do
+      Ints.set p ((k.(!j) lsr 32) - lo) (k.(!j) land 0xFFFFFFFF); incr j
+    done;
+    t.pages.(i) <- p; p
   end
 
-let param_of d s =
-  match Hashtbl.find_opt d.local_params s with
-  | Some i -> i
-  | None -> let i = param d.names s in Hashtbl.add d.local_params s i; i
-
-let level_node d k a b =
-  match Hashtbl.find_opt d.level_ids (k,a,b) with
-  | Some i -> i
-  | None ->
-      let i = d.seg_levels.len / 3 in
-      S.push3 d.seg_levels k a b;
-      Hashtbl.add d.level_ids (k,a,b) i; i
-
-let rec level d p =
-  if p = 1 then 0 else
-  let at = where d p in
-  let m = recall d at in
-  if m > 0 then m - 1 else begin
-      let o = locate d.src.names.ctx p in
-      let child i = level d (field o i) in
-      let l = match o.tag,o.fields with
-        | 0,0 -> 0
-        | 1,1 -> level_node d S.succ (child 0) 0
-        | 2,2 -> let a = child 0 in level_node d S.max a (child 1)
-        | 3,2 -> let a = child 0 in level_node d S.imax a (child 1)
-        | 4,1 -> level_node d S.param (param_of d (name d.src.names (field o 0))) 0
-        | _ -> fail "invalid level at 0x%x" p in
-      remember d at (l + 1); l
-  end
-
-let level_list d ptr =
-  if ptr = 1 then 0 else
-  let at = where d ptr in
-  let m = recall d at in
-  if m > 0 then m - 1 else begin
-    let key = list d.src.names.ctx (level d) ptr in
-    let i = match Hashtbl.find_opt d.list_ids key with
-      | Some i -> i
-      | None ->
-          let i = Dynarray.length d.seg_lists in
-          Dynarray.add_last d.seg_lists (Array.of_list key); Hashtbl.add d.list_ids key i; i in
-    remember d at (i + 1); i
-  end
-
-let part_index d (region : part) =
-  let rec go i = if d.parts.(i) == region then i else go (i+1) in
-  go 0
-
-let rec expr d p =
-  let img = d.src.names.ctx in
-  let at = where d p in
-  let m = recall d at in
-  if m > 0 then m - 1
-  else begin
-    (* The object is read in place: no record is made for it. *)
-    let part = d.parts.(at lsr 40) and pos = at land 0xFFFFFFFFFF in
-    let data = part.data in
-    let tag = u8 data (pos+7) and fields = u8 data (pos+6) in
-    let size = u16 data (pos+4) in
-    if tag <= 243 && (size < 8+8*fields || size > part.limit-pos) then
-      fail "invalid constructor size at 0x%x" p;
-    let[@inline] field i =
-      let c = word data (pos+8+8*i) in
-      if c land 1 = 0 && (c land 7 <> 0 || c >= p) then fail "invalid child 0x%x of 0x%x" c p;
-      c in
-    let[@inline] small i =
-      let c = field i in
-      if c land 1 = 0 || c lsr 1 > 0xffffffff then fail "expected small Nat at 0x%x" p;
-      c lsr 1 in
-    let[@inline] byte off =
-      let i = 8 + 8*fields + off in
-      if i > size-1 then fail "invalid scalar at 0x%x" p;
-      u8 data (pos+i) in
-    let nodes = d.seg_nodes in
-    let head i = nodes.data.S.%(S.width*i) and support i = nodes.data.S.%(S.width*i+4) in
-    let loose i = head i lsr S.range_shift and poly i = head i land 16 in
-    let add k a b c range flag mask =
-      let i = nodes.len / S.width in
-      S.push5 nodes (k lor flag lor (range lsl S.range_shift)) a b c mask; i in
-    let r = match tag,fields with
-      | 0,1 ->
-          let i = small 0 in
-          add S.bound i 0 0 (i+1) 0 (if i >= 30 then S.beyond else 1 lsl i)
-      | 3,1 -> add S.sort (level d (field 0)) 0 0 0 16 0
-      | 4,2 ->
-          let c = const_at d (field 0) in
-          let us = level_list d (field 1) in
-          add S.const c us 0 0 (if us = 0 then 0 else 16) 0
-      | 5,2 ->
-          let f = expr d (field 0) in
-          let x = expr d (field 1) in
-          (* The third word of an application is its spine length. *)
-          let fp = S.width * f in
-          let len = if nodes.data.S.%(fp) land 15 = S.app then nodes.data.S.%(fp+3) + 1 else 1 in
-          add S.app f x len (max (loose f) (loose x)) (poly f lor poly x) (support f lor support x)
-      | (6|7),3 ->
-          if byte 8 > 3 then fail "invalid binder info";
-          let dom = expr d (field 1) in
-          let body = expr d (field 2) in
-          add (if tag = 6 then S.lam else S.pi) dom body 0
-            (max (loose dom) (loose body - 1)) (poly dom lor poly body)
-            (support dom lor S.under (support body))
-      | 8,4 ->
-          if byte 8 > 1 then fail "invalid boolean at 0x%x" p;
-          let ty = expr d (field 1) in
-          let v = expr d (field 2) in
-          let body = expr d (field 3) in
-          add S.let_ ty v body (max (loose v) (max (loose ty) (loose body - 1)))
-            (poly ty lor poly v lor poly body)
-            (support ty lor support v lor S.under (support body))
-      | 9,1 ->
-          let lit = locate img (field 0) in
-          (match lit.tag,lit.fields with
-           | 0,1 ->
-               Dynarray.add_last d.seg_nats (literal_nat img lit);
-               add S.nat (Dynarray.length d.seg_nats - 1) 0 0 0 0 0
-           | 1,1 ->
-               Dynarray.add_last d.seg_strs (string img (Compact.field lit 0));
-               add S.str (Dynarray.length d.seg_strs - 1) 0 0 0 0 0
-           | _ -> fail "invalid literal at 0x%x" p)
-      | 10,2 -> expr d (field 1)
-      | 11,3 ->
-          let s = const_at d (field 0) in
-          let x = expr d (field 2) in
-          add S.proj s (small 1) x (loose x) (poly x) (support x)
-      | _ -> fail "invalid or open Expr %d/%d at 0x%x" tag fields p in
-    remember d at (r + 1); r
-  end
+module Proof = Decoder (struct
+  type t = into
+  let walk = false
+  let[@inline] recall t at = let w = slot t.o at in Ints.get (page t w) (w land (1 lsl S.page_bits - 1))
+  let[@inline] remember t at v = let w = slot t.o at in Ints.set (page t w) (w land (1 lsl S.page_bits - 1)) v
+  let shared _ _ = -1
+  let add t h a b c mask =
+    let i = S.alloc t.store t.arena in
+    let nodes = t.store.nodes and p = S.width * i in
+    Ints.set nodes p h; Ints.set nodes (p+1) a; Ints.set nodes (p+2) b; Ints.set nodes (p+3) c;
+    Ints.set nodes (p+4) mask; i
+  let[@inline] word t i k = Ints.get t.store.nodes (S.width*i+k)
+  let level_node t k a b = S.arena_level t.store t.arena k a b
+  let list_id t key = S.arena_list t.store t.arena key
+  (* Every constant a proof mentions was met by the walk. *)
+  let constant _ _ _ _ = fail "a constant in a proof that its load did not see"
+  let param t o ptr =
+    let s = name { ctx = o.img; table = Term.Ids.create 4; on_name = (fun _ _ -> ()) } ptr in
+    match Hashtbl.find_opt t.params s with Some i -> i | None -> S.arena_param t.store t.arena s
+  let nat t n = S.arena_nat t.store t.arena n
+  let str t x = S.arena_str t.store t.arena x
+end)
 
 let entry d owner (key,ptr,internal) =
   let s = d.src.names in
@@ -272,15 +421,15 @@ let entry d owner (key,ptr,internal) =
   let id = constant d.names key in
   begin
     let v = h.value in
-    let consts ptr = Array.of_list (list s.ctx (const_at d) ptr) in
+    let consts ptr = Array.of_list (list s.ctx (Segment.const_at d.o d) ptr) in
     let cv = ctor s.ctx (field v 0) 3 in
     let own = name s (field cv 0) in
     if own <> key || own = "" then fail "invalid constant key %s for %s" key own;
     let params = list s.ctx (name s) (field cv 1) in
     if List.length params <> List.length (List.sort_uniq String.compare params) then
       fail "duplicate universe parameter";
-    let params = Array.of_list (List.map (param_of d) params) in
-    let root p = expr d p in
+    let params = Array.of_list (List.map (Into_segment.param_named d) params) in
+    let root p = Segment.expr d.o d p in
     let ty = root (field cv 2) in
     let nat = small v in
     let kind,all = match h.tag with
@@ -288,7 +437,10 @@ let entry d owner (key,ptr,internal) =
       | 1 ->
           let value = root (field v 1) in
           S.Defn { value; rank = hints s.ctx (field v 2) },consts (field v 3)
-      | 2 -> S.Thm (root (field v 1)),consts (field v 2)
+      | 2 ->
+          (* The proof stays in the file: see [dependencies]. *)
+          Dynarray.add_last d.seg_proofs (field v 1);
+          S.Thm (Dynarray.length d.seg_proofs - 1),consts (field v 2)
       | 3 -> S.Opaque (root (field v 1)),consts (field v 2)
       | 4 ->
           let q = byte v 0 in
@@ -302,11 +454,11 @@ let entry d owner (key,ptr,internal) =
                      ctors = consts (field v 4); nested = nat 5; recursive = bool v 0;
                      reflexive = bool v 2 },[||]
       | 6 ->
-          S.Ctor { parent = const_at d (field v 1); index = nat 2; params = nat 3; fields = nat 4 },[||]
+          S.Ctor { parent = Segment.const_at d.o d (field v 1); index = nat 2; params = nat 3; fields = nat 4 },[||]
       | 7 ->
           let rule ptr =
             let o = ctor s.ctx ptr 3 in
-            { S.ctor = const_at d (field o 0); fields = small o 1; rhs = root (field o 2) } in
+            { S.ctor = Segment.const_at d.o d (field o 0); fields = small o 1; rhs = root (field o 2) } in
           let params = nat 2 and motives = nat 4 and minors = nat 5 in
           S.Rec { params; indices = nat 3; motives; minors; prefix = params + motives + minors;
                   k = bool v 0; rules = Array.of_list (list s.ctx rule (field v 6));
@@ -322,7 +474,11 @@ let entry d owner (key,ptr,internal) =
 let mentions : (Ints.t ref * int ref) Domain.DLS.key =
   (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () -> ref (Ints.make 4096 0),ref 0)
 
-let dependencies d stamp mentioned literal serial (e : entry) =
+(* A theorem's proof is walked in its objects, in the order its terms
+   would be visited, so the constants found and their order are the
+   same as if it were decoded. Returns, for a theorem, how many terms
+   its proof would add, else -1. *)
+let dependencies d stamp walker mentioned literal serial (e : entry) =
   let nodes = d.seg_nodes.data and found = Dynarray.create () in
   (* A constant is found once per declaration: mentioned.(c) holds the
      serial of the last declaration that found it. *)
@@ -345,11 +501,16 @@ let dependencies d stamp mentioned literal serial (e : entry) =
       else if k = S.str then (known "String"; known "Char.ofNat"; known "String.ofList")
     end in
   visit e.ty;
-  (match e.kind with
-   | S.Defn { value; _ } | Thm value | Opaque value -> visit value
-   | Rec r -> Array.iter (fun (rule : S.rule) -> visit rule.rhs) r.rules
-   | _ -> ());
-  e.deps <- Dynarray.to_array found
+  let size = match e.kind with
+   | S.Defn { value; _ } | Opaque value -> visit value; -1
+   | Thm j ->
+       walker.serial <- serial; walker.count <- 0; walker.mention <- add; walker.literal <- known;
+       walker.visit <- visit;
+       ignore (Walk.expr d.o walker (Dynarray.get d.seg_proofs j)); walker.count
+   | Rec r -> Array.iter (fun (rule : S.rule) -> visit rule.rhs) r.rules; -1
+   | _ -> -1 in
+  e.deps <- Dynarray.to_array found;
+  size
 
 let decode pool names owner (src : source) =
   at src.path (fun () ->
@@ -365,13 +526,26 @@ let decode pool names owner (src : source) =
     let literal s = match Hashtbl.find_opt ids s with
       | Some i -> i
       | None -> let i = constant d.names s in Hashtbl.add ids s i; i in
-    Array.iteri (fun i e -> dependencies d stamp mentioned literal (first + i + 1) e) entries;
+    let proofs = Dynarray.length d.seg_proofs in
+    let walker = { wd = d; stamp = (if proofs > 0 then take pool (words d.o) else d.memo);
+                   terms_met = Dynarray.create (); consts_met = Dynarray.create ();
+                   met = Bytes.make (if proofs > 0 then words d.o else 0) '\000';
+                   visit = ignore; serial = 0; count = 0; mention = ignore; literal = ignore } in
+    let sizes = Array.make proofs 0 in
+    Array.iteri (fun i e ->
+      let size = dependencies d stamp walker mentioned literal (first + i + 1) e in
+      match e.kind with S.Thm j -> sizes.(j) <- size | _ -> ()) entries;
     give pool d.memo;
-    (* Decoded terms keep nothing of the files: this module's parts are
-       read by no one else, so they are given back now. *)
-    release src.names.ctx;
+    if proofs > 0 then give pool walker.stamp;
+    (* Decoded terms keep nothing of the files. A module's parts are read
+       by no one else: those with no proof are given back now, and the
+       pages of the others, which workers read again for the proofs. *)
+    if proofs = 0 then release src.names.ctx else drop src.names.ctx;
     { nodes = d.seg_nodes; levels = d.seg_levels; lists = d.seg_lists; nats = d.seg_nats;
-      strs = d.seg_strs; entries })
+      strs = d.seg_strs; entries;
+      proofs = Array.init proofs (fun j -> Dynarray.get d.seg_proofs j,sizes.(j));
+      img = src.names.ctx; terms_met = Dynarray.to_array walker.terms_met;
+      consts_met = Dynarray.to_array walker.consts_met })
 
 (* Structural equality of two terms of the assembled store. *)
 let same (nodes : Ints.t) levels lists nats strs x y =
@@ -436,7 +610,8 @@ let load ~jobs ?(includes=[]) path =
   and level_base = bases (fun s -> s.levels.len / 3)
   and list_base = bases (fun s -> Dynarray.length s.lists)
   and nat_base = bases (fun s -> Dynarray.length s.nats)
-  and str_base = bases (fun s -> Dynarray.length s.strs) in
+  and str_base = bases (fun s -> Dynarray.length s.strs)
+  and proof_base = bases (fun s -> Array.length s.proofs) in
   if node_base.(count) > S.max_terms then fail "more than %d terms" S.max_terms;
   let nodes = Ints.reserve (S.width * S.max_terms) in
   let levels = Array.make (3 * level_base.(count)) 0 in
@@ -484,7 +659,7 @@ let load ~jobs ?(includes=[]) path =
     let tb = node_base.(e.owner) in
     let kind = match e.kind with
       | S.Defn { value; rank } -> S.Defn { value = tb + value; rank }
-      | Thm v -> Thm (tb + v)
+      | Thm j -> Thm (proof_base.(e.owner) + j)
       | Opaque v -> Opaque (tb + v)
       | Rec r -> Rec { r with rules = Array.map (fun (x : S.rule) -> { x with rhs = tb + x.rhs }) r.rules }
       | k -> k in
@@ -619,8 +794,38 @@ let load ~jobs ?(includes=[]) path =
         let safety = match e.safety with Safe -> S.safe | Partial -> S.partial | Unsafe -> S.unsafe in
         { S.name = name_of i; params = e.params; scope; ty = e.ty; kind; line = lines.(i); safety }
     | None -> { S.name = name_of i; params = [||]; scope = 0; ty = 0; kind = Unusable "unknown constant"; line = max_int; safety = S.safe }) in
+  (* The proofs stay in their files, read again by the workers that
+     check or unfold their theorems. A module's pages are given back
+     once the check of every theorem it declares has decoded its proof;
+     a module none of whose proofs was chosen is given back now. *)
+  let proofs = Array.make proof_base.(count) { S.source = 0; root = 0; size = 0 } in
+  Iarray.iteri (fun m s -> Array.iteri (fun j (root,size) ->
+    proofs.(proof_base.(m) + j) <- { S.source = m; root; size }) s.proofs) segments;
+  let left = Array.make count 0 in
+  Array.iter (fun (d : S.decl) -> match d.kind with
+    | S.Thm p -> left.(proofs.(p).source) <- left.(proofs.(p).source) + 1
+    | _ -> ()) decls;
+  let images = Array.init count (fun m ->
+    let s = Iarray.get segments m in
+    if Array.length s.proofs > 0 && left.(m) = 0 then (release s.img; objects [])
+    else objects s.img) in
+  let left = Array.map Atomic.make left in
+  let known = Parallel.init ~jobs ~grain:1 count (fun m ->
+    let s = Iarray.get segments m in
+    let base = node_base.(m) in
+    let k = Array.append (Array.map (fun x -> x + 1) s.consts_met)
+        (Array.map (fun x -> (x land lnot 0xFFFFFFFF) lor (base + (x land 0xFFFFFFFF) + 1)) s.terms_met) in
+    Array.sort Int.compare k; k) in
+  let decode store arena (pr : S.proof) =
+    let o = images.(pr.source) in
+    let pages = S.pages arena pr.source (words o lsr S.page_bits + 1) in
+    Proof.expr o { store; arena; o; pages; known = Iarray.get known pr.source; params = names.params } pr.root in
+  let checked (pr : S.proof) =
+    if Atomic.fetch_and_add left.(pr.source) (-1) = 1 then drop images.(pr.source).img in
   phase "decls";
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
   let cases = S.cases_of nodes decls in
-  { S.nodes; latest = Ints.make 0 0; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
-    order = Dynarray.to_array order; ids; ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases; known = S.known constant }
+  let terms = node_base.(count) in
+  { S.nodes; terms; latest = Ints.make 0 0; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
+    order = Dynarray.to_array order; ids; ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases;
+    known = S.known constant; proofs; chunks = S.chunks terms; decode; checked }

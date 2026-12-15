@@ -196,7 +196,9 @@ let main () =
       if Sys.getenv_opt "LEANOX_STATS" <> None then begin
         let g = Gc.quick_stat () in
         Printf.eprintf "  minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
-          g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6)
+          g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6);
+        Printf.eprintf "  store terms %d, arena term ids claimed %d\n"
+          store.terms (Atomic.get store.chunks.next - store.terms)
         ;Kernel.report_counts ()
       end;
       if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected

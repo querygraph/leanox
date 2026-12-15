@@ -92,7 +92,9 @@ type worker = {
   seen_ty : Memo_cache.t;       (* and the type found there *)
   session : int;                (* values held before a new session starts *)
   masks : Int_table.t;          (* by constant and argument count, for every session *)
-  wides : Int_table.t;          (* wide supports by term, two halves, for every session *)
+  wides : Int_table.t;          (* wide supports by store term, two halves, for every session *)
+  arena : S.arena;              (* the proofs decoded in this session, see Store.proof *)
+  arena_wides : Int_table.t;    (* wide supports of the arena's terms, for this session *)
   mutable stack : Ints.t;       (* argument spines being applied *)
   mutable limit : int;
   mutable mode : int;           (* the safety of the declaration being checked *)
@@ -137,6 +139,7 @@ let create ?(crowded=false) store = {
   session = (if crowded then 1 lsl 16 else 1 lsl 17);
   seen_in = Memo_cache.create 13; seen_ty = Memo_cache.create 13; equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
   masks = Int_table.create 10; wides = Int_table.create 8; collapsed = Int_table.create 8;
+  arena = S.arena (); arena_wides = Int_table.create 4;
   stack = Ints.make 1024 0;
   limit = 0; mode = S.safe; scope = 0; params = [||];
 }
@@ -147,7 +150,8 @@ let reset w =
   Ints.set w.regs 30 0;   (* the placeholder value, made again on demand *)
   set_nvals w (0); set_nspine w (0); set_nslots w (0); set_nenvs w (1); w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
   List.iter Int_table.clear
-    [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed; w.closed];
+    [w.lvl_ids; w.list_ids; w.sub_ids; w.level_eqs; w.canon; w.equal; w.collapsed; w.closed; w.arena_wides];
+  S.clear w.store w.arena;
   Memo_cache.clear w.level_memo;
   Memo_cache.clear w.evals; Memo_cache.clear w.infers; Memo_cache.clear w.trims;
   Memo_cache.clear w.seen_in; Memo_cache.clear w.seen_ty;
@@ -262,8 +266,8 @@ let rec sub_level w l sub =
   let lp = Memo_cache.slot w.level_memo l sub 0 in
   let m = Memo_cache.find_at w.level_memo lp l sub 0 in
   if m >= 0 then m else begin
-    let levels = w.store.levels in
-    let k = levels.(3*l) and a = levels.(3*l+1) and b = levels.(3*l+2) in
+    let level = S.level_at w.store w.arena l in
+    let k = level 0 and a = level 1 and b = level 2 in
     let r =
       if k = S.succ then lsucc w (sub_level w a sub)
       else if k = S.max then let x = sub_level w a sub in lmax w x (sub_level w b sub)
@@ -272,7 +276,7 @@ let rec sub_level w l sub =
       else begin
         let params = w.store.decls.(w.subs.(2*sub)).params in
         let rec nth i l =
-          if i = Array.length params then fail "undeclared universe %s" w.store.params.(a)
+          if i = Array.length params then fail "undeclared universe %s" (S.param_at w.store w.arena a)
           else if params.(i) = a then w.lists.(2*l) else nth (i+1) w.lists.(2*l+1) in
         nth 0 w.subs.(2*sub+1)
       end in
@@ -284,7 +288,7 @@ let sub_list w list sub =
   let lp = Memo_cache.slot w.level_memo list sub 1 in
   let m = Memo_cache.find_at w.level_memo lp list sub 1 in
   if m >= 0 then m else begin
-    let xs = w.store.lists.(list) in
+    let xs = S.list_at w.store w.arena list in
     let r = ref 0 in
     for i = Array.length xs - 1 downto 0 do r := cons w (sub_level w xs.(i) sub) !r done;
     Memo_cache.add_at w.level_memo lp list sub 1 !r; !r
@@ -641,8 +645,10 @@ let wide_beyond = 1 lsl 60
 let rec wide_support w t =
   let m = Ints.get w.nodes (5*t+4) in
   if m land S.beyond = 0 then m else begin
-    let lo = Int_table.find w.wides t 0 0 in
-    if lo >= 0 then lo lor (Int_table.find w.wides t 1 0 lsl 30) else begin
+    (* An arena term's id is another term's in the next session. *)
+    let wides = if t < w.store.terms then w.wides else w.arena_wides in
+    let lo = Int_table.find wides t 0 0 in
+    if lo >= 0 then lo lor (Int_table.find wides t 1 0 lsl 30) else begin
       let node k = Ints.get w.nodes (5*t+k) in
       let k = node 0 land 15 in
       let under x =
@@ -656,8 +662,8 @@ let rec wide_support w t =
           wide_support w (node 1) lor wide_support w (node 2) lor under (wide_support w (node 3))
         else if k = S.proj then wide_support w (node 3)
         else 0 in
-      Int_table.add w.wides t 0 0 (r land ((1 lsl 30) - 1));
-      Int_table.add w.wides t 1 0 (r lsr 30);
+      Int_table.add wides t 0 0 (r land ((1 lsl 30) - 1));
+      Int_table.add wides t 1 0 (r lsr 30);
       r
     end
   end
@@ -790,6 +796,9 @@ let attempt w steps f =
 
 let[@inline] node w t k = Ints.get w.nodes (5*t+k)
 
+(* A theorem's proof, decoded into the session's arena if need be. *)
+let proof w p = S.proof w.store w.arena p
+
 (* A projection of a constructor application is its field, or -1. *)
 let field w s i v =
   if tag w v <> vapp then -1 else
@@ -890,8 +899,8 @@ and eval_node w t h k env sub =
   else if k = S.pi then closure w vpi t (trim w env t) sub
   else if k = S.const then mk_const w (node w t 1) (sub_list w (node w t 2) sub)
   else if k = S.sort then mk_sort w (sub_level w (node w t 1) sub)
-  else if k = S.nat then of_z w w.store.nats.(node w t 1)
-  else if k = S.str then of_string w w.store.strs.(node w t 1)
+  else if k = S.nat then of_z w (S.nat_at w.store w.arena (node w t 1))
+  else if k = S.str then of_string w (S.str_at w.store w.arena (node w t 1))
   else begin
     count w eval_misses;
     if k = S.app then begin
@@ -1208,11 +1217,9 @@ and unfold w v =
   let h = head w v in
   if tag w h <> vconst then -1 else
   let n = va w h in
-  let body = match w.store.decls.(n).kind with
-    | S.Defn d -> d.value
-    | S.Thm value -> value
-    | _ -> -1 in
-  if body < 0 then -1 else begin
+  let kind = w.store.decls.(n).kind in
+  match kind with
+  | S.Defn _ | S.Thm _ -> begin
     let m = Ints.get w.vals (val_width*v+unfold_memo) in
     if m >= 0 then m else begin
       tick w; count w unfoldings;
@@ -1220,12 +1227,14 @@ and unfold w v =
         | Some c -> cases w v c
         | None -> match w.store.matchers.(n) with Some m -> matcher w v n m | None -> -1 in
       let r = if r >= 0 then r else begin
+        let body = match kind with S.Defn d -> d.value | S.Thm p -> proof w p | _ -> assert false in
         let f = eval w body 0 (sub_of w n (vb w h)) in
         if tag w v = vapp then apply_spine w f v else f
       end in
       Ints.set w.vals (val_width*v+unfold_memo) r; r
     end
   end
+  | _ -> -1
 
 and ensure_pi w ty =
   let p = whnf w ty in
@@ -1462,7 +1471,7 @@ and surely_data w v =
           node w !f 0 land 15 = S.const && node w !f 1 >= 0 && begin
             let s = strip_pis w w.store.decls.(node w !f 1).ty !n in
             s >= 0 && node w s 0 land 15 = S.sort
-            && (let l = node w s 1 in l <> 0 && w.store.levels.(3*l) = S.succ)
+            && (let l = node w s 1 in l <> 0 && S.level_at w.store w.arena l 0 = S.succ)
           end
         end
       end
@@ -1520,7 +1529,7 @@ and relevant w c n =
     let d = w.store.decls.(c) in
     let value = match d.kind with
       | S.Defn { value; _ } when w.store.ops.(c) = None -> value
-      | S.Thm value -> value
+      | S.Thm p -> proof w p
       | _ -> -1 in
     if value >= 0 then begin
       let body = ref value and taken = ref 0 in
@@ -1714,7 +1723,7 @@ let rec infer w t env =
         if d.line >= w.limit then fail "forward or recursive reference to %s" d.name;
         if d.safety > w.mode then
           fail "%s is %s and may not be used here" d.name (if d.safety = S.unsafe then "unsafe" else "partial");
-        let us = w.store.lists.(node w t 2) in
+        let us = S.list_at w.store w.arena (node w t 2) in
         Array.iter (validate w) us;
         if Array.length us <> Array.length d.params then fail "wrong universe arity for %s" d.name;
         const_type w n (sub_list w (node w t 2) 0)
@@ -1745,8 +1754,8 @@ let rec infer w t env =
       end else begin
         let n,what = if k = S.nat then w.store.known.nat,"Nat" else w.store.known.string,"String" in
         if n < 0 || w.store.decls.(n).line >= w.limit then fail "%s is not declared" what;
-        if k = S.nat then ignore (Natural.bounded w.store.nats.(node w t 1))
-        else if not (String.is_valid_utf_8 w.store.strs.(node w t 1)) then
+        if k = S.nat then ignore (Natural.bounded (S.nat_at w.store w.arena (node w t 1)))
+        else if not (String.is_valid_utf_8 (S.str_at w.store w.arena (node w t 1))) then
           fail "invalid UTF-8 in string literal";
         mk_const w n 0
       end in
@@ -1827,14 +1836,14 @@ and check_chain w t tenv sub env i stop =
 
 and validate w l =
   if l <> 0 then begin
-    let levels = w.store.levels in
-    let k = levels.(3*l) in
+    let level = S.level_at w.store w.arena l in
+    let k = level 0 in
     if k = S.param then begin
-      if not (Array.mem levels.(3*l+1) w.params) then
-        fail "undeclared universe %s" w.store.params.(levels.(3*l+1))
+      if not (Array.mem (level 1) w.params) then
+        fail "undeclared universe %s" (S.param_at w.store w.arena (level 1))
     end else begin
-      validate w levels.(3*l+1);
-      if k <> S.succ then validate w levels.(3*l+2)
+      validate w (level 1);
+      if k <> S.succ then validate w (level 2)
     end
   end
 
@@ -1864,16 +1873,23 @@ let closed w t =
 let check w ~fuel i =
   let d = w.store.decls.(i) in
   start w ~fuel d;
+  (* A theorem's proof is decoded first, in the session just started,
+     and its module told, so that its file's pages may go. *)
+  let value = match d.kind with
+    | S.Thm p ->
+        let v = try proof w p with e -> S.checked w.store p; raise e in
+        S.checked w.store p; v
+    | _ -> -1 in
   closed w d.ty;
   let u = ensure_sort w (infer w d.ty 0) in
   let expect v =
     closed w v;
     if not (check_arg w v 0 (eval w d.ty 0 0)) then fail "type mismatch for %s" d.name in
   match d.kind with
-  | S.Thm v ->
+  | S.Thm _ ->
       if not (level_is_zero w u) then fail "theorem must have type Prop";
       if d.safety <> S.safe then fail "a theorem must be safe";
-      expect v
+      expect value
   | Defn { value; _ } when d.safety <> S.safe ->
       (* An unsafe or partial definition may call itself and the rest
          of its block. *)
