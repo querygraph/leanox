@@ -50,3 +50,4 @@ module Ir_inductive = Ir_inductive
 module Ir_value = Ir_value
 module Ir_main = Ir_main
 module Varray = Varray
+module Lean_obj = Lean_obj

@@ -295,3 +295,8 @@
  (alias oracle)
  (deps front_end.py (glob_files data/front/*.lean) ../lean-toolchain)
  (action (run python3 front_end.py %{exe:../tools/ir_run.exe})))
+
+(test
+ (name lean_obj_test)
+ (modules lean_obj_test)
+ (libraries leanox zarith))

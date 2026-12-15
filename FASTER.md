@@ -167,3 +167,50 @@ about 1–2%.
   first, so one declaration becomes the critical path only beyond about 40
   checking threads. At eight threads the 0.29s declaration finishes early
   in a 1.8s run.
+
+## Gruszka (reviewed 2026-12-14)
+
+[Gruszka](https://github.com/jasisz/gruszka) is a Lean kernel in Rust with
+the same core as ours: normalization by evaluation over hash-consed values,
+terms never rebuilt, sessions kept across declarations in file order,
+Pestka's rules for work not to do, and declarations scheduled so that
+neighbours share a worker. What it has that we do not:
+
+1. **Derived rules** (Pestka's, nano-lean's, slean's; milestone 53): a hot
+   structurally recursive definition becomes one guarded rule. Worth
+   Init -1.0%, Std -0.6%, Mathlib -0.1%, but 3-7x on computations over
+   lists (`decide`, CFSG certificates). See "slean's derived rules" above.
+2. **Iota as a first-order body** (milestone 64): a recursor rule whose
+   right side is a variable applied to fields and recursive calls is
+   applied directly, without walking its lambdas or pushing an
+   environment. 30-40% on list and array computations.
+3. **Inference memo under agreeing environments** (0.3.4): an inference
+   result is reused under another environment whose *used* entries agree.
+   Our `trim` gets part of this by cutting closures to their support.
+4. **Cache-miss work** (0.2.6, 0.3.5): an environment's first child and a
+   closure's first value recorded beside it rather than in a table; a
+   one-entry environment keyed by its value; tables emptied by the slots
+   written; direct-mapped tables sized to a worker's share of L2.
+   CFSG certificates up to 33% faster, Mathlib -3%.
+5. **Races of conversion strategies** under doubling budgets
+   (CommonHeadFirst, NatFoldWaits, ProofsComparedBeforeReduced): changes
+   time, never the verdict; for pathological pairs, not for libraries.
+6. **Regions**: memory given back inside one heavy declaration.
+7. **PGO build**, a few percent.
+
+Measured here (M1 Max, Init from `Init.olean`, one thread): load 1.0 s,
+kernel 4.9 s, 44.4 G instructions in all (kernel about 37 G). Gruszka's
+document gives 22.5 G for Init on one worker (milestone 41, input already
+binary). If that holds against a current build, Gruszka does about 1.7x
+fewer instructions: more than slean's gap, and so a better guide.
+The profile of our kernel on Init (top of stack): `eval` 468 samples,
+`intern_join` (hash-consing application spines) 414, `eval_node` 325,
+`infer` 286, `extend` 223, `check_chain` 149, `frame_at` 127, `trim` 110:
+evaluation and the environment and spine tables, the costs of item 4.
+
+Next: build Gruszka (`cargo build --release`; `cargo install susz`;
+`susz pack _build/bench/Init.ndjson Init.susz`), measure it on Init and
+Lean at 1 and 8 workers, then compare operation counts (values made,
+evaluation and comparison misses, unfoldings) with its knobs build
+against ours (`LEANOX_STATS`), to find whether the gap is work done or
+cost per operation before porting anything.
