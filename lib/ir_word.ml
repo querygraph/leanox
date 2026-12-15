@@ -102,10 +102,11 @@ let resolve (bits,sign) op =
   | "decLt" -> compare (fun c -> c < 0)
   | "decLe" -> compare (fun c -> c <= 0)
   | "repr" -> unary (fun a -> of_string (Z.to_string (magnitude a)))
-  | "ofNat" | "ofNatLT" | "ofNat32" | "ofInt" ->
+  | "ofNat" | "ofNatLT" | "ofNat32" ->
       unary (fun a -> of_z (Z.extract (to_z a) 0 bits))
+  | "ofInt" -> unary (fun a -> of_z (Z.extract (Integer.to_z a) 0 bits))
   | "toNat" | "toBitVec" | "ofBitVec" -> unary Fun.id
-  | "toInt" -> unary (fun a -> of_z (magnitude a))
+  | "toInt" -> unary (fun a -> Integer.of_z (magnitude a))
   | "log2" -> unary (fun a -> of_int (max 0 (Z.numbits (to_z a) - 1)))
   | "toFloat" | "toFloat32" ->
       let single = op = "toFloat32" in

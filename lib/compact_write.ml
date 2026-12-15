@@ -78,19 +78,23 @@ let string h s =
       Hashtbl.add h.strings s addr;
       addr
 
+(* GMP stores the sign in the count of used limbs. A large Int can
+   have a magnitude small enough to be a scalar when used as a Nat. *)
+let bignum h z =
+  let limbs = Z.to_bits (Z.abs z) in
+  let bytes = round (String.length limbs) in
+  let addr = header h (24+bytes) 0 250 in
+  let n = Int32.of_int (bytes / 8) in
+  Buffer.add_int32_le h.data n;
+  Buffer.add_int32_le h.data (if Z.sign z < 0 then Int32.neg n else n);
+  field h (Int64.add addr 24L);
+  Buffer.add_string h.data limbs; pad h (String.length limbs);
+  addr
+
 let nat h z =
   if Z.sign z < 0 then fail "negative natural number";
   if Z.numbits z <= 63 then Int64.logor (Int64.shift_left (Z.to_int64 z) 1) 1L
-  else begin
-    let limbs = Z.to_bits z in
-    let bytes = round (String.length limbs) in
-    let addr = header h (24+bytes) 0 250 in
-    let n = Int32.of_int (bytes / 8) in
-    Buffer.add_int32_le h.data n; Buffer.add_int32_le h.data n;
-    field h (Int64.add addr 24L);
-    Buffer.add_string h.data limbs; pad h (String.length limbs);
-    addr
-  end
+  else bignum h z
 
 type segment = { bytes : bytes; fixups : int iarray }
 let finish h =

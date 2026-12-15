@@ -1567,3 +1567,38 @@ prebuilt dependencies. Process elapsed time including link and startup
 was 7.36 / 7.65 → 6.41 / 6.43 s. These are interpreter measurements.
 The proof checker runs without IR. Five warm Init pairs at eight workers
 gave .582 / .659 → .567 / .672 s, within normal variation.
+
+### Recheck with signed integers in Lean's representation
+
+Taking the address of `-1 : Int` and reducing it modulo two raised
+`Z.Overflow`. The new Integer boundary preserves both the unsigned
+scalar word and the distinction between a scalar and a heap integer.
+The first attempt called Zarith for conversions on small operands.
+That raised median instructions from 22.71 to 24.91 G in five pairs
+on a signed loop. Native sign extension restored the instruction count.
+
+The loop starts at −20. For i from zero through n − 1 it adds i − 4
+if the accumulator is negative, otherwise subtracts i − 4. One call
+per domain, n = 500000 through 500007. Seven alternating rounds with
+three binaries gave these minimum / median evaluation seconds and
+median process instructions. Small times varied widely on this host.
+
+| Build | Seconds | G instructions |
+| --- | --- | ---: |
+| b023f14 | .158 / .178 | 27.96 |
+| 7155dbf | .119 / .174 | 23.26 |
+| Signed representation | .114 / .120 | 22.87 |
+
+Final release comparisons against b023f14, eight domains. Five pairs
+per IR test, nine on warm Init. The first two rows time evaluation.
+The third includes startup, the last measures the checker total.
+
+| Work | Before min / median s | After min / median s | Median G instructions | Median MB |
+| --- | --- | --- | --- | --- |
+| scramble | .479 / .514 | .273 / .329 | 59.42 → 37.90 | 750 → 752 |
+| mapBench | .420 / .433 | .317 / .330 | 41.19 → 29.79 | 883 → 876 |
+| Std.Data.HashMap.Basic | 7.56 / 7.88 | 6.54 / 6.85 | 116.60 → 95.25 | 1197 → 1190 |
+| Warm Init check | .595 / .627 | .582 / .626 | 33.82 → 33.77 | 396 → 399 |
+
+The HashMap evaluation alone took 6.310 / 6.523 → 5.369 / 5.585 s.
+The kernel timings are effectively unchanged.

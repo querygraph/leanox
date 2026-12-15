@@ -61,7 +61,9 @@ let float_op ~single op : (value list -> value option) option =
   | "toBits" | "toModel" -> unary (fun f ->
       Some (if single then of_z (Z.of_int32_unsigned (Int32.bits_of_float f))
             else of_uint64 (Int64.bits_of_float f)))
-  | "ofNat" | "ofInt" -> Some (function [n] -> Some (of_float (Ir_word.float_of_z ~single (to_z n))) | _ -> None)
+  | "ofNat" | "ofInt" ->
+      let read = if op = "ofNat" then to_z else Integer.to_z in
+      Some (function [n] -> Some (of_float (Ir_word.float_of_z ~single (read n))) | _ -> None)
   | "ofScientific" -> Some (function
       | [m;sign;e] ->
           num (float_of_string
@@ -80,11 +82,11 @@ let float_op ~single op : (value list -> value option) option =
   | "toFloat32" -> unary (fun a -> Some (of_float (Ir_word.to_single a)))
   | "frExp" -> unary (fun a ->
       let m,e = Float.frexp a in
-      Some (obj 0 [|of_float m; of_int (if Float.is_finite a then e else 0)|]))
+      Some (obj 0 [|of_float m; Integer.of_z (Z.of_int (if Float.is_finite a then e else 0))|]))
   | "scaleB" -> Some (function
       | [a;i] ->
           (* Exponents beyond any float's range scale to zero or infinity. *)
-          let i = to_z i in
+          let i = Integer.to_z i in
           let i = if Z.fits_int i then Z.to_int i else if Z.sign i < 0 then min_int else max_int in
           num (Float.ldexp (to_float a) (max (-100_000) (min 100_000 i)))
       | _ -> None)
@@ -246,7 +248,9 @@ let resolve_named name : (context -> value list -> value option) option =
       | _ -> None)
   | "Thunk.get" -> unary (fun t -> Some (force t))
   | "getObjTagNat" -> unary (fun v ->
-      nat (if is_num v then to_z v else if is_ctor v then Z.of_int (tag v) else Z.zero))
+      nat (if is_scalar v then Z.extract (to_z v) 0 32
+           else if Integer.accepts v then Z.of_int 250
+           else if is_ctor v then Z.of_int (tag v) else Z.zero))
   | "System.Platform.getNumBits" -> unary (fun _ -> nat (Z.of_int 64))
   | "panicCore" -> binary (fun default msg -> prerr_endline (to_string msg); Some default)
   | _ -> None
@@ -325,7 +329,7 @@ let resolve_object name : (context -> value list -> value option) option =
       | [a] -> ok (of_int (shallow_hash a)) | _ -> None)
   | "isExclusiveUnsafe" -> Some (fun _ _ -> ok (of_bool false))
   | "isScalarObj" -> Some (fun _ -> function
-      | [v] -> ok (of_bool (is_num v && Z.numbits (to_z v) < 63)) | _ -> None)
+      | [v] -> ok (of_bool (is_scalar v)) | _ -> None)
   | "ShareCommon.shareCommon'" -> Some (fun _ -> function [a] -> ok a | _ -> None)
   | "ShareCommon.State.shareCommon" -> Some (fun _ -> function
       | [_;s;a] -> ok (obj 0 [|a;s|]) | _ -> None)

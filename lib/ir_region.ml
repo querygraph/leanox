@@ -57,12 +57,7 @@ let save ~path ~key data prev =
   let h = Compact_write.create ~origin:(Int64.add base 96L) () in
   let scalar_ctor tag b = Compact_write.ctor h tag [] ~extra:b in
   let rec write v = match classify v with
-    | Number z ->
-        if Z.sign z >= 0 then Compact_write.nat h z
-        else if Z.geq z (Z.of_int (-0x80000000)) then
-          (* Lean's small Int: the 32-bit pattern, boxed. *)
-          Compact_write.box (Z.to_int z land 0xffffffff)
-        else fail "CompactedRegion.save: integer %s out of range" (Z.to_string z)
+    | Number z -> Compact_write.nat h z
     | _ ->
         let k = address v in
         match Hashtbl.find_opt written k with
@@ -87,6 +82,7 @@ let save ~path ~key data prev =
         let addr = Compact_write.header h 24 0 251 in
         Compact_write.field h value; Compact_write.raw h 0L;
         addr
+    | Bignum z -> Compact_write.bignum h z
     | Number _ -> assert false
     | Function _ -> fail "CompactedRegion.save: closures are not supported (allowClosures)"
     | Reference | Opaque _ -> fail "CompactedRegion.save: cannot compact a %s" (kind v)

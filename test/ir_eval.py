@@ -15,7 +15,8 @@ from tempfile import TemporaryDirectory
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 pure = ('sumTo ranges digits arrays lists big strings chars words scramble mapBench hashing json '
-        'options names structures thunks primitiveCalls signedWords wordEdges floats runtimeMisc identities expressions '
+        'options names structures thunks primitiveCalls integerObjects signedWords wordEdges floats '
+        'runtimeMisc identities expressions '
         'printed metavariables').split()
 actions = ('refs files tasks processes timers sockets initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelAdds inductiveAdds regionSave').split()
@@ -29,7 +30,7 @@ with TemporaryDirectory() as tmp:
     shutil.copytree(root / 'data/ir', package, dirs_exist_ok=True)
     run(['lake', 'build', 'Probe'], cwd=package, capture_output=True, check=True)
     built = package / '.lake/build/lib/lean'
-    installed = run(['lean', '--print-libdir'], text=True, capture_output=True,
+    installed = run(['lean', '--print-libdir'], cwd=package, text=True, capture_output=True,
                     check=True).stdout.strip()
 
     calls = [(f, n) for f in pure + actions for n in arguments]
@@ -38,8 +39,12 @@ with TemporaryDirectory() as tmp:
     script.write_text('import Probe\n' + ''.join(
         f'#eval IO.println ({f} {n})\n' if f in pure else f'#eval do IO.println (← {f} {n})\n'
         for f, n in calls))
-    expected = run(['lean', script], text=True, capture_output=True, check=True, timeout=120,
-                   env={**os.environ, 'LEAN_PATH': str(built)}).stdout
+
+    def stock():
+        return run(['lean', script], text=True, capture_output=True, check=True, timeout=120,
+                   cwd=package, env={**os.environ, 'LEAN_PATH': str(built)}).stdout
+
+    expected = stock()
     assert expected.count('\n') >= len(calls), expected
 
     listing = Path(tmp) / 'calls.txt'
@@ -52,6 +57,19 @@ with TemporaryDirectory() as tmp:
             raise AssertionError(''.join(unified_diff(
                 expected.splitlines(keepends=True), result.stdout.splitlines(keepends=True),
                 fromfile='Lean', tofile=f'LeanOx (-j {jobs})')))
+
+    # A symmetric bug can survive a round trip on one implementation.
+    # Exchange compacted signed integers in both directions.
+    def exchange(fn, path):
+        script.write_text(f'import Probe.Region\n#eval do IO.println (← {fn} "{path}")\n')
+        return stock()
+
+    values = exchange('writeInts', 'lean.region')
+    listing.write_text("readInts 'lean.region\nwriteInts 'ox.region\n")
+    result = run([runner, '-I', built, '-I', installed, '--calls', listing], cwd=package,
+                 text=True, capture_output=True, check=True, timeout=60)
+    assert result.stdout == values * 2, result.stdout
+    assert exchange('readInts', 'ox.region') == values
 
     # A step budget bounds each call, and a failure names the call's problem.
     result = run([runner, '-I', built, '-I', installed, '--fuel', '50', 'hashing', '64'],

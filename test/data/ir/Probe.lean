@@ -1,6 +1,7 @@
 module
 public import Probe.Cadical
 public import Probe.Primitive
+public import Probe.Region
 public import Probe.Words
 public import Probe.WordBench
 public import Lean.Data.Json
@@ -707,27 +708,3 @@ public def inductiveAdds (n : Nat) : IO String := do
     | .error (.alreadyDeclared _ _) => out := out.push "already"
     | .error _ => out := out.push "refused"
   return s!"{n}\n" ++ String.intercalate "\n" out.toList.eraseDups
-
-structure Saved where
-  name : Lean.Name
-  nats : Array Nat
-  text : String
-  bytes : ByteArray
-  x : Float
-  pair : List (Nat × String)
-  flag : Bool
-
-/-- CompactedRegion.save and read: a value graph written as a region
-and read back, then a second part that shares objects with the first. -/
-public unsafe def regionSave (n : Nat) : IO String := do
-  let dir ← IO.FS.createTempDir
-  let shared := s!"shared {n}"
-  let v : Saved := { name := `Foo.bar ++ .mkNum `x n, nats := #[n, 2^70 + n, 0], text := shared, bytes := ⟨#[1, 2, n.toUInt8]⟩, x := n.toFloat / 4, pair := [(n, shared), (n+1, "b")], flag := n % 2 == 0 }
-  let a := dir / "a.olean"
-  let b := dir / "b.olean"
-  let c ← Lean.CompactedRegion.save a `Probe.Saved v #[] none
-  let _ ← Lean.CompactedRegion.save b `Probe.Saved (v.pair, shared) #[] (some c)
-  let (w, r) ← Lean.CompactedRegion.read (α := Saved) a #[]
-  let (p, _) ← Lean.CompactedRegion.read (α := List (Nat × String) × String) b #[r]
-  IO.FS.removeDirAll dir
-  return s!"{w.name} {w.nats} {w.text} {w.bytes.toList} {w.x} {w.pair} {w.flag} {p.1} {p.2}"

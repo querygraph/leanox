@@ -19,3 +19,16 @@ public def primitiveCalls (n : Nat) : String :=
   let i := n % xs.size
   let ys := indirect (Array.set! (α := Nat)) xs i (n + 3)
   s!"{arithmetic} {ys} {xs.set! i (n + 3) == ys} {xs}"
+
+/- A heap address is process-local. Compare its tag and alignment, and
+   the entire address for an immediate. -/
+private unsafe def observe {α : Type} (x : α) :=
+  let p := ptrAddrUnsafe x
+  (isScalarObj x, getObjTagNat x, if p % 2 == 0 then 0 else p)
+
+public unsafe def integerObjects (n : Nat) : String :=
+  let x := -(n : Int) - 1
+  let y := x + 2^32
+  let ints := [x, y, -2^31 - n, 2^31 - 1 + n, -2^100 - n, 2^100 + n]
+  let nats := [n, 2^32 - 1 - n, 2^62 + n, 2^63 - 1 + n]
+  s!"{ints.map observe} {nats.map observe} {ptrAddrUnsafe x != ptrAddrUnsafe y}"

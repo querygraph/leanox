@@ -33,6 +33,7 @@ and reference = { mutable contents : value; mutable id : int [@atomic] }
    starts with one a flat float array. *)
 type Lean_obj.host +=
   | Float of float
+  | BigInt of Z.t
   | Array of varray
   | Bytes of string
   | Closure of closure
@@ -81,12 +82,12 @@ let[@inline] is_obj (v : value) =
 let kind v = match L.kind v with
   | Scalar | Nat -> "scalar" | String -> "string" | Ctor -> "constructor"
   | Host -> match host v with
-    | Float _ -> "float" | Array _ -> "array" | Bytes _ -> "byte array"
+    | BigInt _ -> "integer" | Float _ -> "float" | Array _ -> "array" | Bytes _ -> "byte array"
     | Closure _ -> "closure" | Cell _ -> "reference" | Thunk _ -> "thunk"
     | Foreign _ -> "host object" | Packed _ -> "compacted object"
     | _ -> "host value"
 
-(* Numbers: Nat, Int, machine words, characters and constructors without
+(* Numbers: Nat, machine words, characters and constructors without
    fields share one representation, Zarith's: an immediate, or a block
    for a big one. *)
 let unit : value = L.repr 0
@@ -97,6 +98,29 @@ let[@inline] is_num v = L.is_int v || L.block_tag v = Obj.custom_tag
 let[@inline] to_z v : Z.t =
   if is_num v then L.obj v else fail "expected a number, found a %s" (kind v)
 let[@inline] to_int v = if L.is_int v then (L.obj v : int) else Z.to_int (to_z v)
+
+(* Lean boxes a small Int as its unsigned 32-bit pattern. A scalar
+   0xffffffff therefore means -1 at type Int and 4294967295 at type Nat.
+   Positive Int 4294967295 must remain a heap number, even though it
+   fits in a host int. Above the Nat scalar range both types use GMP. *)
+let bignum n =
+  if Z.sign n < 0 || Z.fits_int64 n then of_host (BigInt n) else of_z n
+
+module Integer = struct
+  let[@inline] of_z n =
+    let v = of_z n in
+    if L.is_int v then
+      let i : int = L.obj v in
+      if i >= -0x8000_0000 && i <= 0x7fff_ffff then of_int (i land 0xffff_ffff)
+      else bignum n
+    else bignum n
+  let accepts v = is_num v || match host v with BigInt _ -> true | _ -> false
+  let[@inline] to_z v =
+    if L.is_int v then Z.of_int (Int32.to_int (Int32.of_int (L.obj v)))
+    else match host v with BigInt n -> n | _ -> to_z v
+end
+
+let is_scalar v = L.is_int v || (is_num v && Z.fits_int64 (to_z v))
 
 (* A machine word shares the representation of its unsigned bit pattern
    as a Nat. Only patterns above [max_int] cross the Zarith boundary. *)
@@ -261,7 +285,7 @@ let view v = match host v with
            let n = Region.sized p 1 32 in
            if n = 0 || Compact.u8 d (at+31+n) <> 0 then fail "invalid compacted string at 0x%x" id;
            of_string (Compact.sub d (at+32) (n-1))
-       | 250 -> of_z (Compact.bignum [p.region.part] id)
+       | 250 -> bignum (Compact.bignum [p.region.part] id)
        | 251 -> of_thunk (Lazy.from_val (Region.child p.region (at+8)))
        (* A view would copy a reference and lose its updates. *)
        | t -> fail "unsupported compacted object kind %d at 0x%x" t id)
@@ -398,6 +422,7 @@ let to_option v = if is_num v then None else Some (field_of v 0)
    decoded. *)
 type view =
   | Number of Z.t
+  | Bignum of Z.t
   | Floating of float
   | String of string
   | Elements of varray
@@ -409,10 +434,11 @@ type view =
   | Opaque of foreign
 
 let rec classify v = match L.kind v with
-  | Scalar | Nat -> Number (L.obj v)
+  | Scalar | Nat -> if is_scalar v then Number (L.obj v) else Bignum (L.obj v)
   | String -> String (L.obj v)
   | Ctor -> Constructor
   | Host -> match host v with
+    | BigInt n -> Bignum n
     | Float f -> Floating f
     | Array a -> Elements a
     | Bytes s -> Byte_array s
@@ -445,6 +471,7 @@ module Leaves = Ephemeron.K1.Make (struct
     | (Scalar|Nat),(Scalar|Nat) -> Z.equal (L.obj a) (L.obj b)
     | String,String -> String.equal (L.obj a) (L.obj b)
     | Host,Host -> (match host a,host b with
+        | BigInt x,BigInt y -> Z.equal x y
         | Bytes x,Bytes y -> String.equal x y
         | Float x,Float y -> Int64.equal (Int64.bits_of_float x) (Int64.bits_of_float y)
         | _ -> false)
@@ -454,6 +481,7 @@ module Leaves = Ephemeron.K1.Make (struct
     | String -> Hashtbl.hash (L.obj v : string)
     | Ctor -> 0
     | Host -> match host v with
+      | BigInt n -> Z.hash n
       | Bytes s -> Hashtbl.hash s
       | Float f -> Hashtbl.hash (Int64.bits_of_float f)
       | _ -> 0
@@ -478,9 +506,15 @@ let address v =
     | Closure c -> claim (fun () -> c.id) (fun a -> Atomic.Loc.compare_and_set [%atomic.loc c.id] 0 a)
     | Array a -> claim (fun () -> a.id) (fun i -> Atomic.Loc.compare_and_set [%atomic.loc a.id] 0 i)
     | Cell r -> claim (fun () -> r.id) (fun a -> Atomic.Loc.compare_and_set [%atomic.loc r.id] 0 a)
-    | Bytes _ | Float _ -> leaf ()
+    | BigInt _ | Bytes _ | Float _ -> leaf ()
     | Packed p -> Region.address p
     | _ -> fail "ptrAddrUnsafe of a %s" (kind v)
+
+(* Heap identities fit a host int. Lean's boxed scalar addresses can
+   use all 64 bits of a USize. *)
+let pointer v =
+  if is_scalar v then of_uint64 (Int64.logor (Int64.shift_left (to_uint64 v) 1) 1L)
+  else of_int (address v)
 
 (* ShareCommon's view of objects: one level of structure, whose fields
    must be the same objects. *)

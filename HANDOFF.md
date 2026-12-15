@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Keep signed Int values intact across runtime boundaries
+
+Reproduced Z.Overflow taking ptrAddrUnsafe of a negative Int and
+using the result as a USize. Ir_value.Integer now implements Lean's
+small signed representation. Heap integers stay distinct from the
+same magnitude stored as a scalar Nat. The runtime and kernel bridge
+use the same conversions. Compact_write writes the sign and magnitude
+of a GMP integer and Ir_region preserves the heap form on disk.
+
+Probe.Primitive tests identities, tag bits and arithmetic around the
+boundaries. Probe.Region tests independent reads and writes in each
+direction between stock Lean and LeanOx. Release @runtest and @oracle
+passed. An initial integer implementation cost 10% more instructions
+on a signed loop. Native conversions restored the count. Against
+b023f14, five pairs on eight domains gave 7.88 → 6.85 s median elapsed
+for Std.Data.HashMap.Basic and nine warm Init pairs gave .627 → .626 s.
+FASTER.md records details.
+
 ## 2026-12-15 · Direct IR calls share one primitive implementation
 
 slean d24e2f070 and its signed arithmetic rollback 9a09861b6 prompted

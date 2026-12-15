@@ -3,7 +3,7 @@
    Functions in IO receive the world token automatically. *)
 
 let rec show v = match Ir_value.classify v with
-  | Number n -> Z.to_string n
+  | Number n | Bignum n -> Z.to_string n
   | Floating f -> string_of_float f
   | String s -> Printf.sprintf "%S" s
   | Elements a -> "#[" ^ String.concat ", " (List.map show (Array.to_list (Ir_value.Varray.to_array a))) ^ "]"
@@ -31,7 +31,9 @@ let invoke ~fuel program fn args =
   let values = List.map (fun a ->
     if String.starts_with ~prefix:"'" a
     then Ir_value.of_string (String.sub a 1 (String.length a - 1))
-    else Ir_value.of_z (Z.of_string a)) args in
+    else
+      let n = Z.of_string a in
+      if Z.sign n < 0 then Ir_value.Integer.of_z n else Ir_value.of_z n) args in
   let missing = Iarray.length d.params - List.length values in
   let values = values @ List.init (max 0 missing) (fun _ -> Ir_value.unit) in
   let result = Ir_eval.call m fn values in

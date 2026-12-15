@@ -164,8 +164,12 @@ source builds and Lean replays its 12 declarations, including
   boundaries. Direct primitive calls take operands from the frame and
   share their implementations with calls through closures. Together
   these changes cut median time to elaborate `Std.Data.HashMap.Basic`
-  from 7.65 to 6.43 s including startup, with imports already built.
+  from 7.88 to 6.85 s including startup, with imports already built.
   See `FASTER.md` for the one- and eight-domain measurements.
+- Small `Int` values now use Lean's unsigned 32-bit scalar pattern.
+  Larger signed integers keep their heap representation, including
+  across compacted regions. The oracle exchanges integer arrays between
+  Lean and LeanOx in both directions.
 - Earlier profile of the IR evaluator on front-end work: importing `Lean` takes
   4.9 s of evaluation (96 million steps, one domain), against about 1 s
   in Lean. The evaluator is the speed target once coverage is there.

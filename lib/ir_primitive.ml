@@ -27,7 +27,8 @@ let in_bounds a i = Z.sign i >= 0 && Z.lt i (Z.of_int a.Varray.length)
 let named name =
   let[@inline] nat1 f = unary (fun a -> of_z (f (to_z a))) in
   let[@inline] nat2 f = binary (fun a b -> of_z (f (to_z a) (to_z b))) in
-  let[@inline] test2 f = binary (fun a b -> of_bool (f (to_z a) (to_z b))) in
+  let[@inline] int2 f = binary (fun a b -> Integer.of_z (f (Integer.to_z a) (Integer.to_z b))) in
+  let[@inline] test2 read f = binary (fun a b -> of_bool (f (read a) (read b))) in
   match name with
   | "Nat.add" -> nat2 Z.add
   | "Nat.sub" -> nat2 Natural.sub
@@ -43,27 +44,31 @@ let named name =
   | "Nat.shiftRight" -> nat2 Natural.shift_right
   | "Nat.log2" -> nat1 (fun a -> Z.of_int (if Z.sign a = 0 then 0 else Z.numbits a - 1))
   | "Nat.pred" -> nat1 (fun a -> Natural.sub a Z.one)
-  | "Nat.decEq" | "Nat.beq" | "Int.decEq" -> test2 Z.equal
-  | "Nat.decLt" | "Int.decLt" -> test2 Z.lt
-  | "Nat.decLe" | "Nat.ble" | "Int.decLe" -> test2 Z.leq
-  | "Int.ofNat" | "Char.ofNatAux" -> nat1 Fun.id
-  | "Int.negSucc" -> nat1 (fun a -> Z.neg (Z.succ a))
-  | "Int.neg" -> nat1 Z.neg
-  | "Int.add" -> nat2 Z.add
-  | "Int.sub" -> nat2 Z.sub
-  | "Int.mul" -> nat2 Z.mul
-  | "Int.natAbs" -> nat1 Z.abs
-  | "Int.ediv" -> nat2 ediv
-  | "Int.emod" -> nat2 emod
-  | "Int.tdiv" | "Int.divExact" -> nat2 (fun a b -> if Z.sign b = 0 then Z.zero else Z.div a b)
-  | "Int.tmod" -> nat2 (fun a b -> if Z.sign b = 0 then a else Z.rem a b)
-  | "Int.decNonneg" -> unary (fun a -> of_bool (Z.sign (to_z a) >= 0))
-  | "strictOr" -> test2 (fun a b -> Z.sign a <> 0 || Z.sign b <> 0)
-  | "strictAnd" -> test2 (fun a b -> Z.sign a <> 0 && Z.sign b <> 0)
+  | "Nat.decEq" | "Nat.beq" -> test2 to_z Z.equal
+  | "Nat.decLt" -> test2 to_z Z.lt
+  | "Nat.decLe" | "Nat.ble" -> test2 to_z Z.leq
+  | "Char.ofNatAux" -> nat1 Fun.id
+  | "Int.decEq" -> test2 Integer.to_z Z.equal
+  | "Int.decLt" -> test2 Integer.to_z Z.lt
+  | "Int.decLe" -> test2 Integer.to_z Z.leq
+  | "Int.ofNat" -> unary (fun a -> Integer.of_z (to_z a))
+  | "Int.negSucc" -> unary (fun a -> Integer.of_z (Z.neg (Z.succ (to_z a))))
+  | "Int.neg" -> unary (fun a -> Integer.of_z (Z.neg (Integer.to_z a)))
+  | "Int.natAbs" -> unary (fun a -> of_z (Z.abs (Integer.to_z a)))
+  | "Int.add" -> int2 Z.add
+  | "Int.sub" -> int2 Z.sub
+  | "Int.mul" -> int2 Z.mul
+  | "Int.ediv" -> int2 ediv
+  | "Int.emod" -> int2 emod
+  | "Int.tdiv" | "Int.divExact" -> int2 (fun a b -> if Z.sign b = 0 then Z.zero else Z.div a b)
+  | "Int.tmod" -> int2 (fun a b -> if Z.sign b = 0 then a else Z.rem a b)
+  | "Int.decNonneg" -> unary (fun a -> of_bool (Z.sign (Integer.to_z a) >= 0))
+  | "strictOr" -> test2 to_z (fun a b -> Z.sign a <> 0 || Z.sign b <> 0)
+  | "strictAnd" -> test2 to_z (fun a b -> Z.sign a <> 0 && Z.sign b <> 0)
   | "mixHash" -> binary (fun a b -> of_uint64 (Hash64.mix (to_uint64 a) (to_uint64 b)))
   | "String.hash" -> unary (fun s -> of_uint64 (Hash64.string (to_string s)))
   | "Lean.Name.beq" -> binary (fun a b -> of_bool (Ir_expr.name_eq a b))
-  | "ptrAddrUnsafe" -> unary (fun a -> of_int (address a))
+  | "ptrAddrUnsafe" -> unary pointer
   | "Array.mk" -> unary (fun xs -> of_array (Array.of_list (list_of name xs)))
   | "Array.toList" -> unary (fun a -> to_list (Array.to_list (to_array a)))
   | "Array.mkEmpty" | "Array.emptyWithCapacity" -> unary (fun _ -> of_varray (Varray.empty ()))

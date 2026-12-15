@@ -136,9 +136,9 @@ let rec encode t c ty term =
       (match value.node with Nat n -> of_z n | _ -> unsupported "stuck natural number")
   | Const ("Int",_),[] ->
       (match spine value with
-       | {node=Const ("Int.ofNat",_);_},[n] -> encode t c (const c "Nat") n
+       | {node=Const ("Int.ofNat",_);_},[n] -> Integer.of_z (to_z (encode t c (const c "Nat") n))
        | {node=Const ("Int.negSucc",_);_},[n] ->
-           of_z (Z.neg (Z.succ (to_z (encode t c (const c "Nat") n))))
+           Integer.of_z (Z.neg (Z.succ (to_z (encode t c (const c "Nat") n))))
        | _ -> unsupported "stuck integer")
   | Const ("String",_),[] ->
       (match spine value with
@@ -218,8 +218,8 @@ and structural t c ty v =
   let head,targs = spine (whnf c ty) in
   match head.node,targs with
   | Const ("Nat",_),[] when is_num v && Z.sign (to_z v) >= 0 -> nat c (to_z v)
-  | Const ("Int",_),[] when is_num v ->
-      let n = to_z v in
+  | Const ("Int",_),[] when Integer.accepts v ->
+      let n = Integer.to_z v in
       if Z.sign n >= 0 then mk c (App (const c "Int.ofNat",nat c n))
       else mk c (App (const c "Int.negSucc",nat c (Z.pred (Z.neg n))))
   | Const ("String",_),[] when is_string v -> mk c (Term.Str (to_string v))
