@@ -323,7 +323,7 @@
 
 (rule
  (alias oracle)
- (deps front_end.py (glob_files data/front/*.lean) ../lean-toolchain)
+ (deps front_end.py frontend_oracle.py (glob_files data/front/*.lean) ../lean-toolchain)
  (action (run python3 front_end.py %{exe:../tools/ir_run.exe})))
 
 (rule

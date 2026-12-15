@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Rebuild both basic Std set libraries with the IR front end
+
+test/frontend_oracle.py shares the pinned compiler setup, message
+comparison and stock Lean client checks between the fixtures and the
+library builder. Lean's own dependency parser and TopologicalSorter
+schedule the source build. The graph for Init still has 668 modules.
+The default build from Init.Prelude took 24.8 s for LeanOx and 1.4 s
+for Lean in a separate smoke test. Both products passed the client.
+
+`make std-collections JOBS=4` from a fresh output directory passed
+20 of 20 Std modules on installed Init in 308 s while other tests ran.
+Lean used both products for duplicate insertion, erasure, enumeration
+and membership. The checker verified 32,652 declarations under HashSet
+and 25,960 under TreeSet with zero errors. Those counts overlap.
+The release suites passed. Full Std and the joint source rebuild on
+LeanOx's Init remain open.
+
 ## 2026-12-15 · Inspect the values made by a slow proof
 
 Reviewed slean a134b94ae..b7da773b9, including the new value census

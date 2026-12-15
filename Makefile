@@ -13,6 +13,16 @@ test:
 oracle:
 	$(DUNE) build --profile release @oracle
 
+.PHONY: std-collections
+std-collections:
+	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe
+	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/std-collections $(JOBS) \
+	  Std.Data.HashSet.Basic Std.Data.TreeSet.Basic --installed Init --client test/data/front/StdSets.use.lean
+	for set in HashSet TreeSet; do \
+	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/std-collections/ours \
+	    -I "$$(lean --print-libdir)" "_build/std-collections/ours/Std/Data/$$set/Basic.olean" || exit 1; \
+	done
+
 bench: build
 	mkdir -p _build/bench
 	"$$(lean --print-prefix)/bin/leanexport" $(MODULE) > _build/bench/$(MODULE).ndjson

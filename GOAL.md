@@ -209,9 +209,9 @@ source builds and Lean replays its 12 declarations, including
 ## Next milestone toward Beta
 
 Keep the many-domain checker fast while expanding Lean's own front end.
-Compare runtime results on one and eight domains with Lean 4.36.0, then
-exercise the standard library beyond Init. The remaining runtime and
-interoperability gaps below are open.
+Compare runtime results on one and eight domains with Lean 4.36.0.
+Expand from the two collection roots to more of `Std`, then build
+against LeanOx's own `Init` and test the outputs with stock Lean.
 
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
@@ -232,6 +232,12 @@ interoperability gaps below are open.
    about an hour on every core. **All of `Init` (668 modules) builds on
    LeanOx with messages equal to Lean's, 3299 s on 8 processes** (after
    one kernel-bridge fix: names the kernel introduces).
+   `make std-collections JOBS=4` rebuilt the 20 `Std` modules through
+   `Std.Data.HashSet.Basic` and `Std.Data.TreeSet.Basic` on the pinned
+   installed `Init`. All messages matched. Stock Lean imported each
+   build and printed the same results for a set client. LeanOx checked
+   the two generated roots with zero errors. The next coverage target
+   is their dependent map and set lemmas.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

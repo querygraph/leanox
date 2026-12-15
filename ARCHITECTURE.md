@@ -829,6 +829,17 @@ both `.olean` files and print the same. A fixture may import modules
 Lean compiles first (`InitUse` imports `Inits`, whose initializers run
 through `runInit`).
 
+[The library build](test/init_build.py) uses the same
+[front-end comparison](test/frontend_oracle.py). The pinned Lean
+parser supplies direct imports through `lean --deps`. Independent
+modules run in separate processes. A module becomes available to its
+dependents after both compilers succeed and their messages agree.
+Each side imports the modules it wrote. `--installed Init` selects a
+shared base library and refuses a local copy that would shadow it.
+`make std-collections` tests the hash set and tree set dependency
+chains this way, then runs the same client against both outputs with
+stock Lean and checks the LeanOx roots with the separate proof checker.
+
 Module initialization runs as a compiled program's does before `main`
 (`Ir_eval.initialize`): for the module of the called function, its
 imports first, then each `builtin_init` and `init` entry of the module in

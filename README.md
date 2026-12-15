@@ -38,6 +38,12 @@ make prove-scheduler prove-arrays JOBS=8
 
 Set `SWITCH` to use another OxCaml switch. The oracle tests require Python 3. The scheduler and array proofs, oracle tests and bootstrap frontend require the Lean toolchain pinned in `lean-toolchain`. Run the examples from this directory so elan selects it.
 
+`make std-collections JOBS=4` rebuilds the basic hash set and tree set
+modules and their `Std` imports with both Lean and the LeanOx IR runtime.
+It uses the installed `Init`, compares messages and runs a stock Lean
+client against each build. LeanOx then checks both generated roots.
+This longer test requires Python 3.9 or later.
+
 The IR runtime uses the pinned toolchain's static CaDiCaL 2.1.2 library
 for incremental SAT solving. The checker builds without it. Set
 `LEANOX_CADICAL=off` at build time to omit the binding. To run
