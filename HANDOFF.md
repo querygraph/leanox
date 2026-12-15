@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Kernel bridge, shared decoder, runModInitCore, thread-safe arrays
+
+- **One decoder** ([lib/decode.ml](lib/decode.ml)): `Decode.Make (O : OBJECTS)` decodes Name/Level/Expr/ConstantInfo into `Env.decl`; `Olean_decode` is its compacted instance (`Objects`, pointer keys; `names.ctx` replaces `names.image`; decoder `label` replaces `src`; `header src ptr` wrapper). `native-list-lookup` (uses this loader) 10.5–11.9 s after vs 11.0–12.7 s before: no regression. `olean_store.ml` remains a separate tuned decoder of the same format (for `leanox check`): a DRY debt to weigh with measurements.
+- **Kernel bridge** ([lib/ir_kernel.ml](lib/ir_kernel.ml)): runtime-value instance `Values` (key = address lsr 2), per-domain decoders with interleaved shared arenas (stride 2^16, fails loudly beyond), names back-table (string → Name object, via the decoder's new `on_name`), constant cache by ConstantInfo object. `add` checks duplicates (`alreadyDeclared`), checks safe declarations with `Kernel.verdict` against an `Env` whose `fallback` reads Lean's `Kernel.Environment.find?` (unsafe/partial use refused), then folds Lean's private `Kernel.Environment.add`. Checked declarations get `line=1` (found constants are line 0). `required` primitives computed once against the pinned reference (mutex, not Lazy: Lazy raced across domains). Elab variants go through `Environment.toKernelEnv` and `updateBaseAfterKernelAdd`. Quot and inductive declarations return `other "... not supported yet"`.
+- **runModInitCore**: `context` gains `initialize : string -> bool`; `Ir_runtime.module_of_symbol` reads the symbol with Lean's `Name.demangle?`. `Ir_eval.initialize_module ~startup` (IO.initializing only at startup); `init_lock` serializes initializations, `values_lock` guards `initialized`; a nullary declaration resolved before its module was initialized still gets the value.
+- **Thread-safe persistent arrays**: the oracle caught `mkEmptyEnvironment` on 8 domains corrupting the shared `envExtensionsRef` array (`Array.mapMUnsafe` updates; rerooting mutates cells). Each family now has a lock (`cell.lock`, `Varray.locked`); `Frozen` region arrays read without it.
+- `Clear` (from `dec`) no longer spends fuel. Importing `Lean`: 4.9 s, 96 M steps (was 9.4 s).
+- Probe gains `kernelAdds` (9 declarations: axioms, definitions, a type mismatch, a non-Prop theorem, a duplicate, an unsafe axiom and its safe use, a universe-polymorphic definition), equal to Lean.
+- Front end: `runFrontend` on `def x : Nat := 1 + 1 / #eval x / theorem / #print axioms` now stops at `evalConstCore` (#eval). Next: evaluate IR decls from the environment (`Lean.IR.findEnvDecl`): decode `Lean.IR.Decl` runtime values (share `Ir.decode_decls` through the object view), machines whose lookup falls back to an environment, closures that keep it.
+
 ## 2026-12-14 · Front end runs to the kernel: init all of Lean, dropped promises, bounded arrays
 
 `Lean.Elab.runFrontend` on a one-command file now parses and elaborates until it calls `addDeclCheck` (the kernel bridge, next). Three general fixes got it there:
