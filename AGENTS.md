@@ -26,6 +26,15 @@ both the beautiful version and the fast one.
   overflow, a fixed limit or an unstated invariant is not an optimization.
 - **DRY.** One implementation of each idea. An experiment lives beside the
   real thing only while it is being compared, then one of them goes.
+- **Write OxCaml for human readers.** Review the code you touch for
+  clarity, duplication and misplaced responsibilities. Keep files small
+  enough to review in one sitting. Give each module one coherent job and
+  a narrow interface. Use ML types and functors to express what is shared
+  and what varies. Keep invariants beside the code that enforces them.
+- **Preserve performance in every refactor.** Measure the affected paths
+  before and after, including many domains, allocations and memory where
+  relevant. Investigate noisy results. Rework or drop any abstraction
+  that costs performance.
 - **No thousand small cuts.** A change worth 1% that makes the code harder
   to read, removes a diagnostic, or packs bits where a field would do is
   not worth keeping. Prefer one structural change worth 5% to five tricks
@@ -33,6 +42,10 @@ both the beautiful version and the fast one.
 
 ## How to work
 
+- Keep the reference clones in `~/src/lean/{slean,gruszka}` current.
+  `tools/pull-references.sh` runs several times a day on the development
+  Mac. It fast-forwards clean main branches only. Record the revisions
+  used in comparisons and rebuild binaries after upstream changes.
 - Measure before building: bound what an idea can win before spending days
   on it (see `SHARED.md`, where the bound came in far below the estimate).
 - Compare like with like: interleaved runs, minimum and median

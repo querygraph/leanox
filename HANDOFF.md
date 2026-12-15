@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Reference checkouts and review standard
+
+The development Mac's user LaunchAgent `local.leanox.pull-references`
+runs an installed copy of `tools/pull-references.sh` every six hours at
+00:15, 06:15, 12:15 and 18:15 local time. The script is under
+`~/Library/Application Support/LeanOx/` and its log is
+`~/Library/Logs/local.leanox.pull-references.log`. The first live run
+exited zero. Local tests exercised fast-forward, dirty, topic and
+diverged checkouts and independent progress after a failure.
+
+The pulls advanced slean cde3f9a7f → f0ae2226f and Gruszka 5f61b5d →
+3e395ad. They change sources only. Rebuild before taking new comparison
+numbers. Look at slean's sparse frames and worker memory budgets and
+Gruszka's per-core L2 sizing. AGENTS.md records the human review and
+performance requirements.
+
 ## 2026-12-15 · Shared proof terms in the frozen store
 
 Integrated compact-blocks (90e2554, e36902e) with format 2. The reader
