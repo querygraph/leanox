@@ -7,4 +7,4 @@ _ref/
 *.ir.sig
 
 /blog/dist/
-tools/aot/bench_gen.ml
+tools/aot/gen/

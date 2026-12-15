@@ -71,6 +71,10 @@ let kind : Ir.ty -> kind = function
   | Float -> Flt
   | t -> failwith ("ir_aot: unsupported type " ^ ty_name t)
 let oxtype t = match kind t with Obj -> "o" | Int -> "int" | Word -> "int64_u" | Flt -> "float"
+(* A point that is never reached, at a type: raise has a value layout. *)
+let never t = match kind t with
+  | Word -> "(Aot_rt.w64 (raise Aot_rt.Unreachable))"
+  | _ -> "(raise Aot_rt.Unreachable)"
 
 (* Constructor shapes: object fields and scalar words, with the largest
    tag allocated at that shape. *)
@@ -80,21 +84,76 @@ let shape_name (n,k) = Printf.sprintf "s_%d_%d" n k
 (* Views read a word at an absolute field index. *)
 let views : (int,unit) Hashtbl.t = Hashtbl.create 16
 
-let emit (p:Ir_eval.program) root path =
+(* An OxCaml identifier for a Lean name. *)
+let ident prefix name =
+  let b = Buffer.create (String.length name + 8) in
+  String.iter (fun c -> match c with
+    | 'a'..'z' | 'A'..'Z' | '0'..'9' | '_' -> Buffer.add_char b c
+    | '.' -> Buffer.add_string b "__"
+    | c -> Printf.bprintf b "_%x_" (Char.code c)) name;
+  prefix ^ Buffer.contents b
+
+(* Strongly connected components of a graph, callees before callers. *)
+let components (nodes : string list) (edges : string -> string list) =
+  let index = Hashtbl.create 64 and low = Hashtbl.create 64 and on = Hashtbl.create 64 in
+  let stack = ref [] and next = ref 0 and out = ref [] in
+  let rec visit v =
+    Hashtbl.replace index v !next; Hashtbl.replace low v !next; incr next;
+    stack := v :: !stack; Hashtbl.replace on v ();
+    List.iter (fun w ->
+      if not (Hashtbl.mem index w) then begin
+        visit w; Hashtbl.replace low v (min (Hashtbl.find low v) (Hashtbl.find low w))
+      end else if Hashtbl.mem on w then
+        Hashtbl.replace low v (min (Hashtbl.find low v) (Hashtbl.find index w))) (edges v);
+    if Hashtbl.find low v = Hashtbl.find index v then begin
+      let rec pop acc = match !stack with
+        | w :: rest -> stack := rest; Hashtbl.remove on w;
+            if w = v then w :: acc else pop (w :: acc)
+        | [] -> acc in
+      out := pop [] :: !out
+    end in
+  List.iter (fun v -> if not (Hashtbl.mem index v) then visit v) nodes;
+  List.rev !out
+
+(* Everything root reaches, as one OxCaml unit per Lean module (Lean's
+   imports keep units acyclic) in DIR, with the constructor shapes in
+   Aot_shapes and Aot_root.root the root function. Within a unit,
+   functions are emitted by strongly connected components, so each
+   recursive group is as small as the code allows. *)
+let emit ?(stub=false) (p:Ir_eval.program) root dir =
   let fns,externs = reach p root in
-  let index = Hashtbl.create 256 in
-  List.iteri (fun i (d:Ir.decl) -> Hashtbl.replace index d.id i) fns;
   let decl name = Option.get (Ir_eval.compiled_decl p name) in
   let target name = match Hashtbl.find_opt externs name with
     | Some (Some t) -> t | _ -> name in
+  let compiled = Hashtbl.create 1024 in
+  List.iter (fun (d:Ir.decl) -> Hashtbl.replace compiled d.id d) fns;
+  (* Units are Lean modules, merged where exported functions make modules
+     call each other (Lean.Environment calls Lean.Attributes through an
+     export): the strongly connected components of the module calls. *)
+  let module_of name = Option.value ~default:"Unknown" (Hashtbl.find_opt p.owner name) in
+  let module_calls = Hashtbl.create 256 in
+  List.iter (fun (d:Ir.decl) ->
+    let m = module_of d.id in
+    let out = Option.value ~default:[] (Hashtbl.find_opt module_calls m) in
+    let callees = List.filter_map (fun f -> let f = target f in
+      if Hashtbl.mem compiled f && module_of f <> m then Some (module_of f) else None)
+      (calls [] (Option.get d.code)) in
+    Hashtbl.replace module_calls m (List.sort_uniq compare (callees @ out))) fns;
+  let unit_name = Hashtbl.create 256 in
+  List.iter (fun group ->
+    let u = ident "M_" (List.hd (List.sort compare group)) in
+    List.iter (fun m -> Hashtbl.replace unit_name m u) group)
+    (components (List.sort_uniq compare (List.map (fun (d:Ir.decl) -> module_of d.id) fns))
+       (fun m -> Option.value ~default:[] (Hashtbl.find_opt module_calls m)));
+  let unit_of name = Hashtbl.find unit_name (module_of name) in
+  let current = ref "" in
   let fname name =
     let name = target name in
-    match Hashtbl.find_opt index name with
-    | Some i -> Printf.sprintf "f_%d" i
-    | None -> "Aot_rt." ^ mangle name in
-  let constants = ref [] in
-  let out = Buffer.create (1 lsl 20) in
-  let pr fmt = Printf.bprintf out fmt in
+    if Hashtbl.mem compiled name then
+      let u = unit_of name in
+      (if u = !current then "" else u ^ ".") ^ ident "f_" name
+    else (if stub then "Aot_stubs." else "Aot_rt.") ^ mangle name in
+  let constants = ref [] and nullary = Hashtbl.create 16 in
   let var x = Printf.sprintf "x_%d" x in
   let arg = function Ir.Var x -> var x | Irrelevant -> "Aot_rt.box0" in
   let args ys = match Iarray.to_list ys with
@@ -103,7 +162,8 @@ let emit (p:Ir_eval.program) root path =
   let call f ys =
     let d = decl (target f) in
     if Iarray.length d.params = 0 then fname f ^ " ()" else fname f ^ " " ^ args ys in
-  let word_at x i = Hashtbl.replace views i (); Printf.sprintf "(Obj.obj %s : v_%d).w" x i in
+  let view i = Hashtbl.replace views i (); Printf.sprintf "Aot_shapes.v_%d" i in
+  let word_at x i = Printf.sprintf "(Obj.obj %s : %s).w" x (view i) in
   let small_read x n off t =
     let word = word_at x (n + off / 8) and shift = 8 * (off mod 8) in
     let mask = match t with Ir.UInt8 -> "0xff" | UInt16 -> "0xffff" | _ -> "0xffffffff" in
@@ -124,7 +184,7 @@ let emit (p:Ir_eval.program) root path =
       Hashtbl.replace shapes key (max c.cidx (Option.value ~default:0 (Hashtbl.find_opt shapes key)));
       let fields = List.mapi (fun i y -> Printf.sprintf "o%d = %s" i (arg y)) (Iarray.to_list ys)
                    @ List.init k (fun j -> Printf.sprintf "w%d = Aot_rt.w64 0L" j) in
-      Printf.sprintf "(Obj.repr (%s_%d { %s }))" (String.uppercase_ascii (shape_name key)) c.cidx
+      Printf.sprintf "(Obj.repr (Aot_shapes.%s_%d { %s }))" (String.uppercase_ascii (shape_name key)) c.cidx
         (String.concat "; " fields)
     end in
   let expr (t:Ir.ty) = function
@@ -159,15 +219,13 @@ let emit (p:Ir_eval.program) root path =
     | Num n -> num t n
     | Str s -> Printf.sprintf "(Obj.repr %S)" s
     | IsShared _ -> "1" in
-  let types = Hashtbl.create 64 in
+  let result = ref Ir.Object in
   let rec body ind (b:Ir.body) =
     let nl = "\n" ^ String.make ind ' ' in
     match b with
     | Let (x,t,e,k) ->
-        Hashtbl.replace types x t;
         Printf.sprintf "let %s : %s = %s in%s%s" (var x) (oxtype t) (expr t e) nl (body ind k)
     | Join (j,ps,v,k) ->
-        Iarray.iter (fun (q:Ir.param) -> Hashtbl.replace types q.x q.ty) ps;
         let ps = match Iarray.to_list ps with
           | [] -> "()"
           | ps -> String.concat " " (List.map (fun (q:Ir.param) ->
@@ -175,23 +233,23 @@ let emit (p:Ir_eval.program) root path =
         Printf.sprintf "let j_%d %s =%s  %s in%s%s" j ps nl (body (ind+2) v) nl (body ind k)
     | Jump (j,ys) -> Printf.sprintf "j_%d %s" j (args ys)
     | Set (x,i,y,k) -> Printf.sprintf "Obj.set_field %s %d %s;%s%s" (var x) i (arg y) nl (body ind k)
-    | SetTag _ -> failwith "ir_aot: setTag"
+    (* Only the path that reuses an unshared object sets a tag, and every
+       object counts as shared. *)
+    | SetTag _ -> never !result
     | USet (x,i,y,k) ->
-        Hashtbl.replace views i ();
-        Printf.sprintf "(Obj.obj %s : v_%d).w <- %s;%s%s" (var x) i (var y) nl (body ind k)
+        Printf.sprintf "(Obj.obj %s : %s).w <- %s;%s%s" (var x) (view i) (var y) nl (body ind k)
     | SSet (x,n,off,y,t,k) ->
         let i = n + off / 8 in
-        Hashtbl.replace views i ();
         let value = match kind t with
           | Word -> var y
           | Flt -> Printf.sprintf "(Aot_rt.w64 (Int64.bits_of_float %s))" (var y)
           | Int ->
               let shift = 8 * (off mod 8) in
               let mask = match t with Ir.UInt8 -> "0xffL" | UInt16 -> "0xffffL" | _ -> "0xffffffffL" in
-              Printf.sprintf "(Aot_rt.w64 (Int64.logor (Int64.logand (Aot_rt.u64 (Obj.obj %s : v_%d).w) (Int64.lognot (Int64.shift_left %s %d))) (Int64.shift_left (Int64.of_int %s) %d)))"
-                (var x) i mask shift (var y) shift
+              Printf.sprintf "(Aot_rt.w64 (Int64.logor (Int64.logand (Aot_rt.u64 (Obj.obj %s : %s).w) (Int64.lognot (Int64.shift_left %s %d))) (Int64.shift_left (Int64.of_int %s) %d)))"
+                (var x) (view i) mask shift (var y) shift
           | Obj -> failwith "sset of an object" in
-        Printf.sprintf "(Obj.obj %s : v_%d).w <- %s;%s%s" (var x) i value nl (body ind k)
+        Printf.sprintf "(Obj.obj %s : %s).w <- %s;%s%s" (var x) (view i) value nl (body ind k)
     | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> body ind k
     | Case (_,x,t,alts) ->
         let scrutinee = match kind t with
@@ -203,48 +261,93 @@ let emit (p:Ir_eval.program) root path =
           | Default k -> Printf.sprintf "%s| _ ->%s  %s" nl nl (body (ind+2) k)) in
         let total = Iarray.exists (function Ir.Default _ -> true | _ -> false) alts in
         Printf.sprintf "(match %s with%s%s)" scrutinee (String.concat "" arms)
-          (if total then "" else nl ^ "| _ -> raise Aot_rt.Unreachable")
+          (if total then "" else nl ^ "| _ -> " ^ never !result)
     | Ret y -> arg y
-    | Unreachable -> "raise Aot_rt.Unreachable" in
-  let defs = List.mapi (fun i (d:Ir.decl) ->
-    Hashtbl.reset types;
+    | Unreachable -> never !result in
+  let definition (d:Ir.decl) =
+    result := d.result;
     let code = body 2 (Option.get d.code) in
+    let name = ident "f_" d.id in
     let params = match Iarray.to_list d.params with
       | [] -> "()"
       | ps -> String.concat " " (List.map (fun (q:Ir.param) ->
           Printf.sprintf "(%s : %s)" (var q.x) (oxtype q.ty)) ps) in
-    if Iarray.length d.params = 0 && kind d.result = Obj then
-      Printf.sprintf "(* %s *)\nand f_%d () : o =\n  if Bytes.unsafe_get ready %d <> '\\000' then consts.(%d) else begin\n  let v = begin\n  %s\n  end in consts.(%d) <- v; Bytes.unsafe_set ready %d '\\001'; v end\n"
-        d.id i i i code i i
-    else
-      Printf.sprintf "(* %s *)\nand f_%d %s : %s =\n  %s\n" d.id i params (oxtype d.result) code) fns in
-  pr "(* Generated by tools/ir_aot from Lean IR: everything %s reaches. *)\n" root;
-  pr "[@@@ocaml.warning \"-26-27-32-33-35-37-39-69\"]\ntype o = Obj.t\n";
+    if Iarray.length d.params = 0 && kind d.result = Obj then begin
+      let i = Hashtbl.length nullary in
+      Hashtbl.replace nullary d.id i;
+      Printf.sprintf "(* %s *)\n%s () : o =\n  if Bytes.unsafe_get ready %d <> '\\000' then consts.(%d) else begin\n  let v = begin\n  %s\n  end in consts.(%d) <- v; Bytes.unsafe_set ready %d '\\001'; v end\n"
+        d.id name i i code i i
+    end else
+      Printf.sprintf "(* %s *)\n%s %s : %s =\n  %s\n" d.id name params (oxtype d.result) code in
+  (try Sys.mkdir dir 0o755 with Sys_error _ -> ());
+  let write file text = Out_channel.with_open_text (Filename.concat dir file) (fun oc -> output_string oc text) in
+  let header = "[@@@ocaml.warning \"-26-27-32-33-35-37-39-69\"]\ntype o = Obj.t\n" in
+  (* The units, one per Lean module. *)
+  let by_unit = Hashtbl.create 64 in
+  List.iter (fun (d:Ir.decl) ->
+    let u = unit_of d.id in
+    Hashtbl.replace by_unit u (d :: Option.value ~default:[] (Hashtbl.find_opt by_unit u))) fns;
+  Hashtbl.iter (fun u ds ->
+    current := u; constants := []; Hashtbl.reset nullary;
+    let ds = List.rev ds in
+    let local = Hashtbl.create 64 in
+    List.iter (fun (d:Ir.decl) -> Hashtbl.replace local d.id d) ds;
+    let edges name =
+      List.filter_map (fun f -> let f = target f in if Hashtbl.mem local f then Some f else None)
+        (calls [] (Option.get (Hashtbl.find local name).code)) in
+    let groups = components (List.map (fun (d:Ir.decl) -> d.id) ds) edges in
+    let text = Buffer.create (1 lsl 16) in
+    List.iter (fun group ->
+      let defs = List.map (fun n -> definition (Hashtbl.find local n)) group in
+      Buffer.add_string text ("let rec " ^ String.concat "and " defs ^ "\n")) groups;
+    let pre = Buffer.create 1024 in
+    Buffer.add_string pre header;
+    Printf.bprintf pre "let consts : o array = Array.make %d Aot_rt.box0\nlet ready = Bytes.make %d '\\000'\n"
+      (max 1 (Hashtbl.length nullary)) (max 1 (Hashtbl.length nullary));
+    List.iteri (fun k n -> Printf.bprintf pre "let big_%d : o = Obj.repr (Z.of_string %S)\n" k (Z.to_string n))
+      (List.rev !constants);
+    write (String.uncapitalize_ascii u ^ ".ml") (Buffer.contents pre ^ Buffer.contents text)) by_unit;
+  (* Shapes and views, shared by the units. *)
+  let shared = Buffer.create 4096 in
+  Buffer.add_string shared header;
   Hashtbl.iter (fun (n,k) top ->
     let fields = List.init n (fun i -> Printf.sprintf "o%d : o" i)
                  @ List.init k (fun j -> Printf.sprintf "mutable w%d : int64_u" j) in
     let record = "{ " ^ String.concat "; " fields ^ " }" in
-    pr "type %s = %s\n" (shape_name (n,k))
+    Printf.bprintf shared "type %s = %s\n" (shape_name (n,k))
       (String.concat " | " (List.init (top+1) (fun t ->
          Printf.sprintf "%s_%d of %s" (String.uppercase_ascii (shape_name (n,k))) t record)))) shapes;
   Hashtbl.iter (fun i () ->
-    pr "type v_%d = { %smutable w : int64_u }\n" i
+    Printf.bprintf shared "type v_%d = { %smutable w : int64_u }\n" i
       (String.concat "" (List.init i (fun j -> Printf.sprintf "a%d : o; " j)))) views;
-  pr "let consts : o array = Array.make %d Aot_rt.box0\nlet ready = Bytes.make %d '\\000'\n"
-    (List.length fns) (List.length fns);
-  List.iteri (fun k n -> pr "let big_%d : o = Obj.repr (Z.of_string %S)\n" k (Z.to_string n))
-    (List.rev !constants);
-  pr "let rec f_dummy () = ()\n";
-  List.iter (pr "%s") defs;
-  pr "let root = f_%d\n" (Hashtbl.find index root);
-  Out_channel.with_open_text path (fun oc -> Buffer.output_buffer oc out)
+  write "aot_shapes.ml" (Buffer.contents shared);
+  if stub then begin
+    (* Typed stubs for every runtime function: to measure compiling. *)
+    let b = Buffer.create 4096 in
+    Buffer.add_string b header;
+    Hashtbl.iter (fun name target -> if target = None then begin
+      let d = decl name in
+      let ps = match Iarray.to_list d.params with
+        | [] -> "()"
+        | ps -> String.concat " " (List.map (fun (q:Ir.param) -> Printf.sprintf "(_ : %s)" (oxtype q.ty)) ps) in
+      Printf.bprintf b "let %s %s : %s = %s\n" (mangle name) ps (oxtype d.result) (never d.result)
+    end) externs;
+    write "aot_stubs.ml" (Buffer.contents b)
+  end;
+  current := "";
+  write "aot_root.ml" (Printf.sprintf "let root = %s\n" (fname root));
+  write "dune" (Printf.sprintf
+    "; Generated by tools/ir_aot.\n(library\n (name aot_gen)\n (flags (:standard -w -a))\n (ocamlopt_flags (:standard %s))\n (libraries aot_rt zarith))\n"
+    (Option.value ~default:"-O3" (Sys.getenv_opt "AOT_OPT")));
+  Printf.printf "%d functions in %d units\n" (List.length fns) (Hashtbl.length by_unit)
 
 let () =
-  let dirs = ref [] and rest = ref [] and list = ref false and emitting = ref false in
+  let dirs = ref [] and rest = ref [] and list = ref false and emitting = ref false and stubbing = ref false in
   Arg.parse ["-I",Arg.String (fun d -> dirs := d :: !dirs),"DIR compiled modules";
              "--list",Arg.Set list,"list what ROOT reaches";
-             "--emit",Arg.Set emitting,"write OxCaml for ROOT to FILE"]
-    (fun a -> rest := a :: !rest) "ir_aot -I DIR (--list ROOT | --emit ROOT FILE)";
+             "--emit",Arg.Set emitting,"write OxCaml units for ROOT to DIR";
+             "--stub",Arg.Set stubbing,"call typed stubs for runtime functions (to measure compiling)"]
+    (fun a -> rest := a :: !rest) "ir_aot -I DIR (--list ROOT | --emit ROOT DIR)";
   let p = program (List.rev !dirs) in
   match List.rev !rest with
   | [root] when !list ->
@@ -257,5 +360,5 @@ let () =
               (String.concat " " (List.map (fun (q:Ir.param) -> ty_name q.ty) (Iarray.to_list d.params)))
               (ty_name d.result)
         | Some t -> Printf.printf "exported %s -> %s\n" name t) externs
-  | [root;path] when !emitting -> emit p root path
-  | _ -> prerr_endline "usage: ir_aot -I DIR (--list ROOT | --emit ROOT FILE)"; exit 2
+  | [root;path] when !emitting -> emit ~stub:!stubbing p root path
+  | _ -> prerr_endline "usage: ir_aot -I DIR (--list ROOT | --emit ROOT DIR)"; exit 2

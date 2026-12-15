@@ -1,0 +1,5 @@
+; The runtime of Lean code compiled ahead of time (prototype).
+(library
+ (name aot_rt)
+ (ocamlopt_flags (:standard -O3))
+ (libraries leanox zarith))

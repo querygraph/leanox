@@ -132,4 +132,27 @@ so kernel speed is a regression guard now, not the focus.
    order on many processes against `lean -o`: the 45 modules up to
    `Init.Data.{List,Nat,Array}.Basic` are all equal to Lean's, 309 s on 6
    processes. Speed now gates coverage: all of `Init` at this rate is
-   about an hour on every core.
+   about an hour on every core. Full run: 441 of 668 modules equal,
+   then one kernel-bridge fix (names the kernel introduces); rerunning.
+4. The runtime redesign, in this order:
+   1. `Lean_obj`: the value representation of the AOT prototype as the
+      one runtime library (immediates and Z.t Nats; constructors as
+      mixed blocks tagged with Lean's constructor index; strings;
+      version arrays locked by one compare-and-set, 30% over unsound
+      in-place updates; closures, thunks, references, tasks), with the
+      generic view `CompactedRegion.save` and sharing need.
+   2. The interpreter and the runtime functions over `Lean_obj` (for code
+      the front end defines at run time), replacing `Ir_value`.
+   3. Lean's own modules compiled ahead of time into the binary by
+      `tools/ir_aot`; the interpreter only for code defined at run time.
+      Measured on the front end (`runFrontend`, 11,660 functions, 16 MB
+      of OxCaml): as one file, -O3 had not finished after 40 minutes at
+      16 GB; as units (Lean modules, merged where exports make them call
+      each other: 235 units, the largest 5.6 MB) it compiles in 85 s,
+      4.7 GB.
+   4. Frozen regions: each `.olean` converted once into OCaml's own
+      object format (out-of-heap blocks with `NOT_MARKABLE` headers,
+      tested: they survive full collections and compaction, and mixed
+      layouts read back), mapped and used in place by every domain,
+      never scanned; frozen arrays copy on update.
+   5. `CompactedRegion.save` writing Lean's format from `Lean_obj`.
