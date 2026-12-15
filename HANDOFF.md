@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-15 (later): the line rule rests on complete load deps (finding)
+
+An agent checking the argument for a cheaper proof walk found that the
+kernel does not check the line of every constant a declaration reaches:
+`infer` answers from `w.infers`/`seen_in`, kept for the session across
+declarations and keyed without `w.limit`, and the guard meant for that
+(`closed`, testing `store.latest`) is inert for .olean stores
+(`latest = Ints.make 0 0`). Eval and delta read constants without a line
+check. So forward references and cycles are excluded today only because
+the load's deps include every constant of every term, proofs included.
+That holds now (sound), but any change to the deps must first make the
+kernel's rule complete: give .olean stores `latest` (one bottom-up pass
+per module after "order"; arena terms from their children in
+`Proof.add`), so `closed` covers cache hits. Then the cheap walk (own-
+module deps only) is sound. In progress on branch `cheap-walk`.
+
 ## 2026-12-15: lazy proofs merged (user's choice: merge, then win back speed)
 
 State: checkpoint/simp-index; lazy-proofs (82e5d32) merged plus a reader
