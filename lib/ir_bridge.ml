@@ -289,7 +289,7 @@ let remark t text =
 (* The hook for Type_checker. None leaves the term to the kernel. *)
 let call t c (d:Env.decl) us args =
   if Hashtbl.mem t.unavailable d.name then None else
-  match Hashtbl.find_opt t.machine.program.decls d.name with
+  match Ir_eval.compiled_decl t.machine.program d.name with
   | Some ir when Iarray.length ir.params = List.length args ->
       (try
         let rec convert ty args acc = match args with

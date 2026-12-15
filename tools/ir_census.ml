@@ -35,13 +35,14 @@ let summarize (m:Ir.t) =
         Iarray.iter (function Ir.Alt (_,b) | Default b -> body b) alts
     | Ret _ -> bump shapes "ret" | Jump _ -> bump shapes "jump"
     | Unreachable -> bump shapes "unreachable" in
-  Iarray.iter (fun (d:Ir.decl) -> Option.iter body d.code) m.decls;
+  let decls = Ir.decoded m in
+  Iarray.iter (fun (d:Ir.decl) -> Option.iter body d.code) decls;
   let list table = List.of_seq (Hashtbl.to_seq table) in
   {exports=m.exports;
    symbols=List.filter_map (fun (d:Ir.decl) ->
      if d.code=None then Option.map (fun c -> d.id,c) d.symbol else None)
-     (Iarray.to_list m.decls);
-   defined=Iarray.to_list (Iarray.map (fun (d:Ir.decl) -> d.id,d.code<>None) m.decls);
+     (Iarray.to_list decls);
+   defined=Iarray.to_list (Iarray.map (fun (d:Ir.decl) -> d.id,d.code<>None) decls);
    shapes=list shapes;calls=list calls}
 
 let rec companions dir acc =

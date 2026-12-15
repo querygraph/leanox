@@ -444,8 +444,13 @@ machine in a single run each, before the loader also read export tables. The ora
 ### Running Lean IR
 
 [Ir_eval](lib/ir_eval.ml) runs decoded IR. A program is the immutable union
-of the modules' declarations and of the symbols they export. `link` decodes
-the companions on separate domains and indexes them once. Any number of
+of the modules' declarations and of the symbols they export. `link` reads
+the companions on separate domains and indexes their declarations by
+name; a declaration is decoded the first time any machine asks for it,
+once for all of them. The files stay in memory, one block each to the
+collector, where the whole library decoded is 700 MB of small objects:
+reading in place made linking twice as fast and a full collection, which
+dropped promises need, half as long (0.7 s). Any number of
 machines then run over one program, each on its own domain with its own
 step budget. A machine resolves a function the first time it is called:
 callee names become direct references, `inc` is dropped and `dec`/`del`
@@ -594,8 +599,10 @@ register a one-shot watcher that resolves the operation's promise.
 Lean's reference counts resolve a dropped promise to `none` as soon as
 its last holder lets go, and Lean's front end depends on it. Here the
 collector tells: `Ir_task` holds unresolved promises weakly, and when
-everything that runs is waiting (a wait on an unfilled cell, no worker
-with a job) it runs a minor collection, then if nothing was found a full
+everything that runs is waiting (a wait on an unfilled cell, no job
+running or queued: a job counts as running before it leaves its queue,
+and a filler ends a wait, so a gap between jobs never reads as stuck)
+it runs a minor collection, then if nothing was found a full
 one, and resolves every reclaimed promise to `none`. Full collections
 are spaced to take at most a tenth of the time; one put off runs later on
 a collector domain, so a stuck program always gets one. This relies on

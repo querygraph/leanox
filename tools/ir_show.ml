@@ -7,7 +7,7 @@ let () =
       List.iter (fun (name,n) -> Printf.printf "%s %d\n" name n) (Ir.entries path)
   | _::path::names ->
       let (m:Ir.t),_ = Ir.load path in
-      Iarray.iter (fun (d:Ir.decl) ->
+      Iarray.iter (fun (d:Ir.entry) ->
         if names=[] then print_endline d.id
-        else if List.mem d.id names then print_string (Ir.show d)) m.decls
+        else if List.mem d.id names then print_string (Ir.show (d.decode ()))) m.decls
   | _ -> failwith "usage: ir_show FILE.ir [FUNCTION ...] | ir_show --entries FILE"

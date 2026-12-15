@@ -76,8 +76,9 @@ so kernel speed is a regression guard now, not the focus.
   inductive types (nested too), structures, classes and instances,
   `deriving`, pattern matching, well-founded and mutual recursion,
   macros and notation, `cases`, `induction`, `simp`, `decide`, `omega`
-  and `#eval`, output equal to Lean's (about 20 s against under 1 s in
-  Lean).
+  and `#eval`, output equal to Lean's (5.5–8 s against under 1 s in
+  Lean, of which 1.2 s is linking and initializing and 0.7 s one full
+  collection that finds the promises Lean's elaborator drops).
 - Speed of the IR evaluator on front-end work: importing `Lean` takes
   4.9 s of evaluation (96 million steps, one domain), against about 1 s
   in Lean. The evaluator is the speed target once coverage is there.

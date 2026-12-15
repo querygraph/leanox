@@ -58,7 +58,7 @@ let () =
   let decls = Hashtbl.create 500_000 and exported = Hashtbl.create 1024 in
   Iarray.iter (fun (m : Ir.t) ->
     Iarray.iter (fun (d : Ir.decl) ->
-      if d.code <> None || not (Hashtbl.mem decls d.id) then Hashtbl.replace decls d.id d) m.decls;
+      if d.code <> None || not (Hashtbl.mem decls d.id) then Hashtbl.replace decls d.id d) (Ir.decoded m);
     List.iter (fun (c,name) -> Hashtbl.replace exported c name) m.exports) modules;
   let seen = Hashtbl.create 200_000 and open_ = Hashtbl.create 512 in
   let queue = Queue.create () in

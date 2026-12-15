@@ -78,13 +78,17 @@ let workers = max 1 (Parallel.capacity - 1)
    so a program that is stuck always gets one. *)
 let busy = Atomic.make 0
 let waiting = Atomic.make 0
+(* Jobs in the queues. A job counts as busy before it leaves its queue,
+   and a waiter stops counting only once its job is queued again, so
+   the three never all read as stuck while work remains. *)
+let queued = Atomic.make 0
 let promises : (promise Weak.t * cell) list ref = ref []
 (* Resolved entries leave at each collection, and whenever the table has
    doubled since it was last pruned. *)
 let pruned = ref 0 and entries = ref 0
 let promises_lock = Mutex.create ()
 
-let stuck () = Atomic.get busy = 0 && Atomic.get waiting > 0
+let stuck () = Atomic.get busy = 0 && Atomic.get queued = 0 && Atomic.get waiting > 0
 
 (* Resolve the promises the collector reclaimed; say whether there were any. *)
 let sweep () =
@@ -139,11 +143,13 @@ let worker : int option Domain.DLS.key = Domain.DLS.new_key (fun () -> None)
 let current : cell option Domain.DLS.key = Domain.DLS.new_key (fun () -> None)
 
 let push queue job =
-  Mutex.lock lock; Queue.push job queue; Condition.broadcast work; Mutex.unlock lock
+  Mutex.lock lock; Atomic.incr queued; Queue.push job queue; Condition.broadcast work; Mutex.unlock lock
+
+let take queue = Atomic.incr busy; Atomic.decr queued; Queue.pop queue
 
 let rec next i =
-  if not (Queue.is_empty resumes.(i)) then Queue.pop resumes.(i)
-  else if not (Queue.is_empty fresh) then Queue.pop fresh
+  if not (Queue.is_empty resumes.(i)) then take resumes.(i)
+  else if not (Queue.is_empty fresh) then take fresh
   else (Condition.wait work lock; next i)
 
 (* A job runs as a fiber; when it awaits an unfinished cell, the rest of
@@ -157,8 +163,8 @@ let fiber i job =
           let task = Domain.DLS.get current in
           Atomic.incr waiting;
           on_fill c (fun () ->
-            Atomic.decr waiting;
-            push resumes.(i) (fun () -> Domain.DLS.set current task; Effect.Deep.continue k ())))
+            push resumes.(i) (fun () -> Domain.DLS.set current task; Effect.Deep.continue k ());
+            Atomic.decr waiting))
       | _ -> None }
 
 let start () =
@@ -171,7 +177,6 @@ let start () =
           Mutex.lock lock;
           let job = next i in
           Mutex.unlock lock;
-          Atomic.incr busy;
           fiber i job;
           Atomic.decr busy;
           request_collection ()
@@ -203,12 +208,13 @@ let rec get c =
   | Pending ->
       if Domain.DLS.get worker <> None then Effect.perform (Await c)
       else begin
+        (* The filler ends the wait, while it still counts as busy. *)
         Atomic.incr waiting;
+        on_fill c (fun () -> Atomic.decr waiting);
         request_collection ();
         Mutex.lock c.lock;
         while pending c do Condition.wait c.finished c.lock done;
-        Mutex.unlock c.lock;
-        Atomic.decr waiting
+        Mutex.unlock c.lock
       end;
       get c
 

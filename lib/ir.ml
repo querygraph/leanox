@@ -61,10 +61,14 @@ type decl = {
 (* A module's IR: its declarations, the symbols it exports, the modules
    it imports, and its initializers in declaration order: a declaration
    with the function whose result becomes its value, or alone for an
-   IO Unit action. *)
+   IO Unit action. A declaration is decoded when first asked for, from
+   the module's file read once and kept: a program links thousands of
+   modules and runs a small part of them, and the file is one block to
+   the collector where its decoded declarations are millions. *)
+type entry = { id : string; decode : unit -> decl }
 type t = {
   path : string;
-  decls : decl iarray;
+  decls : entry iarray;
   exports : (string * string) list;
   imports : string list;
   inits : (string * string option) list;
@@ -198,7 +202,16 @@ module Decls (O : Decode.OBJECTS) = struct
 end
 
 module Compacted = Decls (Olean_decode.Objects)
-let decode_decls image name entries = Iarray.map (Compacted.decl image name) (array image entries)
+(* Index a module's declarations by name; decode each on demand. The
+   module's names table is shared, so decoding holds the module's lock. *)
+let index image name entries =
+  let lock = Mutex.create () in
+  Iarray.map (fun p ->
+    {id=name (field (locate image p) 0);
+     decode=(fun () -> Mutex.protect lock (fun () -> Compacted.decl image name p))})
+    (array image entries)
+
+let decoded m = Iarray.map (fun e -> e.decode ()) m.decls
 
 (* Symbols a module exports with the export attribute, with the Lean
    definition behind each. They live in the module's main part. *)
@@ -250,7 +263,7 @@ let load path =
     Iarray.iter (fun p ->
       let entry = ctor image p 2 in
       if name (field entry 0)="Lean.IR.declMapExt" then
-        found := decode_decls image name (field entry 1) :: !found) (array image src.entries);
+        found := index image name (field entry 1) :: !found) (array image src.entries);
     let decls = match !found with
       | [] -> [::]
       | [ds] -> ds

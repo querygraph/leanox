@@ -23,7 +23,7 @@ let render v = match Ir_value.view v with
 
 let invoke ~fuel program fn args =
   let m = Ir_eval.machine ~fuel program in
-  let d = match Hashtbl.find_opt program.Ir_eval.decls fn with
+  let d = match Ir_eval.compiled_decl program fn with
     | Some d -> d | None -> failwith ("unknown function " ^ fn) in
   let values = List.map (fun a ->
     if String.starts_with ~prefix:"'" a

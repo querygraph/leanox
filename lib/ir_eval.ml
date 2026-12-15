@@ -5,7 +5,10 @@
 open Ir_value
 
 type program = {
-  decls : (string,Ir.decl) Hashtbl.t;
+  (* Declarations by name, decoded once when first asked for. *)
+  decls : (string,Ir.entry) Hashtbl.t;
+  decoded : (string,Ir.decl) Hashtbl.t;
+  decoded_lock : Mutex.t;
   (* C symbol to the Lean definition exported under it. *)
   exported : (string,string) Hashtbl.t;
   (* Modules by name, and the module of each declaration. *)
@@ -48,11 +51,11 @@ let link ?(dirs=[]) ~jobs paths : program =
     let name = module_name dirs m.path in
     Hashtbl.replace by_name name m;
     List.iter (fun (symbol,name) -> Hashtbl.replace exported symbol name) m.exports;
-    Iarray.iter (fun (d:Ir.decl) ->
+    Iarray.iter (fun (d:Ir.entry) ->
       (* Specializations can repeat across modules with identical bodies. *)
       if not (Hashtbl.mem decls d.id) then (Hashtbl.add decls d.id d; Hashtbl.add owner d.id name))
       m.decls) modules;
-  {decls;exported;modules=by_name;owner;initialized=Hashtbl.create 256;started=Hashtbl.create 256;
+  {decls;decoded=Hashtbl.create 4096;decoded_lock=Mutex.create ();exported;modules=by_name;owner;initialized=Hashtbl.create 256;started=Hashtbl.create 256;
    init_lock=Mutex.create ();values_lock=Mutex.create ();
    defined=Hashtbl.create 64;defined_lock=Mutex.create ()}
 
@@ -161,7 +164,19 @@ let construct (c:Ir.ctor) fields =
 let initialized_value p name =
   Mutex.protect p.values_lock (fun () -> Hashtbl.find_opt p.initialized name)
 
-let find_decl p name = match Hashtbl.find_opt p.decls name with
+(* A compiled declaration, decoded once for every machine. *)
+let compiled_decl p name =
+  match Mutex.protect p.decoded_lock (fun () -> Hashtbl.find_opt p.decoded name) with
+  | Some _ as d -> d
+  | None ->
+      match Hashtbl.find_opt p.decls name with
+      | None -> None
+      | Some e ->
+          let d = e.decode () in
+          Mutex.protect p.decoded_lock (fun () -> Hashtbl.replace p.decoded name d);
+          Some d
+
+let find_decl p name = match compiled_decl p name with
   | Some _ as d -> d
   | None -> Mutex.protect p.defined_lock (fun () -> Hashtbl.find_opt p.defined name)
 
