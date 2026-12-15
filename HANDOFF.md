@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-20: .olean files mapped, unmapped per module after decoding
+
+State: branch checkpoint/simp-index, olean-mmap merged (1330ccc); make
+test, IR oracle, front end pass; Lean checks with 0 errors.
+
+- Compact.part.data is a mapped bigarray (Unix.map_file) read through
+  Compact's checked readers (u8/u16/i32/i64/word/sub/contents); one
+  reader for the loader and the IR runtime. Olean_store.decode releases
+  (munmap, C stub lib/compact_stubs.c, length set to 0 first) each
+  module's parts right after decoding it: only the owner of an image may.
+- Peak RSS, check -j 8: Init 985 -> 680 MB, Lean 3.08 -> 1.70 GB (1
+  worker 1.45 GB). Lean load +5-10% wall on 8 domains (page faults);
+  cycles -3%. Gc.compact after load measured and not kept (150 ms).
+- Next for memory (FASTER.md): the peak is now decoding: per-module node
+  buffers plus the assembled store copy. Decode into the final array (or
+  release segment buffers as assembled) to reach the store plus modules
+  in flight. Gruszka: 167 MB Init, 324 MB Lean.
+
 ## 2026-12-14 (night): casesOn and matchers reduced directly (from Gruszka)
 
 State: branch checkpoint/simp-index, committed; make test passes, Init
