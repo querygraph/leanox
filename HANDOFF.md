@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Runtime redesign: AOT prototype, 15x over the interpreter
+
+- User: "Start the redesign".
+- Workload `$S/pr/Bench.lean` (`bench n`: 100k names `Lean.Meta.Simp.x{i%97}.i`, Std.HashMap, NameMap, quickLt), exe `bench` for native timing.
+- `tools/ir_aot.ml`: `--list ROOT` (functions reached, runtime functions with IR signatures; an extern Lean exports code for is followed), `--emit ROOT FILE` (OxCaml: one `let rec` group, f_N per function, nullary object functions cached in `consts`, join points as local functions, `case` on `Aot_rt.tag_of`, shapes `s_N_K` as variants with inline mixed records whose constructor index is the Lean tag, views `v_I` for a word at absolute field index I, sub-word scalars by shift/mask, Num to immediates/`big_k` Z constants/int64 literals).
+- `tools/aot/aot_rt.ml`: values (immediates, Z.t Nats, mixed-block ctors, `word` box for UInt64/USize/Float, `arr`, `clo`), 63 runtime functions reusing `Leanox.Hash64` and `Ir_runtime.char_at/chars/push_char` (Hash64 now exported from `Leanox`). Arrays updated in place (prototype: unsound when shared); ptrAddrUnsafe a counter.
+- `tools/aot/dune`: `aot_bench` over the generated `bench_gen.ml` (gitignored).
+- Results (n=100000, same machine state): AOT 0.30 s, interpreter 4.6 s, native Lean 0.15 s; outputs equal (2729021). n=20000: 39 ms vs native 18 ms.
+- Open design points listed in GOAL.md.
+
 ## 2026-12-14 · test/init_build.py; the bound for compiling IR ahead of time
 
 - `test/init_build.py RUNNER OUT JOBS MODULE...`: builds Front once (Lake), reads imports from the pinned sources, schedules modules in dependency order on JOBS processes (one LeanOx process per module, as Lake), each importing LeanOx's own outputs; Lean does the same in OUT/theirs; prints per-module times and "same"/"DIFFERENT".
