@@ -107,7 +107,7 @@ let small what v =
 module Region = struct
   let max_ctor = L.max_ctor
 
-  let rec child r at = pointer r (String.get_int64_le r.part.data at)
+  let rec child r at = pointer r (Compact.i64 r.part.data at)
   and pointer r bits =
     if Int64.logand bits 1L = 1L then of_z (Z.of_int64_unsigned (Int64.shift_right_logical bits 1))
     else
@@ -122,13 +122,13 @@ module Region = struct
       | Some v -> v
       | None -> fail "pointer 0x%x outside its compacted regions" ptr
 
-  let tag p = String.get_uint8 p.region.part.data (p.at+7)
+  let tag p = Compact.u8 p.region.part.data (p.at+7)
   let address p = p.region.part.base + p.at
 
   (* A constructor's field count and size in bytes, checked. *)
   let shape p =
     let d = p.region.part.data in
-    let n = String.get_uint8 d (p.at+6) and size = String.get_uint16_le d (p.at+4) in
+    let n = Compact.u8 d (p.at+6) and size = Compact.u16 d (p.at+4) in
     if tag p > max_ctor || size < 8+8*n || size > p.region.part.limit - p.at then
       fail "invalid compacted constructor at 0x%x" (address p);
     n,size
@@ -138,10 +138,10 @@ module Region = struct
     if i < 0 || i >= n then fail "field %d of a compacted constructor with %d" i n;
     child p.region (p.at+8+8*i)
 
-  (* The scalar area: the bytes and the offset where it starts. *)
+  (* The scalar area: where it starts in the part, and its length. *)
   let scalars p =
     let n,size = shape p in
-    Bytes.unsafe_of_string p.region.part.data,p.at+8+8*n,size-8-8*n
+    p.at+8+8*n,size-8-8*n
 
   (* Length and capacity of an array, scalar array or string, checked. *)
   let sized p width header =
@@ -231,25 +231,25 @@ let view v = match host v with
       (match Region.tag p with
        | t when t <= Region.max_ctor ->
            let n,_ = Region.shape p in
-           let b,off,len = Region.scalars p in
+           let off,len = Region.scalars p in
            let o = with_scalars t (Array.init n (fun i -> Region.child p.region (at+8+8*i)))
-               (Bytes.sub b off len) in
+               (Bytes.unsafe_of_string (Compact.sub d off len)) in
            if is_obj o then ignore (L.claim o id);
            o
        | 246 ->
            let n = Region.sized p 8 24 in
            of_varray (Varray.frozen ~id n (fun i -> Region.child p.region (at+24+8*i)))
        | 248 ->
-           let n = Region.sized p (String.get_uint8 d (at+6)) 24 in
-           (match String.get_uint8 d (at+6) with
-            | 1 -> of_bytes (String.sub d (at+24) n)
+           let n = Region.sized p (Compact.u8 d (at+6)) 24 in
+           (match Compact.u8 d (at+6) with
+            | 1 -> of_bytes (Compact.sub d (at+24) n)
             | 8 -> of_array (Array.init n (fun i ->
-                of_float (Int64.float_of_bits (String.get_int64_le d (at+24+8*i)))))
+                of_float (Int64.float_of_bits (Compact.i64 d (at+24+8*i)))))
             | w -> fail "compacted scalar array of width %d" w)
        | 249 ->
            let n = Region.sized p 1 32 in
-           if n = 0 || d.[at+31+n] <> '\000' then fail "invalid compacted string at 0x%x" id;
-           of_string (String.sub d (at+32) (n-1))
+           if n = 0 || Compact.u8 d (at+31+n) <> 0 then fail "invalid compacted string at 0x%x" id;
+           of_string (Compact.sub d (at+32) (n-1))
        | 250 -> of_z (Compact.bignum [p.region.part] id)
        | 251 -> of_thunk (Lazy.from_val (Region.child p.region (at+8)))
        (* A view would copy a reference and lose its updates. *)
@@ -309,7 +309,7 @@ let scalars_of v =
     for i = 0 to L.words v - 1 do Bytes.set_int64_le b (8*i) (L.word v i) done;
     b,0,Bytes.length b
   end else match host v with
-    | Packed p -> Region.scalars p
+    | Packed p -> let off,len = Region.scalars p in Bytes.unsafe_of_string (Compact.sub p.region.part.data off len),0,len
     | _ -> fail "expected a constructor, found a %s" (kind v)
 
 (* The WIDTH-byte scalar at byte OFF of the scalar area, zero-extended. *)
@@ -319,13 +319,13 @@ let bits_of v off width =
     L.get_scalar v off width
   end else match host v with
     | Packed p ->
-        let b,start,len = Region.scalars p in
+        let start,len = Region.scalars p and d = p.region.part.data in
         if off < 0 || off+width > len then fail "scalar field out of range";
         (match width with
-         | 1 -> Int64.of_int (Bytes.get_uint8 b (start+off))
-         | 2 -> Int64.of_int (Bytes.get_uint16_le b (start+off))
-         | 4 -> Int64.logand (Int64.of_int32 (Bytes.get_int32_le b (start+off))) 0xffffffffL
-         | _ -> Bytes.get_int64_le b (start+off))
+         | 1 -> Int64.of_int (Compact.u8 d (start+off))
+         | 2 -> Int64.of_int (Compact.u16 d (start+off))
+         | 4 -> Int64.logand (Int64.of_int32 (Compact.i32 d (start+off))) 0xffffffffL
+         | _ -> Compact.i64 d (start+off))
     | _ -> fail "expected a constructor, found a %s" (kind v)
 (* Scalars by byte offset into the scalar area. *)
 let u64_of v off = bits_of v off 8
@@ -343,29 +343,13 @@ let of_bits (t:Ir.ty) w = match t with
   | Float32 -> of_float (Int32.float_of_bits (Int64.to_int32 w))
   | _ -> fail "unsupported scalar field type"
 
-(* The scalar of type T at OFF of the LEN scalar bytes starting at START of B. *)
-let read_scalar b start len off (t:Ir.ty) =
-  if off < 0 || off + bytes_of t > len then fail "scalar field out of range";
-  let off = start + off in
-  match t with
-  | UInt8 -> of_int (Bytes.get_uint8 b off)
-  | UInt16 -> of_int (Bytes.get_uint16_le b off)
-  | UInt32 -> of_z (Z.of_int32_unsigned (Bytes.get_int32_le b off))
-  | UInt64 | USize -> of_z (Z.of_int64_unsigned (Bytes.get_int64_le b off))
-  | Ir.Float -> of_float (Int64.float_of_bits (Bytes.get_int64_le b off))
-  | Float32 -> of_float (Int32.float_of_bits (Bytes.get_int32_le b off))
-  | _ -> fail "unsupported scalar field type"
-
 (* A scalar of type T, as a value, at byte OFF of a constructor counting
    its object fields, as the IR's sproj and sset count. *)
 let scalar v off t =
   let width = bytes_of t in
   if is_obj v then of_bits t (bits_of v (off - 8 * L.objects v) width)
   else match host v with
-    | Packed p ->
-        let n,_ = Region.shape p in
-        let b,start,len = Region.scalars p in
-        read_scalar b start len (off - 8*n) t
+    | Packed p -> of_bits t (bits_of v (off - 8 * fst (Region.shape p)) width)
     | _ -> fail "expected a constructor, found a %s" (kind v)
 
 let set_scalar x off (t:Ir.ty) v =

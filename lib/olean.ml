@@ -267,13 +267,18 @@ let order find roots =
   List.iter visit roots;
   List.rev !rev
 
-let snapshot graph =
-  Iarray.to_list graph.sources |> List.concat_map (fun src ->
+(* Every file of the graph: each module with its .server and .private
+   parts when it has them. *)
+let parts graph =
+  Iarray.to_list graph.sources |> List.concat_map (fun (src : source) ->
     match src.names.ctx with
-    | [p] -> [src.path,p.data]
-    | [private_;server;main] ->
-        [src.path,main.data;src.path ^ ".server",server.data;src.path ^ ".private",private_.data]
+    | [p] -> [src.path,p]
+    | [private_;server;main] -> [src.path,main;src.path ^ ".server",server;src.path ^ ".private",private_]
     | _ -> assert false)
+
+(* Their exact bytes, copied out of the mappings: a mapping is not a
+   snapshot of a file that changes later. *)
+let snapshot graph = List.map (fun (path,(p : Compact.part)) -> path,Compact.contents p.data) (parts graph)
 
 let environment ?include_extra ?(include_defaults=false) ~jobs ~roots graph =
   let find,defaults,decoders = index ~jobs ?include_extra ~include_defaults ~full:(roots=[]) graph.sources in
@@ -281,13 +286,10 @@ let environment ?include_extra ?(include_defaults=false) ~jobs ~roots graph =
   let last_id = Iarray.fold_left (fun n d -> max n d.arena.next) 0 decoders in
   Env.of_list ~last_id ds
 
-let prepare ~jobs ?(includes=[]) ?(roots=[]) ?(metadata=fun _ e -> e) path =
+let load ~jobs ?(includes=[]) ?(roots=[]) ?(metadata=fun _ e -> e) path =
   let path = Unix.realpath path in
   let graph = closure ~jobs ~dirs:(search_path path includes) [path] in
-  snapshot graph,(fun () -> metadata graph (environment ~jobs ~roots graph))
-
-let load ~jobs ?includes ?roots ?metadata path =
-  let files,decode = prepare ~jobs ?includes ?roots ?metadata path in
-  decode (),List.map fst files
+  let files = List.map fst (parts graph) in
+  metadata graph (environment ~jobs ~roots graph),files
 
 let file ~jobs ?includes ?roots path = fst (load ~jobs ?includes ?roots path)

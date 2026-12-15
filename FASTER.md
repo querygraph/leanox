@@ -368,3 +368,34 @@ them too); drop each module's memo and buffer as soon as it is
 assembled (or decode straight into the final array); then a major
 collection and compaction after loading. Expected peak: the store plus
 the modules being decoded at once, about 200 MB on Init.
+
+**Mapped .olean files** (done). A part is now the file mapped read-only
+(`Compact.part`, `Unix.map_file`), read only through Compact's checked
+readers (`u8`, `u16`, `i32`, `i64`, `word`, `sub`), which the IR runtime
+uses too. Mapping alone saved little (Init 1.03 GB to 0.97 GB): decoding
+touches nearly every page, and the GC does not count mapped bytes, so
+the mappings stayed until after loading. What pays is unmapping each
+module's parts as soon as it is decoded (`Compact.release`, which leaves
+the bigarray empty so a late read fails cleanly instead of touching
+freed memory). Max RSS (`/usr/bin/time -l`), 3 interleaved runs, before
+and after:
+
+| | before | after |
+| --- | --- | --- |
+| Init, 8 workers | 982-987 MB | 672-693 MB |
+| Init, 1 worker | 948-963 MB | 603-626 MB |
+| Lean, 8 workers | 3.07-3.10 GB | 1.68-1.76 GB |
+| Lean, 1 worker | 3.06-3.09 GB | 1.43-1.46 GB |
+
+Load time is about equal on Init (0.25-0.28 s either way); on Lean, 8
+workers, it is 5-10% longer (median 0.82 s against 0.75 s over 6 runs),
+the whole check 2-5%, though cycles fall 3% and system time by a third:
+the extra wall time is page faults taken concurrently by 8 domains, not
+work. `test/front_end.py` is unchanged (47-49 s against 47 s).
+
+`Gc.compact ()` after loading was measured and not kept: it takes 40 ms
+on Init and 150 ms on Lean (7% of the whole check), and saves 30-40 MB
+on Init and 250 MB on Lean with 8 workers, nothing on Lean with one. A
+`Gc.full_major ()` instead costs 100 ms on Lean and saves nothing. The
+peak is now during decoding: memos, node buffers and the store being
+assembled, the next items above.
