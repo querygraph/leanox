@@ -54,7 +54,7 @@ class Frontend:
             path = Path(obj).relative_to(self.installed)
             yield '.'.join(path.with_suffix('').parts)
 
-    def compile(self, directory, module, *, leanox, source=None, timeout=None):
+    def compile(self, directory, module, *, leanox, source=None, timeout=None, expect_error=None):
         src, obj = stem(module) + '.lean', stem(module) + '.olean'
         (directory / src).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source or self.sources / src, directory / src)
@@ -68,17 +68,22 @@ class Frontend:
         start = time.monotonic()
         result = run(cmd, cwd=directory, env=env, text=True, capture_output=True, timeout=timeout)
         elapsed = time.monotonic() - start
-        # A failed Front.compile returns "failed" even when the runner
-        # itself exits successfully. Only an empty final result is valid.
+        # Lean reports a rejected file with status 1. Front.compile
+        # reports it in the final result line of a successful IR call.
         stdout = result.stdout
-        if result.returncode or not (directory / obj).is_file():
+        reject = expect_error is not None
+        code = 1 if reject and not leanox else 0
+        if result.returncode != code or (not reject and not (directory / obj).is_file()):
             raise AssertionError(f'{module} ({cmd[0]})\n{stdout}{result.stderr}')
         if leanox:
-            if stdout != '\n' and not stdout.endswith('\n\n'):
+            marker = 'failed\n' if reject else '\n'
+            if stdout != marker and not stdout.endswith('\n' + marker):
                 raise AssertionError(stdout + result.stderr)
             if not all(s.startswith('link ') for s in result.stderr.splitlines()):
                 raise AssertionError(result.stderr)
-            stdout = stdout[:-1]
+            stdout = stdout[:-len(marker)]
+        if reject and expect_error not in stdout:
+            raise AssertionError(f'{module} missing {expect_error!r}\n{stdout}{result.stderr}')
         return elapsed, stdout
 
 

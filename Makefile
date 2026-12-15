@@ -13,14 +13,25 @@ test:
 oracle:
 	$(DUNE) build --profile release @oracle
 
-.PHONY: std-collections
-std-collections:
+SLEAN ?= $(HOME)/src/lean/slean
+.PHONY: slean-kernel
+slean-kernel:
+	$(DUNE) build --profile release tools/ir_run.exe
+	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
+
+.PHONY: std-collections std-lemmas
+std-collections: SET_MODULE = Basic
+std-collections: CLIENT = StdSets
+std-lemmas: SET_MODULE = Lemmas
+std-lemmas: CLIENT = StdSetLemmas
+std-collections std-lemmas:
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe
-	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/std-collections $(JOBS) \
-	  Std.Data.HashSet.Basic Std.Data.TreeSet.Basic --installed Init --client test/data/front/StdSets.use.lean
+	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
+	  Std.Data.HashSet.$(SET_MODULE) Std.Data.TreeSet.$(SET_MODULE) \
+	  --installed Init --client test/data/front/$(CLIENT).use.lean
 	for set in HashSet TreeSet; do \
-	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/std-collections/ours \
-	    -I "$$(lean --print-libdir)" "_build/std-collections/ours/Std/Data/$$set/Basic.olean" || exit 1; \
+	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/$@/ours \
+	    -I "$$(lean --print-libdir)" "_build/$@/ours/Std/Data/$$set/$(SET_MODULE).olean" || exit 1; \
 	done
 
 bench: build

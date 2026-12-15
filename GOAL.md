@@ -210,8 +210,10 @@ source builds and Lean replays its 12 declarations, including
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-Expand from the two collection roots to more of `Std`, then build
-against LeanOx's own `Init` and test the outputs with stock Lean.
+Extend the collection tests to the full `Std.Data.HashSet` and
+`Std.Data.TreeSet` roots, including iterators, slices and decidable
+equivalence. Then build against LeanOx's own `Init` and test the
+outputs with stock Lean.
 
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
@@ -249,8 +251,12 @@ against LeanOx's own `Init` and test the outputs with stock Lean.
    `Std.Data.HashSet.Basic` and `Std.Data.TreeSet.Basic` on the pinned
    installed `Init`. All messages matched. Stock Lean imported each
    build and printed the same results for a set client. LeanOx checked
-   the two generated roots with zero errors. The next coverage target
-   is their dependent map and set lemmas.
+   the two generated roots with zero errors.
+   `make std-lemmas JOBS=4` extended that build to 47 modules through
+   both sets' `Lemmas` on the installed `Init`. All 47 matched in
+   1,052 s. The stock Lean proof client agreed on both builds and the
+   independent checker accepted both roots. `make slean-kernel` matched
+   all ten slean 5143adf36 fixtures, including four rejected files.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

@@ -872,6 +872,15 @@ shared base library and refuses a local copy that would shadow it.
 `make std-collections` tests the hash set and tree set dependency
 chains this way, then runs the same client against both outputs with
 stock Lean and checks the LeanOx roots with the separate proof checker.
+`make std-lemmas` runs the same sequence on the larger lemma closure.
+The [proof client](test/data/front/StdSetLemmas.use.lean) checks
+both explicit lemma applications and simplification.
+
+The optional [slean comparison](test/slean_kernel.py) uses source
+fixtures from a local checkout. Lean 4.36.0 supplies the expected
+messages. A negative case must fail compilation on both frontends
+and report a kernel error. The comparison checks the entire message
+stream, including source positions.
 
 Module initialization runs as a compiled program's does before `main`
 (`Ir_eval.initialize`): for the module of the called function, its

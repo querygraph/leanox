@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Exercise slean's kernel cases and the Std set lemmas
+
+`make slean-kernel` ran the pinned Lean and LeanOx frontends on ten
+unmodified slean 5143adf36 sources. Six accepted and four rejected
+files had matching messages. Rejections must include a kernel error.
+This is an optional source comparison and needs no Rust build.
+
+`make std-lemmas JOBS=4` built 47 modules on the installed Init with
+037b2c8. All messages matched in 1,052 s. Stock Lean proved the set
+client against both builds. The independent checker rechecked both
+generated roots with 1a722fa and caches off. The overlapping closures
+reported 39,809 and 48,358 declarations with zero errors. Next are
+the complete HashSet and TreeSet roots, then the local Init build.
+
 ## 2026-12-15 · Check unsafe inductives and report errors under binders
 
 slean 3a4fbcec8 prompted a comparison of kernel exceptions. Rejections

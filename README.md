@@ -42,7 +42,14 @@ Set `SWITCH` to use another OxCaml switch. The oracle tests require Python 3. Th
 modules and their `Std` imports with both Lean and the LeanOx IR runtime.
 It uses the installed `Init`, compares messages and runs a stock Lean
 client against each build. LeanOx then checks both generated roots.
-This longer test requires Python 3.9 or later.
+`make std-lemmas JOBS=4` extends this to the 47 modules through the
+two sets' `Lemmas` and checks proofs about insertion and union. Both
+tests require Python 3.9 or later.
+
+`make slean-kernel` compares Lean and LeanOx on ten source fixtures
+from the slean checkout in `~/src/lean/slean`. Set `SLEAN` to use a
+different checkout. It needs no Rust build. The ordinary oracle suite
+runs independently of that checkout.
 
 The IR runtime uses the pinned toolchain's static CaDiCaL 2.1.2 library
 for incremental SAT solving. The checker builds without it. Set
