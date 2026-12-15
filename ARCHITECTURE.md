@@ -584,6 +584,10 @@ address Lean derives from the key's hash, walking the graph once and
 sharing by identity. A `Compactor` remembers what earlier parts of a
 module wrote, so `.server` and `.private` parts point into them. Lean
 imports the `.olean` files Lean's front end writes on LeanOx.
+[The front-end test](test/front_end.py) runs Lean's front end on LeanOx
+over [fixtures](test/data/front) through [Front.lean](test/data/front/Front.lean),
+compares the messages with `lean -o` byte for byte, and has Lean import
+both `.olean` files and print the same.
 
 Module initialization runs as a compiled program's does before `main`
 (`Ir_eval.initialize`): for the module of the called function, its

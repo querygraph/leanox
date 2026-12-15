@@ -290,3 +290,8 @@
  (alias oracle)
  (deps ir_eval.py data/ir/Probe.lean ../lean-toolchain)
  (action (run python3 ir_eval.py %{exe:../tools/ir_run.exe})))
+
+(rule
+ (alias oracle)
+ (deps front_end.py data/front/Front.lean data/front/Basics.lean data/front/Basics.use.lean ../lean-toolchain)
+ (action (run python3 front_end.py %{exe:../tools/ir_run.exe})))
