@@ -67,6 +67,11 @@ type t = {
 let bound = 0 and sort = 1 and const = 2 and app = 3 and lam = 4 and pi = 5
 and let_ = 6 and nat = 7 and str = 8 and proj = 9
 let width = 5
+(* Term ids are 32-bit: the term array of a store is a reservation for
+   all of them, the store's terms first. Ids above the store's are free
+   for workers to claim (Store.Chunks), so every domain reads every term
+   of the one array with one read. *)
+let max_terms = 1 lsl 31 - 1
 let range_shift = 6
 let beyond = 1 lsl 30
 (* The support of a binder body seen from outside the binder. *)
@@ -277,7 +282,10 @@ let of_env (env : Env.t) =
           Quot (match d.name with
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind; line = d.line; safety = safe }) in
-  let nodes = Ints.sub nodes.data nodes.len in
+  if nodes.len / width > max_terms then failwith "Store: too many terms";
+  let nodes =
+    let r = Ints.reserve (width * max_terms) in
+    Bigarray.Array1.blit (Bigarray.Array1.sub nodes.data 0 nodes.len) (Bigarray.Array1.sub r 0 nodes.len); r in
   let cases = cases_of nodes decls in
   { nodes; latest = Ints.sub latest.data latest.len; levels = Array.init levels.len (fun i -> levels.data.%(i));
     lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;

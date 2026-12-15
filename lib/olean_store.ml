@@ -437,7 +437,8 @@ let load ~jobs ?(includes=[]) path =
   and list_base = bases (fun s -> Dynarray.length s.lists)
   and nat_base = bases (fun s -> Dynarray.length s.nats)
   and str_base = bases (fun s -> Dynarray.length s.strs) in
-  let nodes = Ints.make (S.width * node_base.(count)) 0 in
+  if node_base.(count) > S.max_terms then fail "more than %d terms" S.max_terms;
+  let nodes = Ints.reserve (S.width * S.max_terms) in
   let levels = Array.make (3 * level_base.(count)) 0 in
   let lists = Array.make list_base.(count) [||] in
   let nats = Array.make nat_base.(count) Z.zero and strs = Array.make str_base.(count) "" in

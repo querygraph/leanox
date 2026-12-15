@@ -6,6 +6,11 @@ type t = (int32, Bigarray.int32_elt, Bigarray.c_layout) Bigarray.Array1.t
 let make n fill : t =
   let a = Bigarray.Array1.create Bigarray.Int32 Bigarray.C_layout n in
   Bigarray.Array1.fill a (Int32.of_int fill); a
+(* [n] zeros in reserved address space: a page takes memory only once
+   written, so the array may be far larger than what is used. *)
+external reserve_ : int -> t = "leanox_reserve"
+external unreserve : t -> unit = "leanox_unreserve"
+let reserve n = let a = reserve_ n in Gc.finalise unreserve a; a
 let[@inline] length (a : t) = Bigarray.Array1.dim a
 let[@inline] get (a : t) i = Int32.to_int (Bigarray.Array1.unsafe_get a i)
 let[@inline] set (a : t) i v = Bigarray.Array1.unsafe_set a i (Int32.of_int v)
