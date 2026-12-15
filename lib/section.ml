@@ -46,7 +46,8 @@ let select ~theorem ~included ~omitted vs terms =
     if x.top > 0 && not (Ids.mem seen x.id) then begin
       Ids.add seen x.id ();
       match x.node with
-      | Local (_,ty) | Proj (_,_,ty) -> visit ty
+      | Local _ -> visit (local_type x)
+      | Proj (_,_,ty) -> visit ty
       | Pi (u,v) | Lam (u,v) | App (u,v) -> visit u; visit v
       | Let (t,u,v) -> visit t; visit u; visit v
       | _ -> ()

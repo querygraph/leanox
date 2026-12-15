@@ -43,8 +43,8 @@ let check_decl ?(rules=true) ?(positive=true) ~required ~fuel env d =
 let check ~fuel env d =
   check_decl ~required:(Primitive.required env) ~fuel env d
 
-let verdict ~required ~fuel env d =
-  try check_decl ~required ~fuel env d; None with
+let verdict ?positive ~required ~fuel env d =
+  try check_decl ?positive ~required ~fuel env d; None with
   | Failure msg | Invalid_argument msg -> Some (d,msg)
   | Stack_overflow -> Some (d,"kernel stack exhausted")
   | Not_found -> Some (d,"invalid substitution")

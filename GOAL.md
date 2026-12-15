@@ -83,12 +83,12 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, the combined LeanOx
-build took 2.306 s median and slean fe9fbfbba took 3.214 s. An earlier
-LeanOx build (79985fc) took 1.470 s with its mapped store.
-Gruszka 3e395ad checked packed Arena exports
-in .529 s on Init and .887 s on Std. The inputs and declaration counts
-differ. See FASTER.md for timings, counts and the prefix experiments.
+the installed Lean modules with proofs deferred, LeanOx took 2.275 s
+median and slean 5143adf36 took 3.179 s. The tools report different
+declaration totals. An earlier LeanOx build (79985fc) took 1.470 s
+with its mapped store. On the same Init export, LeanOx took 6.635 s
+and slean .739 s on NDJSON. Gruszka 3e395ad took .538 s on packed
+Susz, excluding packing. See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial
 showed a dependable time saving.
@@ -223,8 +223,13 @@ against LeanOx's own `Init` and test the outputs with stock Lean.
    names now belong to each domain. Eight independent chains of
    declarations took .273 s median against .455 s with shared locks.
    See FASTER.md for the memory cost and the frontend control.
-   Unsafe inductive checks,
-   heartbeats and more precise exceptions inside terms remain open.
+   Unsafe inductives now retain field, result and recursor checks.
+   Errors inside applications, projections, lets and binders carry
+   Lean's local context. The focused probe matched all 99 output lines
+   on one and eight domains. Remaining work includes heartbeat limits,
+   cancellation and more precise errors in inductive declarations.
+   LeanOx still rejects replacement of an existing constant via
+   `addDeclWithoutChecking`, which the pinned kernel permits.
 2. ~~Lean's `importModules` on the runtime.~~ Done.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
    equal to Lean's (done); `Init.Prelude` itself (done: 28 s against

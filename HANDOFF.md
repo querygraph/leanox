@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Check unsafe inductives and report errors under binders
+
+slean 3a4fbcec8 prompted a comparison of kernel exceptions. Rejections
+now reconstruct local declarations on the failing path. Ir_kernel_error
+owns the Lean representation. The shared decoder skips elaborator
+metadata for kernel lookups. Unbound query variables can reduce as
+neutrals, while inference still requires their types. Unsafe inductives
+retain the field, result and recursor checks on both addition APIs.
+Explicit unchecked replacement of an existing name remains stricter
+than Lean. Heartbeats, cancellation and some inductive diagnostics
+remain open.
+
+The release test and oracle suites passed. All 99 lines of the focused
+declaration, query and inductive probe matched Lean 4.36.0 at one and
+eight domains. See FASTER.md for the Rust review through slean 5143adf36
+and Gruszka 3e395ad and the measurements on valid declarations.
+
 ## 2026-12-15 · Keep decoded constants and their names on the checking domain
 
 Ir_kernel_env now owns both caches and the term arena in one domain

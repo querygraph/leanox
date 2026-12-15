@@ -38,8 +38,10 @@ let required () =
    Lean's environment (line 0). A mutual block shares one line; the
    quotient constants come one after another, each seeing the last. *)
 let decode_new ?(sequential=false) infos =
-  List.mapi (fun i ci -> let h = D.header () ci in
-             {(D.constant (here ()) h).decl with line = if sequential then i+1 else 1},h.safety) infos
+  List.mapi (fun i ci ->
+    let h = D.header () ci in
+    let line = if sequential then i+1 else 1 in
+    D.kernel_decl ~line (here ()) h,h.safety) infos
 
 (* What LeanOx's kernel decides about an inductive block, from its types
    and constructors: Recursor.generate, the construction its check
@@ -50,9 +52,10 @@ let analyze ctx kenv infos : Ir_inductive.analysis =
   let main = List.hd block in
   let all = match main.kind with
     | Inductive k -> k.all | _ -> fail "expected an inductive type" in
-  let env = env_of ~block ctx kenv (snd (List.hd decoded)) in
+  let safety = snd (List.hd decoded) in
+  let env = env_of ~block ctx kenv safety in
   let c = Type_checker.checker ~fuel:max_int env {main with line=2} in
-  let (recursive,reflexive,nested),recs = Recursor.generate c all in
+  let (recursive,reflexive,nested),recs = Recursor.generate ~positive:(safety <> D.Unsafe) c all in
   let r = recs.(0) in
   let elim = if List.length r.params > List.length main.params then Some (List.hd r.params) else None in
   let k = match r.kind with Recursor x -> x.k | _ -> false in
@@ -65,7 +68,7 @@ let quotient (ctx:context) kenv =
   let name s = List.fold_left (fun n s -> c "Lean.Name.mkStr" [n;of_string s])
       (c "Lean.Name.mkSimple" [of_string (List.hd s)]) (List.tl s) in
   if is_num (c "Lean.Kernel.Environment.find?" [kenv;name ["Eq"]]) then
-    raise (Kernel_error (other "failed to initialize quot module, environment does not have 'Eq' type"));
+    Error.fail "failed to initialize quot module, environment does not have 'Eq' type";
   let bv i = c "Lean.mkBVar" [Ir_inductive.nat i] in
   let pi ?(implicit=false) n ty body =
     c "Lean.mkForallEx" [name [n];ty;body;of_int (if implicit then 1 else 0)] in
@@ -110,26 +113,31 @@ let constants_of ctx kenv decl =
 let check_block ctx kenv decl infos =
   let decoded = decode_new ~sequential:(tag decl = 4) infos in
   match decoded with
-  | (_,(D.Safe as safety))::_ ->
+  | (_,safety)::_ ->
       let env = env_of ~block:(List.map fst decoded) ctx kenv safety in
+      (* Unsafe families allow negative occurrences. Field types,
+         constructor results and generated recursors still check. *)
+      let positive = safety <> D.Unsafe in
+      let required = required () in
       List.iter (fun (d,_) ->
-        match Kernel.verdict ~required:(required ()) ~fuel:max_int env d with
+        match Kernel.verdict ~positive ~required ~fuel:max_int env d with
         | None -> ()
-        | Some (_,msg) -> raise (Kernel_error (other msg))) decoded
-  | _ -> ()
+        | Some (_,msg) -> Error.fail msg) decoded
+  | [] -> fail "empty inductive block"
 
 let add (ctx:context) kenv decl ~check =
-  except (fun () ->
+  Error.except (fun () ->
     let infos = constants_of ctx kenv decl in
     match tag decl with
-    | (0|1|2|3|5) when check -> Ir_kernel_decl.add ctx kenv (required ()) decl infos
-    | kind ->
-        List.iter (fun ci ->
-          Ir_kernel_decl.fresh ctx kenv (D.ident (D.constant_val () (D.header () ci)))) infos;
-        if check then check_block ctx kenv decl infos;
+    | (4|6) as kind ->
+        (* Lean always constructs and validates the inductive and
+           quotient packages, even for addDeclWithoutChecking. *)
+        Ir_kernel_decl.check_names ctx kenv infos;
+        check_block ctx kenv decl infos;
         let kenv = List.fold_left (Ir_kernel_decl.insert ctx) kenv infos in
         if kind = 4 then ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.markQuotInit" [kenv]
-        else kenv)
+        else kenv
+    | _ -> Ir_kernel_decl.add ctx kenv ~check ~required decl infos)
 
 let elab_add (ctx:context) env decl ~check =
   let kenv = ctx.call "Lean.Environment.toKernelEnv" [env] in

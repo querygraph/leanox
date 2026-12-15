@@ -19,8 +19,8 @@ pure = ('sumTo ranges digits arrays lists big strings chars words scramble mapBe
         'runtimeMisc identities expressions '
         'printed metavariables').split()
 actions = ('refs files tasks processes timers sockets initialized oleans '
-           'imported droppedPromises cadical kernelQueries kernelChain kernelDeclarations '
-           'inductiveAdds regionSave').split()
+           'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '
+           'kernelDiagnostics kernelInductives inductiveAdds regionSave').split()
 arguments = (0, 7, 64, 41, 168, 300)
 
 with TemporaryDirectory() as tmp:

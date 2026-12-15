@@ -756,19 +756,28 @@ its arena, the reverse map to Lean names and the cache keyed by
 Decoded terms never leave their arena, so each arena can number them
 consecutively. Lookups first consult the supplied environment, even
 when a worker has already decoded a constant with that name. The
+decoder shares the logical fields of a constant between
+the kernel and elaborator. The kernel keeps the outer binders for
+recursor generation. Only the elaborator collects argument names,
+nested binder information and source group membership. The
 pinned primitive declarations are immutable and shared after a single
 initialization. Imported constants precede the
 ones being added (kernel `line`). A safe declaration may not use unsafe
 or partial constants. Primitive dependencies (`Nat.add`, …) must equal
 Lean's `Init`. The bridge constructs the four quotient constants at
-`init_quot`. Unsafe inductive blocks still skip the final verdict.
+`init_quot`. Both addition APIs validate inductive and quotient
+packages. Unsafe inductives relax positivity while retaining checks
+on field types, constructor results and recursors. LeanOx also guards
+against replacing an existing constant on explicit unchecked insertion.
 
-The bridge returns Lean's structured exceptions for unknown and
-duplicate constants, open declarations, invalid declaration types,
-non-propositional theorems and mismatched values. Only a mismatch
-needs a second inference with the query syntax table to recover the
-actual type's binder names and annotations. Other checker diagnostics
-can still surface as `Kernel.Exception.other`. Heartbeat accounting
+[Ir_kernel_error](lib/ir_kernel_error.ml) keeps the constructor tags
+and fields of Lean's `Kernel.Exception` together. A rejected declaration
+can replay inference with the query syntax table and its own universe
+parameters. [Ir_kernel_diagnostic](lib/ir_kernel_diagnostic.ml) follows
+the failing subterm through binders, reconstructing Lean's local context
+with the original names, types, binder annotations and let values.
+Replay can refine a rejection and can never accept the declaration.
+Some failures still return `Kernel.Exception.other`. Heartbeat accounting
 remains open. [Probe.Declarations](test/data/ir/Probe/Declarations.lean)
 compares exceptions and environment visibility with the pinned kernel.
 
@@ -776,8 +785,11 @@ compares exceptions and environment visibility with the pinned kernel.
 `Kernel.whnf` and `Kernel.isDefEq` with the substitution checker.
 Each call owns its terms, local definitions and syntax. It follows
 `FVarId` references through the supplied local context, including let
-values. Only the input decoder can resolve free variables. Imported
-declarations use a closed decoder in the same arena. A side table
+values. Only the input decoder can resolve free variables. A variable
+absent from that context stays neutral during reduction. Its type is
+`Null`, so inference fails if it needs that type. Typed locals retain
+their direct pointer through OxCaml's `or_null`. Imported declarations
+use a closed decoder in the same arena. A side table
 records the source expression for each binder. Substitution and
 lambda inference carry the source to the new binder, even when two
 binders have identical kernel children.

@@ -158,7 +158,9 @@ let coerce c ctx target v =
   (* A concrete type argument can fix a section universe before
      record construction needs the specialized constructor telescope. *)
   (match target.node,v.node with
-   | Sort _,Local (_,ty) when ty.poly -> constrain_section c ty target
+   | Sort _,Local _ ->
+       let ty = local_type v in
+       if ty.poly then constrain_section c ty target
    | _ -> ());
   (* A delayed higher-kinded argument such as Id is checked against a
      telescope with unresolved output universes. Its inferred type is
@@ -447,7 +449,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
     | _,dom,Syntax (Parser.Anonymous fields) when need () -> learn_fields dom fields
     | _,_,Syntax (Parser.Lambda _ | Record _ | Dot _ | ListLit [] | Bounds | Refl | Assumption | Anonymous _ | Hole | ProofBlock _ | Refine _ | Decide) -> ()
     | _,dom,Syntax _ when (match spine dom with
-        | {node=Local (_,ty);_},_::_ -> Class_info.mode ty = `Output
+        | ({node=Local _;_} as x),_::_ -> Class_info.mode (local_type x) = `Output
         | _ -> false) ->
         (* The instance supplies the output predicate. Matching valid xs i
            against i < xs.size as applications would assign valid := LT.lt.

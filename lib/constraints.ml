@@ -45,8 +45,9 @@ let binary_methods = [
    under a binder cannot assign an open expression to an outer hole. *)
 let rec collect s pattern actual =
   match pattern.node,actual.node with
-  | Local (_,dom),_ when actual.loose = 0 && List.exists ((==) pattern) s.vars ->
+  | Local _,_ when actual.loose = 0 && List.exists ((==) pattern) s.vars ->
       if Option.is_none (Unify.find s.values pattern) then begin
+        let dom = local_type pattern in
         s.values <- (pattern,actual)::s.values;
         if dom.poly || dom.top > 0 then collect s dom (infer s.c true actual)
       end

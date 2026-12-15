@@ -42,7 +42,9 @@ let lookup c name =
   | Some _ -> fail "forward reference to %s" name
 
 let apply_levels c d us body =
-  if List.length us <> List.length d.params then fail "wrong universe arity for %s" d.name;
+  if List.length us <> List.length d.params then
+    fail "incorrect number of universe levels parameters for '%s', #%d expected, #%d provided"
+      d.name (List.length d.params) (List.length us);
   if not body.poly || us=[] ||
      List.for_all2 (fun p u -> match u with Level.Param q -> p=q | _ -> false) d.params us
   then body else
@@ -267,9 +269,13 @@ and reduce_head c e finish =
                 | None ->
                let major_pos = r.prefix + r.indices in
                let major = List.nth args major_pos in
-               (* Recognize a constructor before reducing the major.
-                  A structure proof can be eta-expanded even when evaluating
-                  it would diverge. See slean-kernel's to_cnstr_when_structure. *)
+               (* Lean 4.36 reduces a structure before eta expansion, so
+                  queries see the actual fields of a reducible constructor.
+                  Conversion can project directly from the original major.
+                  K reduction has its own test before reduction below. *)
+               let major = match c.a.syntax,r.rules with
+                 | Some _,[_] when not r.k && r.indices = 0 -> whnf c major
+                 | _ -> major in
                let constructor v =
                  let h,fields = spine v in
                  match h.node with
@@ -462,7 +468,7 @@ and infer c check e =
     let validate u = if check then Level.validate c.decl.params u in
     match e.node with
     | Bound i -> fail "loose bound variable %d" i
-    | Local (_,ty) -> ty
+    | Local _ -> local_type e
     | Sort u -> validate u; mk c (Sort (Succ u))
     | Const (name,us) ->
         List.iter validate us;
@@ -528,9 +534,15 @@ and infer c check e =
     | Proj (s,i,x) ->
         let ty = whnf c (visit x) in
         let h,args = spine ty in
-        (match h.node,(lookup c s).kind with
-         | Const (name,us),Inductive {ctors=[ctor]; params; indices; _}
-           when name = s && List.length args = params + indices ->
+        (* The structure name in a projection is a constraint on the
+           major's type. A mismatch is an invalid projection even when
+           there is no constant with the requested name. *)
+        let us = match h.node with
+          | Const (name,us) when name = s -> us
+          | _ -> fail "invalid projection %s.%d" s i in
+        (match (lookup c s).kind with
+         | Inductive {ctors=[ctor]; params; indices; _}
+           when List.length args = params + indices ->
              let d = lookup c ctor in
              (match d.kind with
               | Constructor k when i >= 0 && i < k.fields -> ()

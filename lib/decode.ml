@@ -260,14 +260,25 @@ module Make (O : OBJECTS) = struct
                     k=bool v 0;rules=list ctx rule (O.field v 6);all=ns 1}
       | _ -> fail "invalid constant kind"
 
+  let kernel_fields ?key d h =
+    let cv = constant_val d.names.ctx h in
+    let #(id,params) = identity ?key d cv in
+    check_params params;
+    let source = type_expr cv in
+    let ty = expr d source in
+    #(id,params,ty,kind d h id,source)
+
+  (* Kernel lookups need the type and body. Keep the outer binders for
+     recursor generation. Only the elaborator uses the names of arguments,
+     nested binder kinds and the source declaration's list of members. *)
+  let kernel_decl ~line d h =
+    let #(name,params,ty,kind,_) = kernel_fields d h in
+    {(Env.signature ~name ~line ~params ty) with kind; binders=binders d ty}
+
   let constant ?key d h =
     let s = d.names and v = h.value in
     let ctx = s.ctx in
-    let cv = constant_val ctx h in
-    let #(id,params) = identity ?key d cv in
-    check_params params;
-    let ty = expr d (type_expr cv) in
-    let kind = kind d h id in
+    let #(id,params,ty,kind,source) = kernel_fields ?key d h in
     let all = match h.tag with
       | 1 -> list ctx (name s) (O.field v 3)
       | 2 | 3 -> list ctx (name s) (O.field v 2)
@@ -281,7 +292,7 @@ module Make (O : OBJECTS) = struct
       else if O.tag o = 10 && O.fields o = 2 then labels tag (O.field o 1)
       else [] in
     let labels = if h.tag = 1 && String.ends_with ~suffix:"._default" id
-      then labels 6 (value_expr h) else labels 7 (type_expr cv) in
+      then labels 6 (value_expr h) else labels 7 source in
     {decl={name=id;params;binders=binders d ty;labels;domains=Env.domains (binders d) ty;
            body_binders=Env.body_binders (binders d) kind;synth_order=[];ty;kind;line=0};all}
 end

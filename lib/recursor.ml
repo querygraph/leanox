@@ -81,7 +81,7 @@ let contains_family all =
 
 (* The original constructor parameter variables are shared across all
    families. A nested type may depend on these, never on a field. *)
-let analyze c all =
+let analyze ~positive c all =
   let main = lookup c (List.hd all) in
   let nparams = match main.kind with Inductive k -> k.params | _ -> fail "expected inductive" in
   let rec params acc ty n =
@@ -168,7 +168,7 @@ let analyze c all =
       recursive := true;
       (match ty.node with Pi _ -> reflexive := true | _ -> ());
       let binders,result = binders c ~reduce:true ty in
-      if List.exists (fun x -> occurs (local_type x)) binders then
+      if positive && List.exists (fun x -> occurs (local_type x)) binders then
         fail "negative occurrence in %s" (show ty);
       if not (occurs result) then None else
       let target,indices = resolve result in
@@ -206,8 +206,8 @@ let analyze c all =
   main,ps,Dynarray.to_array families,Dynarray.to_array cases,
     (!recursive,!reflexive,nested)
 
-let generate ?auxiliary ?(cases_on=false) ?construct c all =
-  let main,ps,fs,cases,flags = analyze c all in
+let generate ?auxiliary ?(cases_on=false) ?construct ?(positive=true) c all =
+  let main,ps,fs,cases,flags = analyze ~positive c all in
   let universe = fs.(0).universe in
   let large =
     Level.positive universe ||
@@ -304,8 +304,8 @@ let generate ?auxiliary ?(cases_on=false) ?construct c all =
       end) all) auxiliary;
   flags,recs
 
-let validate c all =
-  let (recursive,reflexive,nested),recs = generate c all in
+let validate ~positive c all =
+  let (recursive,reflexive,nested),recs = generate ~positive c all in
   List.iter (fun name ->
     let d = lookup c name in
     match d.kind with

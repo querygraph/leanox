@@ -227,7 +227,7 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
         let recursive = List.filter_map (fun l -> Option.map (fun r -> l,r) (recursive_field l)) fields in
         let indices = match family_of result with
           | Some (j,indices) when j = i -> indices
-          | _ -> fail "LeanOx kernel bridge: invalid result type of %s" (name_text ctor) in
+          | _ -> fail "invalid return type for '%s'" (name_text ctor) in
         {ctor;fields;indices;recursive}) f.ctors);
       process (i+1)
     end in

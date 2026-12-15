@@ -584,6 +584,7 @@ public def kernelQueries (n : Nat) : IO String := do
   let lctx := lctx.mkLocalDecl tagged `tagged (mark (mark ty))
   let check := Kernel.check env lctx
   let reduce := Kernel.whnf env lctx
+  let missing := Expr.fvar ⟨.num `missing n⟩
   let same := Kernel.isDefEq env lctx
   let matchesExpr := fun (r : Except Kernel.Exception Expr) e =>
     match r with
@@ -607,7 +608,10 @@ public def kernelQueries (n : Nat) : IO String := do
     matchesExpr (reduce (.fvar y)) a,
     matchesExpr (reduce (.fvar z)) a,
     (same (.fvar y) a).toOption == some true, (same (.fvar z) a).toOption == some true,
-    (check (.fvar ⟨`missing⟩)).toOption.isNone,
+    matchesExpr (reduce missing) missing,
+    matchesExpr (reduce (.app (.lam `x ty (.bvar 0) .default) missing)) missing,
+    (check missing).toOption.isNone,
+    (check (.app (.lam `x ty (.bvar 0) .default) missing)).toOption.isNone,
     (check (.app a a)).toOption.isNone,
     (check (.const `absent [])).toOption.isNone ]
   return s!"{results}"

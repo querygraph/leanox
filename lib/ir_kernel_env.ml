@@ -1,6 +1,7 @@
 (* The runtime environment seen by the LeanOx kernel. *)
 open Ir_value
 
+module Error = Ir_kernel_error
 module D = Decode.Make (Ir_objects)
 
 (* Only Lean values cross domains. A decoded declaration, every term it
@@ -25,7 +26,7 @@ let name_value n = Hashtbl.find_opt (cache ()).names n
 
 let decode_with decoder ci =
   let h = D.header () ci in
-  (D.constant decoder h).decl,h.safety
+  D.kernel_decl ~line:0 decoder h,h.safety
 
 let decode_constant ci =
   let {decoder;constants;_} = cache () in
@@ -36,10 +37,6 @@ let decode_constant ci =
       let r = decode_with decoder ci in
       Term.Ids.add constants k r;
       r
-
-exception Kernel_error of value
-
-let other msg = obj 12 [|of_string msg|]
 
 (* A name the kernel introduces itself (String.ofList for a string
    literal, Nat.succ for a numeral) may be in no expression decoded so
@@ -60,15 +57,15 @@ let env_of ?(decode=decode_constant) ?(names=name_value) ?block (ctx:context) ke
     match to_option (ctx.call "Lean.Kernel.Environment.find?" [kenv;n]) with
     (* Inductive checking also probes for optional related declarations.
        A query or a simple declaration only looks up required constants. *)
-    | None when Option.is_none block -> raise (Kernel_error (obj 0 [|kenv;n|]))
+    | None when Option.is_none block -> Error.unknown_constant kenv n
     | None -> None
     | Some ci ->
         let d,s = decode ci in
         (match safety,s with
          | (D.Safe | D.Partial),D.Unsafe ->
-             raise (Kernel_error (other ("invalid declaration, it uses unsafe declaration '" ^ name ^ "'")))
+             Error.fail ("invalid declaration, it uses unsafe declaration '" ^ name ^ "'")
          | D.Safe,D.Partial ->
-             raise (Kernel_error (other ("invalid declaration, safe declaration must not contain partial declaration '" ^ name ^ "'")))
+             Error.fail ("invalid declaration, safe declaration must not contain partial declaration '" ^ name ^ "'")
          | _ -> ());
         Some d in
   let find name =
@@ -79,9 +76,3 @@ let env_of ?(decode=decode_constant) ?(names=name_value) ?block (ctx:context) ke
         Hashtbl.add found name r; r in
   let block = Option.value ~default:[] block in
   {(Env.of_list ~last_id:0 block) with fallback = Some find}
-
-let except f =
-  try obj 1 [|f ()|] with
-  | Kernel_error e -> obj 0 [|e|]
-  | Failure msg | Invalid_argument msg -> obj 0 [|other msg|]
-  | Stack_overflow -> obj 0 [|of_int 15|]

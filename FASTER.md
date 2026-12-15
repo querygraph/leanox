@@ -1688,3 +1688,64 @@ instructions. Their end-to-end median changes from 1.00 to .83 s.
 The five-pair frontend median went up 3.5%, within normal variation.
 These chains have distinct constants per environment. A module whose
 workers read the same large imports can duplicate their decoding.
+
+## Rust review through slean 5143adf36, 2026-12-15
+
+Five commits since b7da773b9. The useful transfer was 3a4fbcec8.
+The error returned by a kernel check includes its terms, environment
+and local context. LeanOx reuses its substitution checker with a syntax
+table on rejection. The diagnostics alone open the binders on the
+failing path as Lean local declarations. This preserves shadowed names,
+let values and the visibility of recursive definitions. A failed check
+stays failed even if the diagnostic cannot reconstruct the exception.
+
+The other four changes address slean's module summary and version
+caches (53bd8214f), Lake shared library traces (8487a788a), initializer
+names on image hits (a29e486a7) and pre-4.36 binder compatibility
+(5143adf36). LeanOx has no corresponding caches or image loader and
+targets 4.36.0. Gruszka remained at 3e395ad. The earlier measurements
+of session size and application prefixes still apply.
+
+Rebuilt both Rust checkers. Eight workers on the M1 Max. Times cover
+launch through exit after one warm-up, with OS file caches warm.
+The LeanOx release build includes 037b2c8 and the new kernel checks.
+This series precedes the separate change to kernel metadata decoding.
+
+| Input | Checker | Minimum / median s | Median peak MB | Median instructions, B |
+| --- | --- | ---: | ---: | ---: |
+| Installed Lean | LeanOx | 2.226 / 2.275 | 1213 | 105.66 |
+| Installed Lean | slean | 3.094 / 3.179 | 1929 | 96.78 |
+| Init NDJSON | LeanOx | 6.509 / 6.635 | 1833 | 127.11 |
+| Init NDJSON | slean | .702 / .739 | 727 | 21.71 |
+| Init Susz | Gruszka | .482 / .538 | 327 | 22.35 |
+
+Seven alternating pairs on the installed Lean root used the direct
+commands above, with eight loading jobs and deferred proofs. The
+tools reported 212,552 and 204,450 declarations respectively. Six
+rotating rounds used Arena b26c629's `_build/tests/init.ndjson` and
+its Susz 0.7.1 packing. Both files have the same kernel digest over
+58,547 declarations. Packing was outside the timer. LeanOx used the
+default export reader and spent 2.199 s median in the kernel alone.
+The large cost before checking makes the export reader worth isolating.
+
+### Dependent binders
+
+`kernelBinders` in [KernelBench](test/data/ir/Probe/KernelBench.lean)
+checks a chain of identity functions. Each new function calls its
+predecessor under two dependent binders. The reference for this table
+is 1c1f749, before the stricter declaration checks and the change to
+domain-local caches. Same call counts and timing boundaries as the
+chain above. Seven alternating pairs, five for the frontend.
+
+| Workload | Before, min / median s | After, min / median s | Instructions, B | Peak RSS, MB |
+| --- | ---: | ---: | ---: | ---: |
+| Binders, 1 domain | 1.599 / 1.613 | 1.631 / 1.639 | 27.80 → 27.89 | 812 → 809 |
+| Binders, 8 domains | .501 / .533 | .407 / .422 | 36.61 → 35.36 | 943 → 941 |
+| Std.Data.HashMap.Basic, 8 domains | 6.17 / 6.18 | 6.29 / 6.56 | 94.66 → 94.69 | 1191 → 1194 |
+
+The parallel binder batch finished 21% sooner. Including linking,
+its median fell from 1.10 to 1.01 s. One domain took 1.6% longer.
+Before dropping unnecessary elaborator metadata on constant lookups,
+eleven pairs gave 1.589 / 1.614 → 1.631 / 1.652 s at one domain.
+The frontend results changed direction between runs. Seven pairs
+before the metadata change gave 6.21 / 6.65 → 6.21 / 6.46 s.

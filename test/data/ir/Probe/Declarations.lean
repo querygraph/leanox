@@ -3,6 +3,11 @@ public import Lean.AddDecl
 
 open Lean
 
+private def context (ctx : LocalContext) : String :=
+  ctx.foldl (fun s d =>
+    let v := d.value? (allowNondep := true) |>.map Expr.dbgToString
+    s!"{s} [{d.fvarId.name} {d.userName} {repr d.binderInfo} {d.type.dbgToString} {v}]") ""
+
 private def describe (e : Kernel.Exception) : String :=
   match e with
   | .unknownConstant _ n => s!"unknown {n}"
@@ -11,8 +16,13 @@ private def describe (e : Kernel.Exception) : String :=
     s!"mismatch {d.getNames} {actual.dbgToString} {(d.getNames.map fun n => (env.find? n).isSome)}"
   | .declHasMVars _ n e => s!"metavariable {n} {e.dbgToString}"
   | .declHasFVars _ n e => s!"free {n} {e.dbgToString}"
-  | .funExpected _ _ e => s!"function {e.dbgToString}"
-  | .typeExpected _ _ e => s!"type {e.dbgToString}"
+  | .funExpected _ l e => s!"function{context l} {e.dbgToString}"
+  | .typeExpected _ l e => s!"type{context l} {e.dbgToString}"
+  | .invalidProj _ l e => s!"projection{context l} {e.dbgToString}"
+  | .letTypeMismatch _ l n given expected =>
+    s!"let{context l} {n} {given.dbgToString} {expected.dbgToString}"
+  | .appTypeMismatch _ l e f a =>
+    s!"app{context l} {e.dbgToString} {f.dbgToString} {a.dbgToString}"
   | .thmTypeIsNotProp _ n e => s!"theorem {n} {e.dbgToString}"
   | .other msg => s!"other {msg}"
   | _ => "unexpected"
@@ -57,6 +67,8 @@ public def kernelDeclarations (n : Nat) : IO String := do
     .defnDecl (definition `hasFree .safe (.fvar ⟨.num `x n⟩)),
     .defnDecl (definition `hasMeta .safe mvar),
     .defnDecl { good with name := `univ, type := .sort (.mvar ⟨`v⟩) },
+    .defnDecl { good with name := `undefined, type := .sort (.param `u) },
+    .defnDecl { good with name := `arity, value := .const poly [] },
     .defnDecl { good with name := `dup, levelParams := [`v, `v] },
     .defnDecl { good with name := `dup2, levelParams := [`z, `v, `v, `z], type := mvar },
     .thmDecl { name := `badThm, levelParams := [], type := p, value := p },
@@ -100,7 +112,71 @@ public def kernelDeclarations (n : Nat) : IO String := do
     | .ok k' => k := k'; out := out.push "ok"
     | .error e => out := out.push (describe e)
   out := out.push s!"found {(k.find? poly).isSome}"
+  -- Structural block requirements survive the explicit unchecked API.
+  for d in [Declaration.mutualDefnDecl [], .mutualDefnDecl [good],
+            .mutualDefnDecl [u], .defnDecl (definition `unchecked .safe t)] do
+    match env.toKernelEnv.addDeclWithoutChecking d with
+    | .ok _ => out := out.push "unchecked"
+    | .error e => out := out.push (describe e)
   -- The original environment shares no new declarations with k.
   match env.addDeclCore 0 0 (.defnDecl (definition `old .safe (.const `good []))) none with
   | .ok _ => return "leaked declaration"
   | .error e => return String.intercalate "\n" (out.push (describe e)).toList
+
+/-- A rejected term should carry the same local declarations in a query
+and in a definition. Include a shadowed name and a dependent binder. -/
+public def kernelDiagnostics (n : Nat) : IO String := do
+  let env ← mkEmptyEnvironment
+  let p := Expr.sort 0
+  let t := Expr.sort 1
+  let arg := Expr.lam `x t (.bvar 0) .implicit
+  let sameName := Expr.lam `x t (.lam `x (.bvar 0) (.app (.bvar 1) (.bvar 0)) .default) .implicit
+  let exprs : List Expr := [
+    .app p p,
+    .app arg t,
+    .lam `a t (.app arg (.bvar 0)) .default,
+    .lam `a t (.app arg t) .strictImplicit,
+    sameName,
+    .letE `wrong t t (.bvar 0) false,
+    .letE `x t p (.app (.bvar 0) p) false,
+    .proj `Missing 0 t,
+    .lam `a t (.proj `Missing 0 (.bvar 0)) .default,
+    .lam `a t (.lam `b (.bvar 0) (.forallE `bad (.bvar 0) t .default) .default) .default,
+    .lam `a t (.lam `b (.bvar 0) (.forallE `bad t (.bvar 1) .default) .default) .default]
+  let x : FVarId := ⟨.num `local n⟩
+  let lctx := ({} : LocalContext).mkLocalDecl x `outside t
+  let mut out := #[]
+  for e in exprs ++ [.app (.fvar x) p] do
+    match Kernel.check env lctx e with
+    | .ok v => out := out.push v.dbgToString
+    | .error err => out := out.push (describe err)
+  for e in exprs do
+    let d := Declaration.defnDecl (definition `bad .safe e)
+    match env.toKernelEnv.addDecl {} d with
+    | .ok _ => out := out.push "accepted"
+    | .error err => out := out.push (describe err)
+  return String.intercalate "\n" out.toList
+
+/-- Unsafe inductives permit negative occurrences. The rest of the
+kernel rules, including checking the field types, still apply. -/
+public def kernelInductives (n : Nat) : IO String := do
+  let env ← mkEmptyEnvironment
+  let name := Name.num `Family n
+  let family := Expr.const name []
+  let t := Expr.sort 1
+  let pi := fun dom body => Expr.forallE `x dom body .default
+  let negative := pi (pi family (.sort 0)) family
+  let invalid := pi (.app (.lam `x t (.sort 0) .default) t) family
+  let mut out := #[]
+  for ty in [family, negative, invalid, t] do
+    for isUnsafe in [false, true] do
+      let ctor := { name := Name.str name "mk", type := ty : Constructor }
+      let d := Declaration.inductDecl [] 0 [{ name, type := t, ctors := [ctor] }] isUnsafe
+      let k := env.toKernelEnv
+      for result in [k.addDecl {} d, k.addDeclWithoutChecking d] do
+        match result with
+        | .ok k => out := out.push s!"{(k.find? ctor.name).map ConstantInfo.isUnsafe}"
+        | .error (.other msg) =>
+          out := out.push (if ty == t then msg else "rejected")
+        | .error _ => out := out.push "rejected"
+  return String.intercalate "\n" out.toList

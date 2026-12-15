@@ -37,8 +37,8 @@ let captures state ctx ty v =
     if x.top>0 && not (Ids.mem seen x.id) then begin
       Ids.add seen x.id ();
       match x.node with
-      | Local (_,dom) when not (Ids.mem state.replacements x.id) ->
-          visit dom;
+      | Local _ when not (Ids.mem state.replacements x.id) ->
+          visit (local_type x);
           variables := x :: !variables
       | Proj (_,_,y) -> visit y
       | Lam (a,b) | Pi (a,b) | App (a,b) -> visit a; visit b

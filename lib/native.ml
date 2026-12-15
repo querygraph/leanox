@@ -125,7 +125,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
   (* Local functions have no declaration to supply a telescope. Use
      their type to solve explicit underscores from subsequent arguments. *)
   let local_apply ?(explicit=false) ~complete v args =
-    let ty = match v.node with Local (_,t) -> t | _ -> infer c true v in
+    let ty = match v.node with Local _ -> local_type v | _ -> infer c true v in
     let labels,local_kinds = match List.assoc_opt v.id c.local_binders with
       | Some info -> info | None -> [],[] in
     let ty,binders = match spine ty with

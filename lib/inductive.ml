@@ -108,7 +108,7 @@ let check ?(rules=true) ?(positive=true) c d = match d.kind with
              match r.rules with [{fields=0;_}] -> false | _ -> true)
            then fail "invalid K reduction";
            c.rules_visible <- true;
-           if d.name = List.hd r.all ^ ".rec" then Recursor.validate c r.all;
+           if d.name = List.hd r.all ^ ".rec" then Recursor.validate ~positive c r.all;
            if rules then List.iter (check_rule c prefix (List.take k.params args) levels ind.name) r.rules
        | _ -> fail "recursor major is not inductive")
   | _ -> invalid_arg "expected inductive block member"

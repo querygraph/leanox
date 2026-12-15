@@ -23,18 +23,19 @@ let locals (ctx:context) lctx fvars defs =
     | Some None -> fail "cyclic local declaration %s" n
     | None ->
         Hashtbl.add found n None;
-        let decl = match to_option (ctx.call "Lean.LocalContext.find?" [lctx;id]) with
-          | Some v -> v
-          | None -> fail "unknown free variable %s" n in
-        let x = fresh d.arena (D.expr d (field_of decl 3)) in
-        (* Kernel reduction can unfold even a nondependent let. *)
-        Option.iter (fun v -> Ids.add defs x.id (D.expr d v))
-          (to_option (ctx.call "Lean.LocalDecl.value?" [decl;of_bool true]));
+        let x = match to_option (ctx.call "Lean.LocalContext.find?" [lctx;id]) with
+          | None -> unbound d.arena
+          | Some decl ->
+              let x = fresh d.arena (D.expr d (field_of decl 3)) in
+              (* Kernel reduction can unfold even a nondependent let. *)
+              Option.iter (fun v -> Ids.add defs x.id (D.expr d v))
+                (to_option (ctx.call "Lean.LocalDecl.value?" [decl;of_bool true]));
+              x in
         Ids.add fvars x.id id;
         Hashtbl.replace found n (Some x);
         x
 
-let evaluate (ctx:context) kenv safety lctx query =
+let evaluate ?params (ctx:context) kenv safety lctx query =
   let arena = arena ~shared:true in
   let names = Hashtbl.create 64 in
   let lookup = Hashtbl.find_opt names in
@@ -47,21 +48,27 @@ let evaluate (ctx:context) kenv safety lctx query =
   let env = env_of ~decode:(decode_with closed) ~names:lookup ctx kenv safety in
   let query = map (D.expr d) query in
   let a = match query with Check a | Whnf a | IsDefEq (a,_) -> a in
-  (* Standalone expressions can use free universe parameters. Constants
-     in the environment have their own scope and their own level table. *)
-  let params = Ids.fold (fun _ u acc ->
-    match u with Level.Param n -> n::acc | _ -> acc) d.levels [] in
+  (* A diagnostic replay keeps its declaration's universe scope. Only
+     standalone queries can use arbitrary free universe parameters. *)
+  let params = match params with
+    | Some ps -> ps
+    | None -> Ids.fold (fun _ u acc ->
+        match u with Level.Param n -> n::acc | _ -> acc) d.levels [] in
   let decl = Env.signature ~name:"" ~line:1 ~params a in
   let c = Type_checker.checker ~fuel:max_int env decl in
   let a = {c.a with locals=arena.locals;syntax=Some (Ir_query_syntax.hooks syntax)} in
   let c = {c with a;local_defs=Some syntax.defs} in
   let result = Ir_query_syntax.encode syntax ctx (lean_name ctx lookup) in
   match query with
-  | Check a -> result ~whnf:false (Type_checker.infer c true a)
+  | Check a ->
+      (match Type_checker.infer c true a with
+       | ty -> result ~whnf:false ty
+       | exception (Failure _ as error) ->
+           Ir_kernel_diagnostic.explain ctx kenv lctx syntax (result ~whnf:false) c a error)
   | Whnf a -> result ~whnf:true (Type_checker.whnf c a)
   | IsDefEq (a,b) -> of_bool (Type_checker.defeq c a b)
 
-let run (ctx:context) env lctx query = except (fun () ->
+let run (ctx:context) env lctx query = Error.except (fun () ->
   evaluate ctx (ctx.call "Lean.Environment.toKernelEnv" [env]) D.Safe lctx query)
 
 let unary f ctx = function

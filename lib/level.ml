@@ -23,7 +23,8 @@ let rec subst env = function
   | Imax (a,b) -> imax (subst env a) (subst env b)
 
 let rec validate params = function
-  | Param p when not (List.mem p params) -> failwith ("undeclared universe " ^ p)
+  | Param p when not (List.mem p params) ->
+      failwith ("invalid reference to undefined universe level parameter '" ^ p ^ "'")
   | Zero | Param _ -> ()
   | Succ a -> validate params a
   | Max (a,b) | Imax (a,b) -> validate params a; validate params b

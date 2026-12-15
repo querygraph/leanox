@@ -15,5 +15,8 @@ run_meta do
     let .ok v := Kernel.whnf env lctx e | throwError "whnf failed"
     let .ok true := Kernel.isDefEq env lctx e v | throwError "conversion failed"
     logInfo m!"{v} : {ty}"
+    let .ok bytes := Kernel.whnf env lctx (mkProj ``String 0 (mkStrLit "ab"))
+      | throwError "string projection failed"
+    logInfo m!"{bytes}"
 
 #eval duplicate 7

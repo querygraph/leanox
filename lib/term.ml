@@ -3,7 +3,7 @@
    scratch arena with negative ids. No scratch node escapes a check. *)
 type t = { id : int; loose : int; top : int; poly : bool; node : node }
 and node =
-  | Bound of int | Local of int * t | Sort of Level.t
+  | Bound of int | Local of int * t or_null | Sort of Level.t
   | Const of string * Level.t list | Nat of Z.t | Str of string
   | App of t * t | Pi of t * t | Lam of t * t | Let of t * t * t
   | Proj of string * int * t
@@ -148,9 +148,15 @@ let[@inline] preserve a old result =
   | None -> result
   | Some s -> if old == result then result else s.annotate a old result
 
-let fresh a ty =
+(* A query may reduce an expression with a free variable absent from
+   its local context. Such a variable is neutral, but asking for its
+   type must fail. Typed locals still store the type pointer directly. *)
+let local a ty =
   a.locals <- a.locals + 1;
   make a (Local (a.locals, ty))
+
+let fresh a ty = local a (This ty)
+let unbound a = local a Null
 
 let apps a = List.fold_left (fun fn arg -> make a (App (fn,arg)))
 let spine e =
@@ -281,7 +287,8 @@ let same x y =
   in eq x y
 
 let local_type x = match x.node with
-  | Local (_,ty) -> ty
+  | Local (_,This ty) -> ty
+  | Local (_,Null) -> failwith "unknown free variable"
   | _ -> invalid_arg "expected local binder"
 
 (* Close a whole telescope, including dependencies between its domains,
