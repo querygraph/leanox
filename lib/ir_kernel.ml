@@ -9,8 +9,9 @@
    Lean's kernel environment when the checker first asks for one, and
    decoded once per process, by object.
 
-   Not yet: quotient and inductive declarations (the kernel generates
-   their recursors), Kernel.check/whnf/isDefEq, and heartbeat limits.
+   Inductive types (Ir_inductive) and init_quot build the constants
+   Lean's kernel generates. Not yet: Kernel.check/whnf/isDefEq, and
+   heartbeat limits.
    Unsafe and partial declarations are added unchecked, as leanox check
    skips them; safe declarations may not refer to them. *)
 open Ir_value
@@ -92,10 +93,11 @@ let env_of (ctx:context) kenv (safety:D.safety) block =
   {(Env.of_list ~last_id:0 block) with fallback = Some find}
 
 (* Constants being added, as the kernel sees them: after everything in
-   Lean's environment (line 0). *)
-let decode_new infos =
-  List.map (fun ci -> let h = D.header () ci in
-             {(D.constant (here ()) h).decl with line=1},h.safety) infos
+   Lean's environment (line 0). A mutual block shares one line; the
+   quotient constants come one after another, each seeing the last. *)
+let decode_new ?(sequential=false) infos =
+  List.mapi (fun i ci -> let h = D.header () ci in
+             {(D.constant (here ()) h).decl with line = if sequential then i+1 else 1},h.safety) infos
 
 (* What LeanOx's kernel decides about an inductive block, from its types
    and constructors: Recursor.generate, the construction its check
@@ -114,12 +116,51 @@ let analyze ctx kenv infos : Ir_inductive.analysis =
   let k = match r.kind with Recursor x -> x.k | _ -> false in
   {elim;k;recursive;reflexive;nested}
 
+(* init_quot: the four constants Lean's kernel builds (quot.cpp), with
+   its binder names and kinds, once Eq is in the environment. *)
+let quotient (ctx:context) kenv =
+  let c = ctx.call in
+  let name s = List.fold_left (fun n s -> c "Lean.Name.mkStr" [n;Str s])
+      (c "Lean.Name.mkSimple" [Str (List.hd s)]) (List.tl s) in
+  (match c "Lean.Kernel.Environment.find?" [kenv;name ["Eq"]] with
+   | Int _ -> raise (Kernel_error (other "failed to initialize quot module, environment does not have 'Eq' type"))
+   | _ -> ());
+  let bv i = c "Lean.mkBVar" [Ir_inductive.nat i] in
+  let pi ?(implicit=false) n ty body =
+    c "Lean.mkForallEx" [name [n];ty;body;of_int (if implicit then 1 else 0)] in
+  let app f args = List.fold_left (fun f a -> c "Lean.mkAppEx" [f;a]) f args in
+  let level u = c "Lean.mkLevelParam" [name [u]] in
+  let const n us = c "Lean.mkConst" [name n;Ir_inductive.lean_list (List.map level us)] in
+  let sort u = c "Lean.mkSort" [level u] and prop = c "Lean.mkSort" [c "Lean.levelZero" []] in
+  let quot a r = app (const ["Quot"] ["u"]) [a;r] in
+  (* {α : Sort u} → (r : α → α → Prop) → rest *)
+  let over_relation ?(r_implicit=false) rest =
+    pi ~implicit:true "α" (sort "u")
+      (pi ~implicit:r_implicit "r" (pi "a" (bv 0) (pi "a" (bv 1) prop)) rest) in
+  let quot_type = over_relation (sort "u") in
+  let mk_type = over_relation (pi "a" (bv 1) (quot (bv 2) (bv 1))) in
+  let respects =
+    pi "a" (bv 3) (pi "b" (bv 4) (pi "a" (app (bv 4) [bv 1;bv 0])
+      (app (const ["Eq"] ["v"]) [bv 4;app (bv 3) [bv 2];app (bv 3) [bv 1]]))) in
+  let lift_type = over_relation ~r_implicit:true
+      (pi ~implicit:true "β" (sort "v")
+         (pi "f" (pi "a" (bv 2) (bv 1))
+            (pi "a" respects (pi "a" (quot (bv 4) (bv 3)) (bv 3))))) in
+  let ind_type = over_relation ~r_implicit:true
+      (pi ~implicit:true "β" (pi "a" (quot (bv 1) (bv 0)) prop)
+         (pi "mk" (pi "a" (bv 2) (app (bv 1) [app (const ["Quot";"mk"] ["u"]) [bv 3;bv 2;bv 0]]))
+            (pi "q" (quot (bv 3) (bv 2)) (app (bv 2) [bv 0])))) in
+  List.mapi (fun kind (n,us,ty) ->
+    obj 4 [|c "Lean.mkQuotValEx" [name n;Ir_inductive.lean_list (List.map (fun u -> name [u]) us);ty;Ir_inductive.nat kind]|])
+    [["Quot"],["u"],quot_type; ["Quot";"mk"],["u"],mk_type;
+     ["Quot";"lift"],["u";"v"],lift_type; ["Quot";"ind"],["u"],ind_type]
+
 (* The ConstantInfo values a declaration adds, with what to check. *)
 let constants_of ctx kenv decl =
   match tag_of decl with
   | (0|1|2|3) as t -> [obj t [|field_of decl 0|]]
   | 5 -> List.map (fun v -> obj 1 [|v|]) (list_of "mutual definitions" (field_of decl 0))
-  | 4 -> raise (Kernel_error (other "LeanOx kernel bridge: quotient declarations are not supported yet"))
+  | 4 -> quotient ctx kenv
   | 6 ->
       let find n = match ctx.call "Lean.Kernel.Environment.find?" [kenv;n] with
         | Int _ -> None | some -> Some (field_of some 0) in
@@ -137,7 +178,7 @@ let add (ctx:context) kenv decl ~check =
       | Int _ -> ()
       | _ -> raise (Kernel_error (obj 1 [|kenv;constant_name ci|]))) infos;
     if check then begin
-      let decoded = decode_new infos in
+      let decoded = decode_new ~sequential:(tag_of decl = 4) infos in
       match decoded with
       | (_,(D.Safe as safety))::_ ->
           let env = env_of ctx kenv safety (List.map fst decoded) in
@@ -147,8 +188,11 @@ let add (ctx:context) kenv decl ~check =
             | Some (_,msg) -> raise (Kernel_error (other msg))) decoded
       | _ -> ()
     end;
-    obj 1 [|List.fold_left (fun k ci ->
-      ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [k;ci]) kenv infos|]
+    let kenv = List.fold_left (fun k ci ->
+      ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [k;ci]) kenv infos in
+    let kenv = if tag_of decl = 4
+      then ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.markQuotInit" [kenv] else kenv in
+    obj 1 [|kenv|]
   with
   | Kernel_error e -> obj 0 [|e|]
   (* Lean prefixes "(kernel)" to the message. *)

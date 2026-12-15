@@ -71,7 +71,7 @@ so kernel speed is a regression guard now, not the focus.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,
-  opaque constants and inductive types (mutual and nested) with their
+  opaque constants, `init_quot`, and inductive types (mutual and nested) with their
   recursors and `casesOn` (equal to Lean's, binder names included, in
   the oracle test), and `evalConst`. `runFrontend` elaborates a file with
   inductive types (nested too), structures, classes and instances,
@@ -100,7 +100,7 @@ so kernel speed is a regression guard now, not the focus.
 ## Next milestone
 
 1. The kernel bridge: ~~definitions, theorems, axioms, inductive types
-   (nested too), casesOn, evalConst~~ (done); quotients, `Kernel.check`.
+   (nested too), casesOn, evalConst, quotients~~ (done); `Kernel.check`.
 2. ~~Lean's `importModules` on the runtime.~~ Done.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
    equal to Lean's; then `Init` itself, in parallel, producing `.olean`

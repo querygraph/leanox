@@ -15,7 +15,7 @@ runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 data = root / 'data/front'
 # Each fixture with the modules it imports, which Lean compiles first.
-fixtures = [('Basics', []), ('InitUse', ['Inits'])]
+fixtures = [('Basics', []), ('InitUse', ['Inits']), ('Quot', [])]
 
 with TemporaryDirectory() as tmp:
     tmp = Path(tmp)
