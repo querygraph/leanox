@@ -93,9 +93,12 @@ so kernel speed is a regression guard now, not the focus.
   unstripped (0%). The rest is spread over dispatching each step (~27%),
   the collector (~20%) and C calls in the runtime (~15%), with scalars
   as Zarith integers. Closing a 7x gap to compiled Lean takes a
-  structural change, not tuning: compiling Lean's IR to OxCaml ahead of
-  time (one code generator for every module, as Lean compiles its IR to
-  C), with unboxed scalars, is the candidate to bound next.
+  structural change, not tuning. Bound: interpretation (dispatch, frames,
+  argument lists and the C calls they make) is at most 46% of the time,
+  so compiling the IR ahead of time over today's values gains at most
+  1.8x. Closing the gap needs both: values as plain OxCaml data (objects
+  as blocks, scalars unboxed, no Zarith for fixed-width integers) and the
+  IR compiled ahead of time to OxCaml, as Lean compiles it to C.
 
 ## Next milestone
 
@@ -109,5 +112,8 @@ so kernel speed is a regression guard now, not the focus.
    `SizeOf`, `Core` on LeanOx's own outputs, messages equal to Lean's
    (20–35x Lean's time: 2.8/61/44/4.1/28 s against 0.1/1.9/1.4/0.1/1.2 s);
    then all of `Init`, in parallel, producing `.olean` files Lean
-   accepts. Speed now gates coverage: all of `Init` at this rate is about
-   an hour on every core.
+   accepts. `test/init_build.py` builds modules on LeanOx in dependency
+   order on many processes against `lean -o`: the 45 modules up to
+   `Init.Data.{List,Nat,Array}.Basic` are all equal to Lean's, 309 s on 6
+   processes. Speed now gates coverage: all of `Init` at this rate is
+   about an hour on every core.
