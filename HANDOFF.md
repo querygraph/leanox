@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · A shared decoder and batched proof relocation
+
+The six loader modules divide by responsibility. Start at Olean_store
+for assembly and Olean_expr.Make for the object layout. Olean_walk
+records the first proof to reach a term in the segment memo. Proof_block
+uses the arena's chunk order to write and reserve term ids. Format 2
+and the kernel's term layout are unchanged.
+
+Release tests passed. cache_compare agreed on every term and table for
+Init with sessions of 1, 64 and all proofs, and Lean with 64. The oracle
+suite now checks Init automatically. FASTER.md records the A/B results.
+The refactor reduced peak memory with caching off. Timings varied by
+workload. Next fix the flat store's too-permissive visibility within
+inductive blocks, exposed by slean's second audit case.
+
 ## 2026-12-15 · Reference checkouts and review standard
 
 The development Mac's user LaunchAgent `local.leanox.pull-references`

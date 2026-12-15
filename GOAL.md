@@ -59,7 +59,10 @@ can relocate the rest in one pass. Init's cache fell from 267 to 185 MB,
 Lean's from 570 to 431 MB. On the M1 Max with eight workers, median
 warm total time fell from 0.678 to 0.658 s on Init and from 1.570 to
 1.527 s on Lean (seven interleaved pairs). With caching off, the larger
-store costs memory, about 180 MB on Lean in this run. See FASTER.md.
+store initially cost about 180 MB on Lean. Reusing the object memo
+cut median peak memory by 72 MB on Lean and 26 MB on Init compared
+with the first format 2 loader. The subsequent timing results are
+mixed. See FASTER.md for cold, warm and uncached comparisons.
 
 Earlier kernel comparisons, before the store cache and evaluator changes:
 

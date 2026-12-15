@@ -1044,3 +1044,34 @@ with its own cache, M1 Max at load average 6-10; min / median of 5
 - A malformed level or literal inside a shared proof term now fails
   the module's load (the segment decoder reads them; the walk does
   not) instead of that theorem's check. Both reject.
+
+## Loader and proof relocation, 2026-12-15
+
+The loader now uses its segment object memo to remember which proof
+first visited each expression. There is no second ownership array.
+A fresh arena is already a log of its chunks in allocation order. The
+cache writer can read that log directly. The reader reserves a span of
+term ids for the whole block, so one offset per chunk replaces one
+entry per term. The same code translates operands for assembly, writing
+and reading. The format is unchanged.
+
+M1 Max, Lean 4.36.0, interleaved AB/BA against a379731. Each binary
+had its own cache directory because a build replaces an older build's
+cache for the same root. Cold means rebuilding the store, with no OS
+page cache flush. Times are LeanOx load plus kernel, minimum / median
+seconds. RSS is median peak resident MB measured with /usr/bin/time -l.
+
+| Root | Jobs | Cache | Pairs | Before | After | RSS before → after |
+| --- | ---: | --- | ---: | --- | --- | --- |
+| Init | 8 | warm | 15 | .620 / .631 | .618 / .637 | 403 → 407 |
+| Lean | 8 | warm | 9 | 1.479 / 1.497 | 1.465 / 1.493 | 726 → 717 |
+| Init | 1 | warm | 5 | 3.959 / 3.995 | 3.894 / 3.939 | 190 → 192 |
+| Init | 8 | cold | 5 | 1.199 / 1.214 | 1.164 / 1.254 | 822 → 829 |
+| Lean | 8 | cold | 5 | 3.016 / 3.061 | 3.043 / 3.096 | 1884 → 1887 |
+| Init | 8 | off | 5 | .922 / .952 | .949 / .978 | 632 → 606 |
+| Lean | 8 | off | 5 | 2.424 / 2.486 | 2.379 / 2.414 | 1399 → 1326 |
+
+Wall times are mixed. Median instructions fell in all seven samples,
+including 34.09 → 33.81 billion for warm Init with eight workers.
+The clearest improvement is less live memory during direct decoding.
+Recheck Init after the next kernel change.

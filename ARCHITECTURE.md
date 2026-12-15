@@ -43,14 +43,37 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Frozen terms.** [Store.of_env](lib/store.ml) flattens an environment into one off-heap array of 32-bit words ([Ints](lib/ints.ml)), five per term: a head (kind, a universe flag, the loose bound variable range), three operands and a support mask whose bit i says the term mentions loose variable i. Constants are indices into the declaration array, so visibility is one integer comparison. Every domain reads the store without synchronization, and the collector never scans it.
 
-**Proofs stay in their files.** Theorem proofs are most of an environment (78% of the terms on Init, 57% on Lean) and each is read about once, so [Olean_store](lib/olean_store.ml) defers decoding terms unique to a proof. `S.Thm p` names a proof (`Store.proof`: its module and root object), and the load only walks the module's proofs, each object once for the module, for the constants of the module itself that each proof mentions: a theorem depends on those and on everything its type mentions. Constants of imports already have their lines (modules are visited in import order), and the kernel's line rule (`latest`, see Order) rejects whatever a crafted file could slip past this, so a missed dependency can only make a declaration fail. Of two declarations of one theorem that subsume each other (realized in two modules), the first is kept, so its proof's dependencies are relative to the module where it is visited. The walk remembers, by object, the set of the module's own constants below it (most are empty), stops at an object the module's types and values already decoded and records its term; it also records the constant of each Name it meets. The walk also decides which proof terms are the store's, as Gruszka's pack puts in MAIN every term not reached by exactly one theorem: an Expr object that a second proof of the module meets, unless it is already a term of the module, is decoded into the module's segment with everything below it and recorded like the others. So each object a worker makes a term of is reached by one proof only, and a proof decodes to the same terms whatever the session decoded before it (Init: 0.68 M such terms, the store 1.60 -> 2.28 M; Lean 7.20 -> 8.37 M). One decoder (`Olean_store.Decoder`, a functor over where terms go) serves the loader's segments, the walk and the workers. A module with proofs stays mapped, its resident pages given back after the load (`Compact.drop`: `madvise(MADV_DONTNEED)` on Linux; on macOS, which keeps the pages of a private file mapping resident under `MADV_DONTNEED` and `MADV_FREE`, the file is mapped again over the same addresses) and again once every theorem it declares has been checked.
+**Proofs stay in their files.** Proofs account for 78% of terms on Init
+and 57% on Lean. A theorem points to a module and a root object.
+[Olean_expr.Make](lib/olean_expr.ml) reads the object layout once for
+three targets. [Olean_segment](lib/olean_segment.ml) builds frozen terms,
+[Olean_walk](lib/olean_walk.ml) collects proof dependencies and
+[Olean_proofs](lib/olean_proofs.ml) decodes private terms on demand.
+
+The walk memoizes each object's set of references to declarations of its
+own module. Imports precede their users. The kernel checks visibility
+again on every declaration, so a missing edge can only cause rejection.
+The walk records resolved names and stops at terms the segment already
+owns. For a new expression it records the first proof in the segment's
+object table. A second distinct proof promotes that subtree to the
+frozen store, following Gruszka's pack. Every remaining expression
+belongs to exactly one proof. This grew the frozen store from 1.60 to
+2.28 million terms on Init and from 7.20 to 8.37 million on Lean.
+
+Modules with proofs stay mapped. The loader drops their resident pages
+after the walk and the last reader drops them again after decoding.
+`Compact.drop` uses `MADV_DONTNEED` on Linux and remaps the file at the
+same addresses on macOS.
 
 **The worker's arena.** The store's term array is a reservation of every 32-bit term id, the store's terms first. A worker decodes a proof (`Store.proof`) into its arena ([Store.arena](lib/store.ml)): term ids from chunks of 2^16 claimed from one atomic counter above the store's terms, or from chunks given back; levels, level lists, literals and universe names numbered after the store's, read through `Store.level_at`, `list_at`, `nat_at`, `str_at` and `param_at` (one comparison: these reads are rare and memoized); and a memo of the module's objects in pages, each page seeded with what the load recorded, so the proof shares the module's terms as an eager decode would (and, by the walk above, never another proof's). Only the 2^31-1 ids themselves are a limit. The arena lives for the worker's session: `Nbe.reset` gives its chunks back and forgets its tables. Tables that outlive a session never hold an arena id: wide supports of arena terms are kept for the session only (`arena_wides`), and `masks` holds argument masks, which say nothing about ids.
 
 **Values.** A term is never rebuilt. `eval` takes a term, an environment of values and a universe substitution to a weak-head value. A binder becomes a closure (term, environment, substitution), so beta reduction is one environment push and universe instantiation rides on the closure. Values, environments, levels and level lists are hash-consed in arrays owned by one worker: equal computations are one value and structural equality is an integer comparison. An application is its head and a run of arguments in a shared spine pool, hashed as a whole. The weak-head reduct, the full reduct and the type of a value are stored in three words beside it, so a lookup is an array read.
 
 **What makes it fast.**
-1. Facts about a value hold in every later declaration, so a worker keeps its arena from one declaration to the next. Workers claim declarations in increasing order, so nothing a worker knows can refer to a constant the current declaration may not see. A worker starts a new session, dropping everything, after 2^17 values, which keeps its state inside the processor cache.
+1. Workers reuse facts across declarations even when scheduling takes
+   them backwards in the order. The kernel checks the visibility of
+   whole terms before consulting inference caches. A worker drops its
+   session after 2^17 values, or 2^16 with more than two store workers.
 2. Free variables are reused. Going under a binder of the same type again yields the same variable unless that one is still in scope, so what was learnt about the body the first time still applies.
 3. An argument that the function's codomain does not mention is never evaluated. The support mask of the codomain decides. Most arguments of a proof are proofs, which no type mentions, so most of a proof term is checked without being evaluated.
 4. A closure keeps only the environment its term reads: `trim` cuts the environment to the term's loose range and puts a placeholder in slots outside the support mask. Closures that agree on what they read are then one value. The store's mask covers 30 variables; for a term whose range is wider, `wide_support` walks it once for an exact 60-variable mask, kept for every session, so closures deep in a large proof context are still shared. Without it, `Std.Iter.toList_intermediateZip_of_finite` made four times slean's comparisons, each over closures that differed only in variables they never read. `LEANOX_TRACE=1` prints the heads of every comparison that misses the cache, for diffing against slean.
@@ -63,9 +86,46 @@ The design follows slean's separate term store, checker, build scheduling and re
 
 **Trust.** Native arithmetic on literals is used only after `Primitive.check` has compared the definitions with the pinned ones, as before. Universe parameters are validated when a term is checked, and a cached check of a term that mentions universes is reused only by declarations with the same parameter list. Evaluation is only applied to terms that have been checked, and every beta step, unfolding and conversion draws from the declaration's step budget.
 
-**Loading.** `leanox check FILE.olean` does not build a term graph. [Olean_store.load](lib/olean_store.ml) numbers every constant name first, then decodes each module on its own domain into a segment with segment-local term ids, using an array indexed by object address as the memo, and collects each constant's dependencies with a stamp walk. The segments are laid end to end in one array in parallel. The coordinator then resolves duplicate constants by Lean's `subsumesInfo` rule, groups inductive blocks and orders the constants so each follows its dependencies. `store.order` is that order, and a constant's position in it is its `line`. The substitution checker still checks the quotient signatures. [Store_bridge](lib/store_bridge.ml) gives it an environment whose `Env.find` converts a declaration to terms the first time it is named (`Env.fallback`), so a block materializes only what it mentions. Checking with explicit roots, `--oracle` or `LEANOX_KERNEL=subst` uses the old loader.
+**Loading.** [Olean_store.load](lib/olean_store.ml) numbers constant
+names, gives each module to one domain and lays the resulting segments
+end to end in parallel. The loader never builds a heap graph of terms.
+[Olean_order](lib/olean_order.ml) resolves duplicates by Lean's
+`subsumesInfo` rule, groups blocks and puts dependencies first. Where
+two realized theorems subsume each other, the first wins so that its
+proof's dependencies are relative to the right module. Members of an
+inductive or mutual block share one line in this order.
 
-**The store cache.** The store built from a closure of `.olean` files is written once to a file and mapped on later runs ([Store_cache](lib/store_cache.ml)); it is another way to obtain the same `Store.t`, with one kernel and one decoder. `Store_cache.load` (what `check FILE.olean` calls) opens the cache of the root and search path if it is valid, else builds the store with `Olean_store.load`, writes the cache, and checks with the store mapped from the file it just wrote, giving back the files and term arrays of the built one. The file is in `$LEANOX_CACHE`, else `$XDG_CACHE_HOME/leanox`, `~/Library/Caches/leanox` (macOS) or `~/.cache/leanox`, one per root and search path; `LEANOX_CACHE=off` disables it. It holds: the store's term array and its `latest`, each at a 64 KiB-aligned offset so that it maps (`MAP_FIXED`, private, writable) straight into the start of its reservation, where workers' chunks above it work unchanged; the other tables (levels, lists, literals, universe names, declarations, order, names, proofs) by `Marshal`, the cheap derived ones (`ops`, `cases`, `matchers`, `known`) recomputed; and every theorem's proof as a block. A block is the proof decoded into a fresh arena, written with references either to the store (below its counts) or to the block's own terms, levels, lists, names and literals (above them, each to an earlier one), six words a term (head, operands, support, `latest`). It owns only terms no other proof reaches (the load put the shared ones in the store, see Proofs stay in their files), so a worker relocates it in one linear pass with no memo: names, levels and lists made or found as decoding would, then each term a fresh id with its references rewritten. The arena ends exactly as decoding the proof from its file would leave it: same ids, words, `latest` and tables, which `tools/cache_compare.exe FILE.olean [session]` checks for every theorem (Init: 45,588 proofs, 5.1 M block terms, sessions of 1, 64 and all). That needs the sharing rule, not the probe: the file decoder still probes its memo, and finds no other proof's terms there. Blocks are read with `pread` into a buffer per domain, not mapped, so they never count in the resident set and need no page dropping; the reader counts and `Compact.drop` stay on the files' path only.
+The substitution checker checks quotient signatures through
+[Store_bridge](lib/store_bridge.ml), which materializes only declarations
+looked up via `Env.fallback`. Explicit roots, `--oracle` and
+`LEANOX_KERNEL=subst` use the original loader.
+
+**The store cache.** [Store_cache.load](lib/store_cache.ml) opens a
+cache per root and search path. On a miss it loads the modules, writes
+the cache and releases the original mappings once it has reopened the
+new file. A failed write leaves the original store usable. Set
+`LEANOX_CACHE=off` to disable caching or name a directory to override
+`$XDG_CACHE_HOME/leanox`, `~/Library/Caches/leanox` on macOS or
+`~/.cache/leanox` elsewhere.
+
+The term and visibility arrays start on 64 KiB boundaries. Each maps
+privately at the start of its address reservation, leaving the space
+above it for workers. Marshal stores metadata and the proof index.
+The reader derives `ops`, `cases`, `matchers` and `known` anew.
+
+[Proof_block](lib/proof_block.ml) writes the terms of a fresh arena
+in allocation order. References point to frozen terms or to earlier
+entries in the block. Each term carries its head, operands, support
+and `latest`. Workers read a block with `pread` into a reusable buffer.
+They reserve its ids in one batch, filling the current chunk before
+claiming more. A block needs only the starts of its chunks to relocate
+references in one pass. `Store.map_operands` is the common description
+of which fields to translate during assembly, writing and reading.
+
+`tools/cache_compare.exe FILE.olean [session]` compares the result to
+direct decoding, including ids, every term word, visibility, levels,
+lists, names and literals. Sessions of one, 64 and all proofs exercise
+different patterns of arena reuse.
 
 *Validity.* The prologue holds a magic, the format version and the identity of the writer (a digest of the format and the LeanOx executable's path, device, inode, size, modification and change times): another build ignores the file. The header holds the root, the search path, every module the closure imported with the file it resolved to, and for every part of every module (`.olean`, `.server`, `.private`) its device, inode, size, modification and change time, taken as soon as the files are open. A run checks that every part is unchanged and that every import still resolves to the same file through the same search path (`Olean.locate_module`, so a module newly shadowing another in an earlier directory is noticed). A write to a file changes its change time, which only root can set back. Then the file itself: its length, the section bounds and alignment, a 63-bit hash of the header and one of the whole body (four lanes of the xxHash64 round, read with `pread` in parallel 16 MiB pieces: 15 ms for the original 570 MB Lean cache), and only then are its bytes unmarshalled; block indices, theorems' blocks and section lengths are checked against each other, and relocation checks every reference of a block against what precedes it. Any failure, a missing, truncated or corrupt file included, rebuilds it (`test/olean.sh`). A write goes to a temporary file in the same directory, renamed over the old one, so concurrent writers each leave a whole file and readers see an old or a new one, never a mix.
 

@@ -120,6 +120,21 @@ and arena = {
 let bound = 0 and sort = 1 and const = 2 and app = 3 and lam = 4 and pi = 5
 and let_ = 6 and nat = 7 and str = 8 and proj = 9
 let width = 5
+
+(* Which operands are references is a property of the term layout.
+   Placing module segments, writing proof blocks and relocating them
+   use different maps over the same operands. The third operand of
+   an application is a length, and constant ids are already global. *)
+let[@inline always] map_operands ~term ~level ~levels ~nat:literal ~str:text k x y z =
+  if k = app || k = lam || k = pi then #(term x,term y,z)
+  else if k = let_ then #(term x,term y,term z)
+  else if k = const then #(x,levels y,z)
+  else if k = sort then #(level x,y,z)
+  else if k = proj then #(x,y,term z)
+  else if k = nat then #(literal x,y,z)
+  else if k = str then #(text x,y,z)
+  else #(x,y,z)
+
 (* Term ids are 32-bit: the term array of a store is a reservation for
    all of them, the store's terms first. Ids above the store's are free
    for workers to claim (Store.Chunks), so every domain reads every term
@@ -185,13 +200,51 @@ let arena () = {
   anats = Dynarray.create (); astrs = Dynarray.create ();
   aparams = Dynarray.create (); param_ids = Hashtbl.create 8 }
 
-(* A fresh term id of the arena. *)
+let next_chunk s a =
+  let base = claim s.chunks in
+  a.held <- base :: a.held;
+  a.next <- base;
+  a.stop <- base + chunk
+
+(* The file decoder discovers one term at a time. *)
 let alloc s a =
-  if a.next = a.stop then begin
-    let c = claim s.chunks in
-    a.held <- c :: a.held; a.next <- c; a.stop <- c + chunk
-  end;
+  if a.next = a.stop then next_chunk s a;
   let i = a.next in a.next <- i + 1; i
+
+(* A cached proof has a known size. Reserve all its ids at once in
+   exactly the order [alloc] would hand them out. The first run fills
+   the current chunk. Every further run starts at a chunk boundary.
+   There is no per-term relocation table. *)
+type span = { start : int; first : int; rest : int array }
+
+let reserve_terms s a n =
+  if n < 0 then invalid_arg "Store.reserve_terms";
+  if n > 0 && a.next = a.stop then next_chunk s a;
+  let start = a.next in
+  let first = min n (a.stop - start) in
+  a.next <- start + first;
+  let rest =
+    if n = first then [||] else
+    Array.init ((n - first + chunk - 1) / chunk) (fun i ->
+      next_chunk s a;
+      let base = a.next in
+      a.next <- base + min chunk (n - first - i * chunk);
+      base) in
+  { start; first; rest }
+
+let[@inline] span_id span i =
+  if i < span.first then span.start + i else
+  let j = i - span.first in
+  span.rest.(j / chunk) + j mod chunk
+
+let[@inline] set_term s id h x y z mask latest =
+  let nodes = s.nodes and p = width * id in
+  nodes.%(p) <- h;
+  nodes.%(p+1) <- x;
+  nodes.%(p+2) <- y;
+  nodes.%(p+3) <- z;
+  nodes.%(p+4) <- mask;
+  s.latest.%(id) <- latest
 
 (* End the arena's session: its chunks go back to the store. *)
 let clear s a =

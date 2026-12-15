@@ -119,6 +119,15 @@
  (modules compact_test)
  (libraries leanox))
 
+(test
+ (name arena_test)
+ (modules arena_test)
+ (libraries leanox))
+
+(rule
+ (alias oracle)
+ (action (bash "%{exe:../tools/cache_compare.exe} \"$(lean --print-libdir)/Init.olean\" 64")))
+
 (rule
  (alias oracle)
  (deps olean.sh data/Imported.lean ../examples/Binary.lean ../bridge/Binders.lean)
