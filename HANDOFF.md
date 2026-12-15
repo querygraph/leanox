@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Front end 3× faster: precise stuck detection, IR decoded on demand
+
+- Sampling t1 (`sample PID 10`) showed every thread idle and the collector domain asleep in its spacing pause: the front end waited on dropped promises, and `stuck ()` was true in gaps between jobs, so collections ran early, found nothing, and spaced the needed one 9× its 1.3 s later. Now `queued` counts queued jobs (`push` incr; `take` incr busy then decr queued), `stuck = busy=0 && queued=0 && waiting>0`, a fiber's continuation pushes its resume before ending its wait, and a main-thread wait is ended by the filler (`on_fill … decr waiting`). t1: 16.1 s → 5.0 s run. 20/20 8-domain runs of droppedPromises/tasks/timers equal the 1-domain output.
+- The linked program was 700 MB of decoded IR; a full collection cost 1.1 s before anything ran. `Ir.t.decls` is now `entry iarray` (`id`, `decode`), indexed at load (`Ir.index`, names from the module's table, decode under a per-module lock); the files stay in memory (387 MB of strings, one block each). `Ir_eval.program` keeps `decls : entry` and a shared `decoded` cache (`compiled_decl`). Tools use `Ir.decoded`. Link 1.4 → 0.6 s, full collection 1.5 → 0.7 s.
+- t1 5.5 s, t4 8.0 s wall (were 19.6 s, 23 s). Remaining: 0.6 s link, 0.6 s init, 0.7 s one full collection (31–58 promises the elaborator drops), evaluation. Next for speed: map .ir/.olean files instead of reading (Compact over bigarrays), then profile evaluation.
+
 ## 2026-12-14 · Nested inductive types
 
 - `Ir_inductive.build` works over **families**: the declared types, then one per nested occurrence (`J As` with As mentioning the block, J's whole mutual block added, J's level params instantiated with `Lean.Expr.instantiateLevelParams`, parameters instantiated syntactically), discovered while processing each family's constructors' fields in order, as `Recursor.analyze` does. Aux recursors are `Main.rec_k` (`Name.appendIndexAfter`). `family_of` matches name, levels (`levels_eq`), parameter args (`Ir_expr.equal ~binders:false`), arity, and no block occurrence in indices. The family count is checked against LeanOx's `nested` before building. `build` takes `~find` (ConstantInfo lookup in the kernel env).
