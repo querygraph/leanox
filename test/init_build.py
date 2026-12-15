@@ -70,7 +70,9 @@ def compile(module):
                     capture_output=True, env=env)
             messages = r.stdout
         else:
-            r = run([runner, '-I', str(built), '-I', installed, '--init', 'Lean', 'Front.compile', '0'],
+            # A module is a whole program run, not a probe: no step budget.
+            r = run([runner, '--fuel', str(2**62 - 1), '-I', str(built), '-I', installed,
+                     '--init', 'Lean', 'Front.compile', '0'],
                     cwd=d, text=True, capture_output=True,
                     env={**env, 'LEANOX_FILE': stem + '.lean', 'LEANOX_OLEAN': stem + '.olean',
                          'LEANOX_MODULE': module})
