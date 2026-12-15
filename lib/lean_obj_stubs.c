@@ -32,10 +32,37 @@ value leanox_set_word(value v, intnat i, int64_t w) { ((int64_t *)v)[i] = w; ret
 value leanox_set_word_byte(value v, value i, value w) {
   ((int64_t *)v)[Long_val(i)] = Int64_val(w); return Val_unit;
 }
-/* The scannable prefix of a block: its object fields. */
-intnat leanox_objects(value v) {
-  reserved_t r = Reserved_val(v);
-  return Is_mixed_block_reserved(r) ? (intnat)Mixed_block_scannable_wosize_reserved_native(r)
-                                    : (intnat)Wosize_val(v);
+
+/* Scalars of WIDTH bytes (1, 2, 4 or 8) at byte AT of a block: Lean packs
+   small scalars into its scalar words by byte offset. Little-endian, as
+   Lean's own layout of the scalar area. */
+#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "Lean_obj packs scalars little-endian"
+#endif
+#include <string.h>
+int64_t leanox_get_bytes(value v, intnat at, intnat width) {
+  uint64_t w = 0; memcpy(&w, (char *)v + at, width); return (int64_t)w;
 }
-value leanox_objects_byte(value v) { return Val_long(leanox_objects(v)); }
+value leanox_get_bytes_byte(value v, value at, value width) {
+  return caml_copy_int64(leanox_get_bytes(v, Long_val(at), Long_val(width)));
+}
+value leanox_set_bytes(value v, intnat at, intnat width, int64_t w) {
+  memcpy((char *)v + at, &w, width); return Val_unit;
+}
+value leanox_set_bytes_byte(value v, value at, value width, value w) {
+  return leanox_set_bytes(v, Long_val(at), Long_val(width), Int64_val(w));
+}
+
+/* A constructor's identity: its last raw word, 0 until claimed. Claiming
+   stores A by compare-and-set and returns the identity that won. */
+intnat leanox_claim_id(value v, intnat a) {
+  int64_t *w = &((int64_t *)v)[Wosize_val(v) - 1], expected = 0;
+  if (__atomic_compare_exchange_n(w, &expected, (int64_t)a, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+    return a;
+  return (intnat)expected;
+}
+value leanox_claim_id_byte(value v, value a) { return Val_long(leanox_claim_id(v, Long_val(a))); }
+intnat leanox_get_id(value v) {
+  return (intnat)__atomic_load_n(&((int64_t *)v)[Wosize_val(v) - 1], __ATOMIC_ACQUIRE);
+}
+value leanox_get_id_byte(value v) { return Val_long(leanox_get_id(v)); }
