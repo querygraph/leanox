@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · test/init_build.py; the bound for compiling IR ahead of time
+
+- `test/init_build.py RUNNER OUT JOBS MODULE...`: builds Front once (Lake), reads imports from the pinned sources, schedules modules in dependency order on JOBS processes (one LeanOx process per module, as Lake), each importing LeanOx's own outputs; Lean does the same in OUT/theirs; prints per-module times and "same"/"DIFFERENT".
+- Run: Init.Data.List.Basic, Init.Data.Nat.Basic, Init.Data.Array.Basic → 45 modules, 45 equal, 309 s on 6 processes (LeanOx 15–35x Lean per module).
+- Bound from the 2-domain sample of Basics: dispatch group (Ir_eval body/expr/run/invoke/arg/strip, Array.make, caml_c_call, _tlv_get_addr) 46%, GC 16%, IO 5.5%, hash/compare 4.7%, Zarith 4.7%, regions 3.9%, other 19%. AOT over today's values ≤ 1.8x; the gap needs a value-representation redesign together with AOT. Decision left to the user.
+
 ## 2026-12-14 · Init chain on LeanOx
 
 - Scratch driver (`$S/prelude/chain.sh MODULE...`): copies 4.36 sources into ours/theirs, `lean -o` in theirs, `Front`'s `compileFile` on LeanOx in ours (LEAN_PATH = ours, so each module imports LeanOx's outputs), diffs messages.
