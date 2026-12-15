@@ -1,0 +1,7 @@
+; Prototype: Lean IR compiled ahead of time to OxCaml. bench_gen.ml is
+; written by tools/ir_aot --emit (not checked in); see aot_rt.ml.
+(executable
+ (name aot_bench)
+ (modules aot_rt bench_gen aot_bench)
+ (ocamlopt_flags (:standard -O3))
+ (libraries leanox zarith unix))

@@ -48,3 +48,8 @@
  (name ir_reach)
  (modules ir_reach)
  (libraries leanox unix))
+
+(executable
+ (name ir_aot)
+ (modules ir_aot)
+ (libraries leanox leanox_core))

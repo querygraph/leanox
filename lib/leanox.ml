@@ -36,6 +36,7 @@ module Ir = Ir
 module Ir_eval = Ir_eval
 module Ir_bridge = Ir_bridge
 module Ir_runtime = Ir_runtime
+module Hash64 = Hash64
 module Ir_os = Ir_os
 module Ir_task = Ir_task
 module Ir_expr = Ir_expr

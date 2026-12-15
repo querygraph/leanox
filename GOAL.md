@@ -99,6 +99,22 @@ so kernel speed is a regression guard now, not the focus.
   1.8x. Closing the gap needs both: values as plain OxCaml data (objects
   as blocks, scalars unboxed, no Zarith for fixed-width integers) and the
   IR compiled ahead of time to OxCaml, as Lean compiles it to C.
+- **The runtime redesign (started).** Measured with a prototype
+  (`tools/ir_aot`, `tools/aot/`): a front-end-like workload (names built,
+  hashed and compared, a hash map, a name map; 112 Lean functions, 63
+  runtime functions) compiled to OxCaml over plain values runs in 0.30 s
+  against 4.6 s interpreted and 0.15 s in native Lean: 15x faster than
+  the interpreter, within 2x of Lean. Values: an immediate for a scalar,
+  an empty constructor or a small Nat (a Nat is a Z.t); a constructor is
+  a block tagged with Lean's constructor index, object fields first and
+  the scalar area after them as unboxed words (an OxCaml mixed block,
+  allocated inline through a variant per shape); UInt64 and USize are
+  `int64_u`. Open design points before it replaces the interpreter:
+  functional arrays without reference counts (the prototype updates in
+  place), object identity for `ptrAddrUnsafe`, values read in place from
+  `.olean` regions, telling arrays, closures and thunks apart for
+  `CompactedRegion.save`, the interpreter over the same values (for code
+  the front end defines), and the compile time of all of Lean's IR.
 
 ## Next milestone
 
