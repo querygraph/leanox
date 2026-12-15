@@ -1,7 +1,19 @@
-(* The canonical application record accounts for most lines in large
-   leanexport files. Decode it without allocating a JSON tree. Every other
-   layout (including different object key order) uses the ordinary parser. *)
-type t = Application of int * int * int | Json of Yojson.Basic.t | Invalid of string
+(* Decode the exporter's application and binder records directly.
+   These account for over 90% of Init. Unusual layouts, escapes and
+   all other records go through the general JSON parser. Workers only
+   decode ids. The reader resolves and checks them in source order. *)
+type abstraction = Lambda | Forall of Env.binder
+type t =
+  | Application of int * int * int
+  | Binder of { id : int; kind : abstraction; name : int; ty : int; body : int }
+  | Json of Yojson.Basic.t
+  | Invalid of string
+
+let binder_info = function
+  | "implicit" -> Env.Implicit
+  | "strictImplicit" -> Strict
+  | "instImplicit" -> Instance
+  | _ -> Explicit
 
 exception Fallback
 
@@ -23,18 +35,50 @@ let after s pos pattern =
   done;
   pos + n
 
+let finish s i suffix =
+  if after s i suffix <> String.length s then raise Fallback
+
+(* Both binder forms have the same fields. Only a plain alphabetic
+   binderInfo can be read without unescaping a JSON string. *)
+let binder s i =
+  let start = after s i {|{"binderInfo":"|} in
+  let rec stop j =
+    if j >= String.length s then raise Fallback;
+    match s.[j] with
+    | 'a'..'z' | 'A'..'Z' -> stop (j+1)
+    | '"' -> j
+    | _ -> raise Fallback
+  in
+  let j = stop start in
+  let info = binder_info (String.sub s start (j-start)) in
+  let #(body,k) = number s (after s j {|","body":|}) in
+  let #(name,k) = number s (after s k {|,"name":|}) in
+  let #(ty,k) = number s (after s k {|,"type":|}) in
+  #(info,body,name,ty,k)
+
 let decode s =
   let json () =
     try Json (Yojson.Basic.from_string s) with Yojson.Json_error s -> Invalid s
   in
-  let prefix = {|{"app":{"arg":|} in
-  if not (String.starts_with ~prefix s) then json () else
+  let app = {|{"app":{"arg":|} and pi = {|{"forallE":|} and ie = {|{"ie":|} in
   try
-    let #(arg,i) = number s (String.length prefix) in
-    let #(fn,j) = number s (after s i {|,"fn":|}) in
-    let #(id,k) = number s (after s j {|},"ie":|}) in
-    if after s k "}" <> String.length s then raise Fallback;
-    Application (id,fn,arg)
+    if String.starts_with ~prefix:app s then begin
+      let #(arg,i) = number s (String.length app) in
+      let #(fn,j) = number s (after s i {|,"fn":|}) in
+      let #(id,k) = number s (after s j {|},"ie":|}) in
+      finish s k "}";
+      Application (id,fn,arg)
+    end else if String.starts_with ~prefix:pi s then begin
+      let #(info,body,name,ty,i) = binder s (String.length pi) in
+      let #(id,j) = number s (after s i {|},"ie":|}) in
+      finish s j "}";
+      Binder {id; kind=Forall info; name; ty; body}
+    end else if String.starts_with ~prefix:ie s then begin
+      let #(id,i) = number s (String.length ie) in
+      let #(_,body,name,ty,j) = binder s (after s i {|,"lam":|}) in
+      finish s j "}}";
+      Binder {id; kind=Lambda; name; ty; body}
+    end else json ()
   with Fallback -> json ()
 
 (* Decode blocks in parallel. Only the caller resolves references, in

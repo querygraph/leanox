@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Share one binder decoder and grow id tables by pages
+
+Reviewed slean's canonical binder grammar and counted 834,224 binder
+records in the Arena Init export. Record decodes both shapes, Reader
+preserves the metadata and checks names even when the kernel discards
+them. The typed and JSON paths agree on binder flags, escaped strings
+and the first bad reference. Dense tables grow one page at a time,
+with a duplicate test at the dense/sparse boundary.
+
+Three rotating reader comparisons supported both changes. With direct
+packing included, Init went from 5.58 to 4.05 s median on eight
+domains, 12.33 to 9.12 s on one, against 4df2dbe. See FASTER.md.
+Both packed snapshots still matched. The release tests and oracle
+suite passed. The full bootstrap uses the earlier frontend. Its run time includes measurement pauses.
+
 ## 2026-12-15 · Verify the full Std set roots on installed Init
 
 The 47 previously verified modules formed a closed set of dependencies

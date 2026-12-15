@@ -1879,3 +1879,44 @@ loader. The compiled .olean function has the same instruction count
 as before. The seven pairs show no clear change in its end-to-end
 time. For the Init export at eight domains the median kernel phase
 fell from 2.170 to 1.084 s, leaving 3.362 s in the reader.
+
+## Decode binders and page the export tables, 2026-12-15
+
+slean's `slean-ndjson/src/fast.rs` reads the fields of a binder once
+for lambda and forall. The Arena Init export has 5,228,615 applications,
+531,743 lambdas and 302,481 foralls. Together they account for over
+90% of the input. LeanOx now decodes these into typed records. The
+coordinator still resolves each reference, including discarded names.
+Both decoding paths call the same function to create a binder and
+record its implicit arguments.
+
+Resizing the arrays for consecutive ids still copied millions of
+references. A table now grows by a page of 4,096 entries, initialized
+by the first element it contains. Only the directory of pages moves.
+This trades a small fixed first-page cost per populated table for
+less copying on large exports. Out-of-order ids stay in the sparse
+table. The installed .olean path uses neither of these changes.
+
+Three rounds of Reader.file on the M1 Max, rotating the order of
+the three release builds. Time is minimum / median in seconds.
+Instructions and peak RSS are medians. Allocation is from the
+coordinator only and is comparable across builds at one domain.
+
+| Domains | Reader | Time | Instructions, B | Peak MB | Heap MB |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | 90617fb | 6.722 / 6.736 | 71.37 | 900 | 3986 |
+| 1 | Binder decoder | 4.860 / 4.864 | 53.01 | 871 | 3574 |
+| 1 | Plus pages | 4.854 / 4.863 | 51.73 | 792 | 3431 |
+| 8 | 90617fb | 3.389 / 3.440 | 63.87 | 898 | |
+| 8 | Binder decoder | 3.026 / 3.094 | 51.05 | 882 | |
+| 8 | Plus pages | 2.951 / 2.952 | 49.21 | 815 | |
+
+Complete Init checks with both reader changes and direct packing
+against 4df2dbe. The inputs, warm-up and paired protocol are the
+same as above. Each check accepted 59,979 declarations. The Init
+and Std snapshots still matched byte for byte.
+
+| Domains | Pairs | Total before | Total after | Median instructions, B | Median peak MB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 12.101 / 12.329 | 9.076 / 9.119 | 117.29 → 87.22 | 1512 → 1118 |
+| 8 | 5 | 5.487 / 5.582 | 3.994 / 4.053 | 113.57 → 88.70 | 1801 → 1391 |

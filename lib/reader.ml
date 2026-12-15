@@ -16,15 +16,23 @@ let tag x =
   match List.filter (fun (k,_) -> k <> "ie" && k <> "in" && k <> "il") (obj x) with
   | [pair] -> pair | _ -> fail "expected a single record kind"
 
+(* Keep the dense prefix in fixed-size pages. Appending a page never
+   copies terms already read. The first entry initializes the page,
+   and the length keeps the unused tail inaccessible. *)
 let table label =
-  let dense = Dynarray.create () and sparse = Hashtbl.create 8 in
+  let size = 4096 in
+  let pages = Dynarray.create () and length = ref 0 and sparse = Hashtbl.create 8 in
+  let page i = Dynarray.get pages (i / size) in
   let add i v =
-    let next = Dynarray.length dense in
-    if i < next || (Hashtbl.length sparse > 0 && Hashtbl.mem sparse i) then
+    if i < !length || (Hashtbl.length sparse > 0 && Hashtbl.mem sparse i) then
       fail "duplicate %s id %d" label i;
-    if i = next then Dynarray.add_last dense v else Hashtbl.add sparse i v
+    if i = !length then begin
+      if i mod size = 0 then Dynarray.add_last pages (Array.make size v)
+      else (page i).(i mod size) <- v;
+      incr length
+    end else Hashtbl.add sparse i v
   and find i =
-    if i < Dynarray.length dense then Dynarray.get dense i
+    if i < !length then (page i).(i mod size)
     else match Hashtbl.find_opt sparse i with
       | Some v -> v | None -> fail "undefined %s id %d" label i
   in add,(fun x -> find (int x)),find
@@ -34,12 +42,21 @@ let at line f =
   | Failure s | Yojson.Json_error s | Invalid_argument s -> fail "line %d: %s" line s
 
 let load ~jobs next =
-  let add_name,name,_ = table "name" and add_level,level,_ = table "level"
+  let add_name,name,name_id = table "name" and add_level,level,_ = table "level"
   and add_expr,expr,expr_id = table "expression" in
   add_name 0 ""; add_level 0 Level.Zero;
   let a = arena ~shared:true and decls = ref [] in
   let hidden = Ids.create 128 in
   let binders t = Option.value ~default:[] (Ids.find_opt hidden t.id) in
+  let abstraction kind ty body =
+    match kind with
+    | Record.Lambda -> make a (Lam (ty,body))
+    | Forall info ->
+        let term = make a (Pi (ty,body)) in
+        let args = Env.cons info (binders body) in
+        if args <> [] then Ids.add hidden term.id args;
+        term
+  in
   let consume line x =
     let k,v = tag x in
     let keys = List.filter_map (function
@@ -78,6 +95,14 @@ let load ~jobs next =
     | ["ie"] ->
         let term = match k with
           | "mdata" -> e "expr"
+          | "lam" | "forallE" ->
+              ignore (n "name");
+              let ty = e "type" and body = e "body" in
+              let kind = match k,List.assoc_opt "binderInfo" (obj v) with
+                | "lam",_ -> Record.Lambda
+                | _,Some (`String info) -> Forall (Record.binder_info info)
+                | _ -> Forall Explicit in
+              abstraction kind ty body
           | _ -> make a (match k with
             | "bvar" -> Bound (int v)
             | "sort" -> Sort (level v)
@@ -89,25 +114,13 @@ let load ~jobs next =
             | "strVal" -> Str (string v)
             | "const" -> Const (n "name",list level (get v "us"))
             | "app" -> App (e "fn",e "arg")
-            | "lam" | "forallE" | "letE" ->
+            | "letE" ->
                 ignore (n "name");
                 let ty = e "type" and b = e "body" in
-                if k = "lam" then Lam (ty,b) else if k = "forallE" then Pi (ty,b)
-                else Let (ty,e "value",b)
+                Let (ty,e "value",b)
             | "proj" -> Proj (n "typeName",number v "idx",e "struct")
             | _ -> fail "unknown expression %s" k)
         in
-        (match k,term.node with
-         | "forallE",Pi (_,b) ->
-             let info = match List.assoc_opt "binderInfo" (obj v) with
-               | Some (`String "implicit") -> Implicit
-               | Some (`String "strictImplicit") -> Strict
-               | Some (`String "instImplicit") -> Instance
-               | _ -> Explicit
-             in
-             let args = Env.cons info (binders b) in
-             if args <> [] then Ids.add hidden term.id args
-         | _ -> ());
         add_expr (number x "ie") term
     | [] ->
         (match k with
@@ -172,6 +185,10 @@ let load ~jobs next =
     at line (fun () -> match r with
       | Record.Json x -> consume line x
       | Invalid s -> fail "%s" s
+      | Binder {id; kind; name; ty; body} ->
+          ignore (name_id name);
+          let ty = expr_id ty and body = expr_id body in
+          add_expr id (abstraction kind ty body)
       | Application (id,fn,arg) -> add_expr id (make a (App (expr_id fn,expr_id arg)))));
   if !decls = [] then fail "no declarations";
   Env.of_list ~last_id:a.next (List.rev !decls)

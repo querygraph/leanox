@@ -36,3 +36,58 @@ let () =
      | exception Failure msg when msg = "line 1: undefined expression id 0" -> ()
      | _ -> failwith "incorrect first export error");
     check jobs n text) [1;8]
+
+(* Prefixing a space forces the JSON decoder. Both routes must build
+   identical terms and binder metadata, or fail at the same reference. *)
+let () =
+  let prelude = {|{"in":1,"str":{"pre":0,"str":"A"}}
+{"ie":0,"sort":0}
+|} in
+  let decl = {|{"axiom":{"name":1,"type":3,"levelParams":[]}}|} in
+  let lam = {|{"ie":1,"lam":{"binderInfo":"default","body":0,"name":1,"type":0}}|} in
+  let pi info name ty body id =
+    Printf.sprintf
+      {|{"forallE":{"binderInfo":"%s","body":%d,"name":%d,"type":%d},"ie":%d}|}
+      info body name ty id in
+  (match Record.decode lam, Record.decode (pi "strictImplicit" 1 0 1 2) with
+   | Binder {kind=Lambda;_}, Binder {kind=Forall Strict;_} -> ()
+   | _ -> failwith "expected canonical binder records");
+  (match Record.decode (pi {|impl\u0069cit|} 1 0 1 2) with
+   | Json _ -> ()
+   | _ -> failwith "escaped binder must use the JSON parser");
+  let parse jobs prefix lines =
+    Reader.of_string ~jobs (prelude ^ String.concat "" (List.map (fun s -> prefix ^ s ^ "\n") lines) ^ decl) in
+  let check (info,expected) =
+    let inner = pi info 1 0 1 2 in
+    let lines = [lam; inner; pi "default" 1 0 2 3] in
+    List.iter (fun jobs ->
+      let fast = parse jobs "" lines and json = parse jobs " " lines in
+      if fast.decls <> json.decls then failwith "inconsistent binder decoding";
+      if (Iarray.get fast.decls 0).binders <> expected then failwith "lost binder metadata")
+      [1;8] in
+  let open Env in
+  List.iter check ["implicit",[Explicit;Implicit]; "strictImplicit",[Explicit;Strict];
+                   "instImplicit",[Explicit;Instance]; "default",[];
+                   {|impl\u0069cit|},[Explicit;Implicit]];
+  List.iter (fun line ->
+    let reject prefix =
+      match parse 8 prefix [line] with
+      | exception Failure s -> s
+      | _ -> failwith "accepted invalid binder" in
+    if reject "" <> reject " " then failwith "inconsistent binder error")
+    [pi "default" 9 0 0 3; pi "implicit" 1 7 0 3; pi "implicit" 1 0 4 3;
+     pi "implicit" 1 0 0 0]
+
+(* Close a gap after the end of a dense page. Its out-of-order neighbor
+   remains reachable and defining it a second time must still fail. *)
+let () =
+  let prelude = chain 4095 ^ {|{"ie":4097,"sort":0}
+{"ie":4096,"sort":0}
+|} in
+  let good = prelude ^ {|{"in":1,"str":{"pre":0,"str":"S"}}
+{"axiom":{"name":1,"type":4097,"levelParams":[]}}|} in
+  let duplicate = prelude ^ {|{"ie":4097,"sort":0}|} in
+  ignore (Reader.of_string ~jobs:8 good);
+  match Reader.of_string ~jobs:8 duplicate with
+  | exception Failure msg when msg = "line 4099: duplicate expression id 4097" -> ()
+  | _ -> failwith "lost out-of-order expression id"
