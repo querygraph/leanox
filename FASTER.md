@@ -345,7 +345,26 @@ worker, interleaved, cycles min against 2^17: 2^18 +3%, 2^19 +10%, 2^21
 +18%, while instructions fall 2-4%. So the tables' size, not the
 reduction strategy, is what costs: a larger working set misses the cache
 more than recomputing costs. Derived rules are not needed to match
-Gruszka's unfolding count; what Gruszka has that we lack is a working
-set small enough to keep memos longer (it holds a tenth of our memory).
-The lever is the size of a value and of an environment, not more
-memoization.
+Gruszka's unfolding count. (The tenth of the memory is not the kernel's
+working set: see the memory breakdown below.) The lever is the size of
+a value and of an environment, not more memoization.
+
+**Where the memory goes** (Init, one worker; peak 1.03 GB, of which
+about 950 MB is reached before the kernel starts):
+
+| | size |
+| --- | --- |
+| .olean files read whole into heap strings (.olean 94 MB, .olean.private 260 MB, .olean.server 12 MB) | 366 MB |
+| decoder memo, one 32-bit word per 8 bytes of file (`decoder`, `memo`) | about 183 MB |
+| per-module node buffers (`seg_nodes`, capacity a twelfth of the file) | about 122 MB |
+| the assembled store: 7.39 M terms of 20 bytes | 140 MB |
+
+Only the store is needed after loading, and it is already near Gruszka's
+whole footprint (167 MB); terms shared across modules would save only
+3% (7.16 M distinct). The rest is transient and never given back. To
+reach parity: map the files (`Unix.map_file`) instead of reading them
+into the heap, one reader for the kernel and the IR runtime (Lean maps
+them too); drop each module's memo and buffer as soon as it is
+assembled (or decode straight into the final array); then a major
+collection and compaction after loading. Expected peak: the store plus
+the modules being decoded at once, about 200 MB on Init.
