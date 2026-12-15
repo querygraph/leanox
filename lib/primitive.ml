@@ -88,7 +88,7 @@ let required_from ?(load=Primitive_source.load) roots env =
 
 let required = required_from roots
 
-let check required d =
+let check_kind required d kind =
   match Names.find_opt d.name required with
   | None -> ()
   | Some refd ->
@@ -103,7 +103,7 @@ let check required d =
         let us = List.map (fun p -> Level.Param p) refd.params in
         fun x y -> same x (specialize a d.params us y) in
       if not (matches refd.ty d.ty) then reject "type";
-      match refd.kind,d.kind with
+      match refd.kind,kind with
       | Definition (_,x),Definition (_,y) | Opaque x,Opaque y ->
           if not (matches x y) then reject "body"
       | Inductive x,Inductive y when x.ctors = y.ctors && x.all = y.all &&
@@ -119,3 +119,5 @@ let check required d =
          consistent. *)
       | _,Axiom -> ()
       | _ -> reject "declaration kind or inductive shape"
+
+let check required d = check_kind required d d.kind

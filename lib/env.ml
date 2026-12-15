@@ -43,6 +43,10 @@ type decl = {
   name : string; params : string list; binders : binder list; labels : string list;
   domains : binder list list; body_binders : binder list; synth_order : int list; ty : Term.t; kind : kind; line : int;
 }
+(* A checker can start from the signature alone. No body is visible. *)
+let signature ~name ~line ~params ty =
+  {name;line;params;ty;kind=Axiom;binders=[];labels=[];domains=[];body_binders=[];synth_order=[]}
+
 module Names = Map.Make(String)
 (* Only worker-local snapshots in the incremental builder record reads.
    Record keys (including misses), then sample the external environment

@@ -55,11 +55,14 @@ let lean_name (ctx:context) name_value name =
 
 (* Declaration checks and queries see the same kernel environment. Queries
    supply a decoder that also keeps the syntax of imported binders. *)
-let env_of ?(decode=decode_constant) ?(names=name_value) (ctx:context) kenv (safety:D.safety) block =
+let env_of ?(decode=decode_constant) ?(names=name_value) ?block (ctx:context) kenv (safety:D.safety) =
   let found = Hashtbl.create 64 in
   let read name =
     let n = lean_name ctx names name in
     match to_option (ctx.call "Lean.Kernel.Environment.find?" [kenv;n]) with
+    (* Inductive checking also probes for optional related declarations.
+       A query or a simple declaration only looks up required constants. *)
+    | None when Option.is_none block -> raise (Kernel_error (obj 0 [|kenv;n|]))
     | None -> None
     | Some ci ->
         let d,s = decode ci in
@@ -76,9 +79,11 @@ let env_of ?(decode=decode_constant) ?(names=name_value) (ctx:context) kenv (saf
     | None ->
         let r = read name in
         Hashtbl.add found name r; r in
+  let block = Option.value ~default:[] block in
   {(Env.of_list ~last_id:0 block) with fallback = Some find}
 
 let except f =
   try obj 1 [|f ()|] with
   | Kernel_error e -> obj 0 [|e|]
-  | Failure msg -> obj 0 [|other msg|]
+  | Failure msg | Invalid_argument msg -> obj 0 [|other msg|]
+  | Stack_overflow -> obj 0 [|of_int 15|]

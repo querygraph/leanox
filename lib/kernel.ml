@@ -3,21 +3,42 @@ open Env
 open Term
 open Type_checker
 
+(* A recursive block checks signatures before making any members
+   visible to the bodies. Keep errors as terms until the caller
+   chooses a text diagnostic or a Lean.Kernel.Exception. *)
+type issue = Not_type of Term.t | Not_prop | Mismatch of Term.t * Term.t
+exception Invalid of issue
+
+let check_signature ~theorem c =
+  let ty = infer c true c.decl.ty in
+  match (whnf c ty).node with
+  | Sort u when theorem && not (Level.equal u Zero) -> raise (Invalid Not_prop)
+  | Sort _ -> ()
+  | _ -> raise (Invalid (Not_type ty))
+
+let check_value c v =
+  match mismatch c v c.decl.ty with
+  | None -> ()
+  | Some actual -> raise (Invalid (Mismatch (v,actual)))
+
 let check_decl ?(rules=true) ?(positive=true) ~required ~fuel env d =
   Primitive.check required d;
   let c = checker ~fuel env d in
-  (* Without rules, the caller checks a recursor's type and rules. *)
-  let u = match d.kind with
-    | Recursor _ when not rules -> Level.Zero
-    | _ -> sort c (infer c true d.ty) in
-  match d.kind with
-  | Theorem v ->
-      if not (Level.equal u Zero) then fail "theorem must have type Prop";
-      expect c v d.ty
-  | Definition (_,v) | Opaque v -> expect c v d.ty
-  | Inductive _ | Recursor _ | Constructor _ -> Inductive.check ~rules ~positive c d
-  | Quotient -> Quotient.check c d
-  | Axiom -> ()
+  try
+    (* Without rules, the caller checks a recursor's type and rules. *)
+    (match d.kind with
+     | Recursor _ when not rules -> ()
+     | Theorem _ -> check_signature ~theorem:true c
+     | _ -> check_signature ~theorem:false c);
+    match d.kind with
+    | Theorem v | Definition (_,v) | Opaque v -> check_value c v
+    | Inductive _ | Recursor _ | Constructor _ -> Inductive.check ~rules ~positive c d
+    | Quotient -> Quotient.check c d
+    | Axiom -> ()
+  with
+  | Invalid (Not_type ty) -> fail "expected a sort, found %s" (show ty)
+  | Invalid Not_prop -> fail "theorem must have type Prop"
+  | Invalid (Mismatch (v,actual)) -> report_mismatch v actual d.ty
 
 let check ~fuel env d =
   check_decl ~required:(Primitive.required env) ~fuel env d

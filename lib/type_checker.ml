@@ -584,8 +584,7 @@ and infer_body c check x body =
               if check then begin
                 let actual = visit arg in
                 if not (defeq c actual dom) then
-                  fail "type mismatch for %s\n  inferred %s\n  expected %s"
-                    (show (close arg)) (show actual) (show dom)
+                  report_mismatch (close arg) actual dom
               end;
               b
             end
@@ -615,11 +614,18 @@ and infer_body c check x body =
     if nested_scope body then visit body else infer c check (close body)
   in scope 0 x body
 
-and expect c e target =
+and mismatch c e target =
   let actual = infer c true e in
-  if not (defeq c actual target) then
-    fail "type mismatch for %s\n  inferred %s\n  expected %s"
-      (show e) (show actual) (show target)
+  if defeq c actual target then None else Some actual
+
+and expect c e target =
+  match mismatch c e target with
+  | None -> ()
+  | Some actual -> report_mismatch e actual target
+
+and report_mismatch e actual target =
+  fail "type mismatch for %s\n  inferred %s\n  expected %s"
+    (show e) (show actual) (show target)
 
 and is_prop c ty =
   match (whnf c (infer c false ty)).node with

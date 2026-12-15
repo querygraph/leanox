@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Check unsafe and partial definitions in the runtime
+
+slean fd5508989 prompted an audit of environment extensions. At
+1c1f749, 11 invalid entries in a sequence of 52 declarations succeeded.
+They included bad bodies, a self-referential standalone partial
+definition and inconsistent mutual blocks. The bridge now checks every
+signature before a recursive body becomes visible and only returns a
+successful extension. It also returns structured exceptions for the
+declaration and preserves the original Name and Expr values.
+
+The focused probe matched Lean 4.36.0 on all 52 declarations plus a
+successful lookup and a failed lookup in the original environment.
+FASTER.md records the interleaved overhead checks. The initial release
+suites passed, with a second run planned for the expanded probe and
+domain-local caches. Unsafe inductives and term-level diagnostics are
+separate work.
+
 ## 2026-12-15 · Rebuild both basic Std set libraries with the IR front end
 
 test/frontend_oracle.py shares the pinned compiler setup, message

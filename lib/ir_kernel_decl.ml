@@ -1,0 +1,107 @@
+(* Lean 4.36 environment.cpp. An ordinary declaration checks its body
+   in the original environment. Unsafe definitions and mutual blocks
+   first check all signatures, then their bodies in a private extension.
+   Only a successful result publishes that extension. *)
+open Ir_value
+open Ir_kernel_env
+
+let reject tag fields = raise (Kernel_error (obj tag fields))
+
+let insert (ctx:context) env ci =
+  ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [env;ci]
+
+let fresh (ctx:context) env n =
+  if not (is_num (ctx.call "Lean.Kernel.Environment.find?" [env;n])) then
+    reject 1 [|env;n|]
+
+let open_term e =
+  if Ir_expr.has_mvar e then Some 3
+  else if Ir_expr.has_fvar e then Some 4
+  else None
+
+let closed env name e =
+  match open_term e with
+  | None -> ()
+  | Some tag -> reject tag [|env;name;e|]
+
+let empty (ctx:context) = ctx.call "Lean.LocalContext.mkEmpty" [unit]
+
+let check_signature ctx env before h cv #(name,params) =
+  let n = D.ident cv and ty = D.type_expr cv in
+  fresh ctx env n;
+  D.check_params params;
+  closed env n ty;
+  let d = Env.signature ~name ~params ~line:1 (D.expr (here ()) ty) in
+  let checker = Type_checker.checker ~fuel:max_int before d in
+  (try Kernel.check_signature ~theorem:(h.D.tag = 2) checker with
+   | Kernel.Invalid (Kernel.Not_type _) -> reject 6 [|env;empty ctx;ty|]
+   | Kernel.Invalid Not_prop -> reject 11 [|env;n;ty|]);
+  checker
+
+let check_body ctx env safety required decl h checker kind =
+  let d = checker.Type_checker.decl in
+  Primitive.check_kind required d kind;
+  match kind with
+  | Env.Axiom -> ()
+  | Definition (_,v) | Theorem v | Opaque v ->
+      (try Kernel.check_value checker v with
+       | Kernel.Invalid (Kernel.Mismatch _) ->
+           (* Only the diagnostic needs the original binder names, annotations
+              and binder kinds. Replay inference with the query's syntax table. *)
+           let actual = Ir_kernel_query.evaluate ctx env safety (empty ctx) (Check (D.value_expr h)) in
+           reject 2 [|env;decl;actual|])
+  | _ -> assert false
+
+let invalid reason = fail "invalid mutual definition, %s" reason
+
+let recursive ctx env required decl infos safety =
+  let before = env_of ctx env safety in
+  let seen = Hashtbl.create 8 in
+  let check_header acc ci =
+    let h = D.header () ci in
+    if h.safety <> safety then invalid "declarations must have the same safety annotation";
+    let cv = D.constant_val () h in
+    let #(name,params) = D.identity (here ()) cv in
+    (match acc with
+     | (_,prev)::_ when prev.Env.params <> params ->
+         invalid "declarations must have the same universe level parameters"
+     | _ -> ());
+    if Hashtbl.mem seen name then
+      fail "invalid mutual definition, duplicate declaration name '%s'" name;
+    Hashtbl.add seen name ();
+    let checker = check_signature ctx env before h cv #(name,params) in
+    (h,checker.decl)::acc in
+  let headers = List.rev (List.fold_left check_header [] infos) in
+  let extended = List.fold_left (insert ctx) env infos in
+  (* A body can refer to a later member whose body is still open. Its
+     checked signature is available, and the error belongs at that
+     member's turn. Never decode an open expression as a closed term. *)
+  let bind names (h,d) =
+    let kind = match open_term (D.value_expr h) with
+      | None -> D.kind (here ()) h d.Env.name
+      | Some _ -> Env.Axiom in
+    Env.Names.add d.name {d with line=0;kind} names in
+  let names = List.fold_left bind Env.Names.empty headers in
+  let after = {(env_of ctx extended safety) with names} in
+  List.iter (fun (h,d) ->
+    closed extended (D.ident (D.constant_val () h)) (D.value_expr h);
+    let checker = Type_checker.checker ~fuel:max_int after d in
+    check_body ctx extended safety required decl h checker (Env.Names.find d.name names).kind) headers;
+  extended
+
+let add ctx env required decl infos =
+  match infos with
+  | [] -> fail "invalid empty mutual definition"
+  | ci::_ ->
+      let h = D.header () ci in
+      match tag decl,h.safety with
+      | 5,D.Safe -> invalid "declaration is not tagged as unsafe/partial"
+      | 5,_ | 1,D.Unsafe -> recursive ctx env required decl infos h.safety
+      | _ ->
+          (* A standalone partial definition and an opaque check as safe. *)
+          let safety = if h.tag = 0 then h.safety else D.Safe in
+          let cv = D.constant_val () h in
+          let checker = check_signature ctx env (env_of ctx env safety) h cv (D.identity (here ()) cv) in
+          if h.tag <> 0 then closed env (D.ident cv) (D.value_expr h);
+          check_body ctx env safety required decl h checker (D.kind (here ()) h checker.decl.name);
+          insert ctx env ci

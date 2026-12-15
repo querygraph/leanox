@@ -12,8 +12,7 @@
    Inductive types (Ir_inductive) and init_quot build the constants
    Lean's kernel generates. Ir_kernel_query handles the three
    read-only queries. Heartbeat limits are still open.
-   Unsafe and partial declarations are added unchecked, as leanox check
-   skips them; safe declarations may not refer to them. *)
+   Ir_kernel_decl handles signatures, bodies and mutual definitions. *)
 open Ir_value
 
 open Ir_kernel_env
@@ -45,7 +44,7 @@ let analyze ctx kenv infos : Ir_inductive.analysis =
   let main = List.hd block in
   let all = match main.kind with
     | Inductive k -> k.all | _ -> fail "expected an inductive type" in
-  let env = env_of ctx kenv (snd (List.hd decoded)) block in
+  let env = env_of ~block ctx kenv (snd (List.hd decoded)) in
   let c = Type_checker.checker ~fuel:max_int env {main with line=2} in
   let (recursive,reflexive,nested),recs = Recursor.generate c all in
   let r = recs.(0) in
@@ -102,31 +101,29 @@ let constants_of ctx kenv decl =
       Ir_inductive.build ctx ~find decl (analyze ctx kenv)
   | t -> fail "unknown declaration kind %d" t
 
-let constant_name ci = field_of (field_of (field_of ci 0) 0) 0
+let check_block ctx kenv decl infos =
+  let decoded = decode_new ~sequential:(tag decl = 4) infos in
+  match decoded with
+  | (_,(D.Safe as safety))::_ ->
+      let env = env_of ~block:(List.map fst decoded) ctx kenv safety in
+      List.iter (fun (d,_) ->
+        match Kernel.verdict ~required:(required ()) ~fuel:max_int env d with
+        | None -> ()
+        | Some (_,msg) -> raise (Kernel_error (other msg))) decoded
+  | _ -> ()
 
-(* Check the declaration against kenv and add its constants. *)
 let add (ctx:context) kenv decl ~check =
   except (fun () ->
     let infos = constants_of ctx kenv decl in
-    List.iter (fun ci ->
-      if not (is_num (ctx.call "Lean.Kernel.Environment.find?" [kenv;constant_name ci])) then
-        raise (Kernel_error (obj 1 [|kenv;constant_name ci|]))) infos;
-    if check then begin
-      let decoded = decode_new ~sequential:(tag decl = 4) infos in
-      match decoded with
-      | (_,(D.Safe as safety))::_ ->
-          let env = env_of ctx kenv safety (List.map fst decoded) in
-          List.iter (fun (d,_) ->
-            match Kernel.verdict ~required:(required ()) ~fuel:max_int env d with
-            | None -> ()
-            | Some (_,msg) -> raise (Kernel_error (other msg))) decoded
-      | _ -> ()
-    end;
-    let kenv = List.fold_left (fun k ci ->
-      ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [k;ci]) kenv infos in
-    let kenv = if tag decl = 4
-      then ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.markQuotInit" [kenv] else kenv in
-    kenv)
+    match tag decl with
+    | (0|1|2|3|5) when check -> Ir_kernel_decl.add ctx kenv (required ()) decl infos
+    | kind ->
+        List.iter (fun ci ->
+          Ir_kernel_decl.fresh ctx kenv (D.ident (D.constant_val () (D.header () ci)))) infos;
+        if check then check_block ctx kenv decl infos;
+        let kenv = List.fold_left (Ir_kernel_decl.insert ctx) kenv infos in
+        if kind = 4 then ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.markQuotInit" [kenv]
+        else kenv)
 
 let elab_add (ctx:context) env decl ~check =
   let kenv = ctx.call "Lean.Environment.toKernelEnv" [env] in

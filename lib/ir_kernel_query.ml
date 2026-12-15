@@ -34,7 +34,7 @@ let locals (ctx:context) lctx fvars defs =
         Hashtbl.replace found n (Some x);
         x
 
-let run (ctx:context) env lctx query = except (fun () ->
+let evaluate (ctx:context) kenv safety lctx query =
   let arena = arena ~shared:true in
   let names = Hashtbl.create 64 in
   let lookup = Hashtbl.find_opt names in
@@ -44,16 +44,14 @@ let run (ctx:context) env lctx query = except (fun () ->
   let decoder = Ir_query_syntax.decoder syntax names arena in
   let d = decoder ~local ~label:"kernel query" () in
   let closed = decoder ~label:"kernel constant" () in
-  let kenv = ctx.call "Lean.Environment.toKernelEnv" [env] in
-  let env = env_of ~decode:(decode_with closed) ~names:lookup ctx kenv D.Safe [] in
+  let env = env_of ~decode:(decode_with closed) ~names:lookup ctx kenv safety in
   let query = map (D.expr d) query in
   let a = match query with Check a | Whnf a | IsDefEq (a,_) -> a in
   (* Standalone expressions can use free universe parameters. Constants
      in the environment have their own scope and their own level table. *)
   let params = Ids.fold (fun _ u acc ->
     match u with Level.Param n -> n::acc | _ -> acc) d.levels [] in
-  let decl : Env.decl = {name="";line=1;kind=Axiom;ty=a;params;
-    binders=[];labels=[];domains=[];body_binders=[];synth_order=[]} in
+  let decl = Env.signature ~name:"" ~line:1 ~params a in
   let c = Type_checker.checker ~fuel:max_int env decl in
   let a = {c.a with locals=arena.locals;syntax=Some (Ir_query_syntax.hooks syntax)} in
   let c = {c with a;local_defs=Some syntax.defs} in
@@ -61,7 +59,10 @@ let run (ctx:context) env lctx query = except (fun () ->
   match query with
   | Check a -> result ~whnf:false (Type_checker.infer c true a)
   | Whnf a -> result ~whnf:true (Type_checker.whnf c a)
-  | IsDefEq (a,b) -> of_bool (Type_checker.defeq c a b))
+  | IsDefEq (a,b) -> of_bool (Type_checker.defeq c a b)
+
+let run (ctx:context) env lctx query = except (fun () ->
+  evaluate ctx (ctx.call "Lean.Environment.toKernelEnv" [env]) D.Safe lctx query)
 
 let unary f ctx = function
   | [env;lctx;a] -> Some (run ctx env lctx (f a))

@@ -1633,3 +1633,29 @@ on a busy host. The second needs a separate look at decoding, scheduling
 and time outside the counted steps before drawing conclusions about
 kernel costs. Cache collisions can change counts slightly between
 replays. Workers use smaller tables above two domains.
+
+## Checking environment extensions, 2026-12-15
+
+slean fd5508989 identified different visibility rules for standalone
+partial definitions and mutual blocks. The LeanOx bridge had skipped
+body checks for both. The fix shares the checker's signature and value
+checks, with presentation data reconstructed on a mismatch. Evaluating
+the changed code on invalid or formerly unchecked bodies measures extra
+checking work. Use valid safe declarations to isolate overhead.
+
+Interleaved release runs against 1c1f749 on the M1 Max. Each worker added
+fresh definitions of the form `def dᵢ : Type := Prop` to its own empty
+environment. One call added 65,000 definitions, eight calls added
+12,000 through 12,007 each. Times are minimum / median seconds over
+seven pairs (five for HashMap). The batch times exclude linking. The
+last two columns are process medians including linking.
+
+| Workload | Before | Checked | Instructions, B | Peak RSS, MB |
+| --- | ---: | ---: | ---: | ---: |
+| Definitions, 1 domain | .639 / .653 | .625 / .632 | 17.73 → 17.85 | 741 → 741 |
+| Definitions, 8 domains | .211 / .220 | .214 / .222 | 21.11 → 21.08 | 819 → 819 |
+| Std.Data.HashMap.Basic, 8 domains | 6.42 / 6.51 | 6.09 / 6.34 | 94.91 → 95.04 | 1191 → 1190 |
+| Warm Init check, 8 domains | .574 / .615 | .565 / .630 | 33.74 → 33.79 | 402 → 396 |
+
+These differences are within normal variation. The warm check uses a
+separate evaluation kernel. It serves as a control.

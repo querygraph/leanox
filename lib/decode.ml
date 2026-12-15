@@ -199,37 +199,57 @@ module Make (O : OBJECTS) = struct
 
   type constant = { decl : decl; all : string list }
 
-  (* The declaration of a ConstantInfo; [key], when given, must be its name. *)
-  let constant ?key d h =
-    let s = d.names and v = h.value in
-    let ctx = s.ctx in
-    let names p = list ctx (name s) p in
-    let cvp = O.field v 0 in
-    let cv = O.obj ctx cvp in
-    shape cv 0 3 "constant header" cvp;
-    let id = name s (O.field cv 0) in
+  (* Expose the original Name and Expr for kernel exceptions. The
+     bridge checks signatures before it may even inspect a body. *)
+  let constant_val ctx h =
+    let p = O.field h.value 0 in
+    let cv = O.obj ctx p in
+    shape cv 0 3 "constant header" p;
+    cv
+
+  let ident cv = O.field cv 0
+  let type_expr cv = O.field cv 2
+  let value_expr h = O.field h.value 1
+
+  let identity ?key d cv =
+    let s = d.names in
+    let id = name s (ident cv) in
     (match key with
      | Some key when id <> key || id = "" -> fail "invalid constant key %s for %s" key id
      | _ -> if id = "" then fail "anonymous constant");
-    let params = names (O.field cv 1) in
-    if List.length params <> List.length (List.sort_uniq String.compare params) then
-      fail "duplicate universe parameter";
-    let ty = expr d (O.field cv 2) in
+    #(id,list s.ctx (name s) (O.field cv 1))
+
+  (* Report the first parameter that occurs again, in source order. *)
+  let check_params params =
+    let rec check seen duplicate = function
+      | [] ->
+          (match duplicate with
+           | None -> ()
+           | Some p -> fail "failed to add declaration to environment, duplicate universe level parameter: '%s'" p)
+      | p::ps ->
+          if Names.mem p seen then check seen (Some p) ps
+          else check (Names.add p () seen) duplicate ps in
+    match params with [] | [_] -> () | _ -> check Names.empty None (List.rev params)
+
+  let kind d h id =
+    let s = d.names and v = h.value in
+    let ctx = s.ctx in
+    let names p = list ctx (name s) p in
     let nat = small_field v and ns i = names (O.field v i) in
-    let kind,all = match h.tag with
-      | 0 -> Axiom,[]
-      | 1 -> Definition (hints ctx (O.field v 2),expr d (O.field v 1)),ns 3
-      | 2 -> Theorem (expr d (O.field v 1)),ns 2
-      | 3 -> Opaque (expr d (O.field v 1)),ns 2
+    match h.tag with
+      | 0 -> Axiom
+      | 1 -> Definition (hints ctx (O.field v 2),expr d (value_expr h))
+      | 2 -> Theorem (expr d (value_expr h))
+      | 3 -> Opaque (expr d (value_expr h))
       | 4 ->
           let expected = match O.byte v 0 with
             | 0 -> "Quot" | 1 -> "Quot.mk" | 2 -> "Quot.lift" | 3 -> "Quot.ind"
             | _ -> fail "invalid quotient kind" in
           if id <> expected then fail "incorrect name for %s" expected;
-          Quotient,[]
+          Quotient
       | 5 -> Inductive {params=nat 1;indices=nat 2;all=ns 3;ctors=ns 4;nested=nat 5;
-                        recursive=bool v 0;reflexive=bool v 2},[]
-      | 6 -> Constructor {parent=name s (O.field v 1);index=nat 2;params=nat 3;fields=nat 4},[]
+                        recursive=bool v 0;reflexive=bool v 2}
+      | 6 -> Constructor {parent=name s (O.field v 1);index=nat 2;params=nat 3;fields=nat 4}
       | 7 ->
           let rule p =
             let o = O.obj ctx p in
@@ -237,8 +257,21 @@ module Make (O : OBJECTS) = struct
             {ctor=name s (O.field o 0);fields=small_field o 1;rhs=expr d (O.field o 2)} in
           let params = nat 2 and motives = nat 4 and minors = nat 5 in
           Recursor {params;indices=nat 3;motives;minors;prefix=params+motives+minors;
-                    k=bool v 0;rules=list ctx rule (O.field v 6);all=ns 1},[]
-      | _ -> fail "invalid constant kind" in
+                    k=bool v 0;rules=list ctx rule (O.field v 6);all=ns 1}
+      | _ -> fail "invalid constant kind"
+
+  let constant ?key d h =
+    let s = d.names and v = h.value in
+    let ctx = s.ctx in
+    let cv = constant_val ctx h in
+    let #(id,params) = identity ?key d cv in
+    check_params params;
+    let ty = expr d (type_expr cv) in
+    let kind = kind d h id in
+    let all = match h.tag with
+      | 1 -> list ctx (name s) (O.field v 3)
+      | 2 | 3 -> list ctx (name s) (O.field v 2)
+      | _ -> [] in
     (* Keep names on the declaration, outside kernel equality. For field
        defaults only the helper's lambda prefix consists of dependencies. *)
     let rec labels tag p =
@@ -248,7 +281,7 @@ module Make (O : OBJECTS) = struct
       else if O.tag o = 10 && O.fields o = 2 then labels tag (O.field o 1)
       else [] in
     let labels = if h.tag = 1 && String.ends_with ~suffix:"._default" id
-      then labels 6 (O.field v 1) else labels 7 (O.field cv 2) in
+      then labels 6 (value_expr h) else labels 7 (type_expr cv) in
     {decl={name=id;params;binders=binders d ty;labels;domains=Env.domains (binders d) ty;
            body_binders=Env.body_binders (binders d) kind;synth_order=[];ty;kind;line=0};all}
 end

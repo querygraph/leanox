@@ -737,9 +737,18 @@ applies it to runtime values, packed or built. (`leanox check` reads
 decoder tuned for that path.)
 
 The kernel bridge ([Ir_kernel](lib/ir_kernel.ml)) answers Lean's
-`addDeclCore`/`addDeclCheck`/`addDeclWithoutChecking`: the declaration's
-`ConstantInfo`s are decoded and checked by LeanOx's kernel
-(`Kernel.verdict`), then added with Lean's own `Kernel.Environment.add`.
+`addDeclCore`, `addDeclCheck` and explicit `addDeclWithoutChecking`.
+[Ir_kernel_decl](lib/ir_kernel_decl.ml) uses the same signature and
+value checks as the substitution checker. Ordinary definitions,
+including standalone partial definitions, check before insertion.
+An unsafe definition or a mutual block first checks every signature
+against the original environment. Members of a block have distinct
+names and share their universe parameters and safety annotation.
+Lean's persistent `Kernel.Environment.add` builds a private extension.
+All members are visible to the bodies. Only a successful check
+returns the extension. An open body can never be decoded as a closed
+one, even through a reference from an earlier member.
+
 [Ir_kernel_env](lib/ir_kernel_env.ml) looks up constants in Lean's kernel
 environment by their original `Name`. Declaration checks cache the
 decoded constants by object across the process. Each domain decodes
@@ -747,9 +756,16 @@ into its own arena with interleaved ids. Imported constants precede the
 ones being added (kernel `line`). A safe declaration may not use unsafe
 or partial constants. Primitive dependencies (`Nat.add`, …) must equal
 Lean's `Init`. The bridge constructs the four quotient constants at
-`init_quot`. Unsafe and partial declarations are added unchecked.
-Heartbeat accounting remains open. Kernel errors other than
-`alreadyDeclared` are `Kernel.Exception.other` with LeanOx's message.
+`init_quot`. Unsafe inductive blocks still skip the final verdict.
+
+The bridge returns Lean's structured exceptions for unknown and
+duplicate constants, open declarations, invalid declaration types,
+non-propositional theorems and mismatched values. Only a mismatch
+needs a second inference with the query syntax table to recover the
+actual type's binder names and annotations. Other checker diagnostics
+can still surface as `Kernel.Exception.other`. Heartbeat accounting
+remains open. [Probe.Declarations](test/data/ir/Probe/Declarations.lean)
+compares exceptions and environment visibility with the pinned kernel.
 
 [Ir_kernel_query](lib/ir_kernel_query.ml) implements `Kernel.check`,
 `Kernel.whnf` and `Kernel.isDefEq` with the substitution checker.
