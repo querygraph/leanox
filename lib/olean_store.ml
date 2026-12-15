@@ -68,6 +68,10 @@ let param names s =
    among the words of all the module's parts: [starts] is where each
    part's words start. Nothing here changes, so every domain may read
    it at once. *)
+(* The constants a string literal stands for: the kernel reads one as
+   [String.ofList] of a list of [Char.ofNat] applications. *)
+let string_constants = ["String";"Char.ofNat";"String.ofList"]
+
 type objects = { img : image; parts : part array; starts : int array }
 let objects img =
   let parts = Array.of_list img in
@@ -362,16 +366,17 @@ module Walk = Decoder (struct
     w.mention c; c
   let param _ _ _ = 0
   let nat w _ = w.literal "Nat"; 0
-  let str w _ = w.literal "String"; w.literal "Char.ofNat"; w.literal "String.ofList"; 0
+  let str w _ = List.iter w.literal string_constants; 0
 end)
 
 (* A proof decoded by a worker into its arena. What the load resolved
    is read from what no one changes after it: by word, the constants
    proofs mention and the terms they share with the module ([known],
    each a word above bit 32 and the value + 1, in order), which start
-   each page of the arena's memo; and the universe names. *)
+   each page of the arena's memo; and the universe names. [late] gives a
+   new term's [latest] from its kind and operands, as for the store's. *)
 type into = { store : S.t; arena : S.arena; o : objects; pages : Ints.t array; known : int array;
-              params : (string,int) Hashtbl.t }
+              params : (string,int) Hashtbl.t; late : int -> int -> int -> int -> int }
 
 (* The arena's page of a module's memo, made if need be. *)
 let page t w =
@@ -402,7 +407,8 @@ module Proof = Decoder (struct
     let i = S.alloc t.store t.arena in
     let nodes = t.store.nodes and p = S.width * i in
     Ints.set nodes p h; Ints.set nodes (p+1) a; Ints.set nodes (p+2) b; Ints.set nodes (p+3) c;
-    Ints.set nodes (p+4) mask; i
+    Ints.set nodes (p+4) mask;
+    Ints.set t.store.latest i (t.late (h land 15) a b c); i
   let[@inline] word t i k = Ints.get t.store.nodes (S.width*i+k)
   let level_node t k a b = S.arena_level t.store t.arena k a b
   let list_id t key = S.arena_list t.store t.arena key
@@ -498,7 +504,7 @@ let dependencies d stamp walker mentioned literal serial (e : entry) =
       else if k = S.let_ then (visit nodes.S.%(p+1); visit nodes.S.%(p+2); visit nodes.S.%(p+3))
       else if k = S.proj then (add nodes.S.%(p+1); visit nodes.S.%(p+3))
       else if k = S.nat then known "Nat"
-      else if k = S.str then (known "String"; known "Char.ofNat"; known "String.ofList")
+      else if k = S.str then List.iter known string_constants
     end in
   visit e.ty;
   let size = match e.kind with
@@ -777,6 +783,33 @@ let load ~jobs ?(includes=[]) path =
         if quot then List.iter (fun x -> emit [x]) group else emit group in
   Dynarray.iter visit roots;
   phase "order";
+  (* By term, the last line a constant it mentions is on, so that the
+     kernel's rule that a declaration mentions only earlier lines holds
+     whatever its caches answer ([Nbe.closed]): inference tests the line
+     of a constant only on a cache miss, and its caches outlive a
+     declaration. Kept for every term id: workers write the [latest] of
+     the proof terms they decode. Within a module, a term's operands
+     come before it. *)
+  let latest = Ints.reserve S.max_terms in
+  let line c = min lines.(c) 0x3FFFFFFF in
+  let line_named s = match Hashtbl.find_opt ids s with Some c -> line c | None -> 0x3FFFFFFF in
+  let nat_line = line_named "Nat"
+  and str_line = List.fold_left (fun l s -> max l (line_named s)) 0 string_constants in
+  let late k a b c =
+    if k = S.const then line a
+    else if k = S.app || k = S.lam || k = S.pi then max (Ints.get latest a) (Ints.get latest b)
+    else if k = S.let_ then max (Ints.get latest a) (max (Ints.get latest b) (Ints.get latest c))
+    else if k = S.proj then max (line a) (Ints.get latest c)
+    else if k = S.nat then nat_line
+    else if k = S.str then str_line
+    else 0 in
+  ignore (Parallel.init ~jobs ~grain:1 count (fun m ->
+    for i = node_base.(m) to node_base.(m+1) - 1 do
+      let p = S.width * i in
+      Ints.set latest i (late (Ints.get nodes p land 15) (Ints.get nodes (p+1))
+                           (Ints.get nodes (p+2)) (Ints.get nodes (p+3)))
+    done));
+  phase "latest";
   let scopes = Hashtbl.create 64 in
   let decls = Array.init total (fun i ->
     match chosen.(i) with
@@ -830,7 +863,7 @@ let load ~jobs ?(includes=[]) path =
     let a = readers.(pr.source) in
     enter a;
     Fun.protect ~finally:(fun () -> Atomic.decr a) (fun () ->
-      Proof.expr o { store; arena; o; pages; known = Iarray.get known pr.source; params = names.params } pr.root) in
+      Proof.expr o { store; arena; o; pages; known = Iarray.get known pr.source; params = names.params; late } pr.root) in
   let checked (pr : S.proof) =
     (* Other domains may still decode this module's proofs (unfolding
        one of its theorems): its pages are given back with them shut out. *)
@@ -843,6 +876,6 @@ let load ~jobs ?(includes=[]) path =
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
   let cases = S.cases_of nodes decls in
   let terms = node_base.(count) in
-  { S.nodes; terms; latest = Ints.make 0 0; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
+  { S.nodes; terms; latest; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
     order = Dynarray.to_array order; ids; ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases;
     known = S.known constant; proofs; chunks = S.chunks terms; decode; checked }

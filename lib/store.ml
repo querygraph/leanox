@@ -64,9 +64,10 @@ type chunks = { next : int Atomic.t; lock : Mutex.t; mutable free : int list }
 type t = {
   nodes : Ints.t;
   terms : int;                      (* the store's terms; ids from here are chunks *)
-  (* By term, the last line on which a constant it mentions is declared.
-     Empty when the lines were derived from the mentions themselves, as
-     for a store loaded from .olean files, where a cycle fails the load. *)
+  (* By term, the last line on which a constant it mentions is declared
+     (for a literal, the constants it stands for). A store loaded from
+     .olean files keeps it for every term id: a worker writes it for the
+     proof terms it decodes. *)
   latest : Ints.t;
   levels : int array;               (* three words: kind, two operands *)
   lists : int array array;          (* level lists *)
