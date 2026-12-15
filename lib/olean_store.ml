@@ -810,6 +810,14 @@ let load ~jobs ?(includes=[]) path =
     if Array.length s.proofs > 0 && left.(m) = 0 then (release s.img; objects [])
     else objects s.img) in
   let left = Array.map Atomic.make left in
+  (* Readers of a module's pages (decoding one of its proofs) against
+     giving them back: a count of readers, -1 while the pages are being
+     given back, so no domain reads a mapping while it is replaced. *)
+  let readers = Array.init count (fun _ -> Atomic.make 0) in
+  let rec enter a =
+    let c = Atomic.get a in
+    if c < 0 || not (Atomic.compare_and_set a c (c + 1)) then (Domain.cpu_relax (); enter a) in
+  let rec seize a = if not (Atomic.compare_and_set a 0 (-1)) then (Domain.cpu_relax (); seize a) in
   let known = Parallel.init ~jobs ~grain:1 count (fun m ->
     let s = Iarray.get segments m in
     let base = node_base.(m) in
@@ -819,9 +827,18 @@ let load ~jobs ?(includes=[]) path =
   let decode store arena (pr : S.proof) =
     let o = images.(pr.source) in
     let pages = S.pages arena pr.source (words o lsr S.page_bits + 1) in
-    Proof.expr o { store; arena; o; pages; known = Iarray.get known pr.source; params = names.params } pr.root in
+    let a = readers.(pr.source) in
+    enter a;
+    Fun.protect ~finally:(fun () -> Atomic.decr a) (fun () ->
+      Proof.expr o { store; arena; o; pages; known = Iarray.get known pr.source; params = names.params } pr.root) in
   let checked (pr : S.proof) =
-    if Atomic.fetch_and_add left.(pr.source) (-1) = 1 then drop images.(pr.source).img in
+    (* Other domains may still decode this module's proofs (unfolding
+       one of its theorems): its pages are given back with them shut out. *)
+    if Atomic.fetch_and_add left.(pr.source) (-1) = 1 then begin
+      let a = readers.(pr.source) in
+      seize a;
+      Fun.protect ~finally:(fun () -> Atomic.set a 0) (fun () -> drop images.(pr.source).img)
+    end in
   phase "decls";
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
   let cases = S.cases_of nodes decls in
