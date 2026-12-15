@@ -182,6 +182,15 @@ process. The scheduler retains no store or worker registry.
 
 **Counters.** `LEANOX_STATS=1` prints loader phases, collector counts and each worker's operation counts summed, in the terms slean's `nbe-stats` feature uses, so the two can be compared count for count. `LEANOX_SLOWEST=N` prints per-declaration times.
 
+[nbe_profile](tools/nbe_profile.ml) takes a module file and selected
+theorem, definition or opaque declaration names. Each replay starts a
+fresh evaluator session on a worker. It scans the completed session
+before that worker resets, grouping applications by head and arity and
+projections by structure and field. Results print in name order. It
+reports the ten most common groups, total values and fuel consumed.
+Normal checking contains no hooks for this scan. Use `leanox check`
+for validation of the complete environment.
+
 **Environments and values.** An environment is a run of values in the slot pool, made by a push (keyed by the value and the environment below) or whole by `trim` (keyed by its values). A push that extends the run at the top of the pool copies nothing, so a variable is one index away at any binder depth and a chain of pushes costs one record each. Most evaluation makes no environment at all: beta (a definition's body, a recursor rule, a matcher's minor premise, a lambda applied in a term) and the Pi chain of an application being checked evaluate their body by `eval_at`, reading the arguments from the worker's stack, with a closure's frame built straight from those slots; only a `let`, a binder over more than thirty variables, and the binders that open a free variable (inference, `check_lam`, comparing binders) push. A push binds only what the body reads: an unread variable gets the placeholder, and a body that reads nothing below starts from the empty environment (`bind`, `bind1`). A value and what is known about it (reducts, type, unfolding) are one eight-word record. Two lambdas or two function types are compared by walking both binder chains as terms and environments. A worker on more than two domains keeps smaller tables (session 2^16 values, evaluation cache 2^14, inference cache 2^13): the cores share a cache, and that is about 8% faster on eight domains for a few percent more operations.
 
 **Stores without barriers.** On ARM, OCaml 5 puts a memory barrier (`dmb ishld`) before every store to a heap word or a mutable record field, and before a store to a word-sized Bigarray cell. A store to a 32-bit cell has none. So what a worker writes at every step (stack pointer, fuel, budget, pool sizes, operation counts, the argument stack) lives in `Ints.t` cells, and the loader decodes into `Ints.t` buffers with one length update per node. `objdump -d _build/default/bin/main.exe | grep -c dmb` by function shows what is left.

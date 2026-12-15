@@ -58,3 +58,8 @@
  (name cache_compare)
  (modules cache_compare)
  (libraries leanox unix))
+
+(executable
+ (name nbe_profile)
+ (modules nbe_profile)
+ (libraries leanox unix))

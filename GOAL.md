@@ -77,7 +77,10 @@ The small direct differences on Init and Lean are within normal
 variation. Smaller sessions saved memory but slowed Lean. Keep the
 existing size pending larger-library profiles. See FASTER.md for the
 Rust review through slean 1066636f3 and Gruszka 3e395ad, component
-measurements, cold starts and memory.
+measurements, cold starts and memory. The review through slean
+b7da773b9 and Gruszka 3e395ad added `tools/nbe_profile` for profiling
+individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
+changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
 the installed Lean modules with proofs deferred, the combined LeanOx

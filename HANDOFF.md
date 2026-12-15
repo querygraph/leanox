@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Inspect the values made by a slow proof
+
+Reviewed slean a134b94ae..b7da773b9, including the new value census
+28c4a3c6d. Gruszka remains at 3e395ad. The standalone nbe_profile
+replays named proofs and definitions with private worker sessions.
+The normal checker has no new instrumentation. See FASTER.md for
+usage and the differing profiles of two bit-blasting proofs.
+
+The release oracle compares the tool's two smallest sample censuses
+with the ordinary evaluator counters and compares serial and parallel
+reports. The release suites passed. Six declarations from Lean also
+replayed with one and eight workers. Larger proofs can have slightly
+different counts under the different memo tables. Unknown names and
+inductive types produced diagnostics.
+
 ## 2026-12-15 · Keep signed Int values intact across runtime boundaries
 
 Reproduced Z.Overflow taking ptrAddrUnsafe of a negative Int and

@@ -1602,3 +1602,34 @@ The third includes startup, the last measures the checker total.
 
 The HashMap evaluation alone took 6.310 / 6.523 → 5.369 / 5.585 s.
 The kernel timings are effectively unchanged.
+
+## Profiling the slowest declarations, 2026-12-15
+
+Reviewed the next 19 slean commits through b7da773b9. Gruszka stayed
+at 3e395ad. slean 8765ae7c5 moved more tactic calls to direct dispatch.
+047f3b0da avoids recording initializer state on unsaved cache misses.
+LeanOx already checks whether it can create the store before preparing
+proof blocks. 97200eec9 avoids duplicate visits in slean's transition
+to shared reference counts. OxCaml's collector owns that transition.
+
+slean 28c4a3c6d counts the kinds of values left by heavy declarations.
+LeanOx can scan its flat session after a replay, with no change to the
+checker. Use a timing run to select declarations, then request a fresh
+session for each. For example, after building the tool in release mode,
+
+```sh
+root="$(lean --print-libdir)/Lean.olean"
+LEANOX_SLOWEST=16 _build/default/bin/main.exe check -j 8 "$root"
+_build/default/tools/nbe_profile.exe -j 8 "$root" \
+  Std.Tactic.BVDecide.BVExpr.bitblast.goCache_Inv_of_Inv._mutual \
+  Std.Tactic.BVDecide.BVExpr.bitblast.blastUdiv.denote_blastDivSubtractShift_q
+```
+
+In an eight-domain replay of six declarations from Lean 4.36.0, the
+first had about 242,000 distinct values, including 63,000 lambdas,
+29,000 function types and 24,000 PSigma applications. The second had
+3,397 values and used 4,067 steps. Both appeared near the top by time
+on a busy host. The second needs a separate look at decoding, scheduling
+and time outside the counted steps before drawing conclusions about
+kernel costs. Cache collisions can change counts slightly between
+replays. Workers use smaller tables above two domains.

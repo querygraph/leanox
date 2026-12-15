@@ -326,6 +326,11 @@
  (deps front_end.py (glob_files data/front/*.lean) ../lean-toolchain)
  (action (run python3 front_end.py %{exe:../tools/ir_run.exe})))
 
+(rule
+ (alias oracle)
+ (deps nbe_profile.sh ../lean-toolchain)
+ (action (run sh nbe_profile.sh %{exe:../tools/nbe_profile.exe} %{bin:leanox})))
+
 (test
  (name lean_obj_test)
  (modules lean_obj_test)
