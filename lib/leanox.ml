@@ -48,3 +48,4 @@ module Ir_objects = Ir_objects
 module Ir_env = Ir_env
 module Ir_inductive = Ir_inductive
 module Ir_value = Ir_value
+module Varray = Varray

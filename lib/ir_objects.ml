@@ -28,7 +28,7 @@ let string () v = match view v with
   | Str s -> s
   | v -> fail "expected a string, found a %s" (kind v)
 let array () v = match view v with
-  | Array a -> Iarray.init a.length (Varray.get a)
+  | Array a -> Iarray.init a.Varray.length (Varray.get a)
   | v -> fail "expected an array, found a %s" (kind v)
 let nat () o i = match field_of o i with
   | Int z -> z

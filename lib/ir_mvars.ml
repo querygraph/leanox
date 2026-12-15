@@ -131,7 +131,7 @@ let pending st mid =
   | None -> None
 let assignment st mid = some_value (call st "Lean.MetavarContext.getExprAssignmentExp" [st.mctx;mid])
 let assign st mid v = st.mctx <- call st "Lean.assignExp" [st.mctx;mid;v]
-let size = function Array a -> a.length | v -> fail_kind "array" v
+let size = function Array a -> a.Varray.length | v -> fail_kind "array" v
 let element a i = match a with Array a -> Varray.get a i | v -> fail_kind "array" v
 
 (* Pass 1. Returns the result and whether pass 2 is needed. *)

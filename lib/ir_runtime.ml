@@ -250,12 +250,12 @@ let byte_op op : (value list -> value option) option =
 
 (* FloatArray is an array of floats, so it shares the persistent array. *)
 let float_array_op op : (value list -> value option) option =
-  let in_bounds a i = Z.sign i >= 0 && Z.lt i (Z.of_int a.length) in
+  let in_bounds a i = Z.sign i >= 0 && Z.lt i (Z.of_int a.Varray.length) in
   match op with
   | "mk" | "data" | "markLinear" -> Some (function [v] -> Some v | _ -> None)
   | "propagateMark" -> Some (function [_;v] -> Some v | _ -> None)
   | "emptyWithCapacity" -> Some (fun _ -> Some (Array (Varray.empty ())))
-  | "size" | "usize" -> Some (function [Array a] -> Some (of_int a.length) | _ -> None)
+  | "size" | "usize" -> Some (function [Array a] -> Some (of_int a.Varray.length) | _ -> None)
   | "push" -> Some (function [Array a;v] -> Some (Array (Varray.push a v)) | _ -> None)
   | "get" | "uget" | "get!" -> Some (function
       | [Array a;Int i] ->
@@ -441,7 +441,7 @@ let resolve_named name : (context -> value list -> value option) option =
       | [_] -> Some (Array (Varray.empty ()))
       | _ -> ignore ctx; None)
   | ("Array.size"|"Array.usize") -> Some (fun ctx -> function
-      | [Array a] -> nat (Z.of_int a.length)
+      | [Array a] -> nat (Z.of_int a.Varray.length)
       | _ -> ignore ctx; None)
   | "Array.push" -> Some (fun ctx -> function
       | [Array a;v] -> Some (Array (Varray.push a v))
@@ -454,23 +454,23 @@ let resolve_named name : (context -> value list -> value option) option =
       | _ -> ignore ctx; None)
   | ("Array.getInternal"|"Array.getInternalBorrowed"|"Array.uget"|"Array.ugetBorrowed") -> Some (fun ctx -> function
       | [Array a;Int i] ->
-      if Z.sign i < 0 || Z.geq i (Z.of_int a.length) then fail "%s: index out of bounds" name;
+      if Z.sign i < 0 || Z.geq i (Z.of_int a.Varray.length) then fail "%s: index out of bounds" name;
       Some (Varray.get a (Z.to_int i))
       | _ -> ignore ctx; None)
   | ("Array.get!Internal"|"Array.get!InternalBorrowed") -> Some (fun ctx -> function
       | [default;Array a;Int i] ->
-      Some (if Z.sign i >= 0 && Z.lt i (Z.of_int a.length) then Varray.get a (Z.to_int i)
+      Some (if Z.sign i >= 0 && Z.lt i (Z.of_int a.Varray.length) then Varray.get a (Z.to_int i)
             else default)
       | _ -> ignore ctx; None)
   | ("Array.set"|"Array.uset"|"Array.set!") -> Some (fun ctx -> function
       | [Array a;Int i;v] ->
-      if Z.sign i < 0 || Z.geq i (Z.of_int a.length) then
+      if Z.sign i < 0 || Z.geq i (Z.of_int a.Varray.length) then
         (if name = "Array.set!" then Some (Array a) else fail "%s: index out of bounds" name)
       else Some (Array (Varray.set a (Z.to_int i) v))
       | _ -> ignore ctx; None)
   | ("Array.swap"|"Array.swapIfInBounds") -> Some (fun ctx -> function
       | [Array a;Int i;Int j] ->
-      let n = Z.of_int a.length in
+      let n = Z.of_int a.Varray.length in
       if Z.geq i n || Z.geq j n then Some (Array a) else
       (let i = Z.to_int i and j = Z.to_int j in
        let x = Varray.get a i and y = Varray.get a j in

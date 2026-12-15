@@ -52,7 +52,7 @@ let define (ctx:context) env name_value =
         | some ->
             let i = match field_of some 0 with Int z -> Z.to_int z | _ -> -1 in
             match view (Lazy.force modules) with
-            | Array a when i >= 0 && i < a.length -> D.name decoder (Varray.get a i) = m
+            | Array a when i >= 0 && i < a.Varray.length -> D.name decoder (Varray.get a i) = m
             | _ -> false in
   let fetched = Hashtbl.create 64 in
   let rec visit name value =

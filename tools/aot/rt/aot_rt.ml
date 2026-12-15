@@ -8,9 +8,9 @@
      object fields first and its scalar area after them as unboxed 64-bit
      words (an OxCaml mixed block, so the collector scans only the
      objects, and Obj.Uniform_or_mixed tells them apart);
-   - a String is an OxCaml string, an Array an [arr], a closure a [clo].
+   - a String is an OxCaml string, an Array a Varray.t, a closure a [clo].
 
-   An Array is a version array (as Ir_value.Varray): updating the newest
+   An Array is a version array (Varray, as in the interpreter): updating the newest
    version writes its buffer in place and turns the old handle into a
    difference, so linear use is constant time and shared use stays
    correct. Prototype limit: ptrAddrUnsafe gives no stable identity. *)
@@ -72,57 +72,10 @@ let rec apply (f : o) (ys : o array) : o =
 (* Arrays: versions of one buffer. A version is the buffer's owner
    (Root, with the differences made since it was copied) or the newer
    version with one element changed back (Diff). *)
-type state = Root of o array * int | Diff of int * o * cell
-and cell = { mutable state : state; lock : bool Atomic.t }
-type arr = { cell : cell; size : int }
+module Varray = Leanox.Varray
+type arr = o Varray.t
 let[@inline] arr (x : o) : arr = Obj.obj x
-let family state = { state; lock = Atomic.make false }
-let of_array data size : o = Obj.repr { cell = family (Root (data,0)); size }
-let new_arr cap : o = of_array (Array.make (max cap 4) box0) 0
-
-let root cell =
-  let rec path acc c = match c.state with
-    | Root (buf,k) -> buf,k,acc
-    | Diff (_,_,next) -> path (c::acc) next in
-  let buf,k,older = path [] cell in
-  List.iter (fun c -> match c.state with
-    | Diff (i,v,next) ->
-        let shadowed = buf.(i) in
-        buf.(i) <- v; next.state <- Diff (i,shadowed,c); c.state <- Root (buf,k)
-    | Root _ -> assert false) older;
-  buf,k
-
-(* A family is locked by one compare-and-set; contention is rare, since
-   an array is mostly used on the domain that made it. *)
-let[@inline] locked cell f =
-  while not (Atomic.compare_and_set cell.lock false true) do Domain.cpu_relax () done;
-  match f () with
-  | v -> Atomic.set cell.lock false; v
-  | exception e -> Atomic.set cell.lock false; raise e
-
-let[@inline] lock cell =
-  while not (Atomic.compare_and_set cell.lock false true) do Domain.cpu_relax () done
-let[@inline] unlock cell = Atomic.set cell.lock false
-
-let read (a : arr) i =
-  let c = a.cell in
-  lock c;
-  let v = match c.state with
-    | Root (buf,_) -> buf.(i)
-    | Diff _ -> (match root c with buf,_ -> buf.(i)) in
-  unlock c; v
-
-let store cell i v = locked cell (fun () ->
-  let buf,k = root cell in
-  let n = Array.length buf in
-  if i < n && k < max 4 n then begin
-    let shadowed = buf.(i) in
-    let next = { state = Root (buf,k+1); lock = cell.lock } in
-    buf.(i) <- v; cell.state <- Diff (i,shadowed,next); next
-  end else begin
-    let fresh = Array.make (if i < n then n else max 4 (2 * (i+1))) box0 in
-    Array.blit buf 0 fresh 0 n; fresh.(i) <- v; family (Root (fresh,0))
-  end)
+let of_array data : o = Obj.repr (Varray.of_array data)
 
 exception Unreachable
 let panic default msg = prerr_endline (Obj.obj msg : string); default
@@ -157,27 +110,22 @@ let e_Nat__decLe a b = bool (nat_cmp a b <= 0)
 let e_Nat__decLt a b = bool (nat_cmp a b < 0)
 let e_Nat__decEq a b = bool (nat_cmp a b = 0)
 
-let e_Array__mkEmpty _ cap = new_arr (small_nat cap)
-let e_Array__mk _ l =
-  let data = Array.of_list (list_to_array l []) in
-  of_array (if Array.length data = 0 then Array.make 4 box0 else data) (Array.length data)
-let e_Array__replicate _ n v =
-  let n = small_nat n in of_array (Array.make (max n 4) v) n
-let e_Array__size _ a = of_int (arr a).size
-let e_Array__usize _ a = w64 (Int64.of_int (arr a).size)
-let[@inline] get a i = let a = arr a in if i >= 0 && i < a.size then Some (read a i) else None
+let e_Array__mkEmpty _ _ = of_array [||]
+let e_Array__mk _ l = of_array (Array.of_list (list_to_array l []))
+let e_Array__replicate _ n v = of_array (Array.make (small_nat n) v)
+let e_Array__size _ a = of_int (arr a).length
+let e_Array__usize _ a = w64 (Int64.of_int (arr a).length)
+let[@inline] get a i = let a = arr a in if i >= 0 && i < a.length then Some (Varray.get a i) else None
 let e_Array__getInternal _ a i _ = match get a (small_nat i) with Some v -> v | None -> raise Unreachable
 let e_Array__getInternalBorrowed _ a i _ = e_Array__getInternal () a i ()
 let e_Array__get_21_InternalBorrowed _ d a i =
   match get a (small_nat i) with Some v -> v | None -> panic d (Obj.repr "index out of bounds")
-let e_Array__ugetBorrowed _ a (i : int64_u) _ = read (arr a) (Int64.to_int (u64 i))
-let e_Array__push _ a v =
-  let r = arr a in Obj.repr { cell = store r.cell r.size v; size = r.size + 1 }
+let e_Array__ugetBorrowed _ a (i : int64_u) _ = Varray.get (arr a) (Int64.to_int (u64 i))
+let e_Array__push _ a v = Obj.repr (Varray.push (arr a) v)
 let e_Array__set _ a i v _ =
   let r = arr a and i = small_nat i in
-  if i < r.size then Obj.repr { r with cell = store r.cell i v } else a
-let e_Array__uset _ a (i : int64_u) v _ =
-  let r = arr a in Obj.repr { r with cell = store r.cell (Int64.to_int (u64 i)) v }
+  if i < r.length then Obj.repr (Varray.set r i v) else a
+let e_Array__uset _ a (i : int64_u) v _ = Obj.repr (Varray.set (arr a) (Int64.to_int (u64 i)) v)
 let e_Array__propagateMark _ _ _ b = b
 
 let e_getObjTagNat _ x = of_int (tag_of x)

@@ -476,13 +476,15 @@ storage and every value is treated as shared, so `isShared` is true and
 constructor without fields, a machine word and an erased argument are one
 integer representation, as in Lean's tagged pointers. Constructors with
 fields keep their object fields and a byte string for `usize` and packed
-scalar fields. Arrays are persistent: the newest version owns the buffer
+scalar fields. Arrays are persistent ([Varray](lib/varray.ml), one
+polymorphic module that compiled code shares): the newest version owns the buffer
 and older versions record their differences, so linear use updates in
 place, as Lean does for unshared arrays, and shared use stays correct
 without reference counts. Arrays are shared across domains (references,
 task results, promises) and reading an old version reroots its family,
-so each operation holds the family's lock; region arrays are read
-without it. The root counts the differences recorded
+so each operation holds the family's lock, one compare-and-set (a
+`Mutex` cost the compiled benchmark 12%); region arrays are frozen, read
+without it through the region and copied on their first update. The root counts the differences recorded
 against its buffer, and once they reach the array's length the next
 update copies instead, as Lean copies a shared array: any version is then
 at most about n steps from its buffer, and copies cost O(1) per update
