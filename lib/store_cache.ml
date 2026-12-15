@@ -92,51 +92,34 @@ let evict file =
 
 let up x = (x + align - 1) / align * align
 
-(* Write the cache of [store] to [file], through a temporary file. *)
-let write ~jobs file (store : S.t) (h : header) =
-  let dir = Filename.dirname file in
-  let rec mkdirs d =
-    if not (Sys.file_exists d) then begin
-      mkdirs (Filename.dirname d);
-      try Unix.mkdir d 0o755 with Unix.Unix_error (Unix.EEXIST,_,_) -> ()
-    end in
-  mkdirs dir;
-  let tmp = Printf.sprintf "%s.%d.%d.tmp" file (Unix.getpid ()) (Random.State.bits (Random.State.make_self_init ())) in
-  let fd = Unix.openfile tmp [O_RDWR; O_CREAT; O_EXCL; O_CLOEXEC] 0o644 in
-  match
-    let terms = store.terms in
-    let nodes_at = align in
-    let latest_at = up (nodes_at + 4 * S.width * terms) in
-    let blocks_at = up (latest_at + 4 * terms) in
-    pwrite fd store.nodes 0 (4 * S.width * terms) nodes_at;
-    pwrite fd store.latest 0 (4 * terms) latest_at;
-    (* Pad the latest section: the mappings take whole pages. *)
-    if blocks_at > latest_at + 4 * terms then write_all fd (Bytes.make 1 '\000') (blocks_at - 1);
-    let blocks,stop = Proof_block.write ~jobs fd ~at:blocks_at store in
-    let meta_at = up stop in
-    let meta = Marshal.to_bytes
-        { terms; levels = store.levels; lists = store.lists; nats = store.nats; strs = store.strs;
-          params = store.params; decls = store.decls; order = store.order; ids = store.ids;
-          cases = store.cases; matchers = store.matchers;
-          proofs = Array.mapi (fun p (pr : S.proof) -> { pr with root = p }) store.proofs; blocks } [] in
-    write_all fd meta meta_at;
-    let header_at = meta_at + Bytes.length meta in
-    let header = Marshal.to_bytes { h with nodes_at; latest_at; blocks_at; meta_at; meta_len = Bytes.length meta } [] in
-    write_all fd header header_at;
-    let file_len = header_at + Bytes.length header in
-    let p = Bytes.make prologue '\000' in
-    Bytes.blit_string magic 0 p 0 8;
-    let set i x = Bytes.set_int64_le p (8 + 8*i) (Int64.of_int x) in
-    set 0 format; set 1 header_at; set 2 (Bytes.length header); set 3 (hash ~jobs fd header_at (Bytes.length header));
-    set 4 align; set 5 (header_at - align); set 6 (hash ~jobs fd align (header_at - align)); set 7 file_len;
-    Bytes.blit_string (Lazy.force identity) 0 p 72 16;
-    write_all fd p 0;
-    Unix.close fd;
-    Unix.rename tmp file;
-    evict file
-  with
-  | () -> ()
-  | exception e -> (try Unix.close fd with _ -> ()); (try Unix.unlink tmp with _ -> ()); raise e
+let write ~jobs fd (store : S.t) (h : header) =
+  let terms = store.terms in
+  let nodes_at = align in
+  let latest_at = up (nodes_at + 4 * S.width * terms) in
+  let blocks_at = up (latest_at + 4 * terms) in
+  pwrite fd store.nodes 0 (4 * S.width * terms) nodes_at;
+  pwrite fd store.latest 0 (4 * terms) latest_at;
+  (* Pad the latest section: the mappings take whole pages. *)
+  if blocks_at > latest_at + 4 * terms then write_all fd (Bytes.make 1 '\000') (blocks_at - 1);
+  let blocks,stop = Proof_block.write ~jobs fd ~at:blocks_at store in
+  let meta_at = up stop in
+  let meta = Marshal.to_bytes
+      { terms; levels = store.levels; lists = store.lists; nats = store.nats; strs = store.strs;
+        params = store.params; decls = store.decls; order = store.order; ids = store.ids;
+        cases = store.cases; matchers = store.matchers;
+        proofs = Array.mapi (fun p (pr : S.proof) -> { pr with root = p }) store.proofs; blocks } [] in
+  write_all fd meta meta_at;
+  let header_at = meta_at + Bytes.length meta in
+  let header = Marshal.to_bytes { h with nodes_at; latest_at; blocks_at; meta_at; meta_len = Bytes.length meta } [] in
+  write_all fd header header_at;
+  let file_len = header_at + Bytes.length header in
+  let p = Bytes.make prologue '\000' in
+  Bytes.blit_string magic 0 p 0 8;
+  let set i x = Bytes.set_int64_le p (8 + 8*i) (Int64.of_int x) in
+  set 0 format; set 1 header_at; set 2 (Bytes.length header); set 3 (hash ~jobs fd header_at (Bytes.length header));
+  set 4 align; set 5 (header_at - align); set 6 (hash ~jobs fd align (header_at - align)); set 7 file_len;
+  Bytes.blit_string (Lazy.force identity) 0 p 72 16;
+  write_all fd p 0
 
 (* What a load records of the closure, as soon as its files are open. *)
 let describe root dirs (graph : Olean.graph) =
@@ -216,24 +199,33 @@ let open_ ~jobs file root dirs =
   | Failure why | Invalid_argument why -> close (); Error why
   | End_of_file -> close (); Error "truncated"
 
-(* Build the store from the files and write its cache to [file]: the
-   original store, its release function and either the mapped store or
-   the reason the cache could not be used. *)
+(* Keep the original store alive until its replacement is validated.
+   The comparison tool also uses both to compare every proof. On a
+   read-only miss, skip promotion and decode proofs on demand. *)
 let rebuild ~jobs file root dirs =
-  let header = ref None in
-  let store,release = Olean_store.load ~jobs ~dirs ~proofs:Independent_blocks root
-      ~opened:(fun g -> header := Some (try Ok (describe root dirs g) with e -> Error e)) in
-  let phase = Olean_store.phases () in
-  let write_cache () =
-    match !header with
-    | Some (Ok h) -> write ~jobs file store h
-    | Some (Error e) -> raise e
-    | None -> failwith "missing store cache header" in
-  match write_cache () with
-  | exception e -> store,release,Error ("not written: " ^ Printexc.to_string e)
-  | () ->
-      phase "write";
-      store,release,(match open_ ~jobs file root dirs with Ok c -> Ok c | Error why -> Error ("just written is " ^ why))
+  match Cache_io.create file with
+  | exception e ->
+      let store,release = Olean_store.load ~jobs ~dirs root in
+      store,release,Error ("loading directly: " ^ Printexc.to_string e)
+  | output ->
+      let header = ref None in
+      let opened g = header := Some (try Ok (describe root dirs g) with e -> Error e) in
+      let store,release =
+        match Olean_store.load ~jobs ~dirs ~proofs:Independent_blocks ~opened root with
+        | exception e -> discard output; raise e
+        | loaded -> loaded in
+      let phase = Olean_store.phases () in
+      let write_cache fd = match !header with
+        | Some (Ok h) -> write ~jobs fd store h
+        | Some (Error e) -> raise e
+        | None -> failwith "missing store cache header" in
+      let mapped = match publish output write_cache with
+        | Error e -> Error ("not written: " ^ Printexc.to_string e)
+        | Ok () ->
+            evict file;
+            phase "write";
+            Result.map_error (fun why -> "just written is " ^ why) (open_ ~jobs file root dirs) in
+      store,release,mapped
 
 (* The store of the closure of [path]: from its cache when valid, else
    built from the files, then written to the cache and mapped from it. *)

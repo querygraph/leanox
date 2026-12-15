@@ -24,3 +24,34 @@ let write_all fd (b : Bytes.t) at =
   let n = Bytes.length b in
   ignore (Unix.lseek fd at Unix.SEEK_SET);
   if Unix.write fd b 0 n <> n then failwith "short write"
+
+(* Reserve a real writer before paying for the on-disk proof layout.
+   A failed open leaves the directory available to readers. *)
+type output = { path : string; temp : string; fd : Unix.file_descr }
+
+let create path =
+  let rec mkdirs dir =
+    if not (Sys.file_exists dir) then begin
+      mkdirs (Filename.dirname dir);
+      try Unix.mkdir dir 0o755 with Unix.Unix_error (Unix.EEXIST,_,_) -> ()
+    end in
+  mkdirs (Filename.dirname path);
+  let nonce = Random.State.bits (Random.State.make_self_init ()) in
+  let temp = Printf.sprintf "%s.%d.%d.tmp" path (Unix.getpid ()) nonce in
+  let fd = Unix.openfile temp [O_RDWR; O_CREAT; O_EXCL; O_CLOEXEC] 0o644 in
+  { path; temp; fd }
+
+let remove out = try Unix.unlink out.temp with Unix.Unix_error _ -> ()
+
+let discard out =
+  (try Unix.close out.fd with Unix.Unix_error _ -> ());
+  remove out
+
+(* Publish only a complete, closed file. Never close a descriptor twice,
+   even when rename fails and another domain has reused its number. *)
+let publish out write =
+  try
+    Fun.protect ~finally:(fun () -> Unix.close out.fd) (fun () -> write out.fd);
+    Unix.rename out.temp out.path;
+    Ok ()
+  with exn -> remove out; Error exn

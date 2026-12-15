@@ -1402,3 +1402,98 @@ All processes succeeded. The test suites finished before this series.
 These are whole commands on the same installed module roots. Different
 reported declaration counts and loader costs limit what we can infer
 about the relative speed of the kernels in isolation.
+
+## Rust review through slean a134b94ae, 2026-12-15
+
+Gruszka stayed at 3e395ad. The slean pull included 16 commits since
+fe9fbfbba. Rebuilt `slean-kcheck` in release mode. Three findings
+affected the work here.
+
+### Solver ownership
+
+slean-cadical 4bdc95963 binds the incremental solver directly.
+70f3d17c2 compensates for options missing from a quiet build. LeanOx
+uses the archive shipped with the pinned toolchain, so option handling
+comes from the same solver as Lean. c14a95130 adds a Lean 4.37
+terminator. Our 4.36 front end runs the solver in one task and asks
+it to terminate from another. The worker polls a native flag. No
+guest call or OCaml allocation occurs inside that callback. See
+`lib/cadical` and `test/data/ir/Probe/Cadical.lean`.
+
+### Bounds on rolling back evaluation
+
+slean 23f9e3f0f can undo the temporary values created in a closed
+weak-head reduction, including writes to older memo tables. This is
+opt-in. Its measurements show a benefit for large ground arithmetic
+certificates and a heavy recomputation cost when ordinary checks
+cross the threshold. An undo log would also need an argument about
+every surviving reference to an id we were about to reuse.
+
+To measure the opportunity here, an instrumented copy of Kernel.run_store
+recorded the session value count after each successful evaluator call
+in the declaration's own result slot. Values grow monotonically within
+a session. Nbe.start resets a crowded worker between declarations above
+65,536 values. Three eight-worker direct checks of Lean 4.36 completed
+all 212,552 declarations. Exactly two slots in each run reached 131,072
+values, one reached 262,144 and none reached 524,288. All three peaks
+were 309,562 in `String.fromUTF8Lossy_surrogate_append._proof_1_10`.
+The 2^20 and 2^22 thresholds slean measured for certificates would
+never fire here. Revisit on a workload that actually holds millions
+of values during one declaration. The instrumentation stayed out of
+the release build.
+
+### Read-only cache misses
+
+slean 36773e605 tests whether the fill lock can be created before
+decoding a missing cache entry. LeanOx has no such lock. It can open
+the actual temporary output before it decides whether the reader needs
+independent proof blocks. A valid store takes the usual read path even
+in a read-only directory. Failure after decoding still leaves a usable
+store. An exception during decoding cleans up the temporary file and
+propagates unchanged.
+
+M1 Max, eight workers and eight loaders. The interleaved harness from
+`tools/ab.sh` used an empty mode-0555 directory for both builds and
+required a cache warning on every check. A warm-up preceded each
+series. The initial bound compared fcbd0c5 against the same binary
+with caching disabled. Median instructions on Init fell from 46.48 G
+to 44.95 G in five pairs. The first implementation gave the following
+minimum / median total seconds against fcbd0c5. The last columns show
+median retired instructions in billions and peak RSS in MB.
+
+| Root | Pairs | Before | After | Instructions | Peak RSS |
+| --- | ---: | --- | --- | --- | --- |
+| Init | 9 | .9164 / .9870 | .9158 / 1.0491 | 46.55 → 45.12 | 625 → 591 |
+| Init, order reversed | 11 | .8814 / .9122 | .8618 / .8969 | 46.40 → 44.96 | 629 → 589 |
+| Lean | 9 | 2.3538 / 2.5818 | 2.2419 / 2.5128 | 108.51 → 105.56 | 1287 → 1210 |
+
+Elapsed time on Init was noisy in both directions. The reduced work
+and smaller working set were consistent. The change also closes each
+descriptor just once if publishing the completed file fails.
+
+After restoring the two-store interface used by `tools/cache_compare`,
+seven more pairs on Lean with the final build gave 2.3838 / 2.4762 s
+before and 2.3198 / 2.4498 s after. Median instructions fell from
+108.75 G to 105.96 G and peak RSS from 1289 MB to 1211 MB. Median
+kernel time alone went from 1.4565 to 1.5312 s. More decoding happens
+during checking when proof expressions stay in the source file. The
+repeatable benefit is lower memory and total work on misses. This
+comparison says nothing about speed on a writable cache hit.
+
+### Direct loading against the rebuilt Rust checker
+
+Seven alternating pairs after a warm-up on the same M1 Max, eight
+workers, installed Lean 4.36.0 `Lean` root. Timed process launch to
+exit, including imports. LeanOx used `LEANOX_CACHE=off` and
+`LEANOX_LOAD_JOBS=8`. The release build of slean-kcheck a134b94ae
+used `check --olean --roots=Lean "$L" --cold-proofs -j 8` with
+`L=$(lean --print-libdir)`. All checks succeeded.
+
+| Checker | Minimum / median seconds | Maximum seconds | Declarations reported |
+| --- | ---: | ---: | ---: |
+| LeanOx | 2.4223 / 2.4974 | 3.8060 | 212,552 |
+| slean | 3.2919 / 3.5860 | 4.4486 | 204,450 |
+
+These measurements include visible machine load variation. They compare
+whole commands with different declaration totals. The Gruszka packed
+export numbers above have a different input format and timing boundary.

@@ -1,5 +1,30 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Read existing stores before reserving cache output
+
+slean 36773e605 avoids filling a cache that cannot be written. LeanOx
+now tries the actual temporary output on a miss. A failed open selects
+the ordinary on-demand reader and retains the diagnostic. Cache_io
+owns creation, cleanup and publication. A decode exception propagates,
+a failed write leaves the loaded store usable, and a failed rename
+cannot close another domain's reused descriptor. The comparison tool
+still gets both stores. An intermediate change broke that interface
+and the clean build caught it.
+
+Release `@runtest @oracle` passed from an empty build directory, including
+the final solver changes, read-only hits and misses, blocked publication,
+malformed input and temporary file cleanup. The comparison tool matched
+45,588 proofs and 5,101,021 arena terms. A freshly archived macOS preview
+also passed its smoke tests. No preview was published.
+
+Seven final alternating pairs with eight workers on the full Lean root
+and an empty read-only cache gave median 2.4762 → 2.4498 seconds and
+1289 → 1211 MB peak RSS. The kernel portion takes longer when decoding
+proofs on demand. Init elapsed time varied in both directions. See
+FASTER.md for the measurements, the Rust review through a134b94ae and
+the measured bound on slean's experimental rollback. No rollback or
+instrumentation was added to the checker.
+
 ## 2026-12-15 · Bind incremental CaDiCaL for Lean's IR front end
 
 Reviewed slean-cadical 4bdc95963, 70f3d17c2 and c14a95130. The pinned

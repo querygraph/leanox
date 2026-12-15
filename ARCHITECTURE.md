@@ -129,9 +129,13 @@ looked up via `Env.fallback`. Explicit roots, `--oracle` and
 `LEANOX_KERNEL=subst` use the original loader.
 
 **The store cache.** [Store_cache.load](lib/store_cache.ml) opens a
-cache per root and search path. On a miss it loads the modules, writes
-the cache and releases the original mappings once it has reopened the
-new file. A failed write leaves the original store usable. Set
+cache per root and search path. A hit needs only read access. On a miss,
+[Cache_io](lib/cache_io.ml) tries to create the temporary file first.
+If that fails, workers decode proofs on demand and skip the work of
+making them independently relocatable. Otherwise the loader builds
+the proof blocks, closes the file and renames it into place. It releases
+the original mappings once it has reopened and validated the new file.
+A failed write leaves the original store usable. Set
 `LEANOX_CACHE=off` to disable caching or name a directory to override
 `$XDG_CACHE_HOME/leanox`, `~/Library/Caches/leanox` on macOS or
 `~/.cache/leanox` elsewhere.

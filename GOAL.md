@@ -56,9 +56,10 @@ resolved imports and file stamps. Later checks map its term arrays and
 read proof blocks on demand. The cache is trusted like the inputs.
 Format 2 promotes expressions shared by multiple proofs to the frozen
 store when constructing the cache. Init's cache fell from 267 to 185 MB,
-Lean's from 570 to 431 MB. With caching off, the same decoder leaves
-proof-only expressions in the source files and shares them through
-each worker's session memo.
+Lean's from 570 to 431 MB. With caching off or a miss in a read-only
+directory, the same decoder leaves proof-only expressions in the source
+files and shares them through each worker's session memo. Existing
+read-only hits still map directly.
 
 **Parallel checking.** A priority queue selects the 512 largest jobs
 in a single pass. Each check owns its workers and gives back their
