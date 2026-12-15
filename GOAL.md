@@ -62,6 +62,10 @@ by device, inode, size, modification and change time (a write to a file
 changes its change time, which only root can set), plus LeanOx's own
 build and format version; anything else rebuilds it. The cache is
 trusted like the .olean files themselves (documented).
+Built on branch store-cache (2026-12-15): warm runs load Lean in 0.14 s
+(was 0.85), kernel 10% faster on one domain, peak RSS Lean -j 1 981 ->
+421 MB, -j 8 1286 -> 797 MB; Lean -j 8 total 2.39 -> 1.66 s. The first
+run writes it: ~3 s extra on Lean, 570 MB on disk (FASTER.md).
 
 | Kernel, seconds | 1 thread | 8 threads | 16 threads |
 | --- | --- | --- | --- |

@@ -558,3 +558,52 @@ it for 43% of theorems on Init), so the walk cannot be skipped by order.
 What remains of the load's walk is per object: making each object cheaper
 (`where`, the validity checks) helps the walk and the workers' decoding
 alike.
+
+**The store cache** (branch store-cache, `lib/store_cache.ml`). The store
+of a closure is written once and mapped on later runs: terms and `latest`
+straight into their reservations, the tables by Marshal, each proof as a
+block a worker relocates (one pass rewriting ids) instead of decoding.
+Interleaved, 3 runs each on a loaded M1 Max (load average ~7), min /
+median; old = 1f651d9, off = this build with `LEANOX_CACHE=off`, cold =
+first run (builds, writes, then maps the file), warm = later runs:
+
+| | load s | kernel s | total s | peak RSS MB |
+|---|---|---|---|---|
+| Init -j 1 old | 0.239 / 0.267 | 4.40 / 4.62 | 4.64 / 4.89 | 426 / 435 |
+| Init -j 1 off | 0.235 / 0.242 | 4.20 / 4.40 | 4.45 / 4.64 | 432 / 440 |
+| Init -j 1 cold | 1.09 / 1.24 | 4.17 / 4.17 | 5.41 / 5.74 | 842 / 851 |
+| Init -j 1 warm | 0.046 / 0.046 | 4.16 / 4.38 | 4.21 / 4.43 | 210 / 214 |
+| Init -j 8 old | 0.246 / 0.263 | 0.716 / 0.742 | 0.962 / 1.004 | 675 / 675 |
+| Init -j 8 off | 0.244 / 0.247 | 0.717 / 0.721 | 0.965 / 0.991 | 679 / 679 |
+| Init -j 8 cold | 1.08 / 1.21 | 0.666 / 0.667 | 1.74 / 1.87 | 850 / 854 |
+| Init -j 8 warm | 0.046 / 0.046 | 0.699 / 0.742 | 0.745 / 0.788 | 505 / 508 |
+| Lean -j 1 old | 0.851 / 0.869 | 8.93 / 10.29 | 9.80 / 11.14 | 957 / 981 |
+| Lean -j 1 off | 0.900 / 0.922 | 8.82 / 8.91 | 9.72 / 9.84 | 967 / 974 |
+| Lean -j 1 cold | 3.45 / 4.13 | 8.27 / 8.80 | 11.73 / 12.93 | 1803 / 1806 |
+| Lean -j 1 warm | 0.137 / 0.140 | 8.02 / 8.37 | 8.15 / 8.51 | 420 / 421 |
+| Lean -j 8 old | 0.837 / 0.905 | 1.55 / 1.66 | 2.39 / 2.57 | 1272 / 1286 |
+| Lean -j 8 off | 0.826 / 0.891 | 1.56 / 1.74 | 2.38 / 2.63 | 1258 / 1280 |
+| Lean -j 8 cold | 3.61 / 3.86 | 1.44 / 1.55 | 5.16 / 5.68 | 1801 / 1835 |
+| Lean -j 8 warm | 0.137 / 0.137 | 1.52 / 1.57 | 1.66 / 1.71 | 789 / 797 |
+
+- Warm load: 0.05 s on Init, 0.14 s on Lean (validate 37 ms: a stat per
+  part and a resolution per import; body hash 15 ms for 570 MB in
+  parallel `pread`; tables 40 ms; map 10 ms; derived tables 30 ms). Lean
+  -j 8 total 2.39 -> 1.66 s (-30%), Init 0.96 -> 0.75 s (-23%).
+- Kernel: relocating is cheaper than decoding. One domain: Init 4.40 ->
+  4.16 s, Lean 8.93 -> 8.02 s (-10%), about the lazy-proofs cost won back;
+  eight domains within noise (-2%).
+- Memory: blocks are read with `pread`, so their pages are the page
+  cache's, not the process's; the terms are clean file pages. Peak RSS
+  Lean -j 1 981 -> 421 MB, -j 8 1286 -> 797 MB; Init -j 1 435 -> 214 MB.
+- Files: Init 267 MB, Lean 570 MB (blocks 7 words a term, shared
+  subterms repeated per proof: 7.8 M block terms on Init where the eager
+  store had 5.8 M proof terms). The cold run pays decoding every proof
+  once into blocks (~0.5 s on Lean at -j 8) and writing them: on this
+  laptop macOS flushes about 250 MB/s and the write stalls in `close`
+  (1.7 s of Lean's 2.5-3 s), so the cold run costs one extra old load
+  plus ~3 s on Lean, ~0.9 s on Init, and twice the memory while both
+  stores live. Smaller blocks would make it cheaper: the mask, spine
+  length and `latest` can be recomputed from the operands (7 -> 4 words,
+  but a second copy of the decoder's rules), or the module's proofs
+  could share one block's common terms.

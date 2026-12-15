@@ -1,5 +1,39 @@
 # LeanOx development handoff
 
+## 2026-12-15 (late night): the store cache (branch store-cache)
+
+State: branch store-cache off checkpoint/simp-index (1f651d9), not
+merged; make test (dune runtest), IR oracle and front end pass; Init
+(66150) and Lean (212552) check with 0 errors cold, warm and with
+LEANOX_CACHE=off.
+
+- `lib/store_cache.ml`: `check FILE.olean` gets its store from a cache
+  file per root and search path ($LEANOX_CACHE, else the user cache dir;
+  `off` disables). Terms and `latest` map (MAP_FIXED, private) into their
+  reservations; tables by Marshal (+cases/matchers); each proof a block a
+  worker relocates, sharing within a session by object word exactly as
+  decoding does. `tools/cache_compare.exe FILE.olean [session]` checks
+  every proof relocates to the same ids, words, latest and arena tables
+  as decoding (Init: 45,588 proofs, sessions 1, 64, all: the same).
+- Validity: writer identity (format + executable stat), every part's
+  dev/ino/size/mtime/ctime, every import re-resolved, hashed header and
+  body, bounds; any failure rebuilds (`test/olean.sh` covers missing,
+  changed source, corrupt, truncated, off). Temp file + rename. Trust
+  model in ARCHITECTURE.md.
+- Numbers (FASTER.md, last section): warm load 0.05 s Init / 0.14 s
+  Lean; Lean -j 8 2.39 -> 1.66 s total; kernel -j 1 -10%; peak RSS Lean
+  -j 1 981 -> 421 MB. Cold run ~3 s extra on Lean (decode all proofs +
+  macOS flushing 570 MB in `close`).
+- Deviations: blocks are read with `pread` into a per-domain buffer, not
+  mapped, so they never count in RSS and need no reader counts or page
+  dropping (that machinery stays only on the files' path). Include dirs
+  are not stat'ed: every import is re-resolved instead, which also sees a
+  new file shadowing a module in a nested directory. A bug found on the
+  way: the pread/pwrite stubs must root their bigarray across the
+  released runtime lock (another domain's GC freed a buffer mid-pwrite).
+- Next: smaller blocks (the cold run and disk), e.g. share a module's
+  common proof terms in one block, or recompute mask/latest.
+
 ## 2026-12-15 (night): line rule complete; cheap walk (branch cheap-walk)
 
 State: branch cheap-walk off checkpoint/simp-index (f765de0), two
