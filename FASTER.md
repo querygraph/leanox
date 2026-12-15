@@ -261,6 +261,21 @@ nbe.ml, most of them behind `whnf_core`), so a thunk never meets a case
 analysis unforced; identity of two thunks of one computation holds by
 hash-consing before either is forced.
 
+**Built and measured: not kept.** Lazy arguments as planned (a `vthunk`
+value, forced at `whnf_core`, `whnf`, `type_of`, `defeq`, `apply`,
+`apply_from`, projection and recursor results; `tag` refusing an
+unforced thunk, so a missed site is an error, never a wrong answer): Init
+checks with 0 errors, but the kernel takes 6.06 s against about 4.5 s.
+Of 4.12 M thunks made, 3.36 M (82%) are forced, so laziness saves only
+0.76 M evaluations, while thunks add 4.1 M values and a computation met
+both as an argument and as a value is two values, which doubles the
+comparisons (2.77 M to 5.68 M) and the unfoldings rise (1.95 M to
+2.58 M). Returning a known value in place of a thunk made identity worse
+(6.47 s). So our arguments are mostly read, and the evaluation counts are
+not comparable: Gruszka's `eval` counter must count something else.
+The gap is not in laziness; next, compare cost per operation (instructions
+per value made: about 4,400 against 2,600) on a profile of both.
+
 Then: build Gruszka (`cargo build --release`; `cargo install susz`;
 `susz pack _build/bench/Init.ndjson Init.susz`), measure it on Init and
 Lean at 1 and 8 workers, then compare operation counts (values made,
