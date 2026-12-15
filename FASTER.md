@@ -399,3 +399,15 @@ on Init and 250 MB on Lean with 8 workers, nothing on Lean with one. A
 `Gc.full_major ()` instead costs 100 ms on Lean and saves nothing. The
 peak is now during decoding: memos, node buffers and the store being
 assembled, the next items above.
+
+**After mapping** (Lean, check -j 8, resident memory at the end of each
+load phase): open 396 MB (heap 57 MB: the mapped pages that discovery
+touches reading names and imports stay resident until each module is
+decoded and released), decode 1.10 GB, assemble 1.36 GB, end of load 1.39
+GB, peak 1.62-1.75 GB during checking. Tried and not kept: building the
+store uninitialized and freeing each segment's node buffer as soon as it
+is copied (a C free stub): the peak did not move (Init 0.69-0.70 GB, Lean
+1.68 GB), since freed malloc memory stays resident on macOS. Next, in
+order of size: what decoding holds per module beyond its nodes (heap
+57 -> 164 MB, plus the buffers), and discovery not touching every page
+(read only headers and imports at open).
