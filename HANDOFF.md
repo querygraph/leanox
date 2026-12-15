@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Front end runs to the kernel: init all of Lean, dropped promises, bounded arrays
+
+`Lean.Elab.runFrontend` on a one-command file now parses and elaborates until it calls `addDeclCheck` (the kernel bridge, next). Three general fixes got it there:
+- **Persistent arrays bounded** (`Ir_value.Varray`): `Root of buffer * count`; once the differences against a buffer reach its length (min 4), the next update copies into a fresh root; growth also detaches. Old `PersistentHashMap` node versions had been 20–44k differences away from 32-slot buffers: initializing `Lean.Elab.Frontend`'s closure took 80 s, all of `Lean` now 0.55 s.
+- **`ir_run --init MODULE`** initializes a module first, as a program linking it does; the front end needs `--init Lean` (its elaborators register from modules outside `Lean.Elab.Frontend`'s closure, e.g. `Lean.Elab.Declaration`). The `initialized` count line is flushed.
+- **Dropped promises** (`Ir_task`): the finaliser mechanism (`drop`/`drain`, which ran only on the registering domain, so idle workers never noticed) is replaced by a weak table of unresolved promises; `busy` (workers in a job) and `waiting` (blocked main waits plus suspended fibers) define `stuck`; a worker finishing or suspending a job and a main wait call `request_collection`, which wakes a collector domain (started by atomic flag): minor collection and sweep, then if nothing found a full one, spaced to ≤10% of time. `LEANOX_GC_TRACE=1` prints the counts. The evaluator's new `Clear` (from `dec`/`del`) makes dead frame slots collectable; without it a dropped promise stayed reachable from its frame.
+Probe gains `droppedPromises` (main thread and pool task), equal to Lean; oracle clean 4/4 and 20/20 repeated runs on 8 domains. Front-end probe (scratch Dbg.lean `frontProbe`, a `prelude` file): `--init Lean` 0.55 s, run 9.9 s to the kernel call with 6 minor and 1 full collection, so the time is evaluation, to profile.
+
 ## 2026-12-14 · importModules runs
 
 With compacted regions read in place, Lean's own `importModules` runs on the IR runtime unchanged: `Init.Prelude` (2,352 constants), `Init` (66,150 constants, 668 modules) and `Lean` (212,552 constants, 2,419 modules) give the same constants, types and module counts as Lean. Time: `Lean` 9.4 s of evaluation, 95 M steps, 1.5 GB RSS; Lean's whole `lean R.lean` run takes 2.0 s. Probe gains `imported` (import `Init.Prelude`, the n-th constant by name with its type and module index), equal to Lean. Next: the kernel bridge (`Kernel.Environment.addDeclCore`) and `runFrontend`.
