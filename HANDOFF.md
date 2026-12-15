@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · Init chain on LeanOx
+
+- Scratch driver (`$S/prelude/chain.sh MODULE...`): copies 4.36 sources into ours/theirs, `lean -o` in theirs, `Front`'s `compileFile` on LeanOx in ours (LEAN_PATH = ours, so each module imports LeanOx's outputs), diffs messages.
+- Init.Coe 2.8 s (Lean 0.1), Init.Notation 61 s (1.9; 30 M steps), Init.Tactics 44 s (1.4), Init.SizeOf 4.1 s (0.1), Init.Core 28.5 s (1.2): all messages equal, all .olean written. No new coverage failures.
+- Next decision (asked of the user): bound an ahead-of-time IR → OxCaml compiler first, or build the parallel module scheduler and accept the current speed.
+
 ## 2026-12-14 · Init.Prelude compiled on LeanOx
 
 - Lean's front end on LeanOx compiles the 4.36 `Init/Prelude.lean` (module `Init.Prelude`, `prelude`): no messages (as Lean), writes .olean/.private/.server/.ir (3.6 MB olean vs Lean's 3.4 MB; .ir bytes differ, .ir.sig equal). 28 s vs Lean 1.2 s; 56 M steps.
