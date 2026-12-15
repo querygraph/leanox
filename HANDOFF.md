@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+## 2026-12-14 · IR frames by lexical depth, static join points
+
+- Profiled `Front.compile` on `Basics.lean` (`sample`, per-thread): the main thread waits on the elaboration task, ~1.4 cores busy, critical path is interpretation; GC pace (`o=`) no change; LEANOX_MAX_DOMAINS 4 best (7.7 s) vs 18 (8.5 s; STW minor GC barrier across domains). C calls (`_tlv_get_addr` on macOS, `uniform_array_make`) ~15%.
+- Instrumented (not kept): 21.5 M calls, frames 476 M words (avg 22; 419 k over 128 words) because frame = max var index + 1.
+- `Ir_eval.resolve`: slots by lexical depth (`scope = {slots; depth; joins}`); case branches share; join params bound at the Join, its body after them; `Jump` carries the `join` record (no per-call join table, no Join step). Variables out of scope fail at resolve time.
+- Basics: 8.0 s → 7.0 s run, max RSS 3.0 GB → 1.8 GB. Oracle ×2, front-end test, make test pass.
+- Kernel.check/whnf/isDefEq stay open: kernel terms keep no binder names/info, so results can't be Lean's Exprs; only grind's `checkWithKernel` reaches check (ok/error only).
+- Next for speed: per-call arg lists and `strip`/`view` for externs; C-call cost of `Array.make`; an IR-level profile to find hot Lean functions.
+
 ## 2026-12-14 · runInit
 
 - `Lean.runInit` (`Ir_env.run_init`): `define` the initializer from the environment, run it (nullary value or closure applied to the world), and `context.set_initialized decl v` (program `initialized` table under `values_lock`, and this machine's fn becomes `Constant`). Unit initializers go through `evalConst` already.
