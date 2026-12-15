@@ -15,9 +15,20 @@ and Lean check with 0 errors.
   values 8.37M -> 6.75M, unfoldings 1.95M -> 1.58M. Lean: 92.4G -> 85.2G.
   Cycles are noisy (machine loaded); re-measure with tools/ab.sh when
   quiet and update FASTER.md's head-to-head table.
-- Running: an agent doing redesign phase B (Ir_value over Lean_obj) on
-  branch `ir-value-lean-obj` in a worktree under .claude/worktrees.
-  Review its report, run all tests, merge only if green.
+- Redesign phase B merged (5b80523): Ir_value is Lean_obj. Numbers Z.t;
+  strings OCaml strings; constructors mixed blocks (fields, scalar words,
+  one trailing identity word claimed by C CAS); host values (Float,
+  Array, Bytes, Closure, Cell, Thunk, Foreign, Packed region objects) as
+  an extensible variant. Floats are host values because flat float
+  arrays are on. Lean_obj.t is abstract with kind `value non_float`
+  (else arrays take the float-checking path, 10% slower). Tags read from
+  the header inline (%get_header). set_tag fails clearly (unreachable:
+  every object is shared). Interpreter bench 4.86 -> 4.29 s; --values
+  AOT 3.66 -> 3.19 s; front end at parity. All tests pass after merge.
+  Next for the runtime: compiled code reading fields directly once
+  regions are frozen in OCaml format (step 4), and the memory plan in
+  FASTER.md (map .olean files; free decoder memos; compact after load):
+  1.03 GB -> about 200 MB expected on Init.
 - Unfoldings compared per constant with Gruszka (its `knobs` build at
   ~/src/lean/gruszka/target-knobs, `SK_UNFOLD_HIST=1`): our extra ones
   are repeats lost at session resets; larger sessions cut them below
