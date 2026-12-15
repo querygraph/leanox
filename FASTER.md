@@ -411,3 +411,22 @@ is copied (a C free stub): the peak did not move (Init 0.69-0.70 GB, Lean
 order of size: what decoding holds per module beyond its nodes (heap
 57 -> 164 MB, plus the buffers), and discovery not touching every page
 (read only headers and imports at open).
+
+**Compact terms, bounded.** Terms by kind on Init (7.39 M): applications
+6.19 M (94% open), lambdas 0.63 M, pis 0.37 M, constants 0.16 M, the
+rest under 0.05 M. A variable-width layout (ids become word offsets, so
+an operand is still one read; closed terms drop the support word; each
+kind keeps only its operands) saves about 5% of the store: applications
+already use all five words. Dropping an application's spine length too
+would make it 4 words, about 20% in all.
+
+How Gruszka gets to 167 MB is different: its shared store holds the
+types and definitions (17 bytes a term, like our 20), and a theorem's
+proof stays encoded in the file until the worker checking it, or
+unfolding it, decodes it into its own arena above the store's ids.
+Terms that only proofs reach: Init 5.79 M of 7.39 M (78%), Lean 9.62 M
+of 16.8 M (57%); 45.6 k of Init's 66.2 k declarations are theorems. So
+the lever is proofs decoded per worker and dropped after the theorem,
+not a smaller term. One shape that keeps a node read one read with no
+branch: the store in shared memory mapped at the start of each worker's
+own reservation, the worker's arena after it, one index space.
