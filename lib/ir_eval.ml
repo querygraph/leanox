@@ -16,6 +16,11 @@ type program = {
      program runs on other domains. *)
   initialized : (string,value) Hashtbl.t;
   started : (string,unit) Hashtbl.t;
+  (* A module can be initialized while the program runs, from any
+     domain: init_lock serializes initializations, values_lock guards
+     the table of values that machines read. *)
+  init_lock : Mutex.t;
+  values_lock : Mutex.t;
 }
 
 (* Decode companions on separate domains, then index them once. The
@@ -43,7 +48,8 @@ let link ?(dirs=[]) ~jobs paths : program =
       (* Specializations can repeat across modules with identical bodies. *)
       if not (Hashtbl.mem decls d.id) then (Hashtbl.add decls d.id d; Hashtbl.add owner d.id name))
       m.decls) modules;
-  {decls;exported;modules=by_name;owner;initialized=Hashtbl.create 256;started=Hashtbl.create 256}
+  {decls;exported;modules=by_name;owner;initialized=Hashtbl.create 256;started=Hashtbl.create 256;
+   init_lock=Mutex.create ();values_lock=Mutex.create ()}
 
 let rec companions dir acc =
   Array.fold_left (fun acc entry ->
@@ -147,10 +153,13 @@ let construct (c:Ir.ctor) fields =
   if c.size = 0 && c.usize = 0 && c.ssize = 0 then of_int c.cidx
   else with_scalars c.cidx fields (Bytes.make (8*c.usize + c.ssize) '\000')
 
+let initialized_value p name =
+  Mutex.protect p.values_lock (fun () -> Hashtbl.find_opt p.initialized name)
+
 let lookup m name = match Hashtbl.find_opt m.fns name with
   | Some f -> f
   | None ->
-      let state = match Hashtbl.find_opt m.program.initialized name with
+      let state = match initialized_value m.program name with
         | Some v -> Constant v | None -> Pending in
       let f = {name;decl=Hashtbl.find_opt m.program.decls name;state} in
       Hashtbl.add m.fns name f; f
@@ -210,6 +219,9 @@ let rec invoke m f (args:value list) =
       let d = match f.decl with
         | Some d -> d | None -> fail "unknown IR function %s" f.name in
       (match d.code with
+       | _ when Iarray.length d.params = 0 && initialized_value m.program f.name <> None ->
+           let v = Option.get (initialized_value m.program f.name) in
+           f.state <- Constant v; v
        | Some body when Iarray.length d.params = 0 ->
            (match resolve m d body with
             | Code c ->
@@ -242,6 +254,8 @@ and context m = {
   apply = apply m;
   call = (fun name args -> invoke m (lookup m name) args);
   local = (fun () -> context (here m.program));
+  initialize = (fun name ->
+    Hashtbl.mem m.program.modules name && (initialize_module m ~startup:false name; true));
 }
 
 and apply m f args = match f,args with
@@ -293,7 +307,10 @@ and run m f frame params code args =
             let o = the_obj x in
             read_scalar o.scalars 0 (Bytes.length o.scalars) (off - 8*Array.length o.fields) t)
     | Copy x -> vars.(x) in
-  let rec body b =
+  let rec body b = match b with
+    (* Clearing a dead slot is not a step of the program. *)
+    | Clear (x,k) -> vars.(x) <- unit; body k
+    | _ ->
     if m.fuel <= 0 then fail "IR step budget exhausted";
     m.fuel <- m.fuel - 1;
     match b with
@@ -321,7 +338,7 @@ and run m f frame params code args =
             (match default with Some k -> k | None -> fail "%s: missing IR branch" f.name)
           else if tags.(i) = tag then bodies.(i) else choose (i+1) in
         body (choose 0)
-    | Clear (x,k) -> vars.(x) <- unit; body k
+    | Clear _ -> assert false
     | Ret x -> arg x
     | Tail (Call (g,ys)) -> invoke m g (values ys)
     | Tail (Apply (x,ys)) -> apply m vars.(x) (values ys)
@@ -329,18 +346,18 @@ and run m f frame params code args =
     | Unreachable -> fail "%s: reached unreachable code" f.name in
   body code
 
-let call m name args = invoke m (lookup m name) args
-
-(* Module initialization, as a compiled program does it before main:
-   the imports first, then each [builtin_init] and [init] entry of the
-   module in declaration order. An entry with an initializer function
-   gives the declaration the function's result; an entry without one is
-   an IO action run for its effect. Each module runs once. *)
-let initialize m root =
+(* Module initialization, as a compiled program does it: the imports
+   first, then each [builtin_init] and [init] entry of the module in
+   declaration order. An entry with an initializer function gives the
+   declaration the function's result; an entry without one is an IO
+   action run for its effect. Each module runs once. At startup, before
+   main, IO.initializing is true. *)
+and initialize_module m ~startup root =
   let p = m.program in
   let fail_with action e =
     let text = match e with
-      | Obj _ -> (try (match call m "IO.Error.toString" [e] with Str s -> s | _ -> "?") with _ -> "?")
+      | Obj _ -> (try (match invoke m (lookup m "IO.Error.toString") [e] with Str s -> s | _ -> "?")
+                  with _ -> "?")
       | _ -> "?" in
     fail "initializer %s failed: %s" action text in
   let rec start name =
@@ -350,15 +367,23 @@ let initialize m root =
         List.iter start md.imports;
         List.iter (fun (decl,init) ->
           let action = Option.value init ~default:decl in
-          match call m action [unit] with
+          match invoke m (lookup m action) [unit] with
           | Obj {tag=0;fields=[|v|];_} ->
               if init <> None then begin
-                Hashtbl.replace p.initialized decl v;
-                (lookup m decl).state <- Constant v
+                Mutex.protect p.values_lock (fun () -> Hashtbl.replace p.initialized decl v);
+                (match Hashtbl.find_opt m.fns decl with
+                 | Some f -> f.state <- Constant v
+                 | None -> ())
               end
           | Obj {tag=1;fields=[|e|];_} -> fail_with action e
           | v -> fail "initializer %s returned a %s" action (kind v)) md.inits)
         (Hashtbl.find_opt p.modules name)
     end in
-  Atomic.set Ir_os.initializing true;
-  Fun.protect ~finally:(fun () -> Atomic.set Ir_os.initializing false) (fun () -> start root)
+  Mutex.protect p.init_lock (fun () ->
+    if startup then Atomic.set Ir_os.initializing true;
+    Fun.protect ~finally:(fun () -> if startup then Atomic.set Ir_os.initializing false)
+      (fun () -> start root))
+
+let call m name args = invoke m (lookup m name) args
+
+let initialize m root = initialize_module m ~startup:true root

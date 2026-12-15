@@ -18,7 +18,7 @@ let key = function
   | Simp (n,_) | Inlining (n,_) | MatchPattern n | Protected n | Alias (_,n) | Class (n,_,_) | Structure (n,_) | Instance (n,_,_) -> n
 
 let read (src:source) = at src.path (fun () ->
-  let img = src.names.image in
+  let img = src.names.ctx in
   let name = name src.names in
   let result = ref [] in
   let add x = result := x :: !result in

@@ -42,4 +42,5 @@ module Ir_expr = Ir_expr
 module Ir_mvars = Ir_mvars
 module Ir_async = Ir_async
 module Ir_region = Ir_region
+module Ir_kernel = Ir_kernel
 module Ir_value = Ir_value

@@ -8,7 +8,7 @@ let module_header path = at path (fun () ->
   let main = Compact.part path in
   let image = [main] in
   let root = Compact.ctor image main.root 5 in
-  Compact.bool root 0,imports_of {image;table=Term.Ids.create 32} root)
+  Compact.bool root 0,imports_of {ctx=image;table=Term.Ids.create 32;on_name=(fun _ _ -> ())} root)
 
 let search_dirs dir includes =
   let rec ancestors dir =
@@ -118,7 +118,7 @@ let decode decoder slot =
   match slot.result with
   | Some x -> x
   | None ->
-      let x = at decoder.src.path (fun () ->
+      let x = at decoder.label (fun () ->
         try
           (match slot.header.safety with
            | Safe -> () | Unsafe -> fail "unsafe declaration" | Partial -> fail "partial definition");
@@ -157,7 +157,7 @@ let index ~jobs ?(include_extra=fun _ -> false) ?(include_defaults=false) ?(eage
      materialization until dependency traversal reaches a constant. *)
   let groups = Parallel.init ~jobs ~grain:1 count (fun owner ->
     let decoder = Iarray.get decoders owner in
-    let src = decoder.src in
+    let src = Iarray.get sources owner in
     let materialize = full && eager owner in
     let entries = Iarray.map (fun (key,ptr,internal) ->
       let header = at src.path (fun () -> header src ptr) in
@@ -269,7 +269,7 @@ let order find roots =
 
 let snapshot graph =
   Iarray.to_list graph.sources |> List.concat_map (fun src ->
-    match src.names.image with
+    match src.names.ctx with
     | [p] -> [src.path,p.data]
     | [private_;server;main] ->
         [src.path,main.data;src.path ^ ".server",server.data;src.path ^ ".private",private_.data]

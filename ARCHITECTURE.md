@@ -464,7 +464,10 @@ fields keep their object fields and a byte string for `usize` and packed
 scalar fields. Arrays are persistent: the newest version owns the buffer
 and older versions record their differences, so linear use updates in
 place, as Lean does for unshared arrays, and shared use stays correct
-without reference counts. The root counts the differences recorded
+without reference counts. Arrays are shared across domains (references,
+task results, promises) and reading an old version reroots its family,
+so each operation holds the family's lock; region arrays are read
+without it. The root counts the differences recorded
 against its buffer, and once they reach the array's length the next
 update copies instead, as Lean copies a shared array: any version is then
 at most about n steps from its buffer, and copies cost O(1) per update
@@ -501,6 +504,29 @@ such as handles extend `Ir_value.foreign`, an open type, so each module
 adds its own without touching the value type. Heartbeats are
 not counted: a domain's count changes only when set, so heartbeat limits
 never fire.
+
+[Decode](lib/decode.ml) is the one decoder of Lean's `Name`, `Level`,
+`Expr` and `ConstantInfo` into kernel declarations, a functor over a view
+of Lean objects. `Olean_decode` applies it to compacted objects addressed
+by pointer (the `native` loader, `olean_write`); [Ir_kernel](lib/ir_kernel.ml)
+applies it to runtime values, packed or built. (`leanox check` reads
+`.olean` files through the flat store, `olean_store.ml`, a separate
+decoder tuned for that path.)
+
+The kernel bridge ([Ir_kernel](lib/ir_kernel.ml)) answers Lean's
+`addDeclCore`/`addDeclCheck`/`addDeclWithoutChecking`: the declaration's
+`ConstantInfo`s are decoded and checked by LeanOx's kernel
+(`Kernel.verdict`), then added with Lean's own `Kernel.Environment.add`.
+Constants the checker asks for are looked up in Lean's kernel
+environment by the `Name` object they were decoded from, and decoded
+once per process by object; each domain decodes into its own arena, ids
+interleaved. Declarations from Lean's environment are ordered before the
+ones being added (kernel `line`). A safe declaration may not use unsafe
+or partial constants. Primitive dependencies (`Nat.add`, …) must equal
+Lean's `Init`. Not yet: quotients, inductive types, `Kernel.check`,
+heartbeats; unsafe and partial declarations are added unchecked, as
+`leanox check` skips them; kernel errors other than `alreadyDeclared`
+are `Kernel.Exception.other` with LeanOx's message.
 
 Compacted regions (`.olean` parts) are read in place, as Lean maps
 them. `Lean.CompactedRegion.read` ([Ir_region](lib/ir_region.ml)) loads a

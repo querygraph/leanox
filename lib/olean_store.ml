@@ -78,7 +78,7 @@ type decoder = {
 }
 
 let decoder names (src : source) =
-  let parts = Array.of_list src.names.image in
+  let parts = Array.of_list src.names.ctx in
   let d = {
     src; names; parts;
     memo = Array.map (fun p -> Ints.make (String.length p.data / 8 + 1) 0) parts;
@@ -141,7 +141,7 @@ let rec level d p =
   let at = where d p in
   let m = recall d at in
   if m > 0 then m - 1 else begin
-      let o = locate d.src.names.image p in
+      let o = locate d.src.names.ctx p in
       let child i = level d (field o i) in
       let l = match o.tag,o.fields with
         | 0,0 -> 0
@@ -158,7 +158,7 @@ let level_list d ptr =
   let at = where d ptr in
   let m = recall d at in
   if m > 0 then m - 1 else begin
-    let key = list d.src.names.image (level d) ptr in
+    let key = list d.src.names.ctx (level d) ptr in
     let i = match Hashtbl.find_opt d.list_ids key with
       | Some i -> i
       | None ->
@@ -172,7 +172,7 @@ let part_index d (region : part) =
   go 0
 
 let rec expr d p =
-  let img = d.src.names.image in
+  let img = d.src.names.ctx in
   let at = where d p in
   let m = recall d at in
   if m > 0 then m - 1
@@ -258,11 +258,11 @@ let entry d owner (key,ptr,internal) =
   let id = constant d.names key in
   begin
     let v = h.value in
-    let consts ptr = Array.of_list (list s.image (const_at d) ptr) in
-    let cv = ctor s.image (field v 0) 3 in
+    let consts ptr = Array.of_list (list s.ctx (const_at d) ptr) in
+    let cv = ctor s.ctx (field v 0) 3 in
     let own = name s (field cv 0) in
     if own <> key || own = "" then fail "invalid constant key %s for %s" key own;
-    let params = list s.image (name s) (field cv 1) in
+    let params = list s.ctx (name s) (field cv 1) in
     if List.length params <> List.length (List.sort_uniq String.compare params) then
       fail "duplicate universe parameter";
     let params = Array.of_list (List.map (param_of d) params) in
@@ -273,7 +273,7 @@ let entry d owner (key,ptr,internal) =
       | 0 -> S.Axiom,[||]
       | 1 ->
           let value = root (field v 1) in
-          S.Defn { value; rank = hints s.image (field v 2) },consts (field v 3)
+          S.Defn { value; rank = hints s.ctx (field v 2) },consts (field v 3)
       | 2 -> S.Thm (root (field v 1)),consts (field v 2)
       | 3 -> S.Opaque (root (field v 1)),consts (field v 2)
       | 4 ->
@@ -291,11 +291,11 @@ let entry d owner (key,ptr,internal) =
           S.Ctor { parent = const_at d (field v 1); index = nat 2; params = nat 3; fields = nat 4 },[||]
       | 7 ->
           let rule ptr =
-            let o = ctor s.image ptr 3 in
+            let o = ctor s.ctx ptr 3 in
             { S.ctor = const_at d (field o 0); fields = small o 1; rhs = root (field o 2) } in
           let params = nat 2 and motives = nat 4 and minors = nat 5 in
           S.Rec { params; indices = nat 3; motives; minors; prefix = params + motives + minors;
-                  k = bool v 0; rules = Array.of_list (list s.image rule (field v 6));
+                  k = bool v 0; rules = Array.of_list (list s.ctx rule (field v 6));
                   all = consts (field v 1); major = -1 },[||]
       | _ -> fail "invalid constant kind" in
     { id; owner; internal; safety = h.safety; params; ty; kind; all; deps = [||] }

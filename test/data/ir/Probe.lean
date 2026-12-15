@@ -9,6 +9,7 @@ public import Lean.Util.FindExpr
 public import Lean.Util.ReplaceExpr
 public import Lean.MetavarContext
 public import Lean.Environment
+public import Lean.AddDecl
 public import Std.Internal.UV
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
@@ -607,3 +608,32 @@ public def droppedPromises (n : Nat) : IO String := do
     let t := p.result?
     return (← IO.wait t).isNone
   return s!"{lost.get} {kept.get} {inner.get.toOption}"
+
+/-- The kernel: declarations accepted and refused, by Lean's kernel and
+by LeanOx's through the bridge. Only acceptance is compared; LeanOx
+reports other errors as plain messages. -/
+public def kernelAdds (n : Nat) : IO String := do
+  let env ← Lean.mkEmptyEnvironment
+  let a : Lean.Expr := .const `A []
+  let decls : List Lean.Declaration := [
+    .axiomDecl { name := `A, levelParams := [], type := .sort 1, isUnsafe := false },
+    .axiomDecl { name := `a, levelParams := [], type := a, isUnsafe := false },
+    .defnDecl { name := `f, levelParams := [], type := .forallE `x a a .default,
+                value := .lam `x a (.bvar 0) .default, hints := .abbrev, safety := .safe, all := [`f] },
+    .defnDecl { name := `g, levelParams := [], type := a,
+                value := .sort 0, hints := .abbrev, safety := .safe, all := [`g] },
+    .thmDecl { name := `t, levelParams := [], type := .sort 0, value := .sort 0, all := [`t] },
+    .axiomDecl { name := `A, levelParams := [], type := .sort 1, isUnsafe := false },
+    .axiomDecl { name := `u, levelParams := [], type := a, isUnsafe := true },
+    .defnDecl { name := `h, levelParams := [], type := a, value := .const `u [],
+                hints := .abbrev, safety := .safe, all := [`h] },
+    .defnDecl { name := .mkSimple s!"k{n}", levelParams := [`v], type := .sort (.succ (.param `v)),
+                value := .sort (.param `v), hints := .regular 1, safety := .safe, all := [.mkSimple s!"k{n}"] }]
+  let mut k := env.toKernelEnv
+  let mut out := #[]
+  for d in decls do
+    match k.addDecl {} d with
+    | .ok k' => k := k'; out := out.push "ok"
+    | .error (.alreadyDeclared _ _) => out := out.push "already"
+    | .error _ => out := out.push "refused"
+  return s!"{out} {(k.find? (.mkSimple s!"k{n}")).isSome}"

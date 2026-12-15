@@ -580,6 +580,31 @@ let resolve_named name : (context -> value list -> value option) option =
    operations outside the families. Values are immutable once built and
    the collector owns them, so no object is exclusive, and sharing common
    subterms (ShareCommon) may leave values as they are. *)
+(* The module whose initialization function a symbol names
+   (Lean.mkModuleInitializationFunctionName): an optional phase prefix,
+   "initialize_", then the mangled module name, after the mangled
+   package if any. Lean's own demangler reads it; a package shows as
+   leading components, dropped until a module of the program matches. *)
+let module_of_symbol (ctx:context) sym =
+  let strip prefix s =
+    if String.starts_with ~prefix s
+    then Some (String.sub s (String.length prefix) (String.length s - String.length prefix))
+    else None in
+  let sym = match strip "meta_" sym with
+    | Some s -> s | None -> Option.value (strip "runtime_" sym) ~default:sym in
+  match strip "initialize_" sym with
+  | None -> []
+  | Some stem ->
+      match ctx.call "Lean.Name.demangle?" [Str stem] with
+      | Int _ -> []
+      | some ->
+          let rec parts acc n = if Ir_value.is_ctor n then
+              let c = match field_of n 1 with Str s -> s | Int z -> Z.to_string z | _ -> "?" in
+              parts (c :: acc) (field_of n 0) else acc in
+          let rec suffixes = function
+            | [] -> [] | _ :: rest as l -> String.concat "." l :: suffixes rest in
+          suffixes (parts [] (field_of some 0))
+
 let resolve_object name : (context -> value list -> value option) option =
   let ok = Option.some in
   let slice what = function
@@ -590,6 +615,11 @@ let resolve_object name : (context -> value list -> value option) option =
     | v -> fail "%s: expected a slice, found a %s" what (kind v) in
   let boundary s i = i = String.length s || (i < String.length s && Char.code s.[i] land 0xc0 <> 0x80) in
   match name with
+  | "_private.Lean.Compiler.InitAttr.0.Lean.runModInitCore" -> Some (fun ctx -> function
+      | [Str sym] ->
+          Some (Ir_os.result (fun () ->
+            of_bool (List.exists ctx.initialize (module_of_symbol ctx sym))))
+      | _ -> None)
   | "Nat.powMod" -> Some (fun _ -> function
       | [Int b;Int e;Int m] -> ok (Int (if Z.sign m = 0 then Z.pow b (Z.to_int e) else Z.powm b e m))
       | _ -> None)
@@ -643,7 +673,7 @@ let resolve_object name : (context -> value list -> value option) option =
    array families share one implementation across their widths. *)
 let resolve name =
   let named name =
-    List.find_map (fun resolve -> resolve name) [resolve_named;resolve_object;Ir_expr.resolve;Ir_mvars.resolve;Ir_os.resolve;Ir_task.resolve;Ir_async.resolve;Ir_region.resolve] in
+    List.find_map (fun resolve -> resolve name) [resolve_named;resolve_object;Ir_expr.resolve;Ir_mvars.resolve;Ir_os.resolve;Ir_task.resolve;Ir_async.resolve;Ir_region.resolve;Ir_kernel.resolve] in
   match String.index_opt name '.' with
   | None -> named name
   | Some i ->

@@ -6,7 +6,7 @@ type signature = int * int list
 type t = signature Env.Names.t
 
 let read (src:Olean_decode.source) =
-  let img = src.names.image in
+  let img = src.names.ctx in
   let name = Olean_decode.name src.names in
   let boxed = function 13 | 15 | 17 | 25 -> true | _ -> false in
   let entries = ref [] in
