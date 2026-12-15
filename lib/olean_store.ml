@@ -114,7 +114,8 @@ module type TARGET = sig
      decoding the proof later gives the proof that term, as decoding the
      proof with the module would have. *)
   val shared : t -> int -> int
-  val add : t -> int -> int -> int -> int -> int -> int   (* head, operands, support: a new term *)
+  (* A new term, for the Expr object [where]: head, operands, support. *)
+  val add : t -> int -> int -> int -> int -> int -> int -> int
   val word : t -> int -> int -> int       (* word k of a term added *)
   val level_node : t -> int -> int -> int -> int
   val list_id : t -> int list -> int
@@ -188,7 +189,7 @@ module Decoder (T : TARGET) = struct
         u8 data (pos+i) in
       let head i = T.word t i 0 and support i = T.word t i 4 in
       let loose i = head i lsr S.range_shift and poly i = head i land 16 in
-      let add k a b c range flag mask = T.add t (k lor flag lor (range lsl S.range_shift)) a b c mask in
+      let add k a b c range flag mask = T.add t at (k lor flag lor (range lsl S.range_shift)) a b c mask in
       let r = match tag,fields with
         | 0,1 ->
             let i = small 0 in
@@ -289,7 +290,7 @@ module Into_segment = struct
   let[@inline] recall d at = Ints.get d.memo (slot d.o at)
   let[@inline] remember d at v = Ints.set d.memo (slot d.o at) v
   let shared _ _ = -1
-  let add d h a b c mask = let i = d.seg_nodes.len / S.width in S.push5 d.seg_nodes h a b c mask; i
+  let add d _ h a b c mask = let i = d.seg_nodes.len / S.width in S.push5 d.seg_nodes h a b c mask; i
   let[@inline] word d i k = d.seg_nodes.data.S.%(S.width*i+k)
   let level_node d k a b =
     match Hashtbl.find_opt d.level_ids (k,a,b) with
@@ -397,7 +398,7 @@ module Walk = Decoder (struct
     end
   (* A new term's set from its operands': sets, but a constant for
      [const] and the first of [proj], a variable's index for [bound]. *)
-  let add w h a b c _ =
+  let add w _ h a b c _ =
     w.count <- w.count + 1;
     let k = h land 15 in
     if k = S.const then single w a
@@ -427,9 +428,12 @@ end)
    proofs mention and the terms they share with the module ([known],
    each a word above bit 32 and the value + 1, in order), which start
    each page of the arena's memo; and the universe names. [late] gives a
-   new term's [latest] from its kind and operands, as for the store's. *)
+   new term's [latest] from its kind and operands, as for the store's.
+   A [trace], when there is one, gets for each new term the word of the
+   object it was decoded from and its id (see Store_cache). *)
 type into = { store : S.t; arena : S.arena; o : objects; pages : Ints.t array; known : int array;
-              params : (string,int) Hashtbl.t; late : int -> int -> int -> int -> int }
+              params : (string,int) Hashtbl.t; late : int -> int -> int -> int -> int;
+              trace : S.buffer option }
 
 (* The arena's page of a module's memo, made if need be. *)
 let page t w =
@@ -456,12 +460,14 @@ module Proof = Decoder (struct
   let[@inline] recall t at = let w = slot t.o at in Ints.get (page t w) (w land (1 lsl S.page_bits - 1))
   let[@inline] remember t at v = let w = slot t.o at in Ints.set (page t w) (w land (1 lsl S.page_bits - 1)) v
   let shared _ _ = -1
-  let add t h a b c mask =
+  let add t at h a b c mask =
     let i = S.alloc t.store t.arena in
     let nodes = t.store.nodes and p = S.width * i in
     Ints.set nodes p h; Ints.set nodes (p+1) a; Ints.set nodes (p+2) b; Ints.set nodes (p+3) c;
     Ints.set nodes (p+4) mask;
-    Ints.set t.store.latest i (t.late (h land 15) a b c); i
+    Ints.set t.store.latest i (t.late (h land 15) a b c);
+    (match t.trace with Some b -> S.push b (slot t.o at); S.push b i | None -> ());
+    i
   let[@inline] word t i k = Ints.get t.store.nodes (S.width*i+k)
   let level_node t k a b = S.arena_level t.store t.arena k a b
   let list_id t key = S.arena_list t.store t.arena key
@@ -657,12 +663,28 @@ let same (nodes : Ints.t) levels lists nats strs x y =
     end in
   term x y
 
-let load ~jobs ?(includes=[]) path =
-  let t0 = Unix.gettimeofday () in
-  let phase = if Sys.getenv_opt "LEANOX_STATS" = None then fun _ -> () else
-    let last = ref t0 in fun what -> let now = Unix.gettimeofday () in Printf.eprintf "  %-10s %.3fs\n" what (now -. !last); last := now in
-  let path = Unix.realpath path in
-  let graph = Olean.closure ~jobs ~dirs:(Olean.search_path path includes) [path] in
+(* What a store cache needs of a load besides the store (Store_cache):
+   by module, how many object words it has (proof blocks name objects by
+   word); a proof decoded into a fresh arena with its trace (see [into]);
+   and a way to give back the files and the term arrays at once, when the
+   store is replaced by the one the cache maps. *)
+type extra = {
+  words : int array;
+  traced : S.buffer -> S.arena -> S.proof -> int;
+  release : unit -> unit;
+}
+
+let phases () =
+  if Sys.getenv_opt "LEANOX_STATS" = None then fun _ -> () else
+  let last = ref (Unix.gettimeofday ()) in
+  fun what -> let now = Unix.gettimeofday () in Printf.eprintf "  %-10s %.3fs\n" what (now -. !last); last := now
+
+(* [path] is canonical and [dirs] its search path; [opened] is told the
+   closure as soon as every file is open. *)
+let load ~jobs ~dirs ?(opened=ignore) path =
+  let phase = phases () in
+  let graph = Olean.closure ~jobs ~dirs [path] in
+  opened graph;
   let sources = graph.sources in
   phase "open";
   let count = Iarray.length sources in
@@ -934,13 +956,14 @@ let load ~jobs ?(includes=[]) path =
     let k = Array.append (Array.map (fun x -> x + 1) s.consts_met)
         (Array.map (fun x -> (x land lnot 0xFFFFFFFF) lor (base + (x land 0xFFFFFFFF) + 1)) s.terms_met) in
     Array.sort Int.compare k; k) in
-  let decode store arena (pr : S.proof) =
+  let decode ?trace store arena (pr : S.proof) =
     let o = images.(pr.source) in
     let pages = S.pages arena pr.source (words o lsr S.page_bits + 1) in
     let a = readers.(pr.source) in
     enter a;
     Fun.protect ~finally:(fun () -> Atomic.decr a) (fun () ->
-      Proof.expr o { store; arena; o; pages; known = Iarray.get known pr.source; params = names.params; late } pr.root) in
+      Proof.expr o { store; arena; o; pages; known = Iarray.get known pr.source; params = names.params; late;
+                     trace } pr.root) in
   let checked (pr : S.proof) =
     (* Other domains may still decode this module's proofs (unfolding
        one of its theorems): its pages are given back with them shut out. *)
@@ -953,6 +976,13 @@ let load ~jobs ?(includes=[]) path =
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
   let cases = S.cases_of nodes decls in
   let terms = node_base.(count) in
-  { S.nodes; terms; latest; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
-    order = Dynarray.to_array order; ids; ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases;
-    known = S.known constant; proofs; chunks = S.chunks terms; decode; checked }
+  let store =
+    { S.nodes; terms; latest; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
+      order = Dynarray.to_array order; ids; ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases;
+      known = S.known constant; proofs; chunks = S.chunks terms; decode = (fun s a p -> decode s a p); checked } in
+  store,
+  { words = Array.map words images;
+    traced = (fun trace arena pr -> decode ~trace store arena pr);
+    release = (fun () ->
+      Array.iter (fun o -> release o.img) images;
+      Ints.unreserve nodes; Ints.unreserve latest) }

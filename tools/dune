@@ -53,3 +53,8 @@
  (name ir_aot)
  (modules ir_aot)
  (libraries leanox leanox_core))
+
+(executable
+ (name cache_compare)
+ (modules cache_compare)
+ (libraries leanox unix))

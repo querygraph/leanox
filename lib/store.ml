@@ -51,9 +51,11 @@ type buffer = { mutable data : Ints.t; mutable len : int }
 (* A theorem's proof. Proofs are most of an environment and each is
    read about once, by the check of its theorem, so a loader may leave
    them in their files: [source] is then the module the proof is read
-   from and [root] its object there, decoded on demand into the arena of
-   the worker that needs it. With [source] negative, [root] is a term of
-   the store. [size] is about how many terms the proof takes. *)
+   from and [root] its object there (for a store mapped from its cache,
+   Store_cache, the proof's own index, naming its block), decoded or
+   relocated on demand into the arena of the worker that needs it. With
+   [source] negative, [root] is a term of the store. [size] is about how
+   many terms the proof takes. *)
 type proof = { source : int; root : int; size : int }
 
 (* The term ids above a store's terms, handed out in chunks. A worker
@@ -83,7 +85,8 @@ type t = {
   known : known;
   proofs : proof array;
   chunks : chunks;
-  (* Decode a proof left in its file into an arena; and note that its
+  (* Decode a proof left in its file (or relocate its cached block)
+     into an arena; and note that its
      theorem's check has decoded it, so that the file's pages may go
      once every proof there has been. *)
   decode : t -> arena -> proof -> int;

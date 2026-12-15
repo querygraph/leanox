@@ -51,3 +51,30 @@ test "$("$checker" eval --no-axioms "$lib/Init/Data/Nat/Gcd.olean" Nat.gcd 504 1
 # A private dependency cannot be silently replaced by the public view.
 mv "$tmp/Imported.olean.private" "$tmp/missing"
 if "$checker" check -I "$lib" "$tmp/Imported.olean" twice; then exit 1; fi
+
+# The store cache: written by the first whole check, mapped by the next,
+# built again when a source changes or the cache is damaged, and the
+# same declarations every way.
+cat > "$tmp/src/Cached.lean" <<'EOF2'
+prelude
+import Init.Prelude
+theorem cached_refl (n : Nat) : Eq n n := Eq.refl n
+theorem cached_succ : Eq (Nat.succ 1) 2 := Eq.refl 2
+EOF2
+lean -R "$tmp/src" -o "$tmp/Cached.olean" "$tmp/src/Cached.lean"
+cached() { LEANOX_CACHE="$tmp/cache" LEANOX_STATS=1 "$checker" check -I "$lib" "$tmp/Cached.olean" 2>&1; }
+expect() { out=$(cached); echo "$out" | grep -q "$1" || { echo "$out"; exit 1; }
+  echo "$out" | grep "declarations, 0 errors" >> "$tmp/counts"; }
+expect "store cache: No such file"
+expect "store cache $tmp/cache/"
+touch "$tmp/Cached.olean"
+expect "store cache: a source changed"
+expect "store cache $tmp/cache/"
+store=$(ls "$tmp"/cache/Cached-*.store)
+python3 -c 'import sys; f = open(sys.argv[1], "r+b"); f.seek(70000); b = f.read(1); f.seek(70000); f.write(bytes([b[0] ^ 1]))' "$store"
+expect "store cache: corrupt"
+head -c 1000 "$store" > "$tmp/short" && mv "$tmp/short" "$store"
+expect "store cache: truncated"
+LEANOX_CACHE=off "$checker" check -I "$lib" "$tmp/Cached.olean" 2>&1 | grep "declarations, 0 errors" >> "$tmp/counts"
+test "$(sort -u "$tmp/counts" | wc -l)" -eq 1
+test "$(wc -l < "$tmp/counts")" -eq 7

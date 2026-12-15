@@ -165,7 +165,7 @@ let main () =
       let load_jobs = match Option.bind (Sys.getenv_opt "LEANOX_LOAD_JOBS") int_of_string_opt with
         | Some n when n > 0 -> n
         | _ -> max jobs (Domain.recommended_domain_count ()) in
-      let store = Olean_store.load ~jobs:load_jobs ~includes file in
+      let store = Store_cache.load ~jobs:load_jobs ~includes file in
       let loaded = Unix.gettimeofday () in
       if Sys.getenv_opt "LEANOX_STATS" <> None then begin
         let g = Gc.quick_stat () in
