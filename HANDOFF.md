@@ -14,6 +14,9 @@ addresses). All tests pass; Init and Lean 0 errors.
   object once per declaration reaching it).
 - Next (the user asked to win the speed back): decode faster; walk each
   shared object once at load; shrink per-worker state (~25 MB each).
+- Measured after the merge: the extra kernel time is decoding itself
+  (12.7% of samples), not page faults (keeping pages resident: same
+  time, 810 MB). Ideas in FASTER.md's last section.
 - Kernel fragility found by the agent: Lean.Grind.CommRing.Mon.mul_k_eq_mul
   did not finish when proof terms did not share ids with the module's
   terms (same structure): the kernel's heuristics depend on sharing and

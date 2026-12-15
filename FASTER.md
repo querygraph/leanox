@@ -508,3 +508,19 @@ Next for memory: the per-worker state at 8 domains (vals, spines,
 tables, about 25 MB each); and the pages of a module read again for a
 proof, given back only when its last theorem is checked. For time: the
 walk (constants per declaration without walking shared objects again).
+
+**Where lazy proofs' time goes** (Init, one worker, after the merge):
+decoding proofs is 12.7% of the kernel's samples (`Olean_store.expr` 243,
+`where` 64, `page` 34 of 3,167). Keeping every module's pages resident
+instead of giving them back after the load walk changes nothing (kernel
+4.45/4.79 s against 4.47/5.06 s) while peak RSS rises 490 -> 810 MB: the
+cost is the decoding, not page faults. The load is no faster because
+walking a proof for its constants costs about what decoding it did:
+both chase the same objects, once per declaration that reaches them.
+To win the speed back: (1) the load needs only the constants a proof
+mentions from its own module (imports come earlier by module order), so
+a per-module pass that visits each object once and records, per object,
+whether anything below it mentions a constant of the module, could skip
+most of the walk; (2) `where` (finding an address's part, a linear
+search over the parts) on every object: a module has three parts, so
+checking the likeliest first, or one range table, would cut most of it.
