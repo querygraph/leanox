@@ -1753,6 +1753,9 @@ Against the domain-local build alone, another seven pairs on one
 domain gave 1.619 / 1.645 → 1.583 / 1.619 s on the binder test.
 Median instructions fell from 27.86 to 27.31 B and peak RSS from
 812 to 809 MB.
+Seven more pairs against 1c1f749 with the new export reader linked
+gave 6.24 / 6.58 → 6.25 / 6.51 s on the frontend. Instructions were
+94.87 → 95.05 B. There is no clear frontend speedup.
 
 ## Overlap decoding and resolution of exports, 2026-12-15
 
@@ -1798,3 +1801,40 @@ internal timers, including the load time, run
 ```sh
 tools/ab.sh _ref/arena/_build/tests/init.ndjson 5 "$before" "$after" 8
 ```
+
+## Rust review through slean f639ef078, 2026-12-15
+
+Twelve more commits since 5143adf36. Gruszka remained at 3e395ad.
+The timings in the preceding tables retain their original revisions.
+
+- 61440f731 and 0fd564164 extend the query cases to missing locals
+  and metadata from loaded constants. The existing syntax table gives
+  back the metadata from `Nat.add` in both a successful query and an
+  application error. The new slean cases passed without a query change.
+- 61440f731 also handles a pending cancellation. A direct comparison
+  with Lean 4.36.0 established the error order. A duplicate name or an
+  open signature wins over interruption. A missing constant in a closed
+  type loses to interruption. The block checks in 44dc9e115 prompted
+  a further test of quotient initialization in an empty environment.
+- a910b4625 avoids repeated hashing and discarded copies in
+  `ShareCommon.shareCommon'`. The LeanOx runtime currently returns
+  the original immutable object. There is no corresponding hash or
+  copy to remove. Measure how much duplicate structure survives before
+  adding an interning pass.
+- 7a1c43204 skips two expression walks in the unused section variable
+  linter. That code runs from Lean's own IR here. A native override
+  would duplicate the linter. The other changes concern compatibility,
+  image restoration, Lake, profiling and release builds.
+
+Rebuilt slean-kcheck at f639ef078. It accepted the same 204,450
+declarations in the installed Lean closure and 58,547 in the Init
+export. The updated query fixture and the new section variable linter
+fixture both produced the same output on LeanOx and Lean 4.36.0.
+
+The pending-token check runs after the initial structural checks.
+On `kernelBinders` without a token, seven pairs against 77b7e6f
+at eight domains gave .400 / .408 → .406 / .410 s, 35.26 → 35.12 B
+instructions and 942 → 942 MB. Five pairs at one domain gave
+1.630 / 1.635 → 1.645 / 1.657 s, 27.31 → 27.32 B instructions
+and 809 → 809 MB. The time changes are small and in the slower
+direction. These comparisons do not establish zero overhead.

@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Preserve error order on pending cancellation
+
+Reviewed slean 5143adf36 → f639ef078. Gruszka stayed at 3e395ad.
+Rebuilt slean-kcheck and verified the Lean closure and Init export.
+The expanded query fixture already passed, including metadata from
+Nat.add. A separate comparison found that cancelled declarations
+could still extend the environment and that missing Eq during quotient
+initialization returned a generic error.
+
+The two environment APIs now share the checked and unchecked call
+adapters. A set token interrupts checking after structural validation.
+The 13 new results bring the focused comparison to 112 matching lines
+on one and eight domains. This handles pending requests at the start
+of validation. Polling during inference and heartbeat accounting remain
+open.
+
+The release test and oracle suites and all ten slean kernel fixtures
+passed on this build. Both Std lemma roots checked again at eight
+domains with the cache off. The source build used the earlier runtime
+and the installed Init as recorded below.
+
 ## 2026-12-15 · Parse exports while resolving the preceding batch
 
 Adapted slean's chunked reader to the existing domain pool. A block

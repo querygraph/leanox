@@ -19,6 +19,7 @@ let invalid_proj env lctx e = reject 10 [|env;lctx;e|]
 let thm_type_is_not_prop env name ty = reject 11 [|env;name;ty|]
 let other msg = obj 12 [|of_string msg|]
 let fail msg = raise (Rejected (other msg))
+let interrupted () = raise (Rejected (of_int 16))
 
 let except f =
   try obj 1 [|f ()|] with

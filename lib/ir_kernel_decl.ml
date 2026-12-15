@@ -5,6 +5,19 @@
 open Ir_value
 open Ir_kernel_env
 
+(* Init.System.CancelToken sets its Boolean reference after resolving
+   the promise. Read that same flag at the start of kernel checking.
+   Name and header errors precede interruption. *)
+type checking = Unchecked | Checked | Cancellable of value
+
+let checked token =
+  if is_num token then Checked
+  else Cancellable (field_of (field_of token 0) 1)
+
+let check_interrupt = function
+  | Cancellable flag when to_bool (ref_get flag) -> Error.interrupted ()
+  | _ -> ()
+
 let insert (ctx:context) env ci =
   ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [env;ci]
 
@@ -36,11 +49,12 @@ let diagnose ctx env safety params term error =
    with Failure _ -> ());
   raise error
 
-let check_signature ctx env safety before h cv #(name,params) =
+let check_signature ctx env check safety before h cv #(name,params) =
   let n = D.ident cv and ty = D.type_expr cv in
   fresh ctx env n;
   D.check_params params;
   closed env n ty;
+  check_interrupt check;
   let d = Env.signature ~name ~params ~line:1 (D.expr (here ()) ty) in
   let checker = Type_checker.checker ~fuel:max_int before d in
   (try Kernel.check_signature ~theorem:(h.D.tag = 2) checker with
@@ -67,7 +81,7 @@ let check_body ctx env safety required decl h checker kind =
 
 let invalid reason = fail "invalid mutual definition, %s" reason
 
-let recursive ctx env required decl infos safety =
+let recursive ctx env check required decl infos safety =
   let before = env_of ctx env safety in
   let seen = Hashtbl.create 8 in
   let check_header acc ci =
@@ -82,7 +96,7 @@ let recursive ctx env required decl infos safety =
     if Hashtbl.mem seen name then
       fail "invalid mutual definition, duplicate declaration name '%s'" name;
     Hashtbl.add seen name ();
-    let checker = check_signature ctx env safety before h cv #(name,params) in
+    let checker = check_signature ctx env check safety before h cv #(name,params) in
     (h,checker.decl)::acc in
   let headers = List.rev (List.fold_left check_header [] infos) in
   let extended = List.fold_left (insert ctx) env infos in
@@ -107,18 +121,18 @@ let add ctx env ~check ~required decl infos =
   | [] -> fail "invalid empty mutual definition"
   | ci::_ ->
       let h = D.header () ci in
-      match tag decl,h.safety with
-      | 5,D.Safe -> invalid "declaration is not tagged as unsafe/partial"
-      | _ when not check ->
+      match tag decl,h.safety,check with
+      | 5,D.Safe,_ -> invalid "declaration is not tagged as unsafe/partial"
+      | _,_,Unchecked ->
           check_names ctx env infos;
           List.fold_left (insert ctx) env infos
-      | 5,_ | 1,D.Unsafe -> recursive ctx env (required ()) decl infos h.safety
+      | 5,_,_ | 1,D.Unsafe,_ -> recursive ctx env check (required ()) decl infos h.safety
       | _ ->
           (* A standalone partial definition and an opaque check as safe. *)
           let safety = if h.tag = 0 then h.safety else D.Safe in
           let cv = D.constant_val () h in
           let before = env_of ctx env safety in
-          let checker = check_signature ctx env safety before h cv (D.identity (here ()) cv) in
+          let checker = check_signature ctx env check safety before h cv (D.identity (here ()) cv) in
           if h.tag <> 0 then closed env (D.ident cv) (D.value_expr h);
           check_body ctx env safety (required ()) decl h checker (D.kind (here ()) h checker.decl.name);
           insert ctx env ci

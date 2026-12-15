@@ -90,6 +90,8 @@ with its mapped store. On the same Init export, slean took .739 s on
 NDJSON and Gruszka 3e395ad took .538 s on packed Susz, excluding
 packing. Overlapping parsing and ordered resolution cut LeanOx's
 NDJSON time from 6.62 to 5.55 s, with 3.37 s still in the loader.
+The subsequent review through slean f639ef078 verified pending
+cancellation, missing locals and metadata on loaded constants.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial
@@ -229,9 +231,11 @@ outputs with stock Lean.
    See FASTER.md for the memory cost and the frontend control.
    Unsafe inductives now retain field, result and recursor checks.
    Errors inside applications, projections, lets and binders carry
-   Lean's local context. The focused probe matched all 99 output lines
-   on one and eight domains. Remaining work includes heartbeat limits,
-   cancellation and more precise errors in inductive declarations.
+   Lean's local context. The bridge respects pending cancellation
+   after structural checks. The focused probe matched all 112 output
+   lines on one and eight domains. Remaining work includes heartbeat
+   limits, cancellation during inference and more precise errors in
+   inductive declarations.
    LeanOx still rejects replacement of an existing constant via
    `addDeclWithoutChecking`, which the pinned kernel permits.
 2. ~~Lean's `importModules` on the runtime.~~ Done.
@@ -258,7 +262,7 @@ outputs with stock Lean.
    both sets' `Lemmas` on the installed `Init`. All 47 matched in
    1,052 s. The stock Lean proof client agreed on both builds and the
    independent checker accepted both roots. `make slean-kernel` matched
-   all ten slean 5143adf36 fixtures, including four rejected files.
+   all ten slean f639ef078 fixtures, including four rejected files.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

@@ -67,8 +67,9 @@ let quotient (ctx:context) kenv =
   let c = ctx.call in
   let name s = List.fold_left (fun n s -> c "Lean.Name.mkStr" [n;of_string s])
       (c "Lean.Name.mkSimple" [of_string (List.hd s)]) (List.tl s) in
-  if is_num (c "Lean.Kernel.Environment.find?" [kenv;name ["Eq"]]) then
-    Error.fail "failed to initialize quot module, environment does not have 'Eq' type";
+  let eq = name ["Eq"] in
+  if is_num (c "Lean.Kernel.Environment.find?" [kenv;eq]) then
+    Error.unknown_constant kenv eq;
   let bv i = c "Lean.mkBVar" [Ir_inductive.nat i] in
   let pi ?(implicit=false) n ty body =
     c "Lean.mkForallEx" [name [n];ty;body;of_int (if implicit then 1 else 0)] in
@@ -133,6 +134,7 @@ let add (ctx:context) kenv decl ~check =
         (* Lean always constructs and validates the inductive and
            quotient packages, even for addDeclWithoutChecking. *)
         Ir_kernel_decl.check_names ctx kenv infos;
+        Ir_kernel_decl.check_interrupt check;
         check_block ctx kenv decl infos;
         let kenv = List.fold_left (Ir_kernel_decl.insert ctx) kenv infos in
         if kind = 4 then ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.markQuotInit" [kenv]
@@ -148,13 +150,15 @@ let elab_add (ctx:context) env decl ~check =
   else r
 
 let resolve name : (context -> value list -> value option) option =
+  let checked add = Some (fun ctx -> function
+    | [env;_;_;decl;token] -> Some (add ctx env decl ~check:(Ir_kernel_decl.checked token))
+    | _ -> None) in
+  let unchecked add = Some (fun ctx -> function
+    | [env;decl] -> Some (add ctx env decl ~check:Ir_kernel_decl.Unchecked)
+    | _ -> None) in
   match name with
-  | "_private.Lean.Environment.0.Lean.Environment.addDeclCheck" -> Some (fun ctx -> function
-      | [env;_;_;decl;_] -> Some (elab_add ctx env decl ~check:true) | _ -> None)
-  | "_private.Lean.Environment.0.Lean.Environment.addDeclWithoutChecking" -> Some (fun ctx -> function
-      | [env;decl] -> Some (elab_add ctx env decl ~check:false) | _ -> None)
-  | "Lean.Kernel.Environment.addDeclCore" -> Some (fun ctx -> function
-      | [kenv;_;_;decl;_] -> Some (add ctx kenv decl ~check:true) | _ -> None)
-  | "Lean.Kernel.Environment.addDeclWithoutChecking" -> Some (fun ctx -> function
-      | [kenv;decl] -> Some (add ctx kenv decl ~check:false) | _ -> None)
+  | "_private.Lean.Environment.0.Lean.Environment.addDeclCheck" -> checked elab_add
+  | "_private.Lean.Environment.0.Lean.Environment.addDeclWithoutChecking" -> unchecked elab_add
+  | "Lean.Kernel.Environment.addDeclCore" -> checked add
+  | "Lean.Kernel.Environment.addDeclWithoutChecking" -> unchecked add
   | _ -> Ir_kernel_query.resolve name

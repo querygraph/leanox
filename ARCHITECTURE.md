@@ -777,8 +777,15 @@ parameters. [Ir_kernel_diagnostic](lib/ir_kernel_diagnostic.ml) follows
 the failing subterm through binders, reconstructing Lean's local context
 with the original names, types, binder annotations and let values.
 Replay can refine a rejection and can never accept the declaration.
-Some failures still return `Kernel.Exception.other`. Heartbeat accounting
-remains open. [Probe.Declarations](test/data/ir/Probe/Declarations.lean)
+Some failures still return `Kernel.Exception.other`.
+
+Both environment APIs distinguish unchecked addition, ordinary checking
+and checking with an `IO.CancelToken`. For an ordinary declaration the
+bridge tests the token after name, universe parameter and closedness
+checks, before type inference. A pending interruption cannot replace a
+more specific header error. An unchecked addition has no token.
+Heartbeat accounting and interruption during inference remain open.
+[Probe.Declarations](test/data/ir/Probe/Declarations.lean)
 compares exceptions and environment visibility with the pinned kernel.
 
 [Ir_kernel_query](lib/ir_kernel_query.ml) implements `Kernel.check`,

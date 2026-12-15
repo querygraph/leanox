@@ -24,11 +24,40 @@ private def describe (e : Kernel.Exception) : String :=
   | .appTypeMismatch _ l e f a =>
     s!"app{context l} {e.dbgToString} {f.dbgToString} {a.dbgToString}"
   | .thmTypeIsNotProp _ n e => s!"theorem {n} {e.dbgToString}"
+  | .interrupted => "interrupted"
   | .other msg => s!"other {msg}"
   | _ => "unexpected"
 
 private def definition (name : Name) (safety : DefinitionSafety) (body : Expr) : DefinitionVal :=
   { name, safety, type := .sort 1, value := body, hints := .abbrev, levelParams := [] }
+
+/-- An already set token interrupts type checking. Structural errors
+can precede it, and the explicit unchecked API ignores the token. -/
+public def kernelCancellation (n : Nat) : IO String := do
+  let env ← mkEmptyEnvironment
+  let k := env.toKernelEnv
+  let token ← IO.CancelToken.new
+  let a : AxiomVal := { name := `A, levelParams := [], type := .sort 0, isUnsafe := false }
+  let d := Declaration.axiomDecl a
+  let b := definition `B .safe (.sort 0)
+  let x := Expr.fvar ⟨.num `x n⟩
+  let f := Name.num `Family n
+  let .ok k' := k.addDeclCore 0 0 d (some token) | return "fresh token failed"
+  token.set
+  let result := fun {α : Type} (r : Except Kernel.Exception α) =>
+    match r with
+    | .ok _ => "ok"
+    | .error e => describe e
+  let mut out := #[]
+  for q in [d, .axiomDecl {a with type := .const `absent []}, .axiomDecl {a with type := x},
+            .axiomDecl {a with levelParams := [`u,`u]}, .defnDecl b, .defnDecl {b with value := x},
+            .mutualDefnDecl [{b with safety := .unsafe}], .mutualDefnDecl [], .quotDecl,
+            .inductDecl [] 0 [{name := f, type := .sort 1, ctors := []}] false] do
+    out := out.push (result (k.addDeclCore 0 0 q (some token)))
+  out := out.push (result (env.addDeclCore 0 0 d (some token)))
+  out := out.push (result (k'.addDeclCore 0 0 d (some token)))
+  out := out.push (result (env.addDeclCore 0 0 d (some token) false))
+  return String.intercalate "\n" out.toList
 
 /-- Ask the pinned kernel which errors an environment extension returns.
 A failed block must not leak its declarations into later checks. -/
