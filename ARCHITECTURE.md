@@ -474,9 +474,17 @@ resident memory fell from 3 GB to 1.8 GB.
 storage and every value is treated as shared, so `isShared` is true and
 `reset` never yields a reusable cell. A boxed scalar, a big number, a
 constructor without fields, a machine word and an erased argument are one
-integer representation, as in Lean's tagged pointers. Constructors with
-fields keep their object fields and a byte string for `usize` and packed
-scalar fields. Arrays are persistent ([Varray](lib/varray.ml), one
+integer representation, as in Lean's tagged pointers. A value is a
+[Lean_obj](lib/lean_obj.ml), the layout compiled code uses: a number is a
+Zarith `Z.t` (an immediate, or a custom block when big), a `String` an
+OxCaml string, a constructor with fields a mixed block tagged with its
+constructor index (object fields, then the scalar area as raw words, Lean's
+small scalars packed in them by byte offset, then one raw identity word).
+Everything else is a host value, one constructor each of the extensible
+`Lean_obj.host`: arrays, byte arrays, closures, references, thunks, handles,
+packed region objects, and floats (an OxCaml boxed float in a `value array`
+would make it a flat float array). `Ir_value.value` is abstract with the
+kind `value non_float`, so arrays of values are pointer arrays. Arrays are persistent ([Varray](lib/varray.ml), one
 polymorphic module that compiled code shares): the newest version owns the buffer
 and older versions record their differences, so linear use updates in
 place, as Lean does for unshared arrays, and shared use stays correct
@@ -679,8 +687,9 @@ children come back physically unchanged, so sharing survives.
 
 Pointer identity. Lean's `ptrEq`, `PtrSet` and its expression caches
 compare `ptrAddrUnsafe` results, so equal addresses must mean the same
-object. OCaml's collector moves objects, so constructor objects,
-closures, arrays and references carry an atomic identity word, zero until
+object. OCaml's collector moves objects, so constructor objects (their
+last raw word, claimed by a C compare-and-set), closures, arrays and
+references carry an atomic identity word, zero until
 first asked and then claimed by compare-and-set (`Ir_value.address`).
 Strings and other leaves get addresses from a weak table keyed by
 content; an address there may change once the copy it was given for is

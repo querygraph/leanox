@@ -8,39 +8,40 @@
    that needs one adds its own case. *)
 type foreign = ..
 
-type value =
-  | Int of Z.t
-  | Float of float
-  | Str of string
-  | Array of varray
-  | Bytes of string
-  | Obj of obj
-  | Closure of closure
-  | Cell of reference
-  | Thunk of value Lazy.t
-  | Foreign of foreign
-  (* An object of a compacted region (an .olean part), read where it
-     lies. The evaluator reads its tag, fields and scalars from the bytes;
-     runtime functions see it through [view]. *)
-  | Packed of packed
+(* A value is a Lean_obj: a number (an immediate, or Zarith's block for a
+   big one), a string, a constructor (a mixed block tagged with Lean's
+   constructor index, with its identity word), or one of the host values
+   below. *)
+type value = Lean_obj.t
+(* An object of a compacted region (an .olean part), read where it lies.
+   The evaluator reads its tag, fields and scalars from the bytes; runtime
+   functions see it through [view]. *)
 and packed = { region : region; at : int }
 (* A loaded part, and the parts its pointers may also reach. *)
 and region = { part : Compact.part; deps : region list }
 (* Heap values that Lean may compare by address carry an identity, zero
    until ptrAddrUnsafe first asks for it. *)
-and obj = {
-  mutable tag : int;
-  fields : value array;
-  (* usize fields, then packed scalars in declaration order of offsets. *)
-  scalars : Bytes.t;
-  mutable id : int [@atomic];
-}
 and closure = { fn : target; arity : int; args : value list; mutable id : int [@atomic] }
 (* A compiled function, or a function supplied by the host. *)
 and target = Named of string | Host of (value list -> value)
 (* Arrays are persistent; see Varray. *)
 and varray = value Varray.t
 and reference = { mutable contents : value; mutable id : int [@atomic] }
+
+(* The values that are not numbers, strings or constructors. A float is
+   one too: an OxCaml boxed float would make every array of values that
+   starts with one a flat float array. *)
+type Lean_obj.host +=
+  | Float of float
+  | Array of varray
+  | Bytes of string
+  | Closure of closure
+  | Cell of reference
+  | Thunk of value Lazy.t
+  | Foreign of foreign
+  | Packed of packed
+  (* Never a value: what [host] answers for one that is not a host value. *)
+  | Not_host
 
 (* What a runtime function may ask of the evaluator: apply a closure,
    call a compiled function by name, or find the context of the domain it
@@ -64,26 +65,58 @@ type context = {
 
 let fail = Compact.fail
 
-let kind = function
-  | Int _ -> "scalar" | Float _ -> "float" | Str _ -> "string" | Array _ -> "array"
-  | Bytes _ -> "byte array" | Obj _ -> "constructor" | Closure _ -> "closure"
-  | Cell _ -> "reference" | Thunk _ -> "thunk" | Foreign _ -> "host object"
-  | Packed _ -> "compacted object"
+
+module L = Lean_obj
+
+(* The host value V is, or [Not_host]: the one cast to [L.host], after
+   the check that justifies it. *)
+let[@inline] host (v : value) : L.host =
+  if L.is_block v && L.block_tag v = 0 && L.is_host v then (L.obj v : L.host) else Not_host
+let[@inline] of_host (h : L.host) : value = L.repr h
+(* A constructor built here: a block of a constructor's tag that is not a
+   host value. *)
+let[@inline] is_obj (v : value) =
+  L.is_block v && (let t = L.block_tag v in t <= L.max_ctor && (t <> 0 || not (L.is_host v)))
+
+let kind v = match L.kind v with
+  | Scalar | Nat -> "scalar" | String -> "string" | Ctor -> "constructor"
+  | Host -> match host v with
+    | Float _ -> "float" | Array _ -> "array" | Bytes _ -> "byte array"
+    | Closure _ -> "closure" | Cell _ -> "reference" | Thunk _ -> "thunk"
+    | Foreign _ -> "host object" | Packed _ -> "compacted object"
+    | _ -> "host value"
+
+(* Numbers: Nat, Int, machine words, characters and constructors without
+   fields share one representation, Zarith's: an immediate, or a block
+   for a big one. *)
+let unit : value = L.repr 0
+let[@inline] of_z (n : Z.t) : value = L.repr n
+let[@inline] of_int (n : int) : value = L.repr n
+let of_bool b = if b then of_int 1 else unit
+let[@inline] is_num v = L.is_int v || L.block_tag v = Obj.custom_tag
+let[@inline] to_z v : Z.t =
+  if is_num v then L.obj v else fail "expected a number, found a %s" (kind v)
+let[@inline] to_int v = if L.is_int v then (L.obj v : int) else Z.to_int (to_z v)
+let to_bool v = Z.sign (to_z v) <> 0
+let small what v =
+  if L.is_int v then (L.obj v : int)
+  else fail "%s: expected a small number, found a %s" what (kind v)
 
 (* Reading compacted regions. A pointer word is a boxed scalar (odd) or
    the address of an object in the region or one of its dependencies. *)
 module Region = struct
-  let max_ctor = 243
+  let max_ctor = L.max_ctor
 
   let rec child r at = pointer r (String.get_int64_le r.part.data at)
   and pointer r bits =
-    if Int64.logand bits 1L = 1L then Int (Z.of_int64_unsigned (Int64.shift_right_logical bits 1))
+    if Int64.logand bits 1L = 1L then of_z (Z.of_int64_unsigned (Int64.shift_right_logical bits 1))
     else
       let ptr = Int64.to_int bits in
       let rec find r =
         let i = ptr - r.part.base in
         if i >= r.part.first && i < r.part.limit then
-          (if i land 7 <> 0 then fail "unaligned pointer 0x%x" ptr; Some (Packed {region=r;at=i}))
+          (if i land 7 <> 0 then fail "unaligned pointer 0x%x" ptr;
+           Some (of_host (Packed {region=r;at=i})))
         else List.find_map find r.deps in
       match find r with
       | Some v -> v
@@ -122,166 +155,192 @@ end
 module Varray = Varray
 
 (* Every other module builds, reads and takes apart values through the
-   functions below, never through the constructors of [value], so the
-   representation can change here alone. A function that expects one
-   kind of value fails, naming the kind it found, when given another. *)
+   functions below, so the representation can change here alone. A
+   function that expects one kind of value fails, naming the kind it
+   found, when given another. *)
 
-(* Numbers: Nat, Int, machine words, characters and constructors without
-   fields share one representation. *)
-let unit = Int Z.zero
-let[@inline] of_z n = Int n
-let of_int n = Int (Z.of_int n)
-let of_bool b = if b then Int Z.one else unit
-let[@inline] is_num = function Int _ -> true | _ -> false
-let[@inline] to_z = function
-  | Int n -> n
-  | v -> fail "expected a number, found a %s" (kind v)
-let[@inline] to_int v = Z.to_int (to_z v)
-let to_bool v = Z.sign (to_z v) <> 0
-let small what = function
-  | Int n when Z.fits_int n -> Z.to_int n
-  | v -> fail "%s: expected a small number, found a %s" what (kind v)
-
-let[@inline] of_float f = Float f
-let[@inline] to_float = function
+let[@inline] of_float f = of_host (Float f)
+let[@inline] to_float v = match host v with
   | Float f -> f
-  | v -> fail "expected a float, found a %s" (kind v)
+  | _ -> fail "expected a float, found a %s" (kind v)
 
-(* String, and ByteArray, whose bytes an OxCaml string holds. *)
-let[@inline] of_string s = Str s
-let[@inline] is_string = function Str _ -> true | _ -> false
-let[@inline] to_string = function
-  | Str s -> s
-  | v -> fail "expected a string, found a %s" (kind v)
-let[@inline] of_bytes s = Bytes s
-let[@inline] to_bytes = function
+(* String, an OxCaml string, and ByteArray, a host value holding one. *)
+let[@inline] of_string (s : string) : value = L.repr s
+let[@inline] is_string v = L.is_block v && L.block_tag v = Obj.string_tag
+let[@inline] to_string v : string =
+  if is_string v then L.obj v else fail "expected a string, found a %s" (kind v)
+let[@inline] of_bytes s = of_host (Bytes s)
+let[@inline] to_bytes v = match host v with
   | Bytes s -> s
-  | v -> fail "expected a byte array, found a %s" (kind v)
+  | _ -> fail "expected a byte array, found a %s" (kind v)
 
 (* Arrays, persistent (Varray). *)
-let[@inline] of_varray a = Array a
-let[@inline] is_array = function Array _ -> true | _ -> false
-let[@inline] to_varray = function
+let[@inline] of_varray a = of_host (Array a)
+let[@inline] is_array v = match host v with Array _ -> true | _ -> false
+let[@inline] to_varray v = match host v with
   | Array a -> a
-  | v -> fail "expected an array, found a %s" (kind v)
-let of_array a = Array (Varray.of_array a)
+  | _ -> fail "expected an array, found a %s" (kind v)
+let of_array a = of_varray (Varray.of_array a)
 let to_array v = Varray.to_array (to_varray v)
 
 (* Closures: a function, its arity and the arguments it has so far. *)
-let closure fn arity args = Closure {fn;arity;args;id=0}
-let[@inline] to_closure = function
+let closure fn arity args = of_host (Closure {fn;arity;args;id=0})
+let[@inline] to_closure v = match host v with
   | Closure c -> c.fn,c.arity,c.args
-  | v -> fail "expected a closure, found a %s" (kind v)
+  | _ -> fail "expected a closure, found a %s" (kind v)
 
 (* References (ST.Ref), thunks, and host objects. *)
-let of_ref v = Cell {contents=v;id=0}
-let[@inline] the_ref = function
+let of_ref v = of_host (Cell {contents=v;id=0})
+let[@inline] the_ref v = match host v with
   | Cell r -> r
-  | v -> fail "expected a reference, found a %s" (kind v)
+  | _ -> fail "expected a reference, found a %s" (kind v)
 let ref_get v = (the_ref v).contents
 let ref_set v x = (the_ref v).contents <- x
-let[@inline] of_thunk t = Thunk t
-let force = function
+let[@inline] of_thunk t = of_host (Thunk t)
+let force v = match host v with
   | Thunk t -> Lazy.force t
-  | v -> fail "expected a thunk, found a %s" (kind v)
-let[@inline] of_foreign f = Foreign f
-let[@inline] to_foreign = function
+  | _ -> fail "expected a thunk, found a %s" (kind v)
+let[@inline] of_foreign f = of_host (Foreign f)
+let[@inline] to_foreign v = match host v with
   | Foreign f -> f
-  | v -> fail "expected a host object, found a %s" (kind v)
+  | _ -> fail "expected a host object, found a %s" (kind v)
 
 (* Constructors with object fields, then scalars: usize fields, then
-   packed scalars in declaration order of offsets. *)
-let obj tag fields = Obj {tag;fields;scalars=Bytes.empty;id=0}
-let with_scalars tag fields scalars = Obj {tag;fields;scalars;id=0}
+   packed scalars in declaration order of offsets, in whole words. One
+   with neither is its tag, as Lean boxes it. *)
+let with_scalars tag fields scalars =
+  let len = Bytes.length scalars in
+  let v = L.ctor tag fields ((len+7)/8) in
+  for i = 0 to len/8 - 1 do L.set_word_at v i (Bytes.get_int64_le scalars (8*i)) done;
+  for i = len land (-8) to len - 1 do L.set_scalar v i 1 (Int64.of_int (Bytes.get_uint8 scalars i)) done;
+  v
+let obj tag fields = with_scalars tag fields Bytes.empty
 
 (* The same object: physically, or one compacted object read twice. *)
-let same a b = a == b || match a,b with
+let same a b = a == b || match host a,host b with
   | Packed p,Packed q -> p.at = q.at && p.region == q.region
   | _ -> false
 
 (* A compacted object as the value runtime functions expect, one level
    deep: its fields stay compacted. It keeps the object's address as its
    identity, so every view of one object is the same object to Lean. *)
-let view = function
-  | Packed p as v ->
+let view v = match host v with
+  | Packed p ->
       let d = p.region.part.data and at = p.at in
       let id = Region.address p in
       (match Region.tag p with
        | t when t <= Region.max_ctor ->
            let n,_ = Region.shape p in
            let b,off,len = Region.scalars p in
-           Obj {tag=t;fields=Array.init n (fun i -> Region.child p.region (at+8+8*i));
-                scalars=Bytes.sub b off len;id}
+           let o = with_scalars t (Array.init n (fun i -> Region.child p.region (at+8+8*i)))
+               (Bytes.sub b off len) in
+           if is_obj o then ignore (L.claim o id);
+           o
        | 246 ->
            let n = Region.sized p 8 24 in
-           Array (Varray.frozen ~id n (fun i -> Region.child p.region (at+24+8*i)))
+           of_varray (Varray.frozen ~id n (fun i -> Region.child p.region (at+24+8*i)))
        | 248 ->
            let n = Region.sized p (String.get_uint8 d (at+6)) 24 in
            (match String.get_uint8 d (at+6) with
-            | 1 -> Bytes (String.sub d (at+24) n)
-            | 8 -> Array (Varray.of_array (Array.init n (fun i ->
-                Float (Int64.float_of_bits (String.get_int64_le d (at+24+8*i))))))
+            | 1 -> of_bytes (String.sub d (at+24) n)
+            | 8 -> of_array (Array.init n (fun i ->
+                of_float (Int64.float_of_bits (String.get_int64_le d (at+24+8*i)))))
             | w -> fail "compacted scalar array of width %d" w)
        | 249 ->
            let n = Region.sized p 1 32 in
            if n = 0 || d.[at+31+n] <> '\000' then fail "invalid compacted string at 0x%x" id;
-           Str (String.sub d (at+32) (n-1))
-       | 250 -> Int (Compact.bignum [p.region.part] id)
-       | 251 -> Thunk (Lazy.from_val (Region.child p.region (at+8)))
+           of_string (String.sub d (at+32) (n-1))
+       | 250 -> of_z (Compact.bignum [p.region.part] id)
+       | 251 -> of_thunk (Lazy.from_val (Region.child p.region (at+8)))
        (* A view would copy a reference and lose its updates. *)
-       | t -> ignore v; fail "unsupported compacted object kind %d at 0x%x" t id)
-  | v -> v
+       | t -> fail "unsupported compacted object kind %d at 0x%x" t id)
+  | _ -> v
 
 (* Constructors read alike whether built here or compacted. A scalar is
    a constructor without fields, its tag its value. *)
-let is_ctor = function Obj _ -> true | Packed p -> Region.tag p <= Region.max_ctor | _ -> false
-let[@inline] tag = function
-  | Int n when Z.fits_int n -> Z.to_int n
-  | Obj o -> o.tag
-  | Packed p -> Region.tag p
-  | v -> fail "expected a constructor, found a %s" (kind v)
-let nfields = function
-  | Obj o -> Array.length o.fields
-  | Packed p -> fst (Region.shape p)
-  | _ -> 0
+let is_ctor v = is_obj v || match host v with
+  | Packed p -> Region.tag p <= Region.max_ctor
+  | _ -> false
+let[@inline] tag v =
+  if L.is_int v then (L.obj v : int)
+  else if is_obj v then L.block_tag v
+  else match host v with
+    | Packed p -> Region.tag p
+    | _ -> fail "expected a constructor, found a %s" (kind v)
+let nfields v =
+  if is_obj v then L.objects v
+  else match host v with
+    | Packed p -> fst (Region.shape p)
+    | _ -> 0
+let[@inline] obj_field v i =
+  if i < 0 || i >= L.objects v then fail "field %d of a constructor with %d" i (L.objects v);
+  L.field v i
 (* A field as it is stored: a compacted object stays compacted. *)
-let[@inline] field v i = match v with
-  | Obj o -> o.fields.(i)
-  | Packed p -> Region.field p i
-  | v -> fail "expected a constructor, found a %s" (kind v)
+let[@inline] field v i =
+  if is_obj v then obj_field v i
+  else match host v with
+    | Packed p -> Region.field p i
+    | _ -> fail "expected a constructor, found a %s" (kind v)
 (* A field ready to read: one that is a compacted leaf (a string, a big
    number, an array) comes decoded; a constructor stays where it lies. *)
-let leaf = function Packed p as v when Region.tag p > Region.max_ctor -> view v | v -> v
+let leaf v = match host v with
+  | Packed p when Region.tag p > Region.max_ctor -> view v
+  | _ -> v
 let field_of v i = leaf (field v i)
-let fields = function
-  | Obj o -> o.fields
-  | Packed p -> Array.init (fst (Region.shape p)) (Region.field p)
-  | v -> fail "expected a constructor, found a %s" (kind v)
+let fields v =
+  if is_obj v then Array.init (L.objects v) (L.field v)
+  else match host v with
+    | Packed p -> Array.init (fst (Region.shape p)) (Region.field p)
+    | _ -> fail "expected a constructor, found a %s" (kind v)
 
 (* Updates, which only code that owns a constructor it built makes. *)
-let the_obj = function
-  | Obj o -> o
-  | v -> fail "expected a constructor, found a %s" (kind v)
-let set_field v i x = (the_obj v).fields.(i) <- x
-let set_tag v t = (the_obj v).tag <- t
+let the_obj v = if is_obj v then v else fail "expected a constructor, found a %s" (kind v)
+let set_field v i x = ignore (obj_field (the_obj v) i); L.set_field v i x
+(* Lean changes a tag only on an object nobody shares, and this runtime
+   reports every object shared (isShared), so no program reaches it. *)
+let set_tag v t =
+  ignore (the_obj v);
+  fail "setTag %d on a constructor: every object is shared in this runtime" t
 
 (* The scalar area of a constructor: bytes, start and length. *)
-let scalars_of = function
-  | Obj o -> o.scalars,0,Bytes.length o.scalars
-  | Packed p -> Region.scalars p
-  | v -> fail "expected a constructor, found a %s" (kind v)
+let scalars_of v =
+  if is_obj v then begin
+    let b = Bytes.create (8 * L.words v) in
+    for i = 0 to L.words v - 1 do Bytes.set_int64_le b (8*i) (L.word v i) done;
+    b,0,Bytes.length b
+  end else match host v with
+    | Packed p -> Region.scalars p
+    | _ -> fail "expected a constructor, found a %s" (kind v)
+
+(* The WIDTH-byte scalar at byte OFF of the scalar area, zero-extended. *)
+let bits_of v off width =
+  if is_obj v then begin
+    if off < 0 || off+width > 8 * L.words v then fail "scalar field out of range";
+    L.get_scalar v off width
+  end else match host v with
+    | Packed p ->
+        let b,start,len = Region.scalars p in
+        if off < 0 || off+width > len then fail "scalar field out of range";
+        (match width with
+         | 1 -> Int64.of_int (Bytes.get_uint8 b (start+off))
+         | 2 -> Int64.of_int (Bytes.get_uint16_le b (start+off))
+         | 4 -> Int64.logand (Int64.of_int32 (Bytes.get_int32_le b (start+off))) 0xffffffffL
+         | _ -> Bytes.get_int64_le b (start+off))
+    | _ -> fail "expected a constructor, found a %s" (kind v)
 (* Scalars by byte offset into the scalar area. *)
-let u64_of v off =
-  let b,start,len = scalars_of v in
-  if off < 0 || off+8 > len then fail "scalar field out of range";
-  Bytes.get_int64_le b (start+off)
-let u8_of v off =
-  let b,start,len = scalars_of v in
-  if off < 0 || off >= len then fail "scalar field out of range";
-  Bytes.get_uint8 b (start+off)
+let u64_of v off = bits_of v off 8
+let u8_of v off = Int64.to_int (bits_of v off 1)
 
 let bytes_of (t:Ir.ty) = match t with
   | UInt8 -> 1 | UInt16 -> 2 | UInt32 | Float32 -> 4 | UInt64 | USize | Ir.Float -> 8
+  | _ -> fail "unsupported scalar field type"
+
+(* A scalar value of type T from its bits. *)
+let of_bits (t:Ir.ty) w = match t with
+  | UInt8 | UInt16 | UInt32 -> of_int (Int64.to_int w)
+  | UInt64 | USize -> of_z (Z.of_int64_unsigned w)
+  | Ir.Float -> of_float (Int64.float_of_bits w)
+  | Float32 -> of_float (Int32.float_of_bits (Int64.to_int32 w))
   | _ -> fail "unsupported scalar field type"
 
 (* The scalar of type T at OFF of the LEN scalar bytes starting at START of B. *)
@@ -291,46 +350,52 @@ let read_scalar b start len off (t:Ir.ty) =
   match t with
   | UInt8 -> of_int (Bytes.get_uint8 b off)
   | UInt16 -> of_int (Bytes.get_uint16_le b off)
-  | UInt32 -> Int (Z.of_int32_unsigned (Bytes.get_int32_le b off))
-  | UInt64 | USize -> Int (Z.of_int64_unsigned (Bytes.get_int64_le b off))
-  | Ir.Float -> Float (Int64.float_of_bits (Bytes.get_int64_le b off))
-  | Float32 -> Float (Int32.float_of_bits (Bytes.get_int32_le b off))
+  | UInt32 -> of_z (Z.of_int32_unsigned (Bytes.get_int32_le b off))
+  | UInt64 | USize -> of_z (Z.of_int64_unsigned (Bytes.get_int64_le b off))
+  | Ir.Float -> of_float (Int64.float_of_bits (Bytes.get_int64_le b off))
+  | Float32 -> of_float (Int32.float_of_bits (Bytes.get_int32_le b off))
   | _ -> fail "unsupported scalar field type"
 
 (* A scalar of type T, as a value, at byte OFF of a constructor counting
    its object fields, as the IR's sproj and sset count. *)
-let scalar v off t = match v with
-  | Obj o -> read_scalar o.scalars 0 (Bytes.length o.scalars) (off - 8*Array.length o.fields) t
-  | Packed p ->
-      let n,_ = Region.shape p in
-      let b,start,len = Region.scalars p in
-      read_scalar b start len (off - 8*n) t
-  | v -> fail "expected a constructor, found a %s" (kind v)
+let scalar v off t =
+  let width = bytes_of t in
+  if is_obj v then of_bits t (bits_of v (off - 8 * L.objects v) width)
+  else match host v with
+    | Packed p ->
+        let n,_ = Region.shape p in
+        let b,start,len = Region.scalars p in
+        read_scalar b start len (off - 8*n) t
+    | _ -> fail "expected a constructor, found a %s" (kind v)
 
 let set_scalar x off (t:Ir.ty) v =
   let o = the_obj x in
-  let off = off - 8 * Array.length o.fields in
-  if off < 0 || off + bytes_of t > Bytes.length o.scalars then fail "scalar field out of range";
-  match t,v with
-  | UInt8,Int n -> Bytes.set_uint8 o.scalars off (Z.to_int n)
-  | UInt16,Int n -> Bytes.set_uint16_le o.scalars off (Z.to_int n)
-  | UInt32,Int n -> Bytes.set_int32_le o.scalars off (Z.to_int32_unsigned n)
-  | (UInt64|USize),Int n -> Bytes.set_int64_le o.scalars off (Z.to_int64_unsigned n)
-  | Ir.Float,Float f -> Bytes.set_int64_le o.scalars off (Int64.bits_of_float f)
-  | Float32,Float f -> Bytes.set_int32_le o.scalars off (Int32.bits_of_float f)
-  | _ -> fail "unsupported scalar field write"
+  let off = off - 8 * L.objects o in
+  let width = bytes_of t in
+  if off < 0 || off + width > 8 * L.words o then fail "scalar field out of range";
+  let bits = match t with
+    | UInt8 | UInt16 | UInt32 | UInt64 | USize when is_num v -> Z.to_int64_unsigned (to_z v)
+    | Ir.Float -> (match host v with
+        | Float f -> Int64.bits_of_float f
+        | _ -> fail "unsupported scalar field write")
+    | Float32 -> (match host v with
+        | Float f -> Int64.of_int32 (Int32.bits_of_float f)
+        | _ -> fail "unsupported scalar field write")
+    | _ -> fail "unsupported scalar field write" in
+  L.set_scalar o off width bits
 
 (* Lists and options, as Lean lays them out. *)
 let list_of what v =
-  let rec loop acc = function
-    | Int _ -> List.rev acc
-    | Obj {tag=1;fields=[|x;rest|];_} -> loop (x::acc) rest
-    | Packed _ as v -> loop acc (view v)
-    | v -> fail "%s: expected a list, found a %s" what (kind v) in
+  let rec loop acc v =
+    if is_num v then List.rev acc
+    else if is_obj v && L.block_tag v = 1 && L.objects v = 2 then loop (L.field v 0::acc) (L.field v 1)
+    else match host v with
+      | Packed _ -> loop acc (view v)
+      | _ -> fail "%s: expected a list, found a %s" what (kind v) in
   loop [] v
 let to_list xs = List.fold_right (fun x rest -> obj 1 [|x;rest|]) xs unit
 let of_option = function Some v -> obj 1 [|v|] | None -> unit
-let to_option = function Int _ -> None | v -> Some (field_of v 0)
+let to_option v = if is_num v then None else Some (field_of v 0)
 
 (* What a value is, for the few places that take any value: showing it,
    saving it in a region. A compacted constructor stays compacted (read
@@ -348,18 +413,20 @@ type view =
   | Suspension of value Lazy.t
   | Opaque of foreign
 
-let rec classify = function
-  | Int n -> Number n
-  | Float f -> Floating f
-  | Str s -> String s
-  | Array a -> Elements a
-  | Bytes s -> Byte_array s
-  | Obj _ -> Constructor
-  | Closure c -> Function c.fn
-  | Cell _ -> Reference
-  | Thunk t -> Suspension t
-  | Foreign f -> Opaque f
-  | Packed _ as v -> if is_ctor v then Constructor else classify (view v)
+let rec classify v = match L.kind v with
+  | Scalar | Nat -> Number (L.obj v)
+  | String -> String (L.obj v)
+  | Ctor -> Constructor
+  | Host -> match host v with
+    | Float f -> Floating f
+    | Array a -> Elements a
+    | Bytes s -> Byte_array s
+    | Closure c -> Function c.fn
+    | Cell _ -> Reference
+    | Thunk t -> Suspension t
+    | Foreign f -> Opaque f
+    | Packed _ -> if is_ctor v then Constructor else classify (view v)
+    | _ -> fail "not a Lean value: an unknown host value"
 
 (* ptrAddrUnsafe. Lean compares addresses to decide that two values are
    the same object (ptrEq, PtrSet, its caches), so equal addresses must
@@ -379,12 +446,22 @@ let fresh_address () = 8 * Atomic.fetch_and_add identities 1 + 4
 
 module Leaves = Ephemeron.K1.Make (struct
   type t = value
-  let equal a b = match a,b with
-    | Str x,Str y | Bytes x,Bytes y -> String.equal x y
-    | Float x,Float y -> Int64.equal (Int64.bits_of_float x) (Int64.bits_of_float y)
-    | Int x,Int y -> Z.equal x y
+  let equal a b = match L.kind a,L.kind b with
+    | (Scalar|Nat),(Scalar|Nat) -> Z.equal (L.obj a) (L.obj b)
+    | String,String -> String.equal (L.obj a) (L.obj b)
+    | Host,Host -> (match host a,host b with
+        | Bytes x,Bytes y -> String.equal x y
+        | Float x,Float y -> Int64.equal (Int64.bits_of_float x) (Int64.bits_of_float y)
+        | _ -> false)
     | _ -> false
-  let hash = Hashtbl.hash
+  let hash v = match L.kind v with
+    | Scalar | Nat -> Z.hash (L.obj v)
+    | String -> Hashtbl.hash (L.obj v : string)
+    | Ctor -> 0
+    | Host -> match host v with
+      | Bytes s -> Hashtbl.hash s
+      | Float f -> Hashtbl.hash (Int64.bits_of_float f)
+      | _ -> 0
 end)
 let leaves = Leaves.create 64
 let leaves_lock = Mutex.create ()
@@ -393,28 +470,34 @@ let address v =
   let claim get set = match get () with
     | 0 -> let a = fresh_address () in if set a then a else get ()
     | a -> a in
-  match v with
-  | Int n when Z.numbits n < 62 -> Z.to_int n * 2 + 1
-  | Obj o -> claim (fun () -> o.id) (fun a -> Atomic.Loc.compare_and_set [%atomic.loc o.id] 0 a)
-  | Closure c -> claim (fun () -> c.id) (fun a -> Atomic.Loc.compare_and_set [%atomic.loc c.id] 0 a)
-  | Array a -> claim (fun () -> a.id) (fun i -> Atomic.Loc.compare_and_set [%atomic.loc a.id] 0 i)
-  | Cell r -> claim (fun () -> r.id) (fun a -> Atomic.Loc.compare_and_set [%atomic.loc r.id] 0 a)
-  | Int _ | Str _ | Bytes _ | Float _ ->
-      Mutex.protect leaves_lock (fun () ->
-        match Leaves.find_opt leaves v with
-        | Some a -> a
-        | None -> let a = fresh_address () in Leaves.add leaves v a; a)
-  | Packed p -> Region.address p
-  | Thunk _ | Foreign _ -> fail "ptrAddrUnsafe of a %s" (kind v)
+  let leaf () =
+    Mutex.protect leaves_lock (fun () ->
+      match Leaves.find_opt leaves v with
+      | Some a -> a
+      | None -> let a = fresh_address () in Leaves.add leaves v a; a) in
+  match L.kind v with
+  | Scalar when Z.numbits (L.obj v) < 62 -> (L.obj v : int) * 2 + 1
+  | Scalar | Nat | String -> leaf ()
+  | Ctor -> (match L.id v with 0 -> L.claim v (fresh_address ()) | a -> a)
+  | Host -> match host v with
+    | Closure c -> claim (fun () -> c.id) (fun a -> Atomic.Loc.compare_and_set [%atomic.loc c.id] 0 a)
+    | Array a -> claim (fun () -> a.id) (fun i -> Atomic.Loc.compare_and_set [%atomic.loc a.id] 0 i)
+    | Cell r -> claim (fun () -> r.id) (fun a -> Atomic.Loc.compare_and_set [%atomic.loc r.id] 0 a)
+    | Bytes _ | Float _ -> leaf ()
+    | Packed p -> Region.address p
+    | _ -> fail "ptrAddrUnsafe of a %s" (kind v)
 
 (* ShareCommon's view of objects: one level of structure, whose fields
    must be the same objects. *)
-let shallow_equal a b = match a,b with
-  | Obj a,Obj b ->
-      a == b || (a.tag = b.tag && Bytes.equal a.scalars b.scalars
-                 && Array.length a.fields = Array.length b.fields
-                 && Array.for_all2 (fun x y -> address x = address y) a.fields b.fields)
-  | _ -> address a = address b
-let shallow_hash = function
-  | Obj o -> Hashtbl.hash (o.tag, Bytes.to_string o.scalars, Array.map address o.fields)
-  | a -> Hashtbl.hash (address a)
+let shallow_equal a b =
+  let rec all n f = n = 0 || (f (n-1) && all (n-1) f) in
+  if is_obj a && is_obj b then
+    a == b || (L.block_tag a = L.block_tag b && L.objects a = L.objects b && L.words a = L.words b
+               && all (L.words a) (fun i -> Int64.equal (L.word a i) (L.word b i))
+               && all (L.objects a) (fun i -> address (L.field a i) = address (L.field b i)))
+  else address a = address b
+let shallow_hash a =
+  if is_obj a then
+    let b,_,_ = scalars_of a in
+    Hashtbl.hash (L.block_tag a, Bytes.to_string b, Array.init (L.objects a) (fun i -> address (L.field a i)))
+  else Hashtbl.hash (address a)

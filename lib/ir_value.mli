@@ -2,7 +2,7 @@
 type foreign = ..
 (* A Lean value. Abstract: only this module knows how values are laid
    out, so the representation can change here alone (GOAL.md, redesign). *)
-type value
+type value : value non_float
 (* A loaded part of a compacted region, and the parts its pointers reach. *)
 and region = { part : Compact.part; deps : region list; }
 (* A closure's function: compiled, or supplied by the host. *)

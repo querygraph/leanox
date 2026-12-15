@@ -12,28 +12,40 @@ type L.host += Cell of L.t ref
 let check what b = if not b then (prerr_endline ("FAIL: " ^ what); exit 1)
 
 let () =
-  let name = Obj.repr "part" in
+  let name = L.repr "part" in
   let built = L.ctor 1 [|L.box0; name|] 1 in
   L.set_word_at built 0 0x1234_5678_9abc_def0L;
-  let compiled = Obj.repr (S1 { o0 = L.box0; o1 = name; w0 = unbox64 0x1234_5678_9abc_def0L }) in
+  let compiled = L.repr (S1 { o0 = L.box0; o1 = name; w0 = unbox64 0x1234_5678_9abc_def0L }) in
   let garbage = ref [] in
-  for i = 1 to 100_000 do garbage := Obj.repr (i, [i]) :: !garbage; if i mod 20_000 = 0 then Gc.full_major () done;
+  for i = 1 to 100_000 do garbage := L.repr (i, [i]) :: !garbage; if i mod 20_000 = 0 then Gc.full_major () done;
   Gc.compact ();
   List.iter (fun v ->
     check "tag" (L.tag v = 1);
     check "objects" (L.objects v = 2);
-    check "field" ((Obj.obj (L.field v 1) : string) = "part");
+    check "field" ((L.obj (L.field v 1) : string) = "part");
     check "word" (L.word v 0 = 0x1234_5678_9abc_def0L);
     check "kind" (L.kind v = L.Ctor)) [built; compiled];
-  (match (Obj.obj built : s_2_1) with
+  (match (L.obj built : s_2_1) with
    | S1 r -> check "read as compiled" (box64 r.w0 = 0x1234_5678_9abc_def0L)
    | S0 _ -> check "compiled tag" false);
   check "boxed word" (L.unbox_word (L.box_word (-1L)) = -1L);
-  check "host" (L.kind (Obj.repr (Cell (ref L.box0))) = L.Host);
+  check "host" (L.kind (L.repr (Cell (ref L.box0))) = L.Host);
   check "ctor not host" (L.kind (L.ctor 0 [|L.box0|] 0) = L.Ctor);
-  check "ctor of a host not host" (L.kind (L.ctor 0 [|Obj.repr (Cell (ref L.box0))|] 0) = L.Ctor);
-  check "nat" (L.kind (Obj.repr (Z.pow (Z.of_int 2) 100)) = L.Nat);
+  check "ctor of a host not host" (L.kind (L.ctor 0 [|L.repr (Cell (ref L.box0))|] 0) = L.Ctor);
+  check "nat" (L.kind (L.repr (Z.pow (Z.of_int 2) 100)) = L.Nat);
   check "scalar" (L.kind (L.ctor 3 [||] 0) = L.Scalar);
   check "string" (L.kind name = L.String);
+  (* Scalars packed by byte offset, and the identity word after them. *)
+  let v = L.ctor 2 [|name|] 2 in
+  L.set_scalar v 0 8 (-1L); L.set_scalar v 8 4 0xdead_beefL; L.set_scalar v 12 2 0x1234L; L.set_scalar v 14 1 0xffL;
+  check "words" (L.words v = 2);
+  check "scalar widths" (L.get_scalar v 8 4 = 0xdead_beefL && L.get_scalar v 12 2 = 0x1234L
+                         && L.get_scalar v 14 1 = 0xffL && L.get_scalar v 0 8 = -1L);
+  check "packed word" (L.word v 1 = 0xff12_34de_adbe_efL);
+  check "identity unclaimed" (L.id v = 0);
+  check "identity claimed" (L.claim v 44 = 44 && L.claim v 52 = 44 && L.id v = 44);
+  check "identity apart from scalars" (L.word v 1 = 0xff12_34de_adbe_efL);
+  Gc.compact ();
+  check "identity survives" (L.id v = 44 && (L.obj (L.field v 0) : string) = "part");
   ignore (Sys.opaque_identity !garbage);
   print_endline "lean_obj: ok"
