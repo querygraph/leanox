@@ -105,5 +105,9 @@ so kernel speed is a regression guard now, not the focus.
 3. Lean's `runFrontend` elaborating a file that imports `Init`, output
    equal to Lean's (done); `Init.Prelude` itself (done: 28 s against
    Lean's 1.2 s, its `.olean` used by Lean as Lean's own, in the
-   front-end test); then all of `Init`, in parallel, producing `.olean`
-   files Lean accepts.
+   front-end test); the chain `Init.Coe`, `Notation`, `Tactics`,
+   `SizeOf`, `Core` on LeanOx's own outputs, messages equal to Lean's
+   (20–35x Lean's time: 2.8/61/44/4.1/28 s against 0.1/1.9/1.4/0.1/1.2 s);
+   then all of `Init`, in parallel, producing `.olean` files Lean
+   accepts. Speed now gates coverage: all of `Init` at this rate is about
+   an hour on every core.
