@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+## 2026-12-14 · runInit
+
+- `Lean.runInit` (`Ir_env.run_init`): `define` the initializer from the environment, run it (nullary value or closure applied to the world), and `context.set_initialized decl v` (program `initialized` table under `values_lock`, and this machine's fn becomes `Constant`). Unit initializers go through `evalConst` already.
+- Front-end test fixtures may have dependencies compiled by `lean -o` first (`LEAN_PATH` = the work dir for both sides); `InitUse` imports `Inits` (a ref, a string and a unit initializer), output equal. dune deps: `(glob_files data/front/*.lean)`.
+- Reach 16 open (Cadical 10, Dynlib 3, Windows 2, Kernel.check); census 201.
+
 ## 2026-12-14 · Front-end test
 
 - `test/front_end.py` (oracle alias): Lake builds `test/data/front/Front.lean` (`Front.compile`: runFrontend with `oleanFileName?`, file/module/olean from `LEANOX_FILE`/`LEANOX_MODULE`/`LEANOX_OLEAN`); for each fixture (`Basics.lean`: t1 + t4) LeanOx's messages equal `lean -o`'s, and `lean` importing LeanOx's `.olean` prints what it prints importing its own (`Basics.use.lean`). Each work directory carries `lean-toolchain`: elan's default in a temp dir is 4.37, which both `lean` and Front's `lean --print-prefix` would pick. 11 s.
