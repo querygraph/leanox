@@ -64,7 +64,8 @@ type decoder = {
   src : source;
   names : names;
   parts : part array;
-  memo : Ints.t array;              (* by part: local term id + 1 at each object word *)
+  memo : Ints.t;                    (* local term id + 1 at each object word of every part *)
+  starts : int array;               (* where each part's words start in memo *)
   constants : (int,int) Hashtbl.t;  (* Name object -> constant *)
   local_params : (string,int) Hashtbl.t;
   level_at : (int,int) Hashtbl.t;
@@ -77,11 +78,24 @@ type decoder = {
   seg_strs : string Dynarray.t;
 }
 
-let decoder names (src : source) =
+(* Memo buffers, reused from module to module: a domain decoding holds
+   one, so the memo's memory is bounded by the modules being decoded at
+   once, not by all of them. *)
+type pool = { lock : Mutex.t; mutable free : Ints.t list }
+let take pool n =
+  let b = Mutex.protect pool.lock (fun () ->
+    match pool.free with b :: rest -> pool.free <- rest; b | [] -> Ints.make 0 0) in
+  let b = if Ints.length b >= n then b else Ints.make (max n (2 * Ints.length b)) 0 in
+  Bigarray.Array1.fill (Bigarray.Array1.sub b 0 n) 0l; b
+let give pool b = Mutex.protect pool.lock (fun () -> pool.free <- b :: pool.free)
+
+let decoder pool names (src : source) =
   let parts = Array.of_list src.names.ctx in
+  let starts = Array.make (Array.length parts + 1) 0 in
+  Array.iteri (fun i p -> starts.(i+1) <- starts.(i) + String.length p.data / 8 + 1) parts;
   let d = {
-    src; names; parts;
-    memo = Array.map (fun p -> Ints.make (String.length p.data / 8 + 1) 0) parts;
+    src; names; parts; starts;
+    memo = take pool starts.(Array.length parts);
     constants = Hashtbl.create 256; local_params = Hashtbl.create 8;
     level_at = Hashtbl.create 64; level_ids = Hashtbl.create 64; list_ids = Hashtbl.create 64;
     (* About one node word for every eight bytes of expressions. *)
@@ -112,8 +126,8 @@ let where d p =
   if pos land 7 <> 0 then fail "unaligned object address 0x%x" p;
   (!k lsl 40) lor pos
 
-let[@inline] recall d at = Ints.get (Array.unsafe_get d.memo (at lsr 40)) ((at land 0xFFFFFFFFFF) lsr 3)
-let[@inline] remember d at v = Ints.set (Array.unsafe_get d.memo (at lsr 40)) ((at land 0xFFFFFFFFFF) lsr 3) v
+let[@inline] recall d at = Ints.get d.memo (Array.unsafe_get d.starts (at lsr 40) + (at land 0xFFFFFFFFFF) lsr 3)
+let[@inline] remember d at v = Ints.set d.memo (Array.unsafe_get d.starts (at lsr 40) + (at land 0xFFFFFFFFFF) lsr 3) v
 
 let const_at d ptr =
   let at = where d ptr in
@@ -337,9 +351,9 @@ let dependencies d stamp mentioned literal serial (e : entry) =
    | _ -> ());
   e.deps <- Dynarray.to_array found
 
-let decode names owner (src : source) =
+let decode pool names owner (src : source) =
   at src.path (fun () ->
-    let d = decoder names src in
+    let d = decoder pool names src in
     let entries = Array.init (Iarray.length src.constants) (fun i ->
       let (key,_,_) as c = Iarray.get src.constants i in
       try entry d owner c with Failure msg -> fail "%s: %s" key msg) in
@@ -352,6 +366,7 @@ let decode names owner (src : source) =
       | Some i -> i
       | None -> let i = constant d.names s in Hashtbl.add ids s i; i in
     Array.iteri (fun i e -> dependencies d stamp mentioned literal (first + i + 1) e) entries;
+    give pool d.memo;
     { nodes = d.seg_nodes; levels = d.seg_levels; lists = d.seg_lists; nats = d.seg_nats;
       strs = d.seg_strs; entries })
 
@@ -406,7 +421,9 @@ let load ~jobs ?(includes=[]) path =
                 extra_names = Dynarray.create (); params = Hashtbl.create 64;
                 param_names = Dynarray.create (); lock = Mutex.create () } in
   phase "names";
-  let segments = Parallel.init ~jobs ~grain:1 count (fun i -> decode names i (Iarray.get sources i)) in
+  let pool = { lock = Mutex.create (); free = [] } in
+  let segments = Parallel.init ~jobs ~grain:1 count (fun i -> decode pool names i (Iarray.get sources i)) in
+  pool.free <- [];
   phase "decode";
   (* Lay the segments end to end. *)
   let bases f =
