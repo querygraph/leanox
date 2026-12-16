@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Compile the common frontend functions
+
+`make ir-frontend` builds `_build/ir_frontend.exe` for the pinned library.
+The selection is the intersection of two instruction profiles. With
+direct primitive resolution, median execution fell 25% on two list
+proofs, 15% on HashMap.Basic and 17% on held-out Decide. All 125
+declarations matched. See FASTER.md for the costs and measurements.
+
+Release runtests, the compiled runner's IR comparison suite, shell
+argument forwarding and `@test/aot/ir-aot` passed. The latter checks
+the compiled/interpreted boundary and rejects a missing body before
+generation. Rechecked the original generator modes on Sample.lean.
+The experimental runner trusts names and charges fuel only for
+interpreted work. Keep it separate from kernel replay.
+
 ## 2026-12-16 · Share process environment updates across IR domains
 
 `Ir_environment` coordinates reads, writes and concurrent launches.

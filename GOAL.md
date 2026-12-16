@@ -520,9 +520,16 @@ Forwarding those results cost more than storing them. Optional
 frame indices also gave no consistent win. Keep the current layout.
 The allocator now shares the exhaustive operand test with jumps.
 
-Next profile the most frequent interpreted functions across both
-list elaboration and a standard library module. Check whether the
-same hot functions justify ahead-of-time compilation on both.
+The two 250-element lists and Std.Data.HashMap.Basic shared 246 of
+their top 500 functions by interpreted steps. `make ir-frontend`
+compiles just these functions to OxCaml. Sharing primitive resolution
+with the interpreter cut median execution time by 25% and 15%
+respectively on eight domains. Keep the runner opt-in. Compiled
+calls are registered by name and bypass the interpreter step budget.
+
+On the held-out Lean.Elab.Tactic.Decide, execution fell 17% and
+all 29 declarations matched. Next check Induction. Before default use,
+bind generated bodies to the matching IR and address fuel accounting.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

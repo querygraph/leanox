@@ -209,6 +209,15 @@ entry signature. `LeanOx.run` uses Lean's own shell to elaborate the file
 and run its `main`. Add project imports to `LEAN_PATH` as needed.
 Programs using unresolved runtime externs still fail.
 
+For an experimental faster frontend, run `make ir-frontend` and use
+`_build/ir_frontend.exe` in place of `_build/default/tools/ir_run.exe`
+above. It compiles [246 frequently used functions](tools/aot/frontend.txt)
+to OxCaml and interprets the rest. On eight domains this saved 15–25%
+of execution time on two elaboration benchmarks (see FASTER.md).
+Use only with the same trusted Lean library used to build it. Compiled
+functions are selected by name and bypass the interpreter step budget.
+Rebuild after changing the Lean library. Kernel replay is unchanged.
+
 Use `LeanOx.shell` for frontend options before the file. For example,
 with the same runner, imports and environment, replace the last line with
 

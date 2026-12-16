@@ -1,0 +1,129 @@
+open Leanox
+open Ir_aot_layout
+
+(* Compile over the interpreter's values (Ir_value): every value
+   is a [value], and compiled functions are registered with Ir_eval, which
+   runs them in place of their IR. What compiled code does not define
+   (runtime functions, constants, closures) it reaches through the
+   machine, so module initialization, constants computed once and
+   evalConst work unchanged. *)
+let emit (p:Ir_eval.program) selection dir =
+  let l = layout p selection in
+  let current = ref "" in
+  let direct name =
+    let name = l.target name in
+    l.compiled name && Iarray.length (l.decl name).params > 0 in
+  let fname name =
+    let name = l.target name in
+    let u = l.unit_of name in
+    (if u = !current then "" else u ^ ".") ^ ident "f_" name in
+  let constants = Hashtbl.create 64 and order = ref [] in
+  let constant text =
+    match Hashtbl.find_opt constants text with
+    | Some k -> k
+    | None ->
+        let k = Printf.sprintf "k_%d" (Hashtbl.length constants) in
+        Hashtbl.replace constants text k; order := (k,text) :: !order; k in
+  let var x = Printf.sprintf "x_%d" x in
+  let arg = function Ir.Var x -> var x | Irrelevant -> "unit" in
+  let list ys = "[" ^ String.concat "; " (List.map arg (Iarray.to_list ys)) ^ "]" in
+  let call f ys =
+    if direct f then Printf.sprintf "%s m %s" (fname f) (String.concat " " (List.map arg (Iarray.to_list ys)))
+    else
+      (* Use exactly the interpreter's extern selection and erased arguments.
+         Resolve the operation once per generated unit, outside the loop. *)
+      let fn : Ir_code.fn = {name=f;decl=Ir_eval.compiled_decl p f;state=Pending} in
+      let primitive kind args =
+        let op = constant (Printf.sprintf
+          "(match Ir_runtime.primitive %S with Some (Ir_primitive.%s op) -> op | _ -> fail %S)"
+          f kind ("missing primitive " ^ f)) in
+        String.concat " " (op :: List.map (fun a -> "(leaf " ^ arg a ^ ")") args) in
+      match Ir_code.direct_call ~compiled:l.compiled fn (Iarray.to_array ys) with
+      | Unary (_,x) -> primitive "Unary" [x]
+      | Binary (_,x,y) -> primitive "Binary" [x;y]
+      | Ternary (_,x,y,z) -> primitive "Ternary" [x;y;z]
+      | _ -> Printf.sprintf "Ir_eval.call m %S %s" f (list ys) in
+  let scalar_ty : Ir.ty -> string = function
+    | UInt8 -> "Ir.UInt8" | UInt16 -> "Ir.UInt16" | UInt32 -> "Ir.UInt32" | UInt64 -> "Ir.UInt64"
+    | USize -> "Ir.USize" | Float -> "Ir.Float" | Float32 -> "Ir.Float32"
+    | t -> failwith ("ir_aot: scalar of type " ^ ty_name t) in
+  let ctor (c:Ir.ctor) ys =
+    if c.size = 0 && c.usize = 0 && c.ssize = 0 then constant (Printf.sprintf "of_int %d" c.cidx)
+    else Printf.sprintf "(map_ctor %d [|%s|] ~words:%d Fun.id)" c.cidx
+        (String.concat "; " (List.map arg (Iarray.to_list ys))) (Ir.scalar_words c) in
+  let expr (t:Ir.ty) = function
+    | Ir.Ctor (c,ys) | Reuse (_,c,_,ys) -> ctor c ys
+    | Reset _ -> "unit"
+    | Proj (i,x) -> Printf.sprintf "(field %s %d)" (var x) i
+    | UProj (i,x) -> Printf.sprintf "(scalar %s %d Ir.USize)" (var x) (8*i)
+    | SProj (n,off,x) -> Printf.sprintf "(scalar %s %d %s)" (var x) (8*n+off) (scalar_ty t)
+    | Fap (f,ys) -> call f ys
+    | Pap (f,ys) ->
+        Printf.sprintf "(closure (Named %S) %d %s)" f (Iarray.length (l.decl (l.target f)).params) (list ys)
+    | Ap (x,ys) -> Printf.sprintf "(Ir_eval.apply m %s %s)" (var x) (list ys)
+    | Box (_,x) | Unbox x -> var x
+    | Num n -> constant (Printf.sprintf "of_z (Z.of_string %S)" (Z.to_string n))
+    | Str s -> constant (Printf.sprintf "of_string %S" s)
+    | IsShared _ -> constant "of_bool true" in
+  let rec body name ind (b:Ir.body) =
+    let nl = "\n" ^ String.make ind ' ' in
+    let body = body name in
+    match b with
+    | Let (x,t,e,k) -> Printf.sprintf "let %s = %s in%s%s" (var x) (expr t e) nl (body ind k)
+    | Join (j,ps,v,k) ->
+        let ps = match Iarray.to_list ps with
+          | [] -> "()"
+          | ps -> String.concat " " (List.map (fun (q:Ir.param) -> var q.x) ps) in
+        Printf.sprintf "let j_%d %s =%s  %s in%s%s" j ps nl (body (ind+2) v) nl (body ind k)
+    | Jump (j,ys) -> Printf.sprintf "j_%d %s" j
+        (match Iarray.to_list ys with [] -> "()" | ys -> String.concat " " (List.map arg ys))
+    | Set (x,i,y,k) ->
+        Printf.sprintf "set_field %s %d %s;%s%s" (var x) i (arg y) nl (body ind k)
+    | SetTag (x,c,k) ->
+        Printf.sprintf "set_tag %s %d;%s%s" (var x) c nl (body ind k)
+    | USet (x,i,y,k) ->
+        Printf.sprintf "set_scalar %s %d Ir.USize %s;%s%s" (var x) (8*i) (var y) nl (body ind k)
+    | SSet (x,n,off,y,t,k) ->
+        Printf.sprintf "set_scalar %s %d %s %s;%s%s" (var x) (8*n+off) (scalar_ty t) (var y) nl (body ind k)
+    | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> body ind k
+    | Case (_,x,_,alts) ->
+        let arms = Iarray.to_list alts |> List.map (function
+          | Ir.Alt (c,k) -> Printf.sprintf "%s| %d ->%s  %s" nl c.cidx nl (body (ind+2) k)
+          | Default k -> Printf.sprintf "%s| _ ->%s  %s" nl nl (body (ind+2) k)) in
+        let total = Iarray.exists (function Ir.Default _ -> true | _ -> false) alts in
+        Printf.sprintf "(match tag %s with%s%s)" (var x) (String.concat "" arms)
+          (if total then "" else Printf.sprintf "%s| _ -> fail \"%%s: missing IR branch\" %S" nl name)
+    | Ret y -> arg y
+    | Unreachable -> Printf.sprintf "fail \"%%s: reached unreachable code\" %S" name in
+  let params (d:Ir.decl) = match Iarray.to_list d.params with
+    | [] -> "()"
+    | ps -> String.concat " " (List.map (fun (q:Ir.param) -> var q.x) ps) in
+  let definition (d:Ir.decl) =
+    Printf.sprintf "(* %s *)\n%s (m : Ir_eval.machine) %s : value =\n  %s\n"
+      d.id (ident "f_" d.id) (params d) (body d.id 2 (Option.get d.code)) in
+  let header = "[@@@ocaml.warning \"-26-27-32-33-35-37-39-69\"]\nopen Leanox\nopen Ir_value\n" in
+  List.iter (fun (u,groups) ->
+    current := u; Hashtbl.reset constants; order := [];
+    let text = Buffer.create (1 lsl 16) in
+    List.iter (fun group ->
+      Buffer.add_string text ("let rec " ^ String.concat "and " (List.map definition group) ^ "\n")) groups;
+    let pre = Buffer.create 1024 in
+    Buffer.add_string pre header;
+    List.iter (fun (k,text) -> Printf.bprintf pre "let %s = %s\n" k text) (List.rev !order);
+    write dir (String.uncapitalize_ascii u ^ ".ml") (Buffer.contents pre ^ Buffer.contents text)) l.units;
+  current := "";
+  (* Registration: every compiled function, under its Lean name. *)
+  let reg = Buffer.create (1 lsl 16) in
+  Buffer.add_string reg (header ^ "let register () =\n");
+  List.iter (fun (d:Ir.decl) ->
+    let n = Iarray.length d.params in
+    let xs = List.init n (Printf.sprintf "a%d") in
+    Printf.bprintf reg "  Ir_eval.register %S (fun m -> function [%s] -> %s m %s | _ -> fail \"IR arity mismatch for %%s\" %S);\n"
+      d.id (String.concat "; " xs) (fname d.id) (if n = 0 then "()" else String.concat " " xs) d.id) l.fns;
+  Buffer.add_string reg "  ()\n";
+  write dir "aot_root.ml" (Buffer.contents reg);
+  write dir "aot_run.ml" "(* ir_run, with the compiled functions. *)\nlet () = Aot_values.Aot_root.register (); Leanox.Ir_main.main ()\n";
+  write dir "dune" (Printf.sprintf
+    "; Generated by tools/ir_aot --values.\n(library\n (name aot_values)\n (modules (:standard \\ aot_run))\n (flags (:standard -w -a))\n (ocamlopt_flags (:standard %s))\n (libraries leanox zarith))\n\n(executable\n (name aot_run)\n (modules aot_run)\n (libraries aot_values leanox))\n"
+    (Option.value ~default:"-O3" (Sys.getenv_opt "AOT_OPT")));
+  Printf.printf "%d functions in %d units\n" (List.length l.fns) (List.length l.units)

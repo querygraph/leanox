@@ -961,6 +961,22 @@ reads fields from the current frame into their final slots. The
 allocator zeroes the scalar area once. The `ir_aot --values` backend
 uses the same constructor operation.
 
+For the experimental frontend, `ir_aot --select FILE DIR` reads one
+IR name per line. [Layout](tools/ir_aot_layout.ml) checks that each
+selected name has a body before writing files. Only selected edges
+participate in grouping mutually recursive functions and modules.
+[Code generation](tools/ir_aot_values.ml) calls selected functions
+directly and leaves other definitions and constants with the current
+machine. As in the interpreter, `Ir_code.direct_call` chooses eligible
+externs and removes erased arguments. Generated units bind each primitive
+once and read its operands with `Ir_value.leaf`. No domain shares a
+machine or frame through those bindings.
+
+This is an opt-in trusted runner. Its registration table keys functions
+by name without authenticating their IR. Compiled calls consume no
+interpreter fuel. Never substitute a different library or use the
+runner for proof checking.
+
 Everything else is a host value, one constructor each of the extensible
 `Lean_obj.host`: arrays, byte arrays, closures, references, thunks, handles,
 packed region objects, and floats (an OxCaml boxed float in a `value array`

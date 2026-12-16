@@ -1,0 +1,31 @@
+; Compile two functions. The third must cross back into the interpreter.
+(rule
+ (targets m_Sample.ml aot_root.ml Sample.ir Sample.ir.sig Sample.olean)
+ (deps Sample.lean ../../lean-toolchain)
+ (action
+  (bash "set -eu
+    lean -o Sample.olean Sample.lean
+    printf 'exampleCall\\ntwice\\ntwice\\n' > names
+    %{exe:../../tools/ir_aot.exe} -I . -I \"$(lean --print-libdir)\" --select names gen
+    printf 'twice\\nmissing\\n' > invalid
+    if %{exe:../../tools/ir_aot.exe} -I . --select invalid bad 2>error; then exit 1; fi
+    grep -q 'no IR body for missing' error
+    test ! -d bad
+    cp gen/m_Sample.ml gen/aot_root.ml .")))
+
+(executable
+ (name selected)
+ (modules selected m_Sample aot_root)
+ (libraries leanox))
+
+(rule
+ (alias ir-aot)
+ (deps Sample.ir Sample.ir.sig Sample.olean)
+ (action
+  (bash "set -eu
+    result=$(./%{exe:selected.exe} -I . -I \"$(lean --print-libdir)\" --fuel 2 exampleCall 20)
+    test \"$result\" = 42")))
+
+(alias
+ (name oracle)
+ (deps (alias ir-aot)))

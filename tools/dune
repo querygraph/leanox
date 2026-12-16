@@ -56,7 +56,7 @@
 
 (executable
  (name ir_aot)
- (modules ir_aot)
+ (modules ir_aot ir_aot_layout ir_aot_values)
  (libraries leanox leanox_core))
 
 (executable

@@ -4345,3 +4345,47 @@ pairs on the final build gave 250/274 vs 243/279 ms. The median difference
 changed sign. On one domain with 180 children the result was 239/248 vs
 240/246 ms, both 1.205 s end to end and 639 MB. A separate one-domain
 allocation check measured 71,696,306 vs 71,689,896 words including startup.
+
+## 2026-12-16 · Compile the common frontend functions
+
+A temporary build of 57d29fd counted fuel-consuming instructions per
+function on each machine, then summed across machines including startup.
+The two 250-element lists executed 285,214,561 steps in 51,961 functions.
+Std.Data.HashMap.Basic executed 232,228,431 steps in 61,091 functions.
+The top ten shared four functions. Name.quickCmpImpl led both profiles
+at 4.29% and 7.08%. The top 500 shared 246 functions accounting for
+65.09% and 51.67% of steps. Their sorted intersection is checked in as
+`tools/aot/frontend.txt` for the pinned Lean library.
+
+Simply compiling those bodies still sent every primitive call through
+the machine with a name lookup and allocated argument list. A pilot on
+the list pair retired 75.95 billion instructions against 71.24 billion.
+Reusing the interpreter's direct primitive resolution brought this down
+to 54.06 billion. Generate 59 OxCaml units with `make ir-frontend`.
+The executable grew from 8.61 MB to 14.25 MB. Code generation and the
+one-time build are excluded from the measurements.
+
+Release runners, eight domains, one warmup per binary then three
+alternating pairs in fresh processes. Execution excludes link and init.
+Wall time includes both. Times are minimum/median seconds, instructions
+and peak RSS are whole-process medians. Each output was compared by
+declaration with stock Lean (2 and 94 declarations, zero differences).
+
+| Input | Runner | Execution | Wall | Billion instructions | MB RSS |
+|---|---|---|---|---:|---:|
+| Lists | interpreter | 5.126/5.175 | 5.960/5.980 | 71.24 | 1105 |
+| Lists | selected | 3.892/3.894 | 4.560/4.560 | 54.06 | 1097 |
+| HashMap | interpreter | 3.700/3.702 | 4.480/4.490 | 64.00 | 1115 |
+| HashMap | selected | 3.077/3.136 | 3.800/3.810 | 53.47 | 1108 |
+
+Separate GC measurements on the list pair showed 1,001 to 846 million
+allocated words on both one and eight domains. These are training inputs.
+Compiled bodies bypass fuel, so comparing step counts across binaries
+would exaggerate the saving.
+
+Held-out check with the same selection and the Make-built executable,
+one warmup and two alternating pairs on eight domains. For
+Lean.Elab.Tactic.Decide execution fell from 7.599/7.644 to 6.281/6.312 s,
+wall from 8.350/8.390 to 6.990/7.035 s, median instructions from 112.95
+to 93.88 billion and median RSS from 1305 to 1288 MB. All 29
+declarations matched stock Lean on every run.

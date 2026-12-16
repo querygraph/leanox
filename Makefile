@@ -13,6 +13,17 @@ test:
 oracle:
 	LEANOX_DEMO=1 $(DUNE) build --profile release @oracle
 
+# Keep the generated units out of subsequent default builds.
+.PHONY: ir-frontend
+ir-frontend:
+	$(DUNE) build --profile release tools/ir_aot.exe
+	@set -eu; dir=$$(mktemp -d tools/aot/frontendXXXXXX); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	AOT_OPT=-O2 _build/default/tools/ir_aot.exe -I "$$(lean --print-libdir)" \
+	  --select tools/aot/frontend.txt "$$dir"; \
+	$(DUNE) build --profile release -j $(JOBS) "$$dir/aot_run.exe"; \
+	cp "_build/default/$$dir/aot_run.exe" _build/ir_frontend.exe
+
 .PHONY: verified-modules verified-scheduler
 verified-modules:
 	LEANOX_DEMO=1 $(DUNE) build --profile release @test/verified-modules @examples/verified_access/runtest @examples/verified_access/oracle @examples/verified_scheduler/oracle
