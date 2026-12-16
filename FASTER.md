@@ -3283,3 +3283,28 @@ first-stage verification gave 10.74/11.03 → 10.16/10.34 s wall time
 minimum/median. The median paired ratio was .945. One pair was slower
 (11.12 → 12.52 s). The driver instruction ratio was .995 and peak RSS
 ratio 1.003. These counters do not sum the compiler subprocesses.
+
+## 2026-12-16 · Keep linear IR case selection
+
+Across the pinned IR, 386,466 of 411,027 cases have explicit tags
+0 and 1 in order. On Std.Data.HashMap.Basic the 44.2 million branches
+took 71.9 million tag comparisons. Tested compiling consecutive arms
+to a base and a direct table, with an integer map for sparse tags.
+
+Six alternating pairs after warmup against 6ec44e8 with the bootstrap
+queues drained. Times are minimum / median run seconds. Ratios are
+medians of the paired candidate / baseline measurements.
+
+| Work | Domains | Linear | Indexed | Run ratio | Instructions ratio | Peak RSS ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| mapBench 100000 | 1 | .529 / .546 | .533 / .544 | .995 | .998 | 1.000 |
+| mapBench 64000–64007 | 8 | .466 / .526 | .472 / .504 | .960 | 1.002 | 1.001 |
+| Std.Data.HashMap.Basic | 8 | 4.213 / 4.282 | 4.245 / 4.310 | .992 | 1.007 | .999 |
+
+Map outputs and steps matched. Every module matched all 94 declarations
+including proofs. In two separate single-domain pairs, sampled allocation
+(minor plus major minus promoted) stayed at 143.855 million words for
+mapBench and fell from 975.133 to 972.928 million for the frontend.
+Instrumented frontend time rose from 4.256 / 4.262 to 4.570 / 4.623 s.
+The small allocation saving and mixed timings do not justify maintaining
+two representations. Removed the experiment and kept the branch tests.

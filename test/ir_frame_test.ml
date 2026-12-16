@@ -45,3 +45,28 @@ let () =
   assert (byte (make ()) = 0 && byte v = 7);
   machine.fuel <- 1;
   reject "make" "IR step budget exhausted"
+
+let () =
+  let program = Ir_eval.link ~jobs:1 [] in
+  let machine = Ir_eval.machine ~fuel:0 program in
+  let result n = Let (8,Object,Num (Z.of_int n),Ret (Var 8)) in
+  let arm tag n = Alt ({name="C";cidx=tag;size=0;usize=0;ssize=0},result n) in
+  let switch id alts =
+    let code = Some (Case ("T",5,Object,alts)) in
+    Ir_eval.define program {id;params=[:param 5:];result=Object;code;symbol=None};
+    fun tag ->
+      machine.fuel <- 3;
+      let v = Ir_eval.call machine id [Ir_value.of_int tag] in
+      assert (machine.fuel = 0);
+      Ir_value.to_int v in
+  let dense = switch "dense" [:arm 4 14;arm 5 15;Default (result 99):] in
+  assert (dense 4 = 14 && dense 5 = 15 && dense 3 = 99 && dense 6 = 99);
+  let sparse = switch "sparse" [:arm max_int 6;Default (result 7);arm 0 8;arm 0 9:] in
+  assert (sparse max_int = 6 && sparse 0 = 8 && sparse 100 = 7);
+  let only = switch "only" [:Default (result 10):] in
+  assert (only 20 = 10);
+  let strict = switch "strict" [:arm 0 2;arm 1 3:] in
+  assert (strict 0 = 2 && strict 1 = 3);
+  match strict 2 with
+  | exception Failure msg when msg = "strict: missing IR branch" -> assert (machine.fuel = 2)
+  | _ -> failwith "missing case was accepted"

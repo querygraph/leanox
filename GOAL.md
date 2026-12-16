@@ -450,7 +450,10 @@ The regular frontend suite compares proof terms for all fourteen fixtures.
 The bootstrap now checks the planned dependencies against the emitted
 headers. Planning the full Lean tree took .882 s median, down from
 94.380 s on the development Mac during a source build.
-Instruction dispatch still leads the Induction profile. Investigate
+Instruction dispatch still leads the Induction profile. Direct case
+tables failed to improve frontend time consistently (see FASTER.md).
+Focus the next profile on binding evaluation, which accounts for
+138.6 million of 207.7 million steps on Std.Data.HashMap.Basic. Investigate
 the intermittent frontend stall seen in the first combined build if it
 recurs.
 

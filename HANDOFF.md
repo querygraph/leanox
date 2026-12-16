@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Case dispatch measurements and regression coverage
+
+Retained the linear interpreter after six alternating pairs. See
+FASTER.md for the measured cost of direct branch tables. The frame
+tests now check nonzero tags, gaps, duplicates, max_int, defaults,
+missing branches and exact fuel use. Release @runtest, make
+verified-modules and make verified-scheduler passed on the retained
+code. The parallel example printed 10 26 19 => 55.
+
+Both bootstrap coordinators resumed after the benchmark pause from
+01:47:02 to 01:51:08 local time. Elapsed times include that pause.
+The second stage had 194 matches and the toolchain extension had
+111 at 01:53. Both runs are still in progress.
+
 ## 2026-12-16 · Verified module rejection tests
 
 Extended test/verified_module.sh with two well-typed theorems that
