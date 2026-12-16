@@ -249,8 +249,8 @@ Dependent callbacks, indexed families, value parameters and
 higher-kinded parameters remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 864 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 99 still open, Lean's own
+- With the pinned toolchain, 866 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 97 still open, Lean's own
   front end reaches one (`tools/ir_reach`), `Lean.Dynlib.Symbol.runAsInit`.
   Unix library loading and symbol lookup work. With explicit
   `--plugin-ir LIB SYMBOL MODULE` bindings, the runner can initialize
@@ -262,7 +262,7 @@ higher-kinded parameters remain open at this boundary.
 - Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.
   Lean code handles root substitution and the static or shared choice.
   A C smoke test linked both ways and ran with static linking on macOS.
-  Of the remaining 99 externs, 82 are in `Lean.LLVM`.
+  Of the remaining 97 externs, 82 are in `Lean.LLVM`.
 - The [shell entry](tools/Run.lean) executes trusted Lean source through
   `Lean.shellMain`. The runtime loads `main` from the resulting environment.
   `LeanOx.shell` uses Lean's option processor for frontend flags,
@@ -271,12 +271,13 @@ higher-kinded parameters remain open at this boundary.
   Stock comparisons include explicit and nested plugin initialization,
   error propagation and rejection of missing IR bindings on LeanOx.
   Process limits, server options and full CLI parity remain open.
-- Twenty-three synchronous Unix operations in `Std.Internal.UV.System` cover
+- Twenty-five synchronous Unix operations in `Std.Internal.UV.System` cover
   process identity and priority, time, resource usage, working directories,
   executable paths, environment, host and account lookups, CPU inventory
-  and memory. Process titles and environment updates remain open.
+  and memory. Environment changes reach `IO.getEnv`, `osEnviron` and
+  children that inherit the environment. Process titles remain open.
   Five hardware calls and `Std.Net.interfaceAddresses` use libuv from
-  the Lean toolchain. Without that archive 105 externs remain open.
+  the Lean toolchain. Without that archive 103 externs remain open.
 - Unix `Std.Internal.UV.Loop.configure` supports idle time accounting
   and masking SIGPROF while polling. `Loop.alive` still needs to count
   active handles and outstanding requests, including work that has

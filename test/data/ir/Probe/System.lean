@@ -67,3 +67,24 @@ public def windowsQueries (n : Nat) : IO String := do
   let transition ← outcome (discard (getNextTransition "UTC" time (n == 0)))
   let zone ← outcome (discard (getLocalTimeZoneIdentifierAt time))
   return s!"{transition} {zone}"
+
+-- The test driver runs this batch in its own process. Each parallel
+-- caller owns one key, also visible to children spawned after a write.
+public def environmentChanges (n : Nat) : IO String := do
+  let key := s!"LEANOX_MUTABLE_{n}"
+  osUnsetenv key
+  let missing ← osGetenv key
+  osSetenv key "old"
+  osSetenv key s!"λ={n}"
+  let read ← IO.getEnv key
+  let listed := (← osEnviron).filter (·.1 == key)
+  let child ← IO.Process.output { cmd := "/bin/sh", args := #["-c", "printf %s \"$" ++ key ++ "\""] }
+  osSetenv key ""
+  let empty ← osGetenv key
+  osUnsetenv key
+  osUnsetenv key
+  let removed ← IO.getEnv key
+  let nul := String.singleton (Char.ofNat 0)
+  let errors ← [osSetenv "" "v", osUnsetenv "", osSetenv "a=b" "v", osUnsetenv "a=b",
+    osSetenv (key ++ nul) "v", osSetenv key ("v" ++ nul), osUnsetenv (key ++ nul)].mapM outcome
+  return s!"{missing} {read} {listed} {child.exitCode} {child.stdout} {empty} {removed} {errors} {← osGetenv key}"

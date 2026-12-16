@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Share process environment updates across IR domains
+
+`Ir_environment` coordinates reads, writes and concurrent launches.
+The new `osSetenv` and `osUnsetenv` probes cover Unicode, empty values,
+overwrite, deletion, invalid inputs and child inheritance. A separate
+128-call batch matched stock Lean byte for byte on one and eight domains.
+Release runtests, IR profile, Lake CLI and cache, verified modules and
+the IR evaluation suite passed. See FASTER.md for launch measurements.
+
+All 2,588 companions decoded. Of 1,029 externs, 866 have native or family
+implementations, 66 use exported Lean and 97 remain open. Only
+`Lean.Dynlib.Symbol.runAsInit` remains open in the default frontend scan.
+
 ## 2026-12-16 · Keep direct frame stores and test the allocator
 
 Removed both immediate-result forwarding experiments and the

@@ -19,8 +19,6 @@ let mono_nanos = Ir_profile.mono_nanos
 external realtime : unit -> int * int = "leanox_realtime"
 external flock : Unix.file_descr -> int -> bool -> bool = "leanox_flock"
 external host_target : unit -> string = "leanox_target"
-external spawn : string -> string array -> string array -> string option -> Unix.file_descr array
-  -> bool -> int = "leanox_spawn_bytecode" "leanox_spawn"
 external waitpid : int -> bool -> int = "leanox_waitpid"
 
 let nat = of_int
@@ -234,20 +232,6 @@ let on system =
 type process = {pid : int; input : handle option}
 type foreign += Process of process
 
-(* The child's environment: the parent's if inherited, changed in order
-   by each entry, which sets a variable or with none removes it. *)
-let environment inherited changes =
-  let without key env =
-    List.filter (fun kv -> not (String.starts_with ~prefix:(key ^ "=") kv)) env in
-  let change env entry =
-    if not (is_ctor entry) then fail "spawn: unexpected environment entry %s" (kind entry);
-    let key = to_string (field entry 0) in
-    match to_option (field entry 1) with
-    | Some v -> without key env @ [key ^ "=" ^ to_string v]
-    | None -> without key env in
-  let base = if inherited then Array.to_list (Unix.environment ()) else [] in
-  Array.of_list (List.fold_left change base changes)
-
 let strings a = Array.map to_string (to_array a)
 
 (* Lean's Stdio: piped 0, inherit 1, null 2. For each standard stream,
@@ -271,19 +255,20 @@ let spawn_child v =
   let owned = List.filter (fun fd -> not (List.memq fd [Unix.stdin;Unix.stdout;Unix.stderr]))
       (Array.to_list child_fds) in
   let cwd = Option.map to_string (to_option cwd) in
-  let env = environment (u8_of v 0 <> 0) (Array.to_list (to_array env)) in
+  let spawn = Ir_environment.spawn ~inherit_env:(u8_of v 0 <> 0)
+    ~changes:(Array.to_list (to_array env)) in
   let setsid = u8_of v 1 <> 0 in
   (* Lean's child reports a directory it cannot enter or a program it
      cannot run on its standard error and exits with 255. *)
   let failing message =
     spawn "/bin/sh" [|"sh";"-c";"printf '%s\\n' \"$1\" >&2; exit 255";"sh";message|]
-      env None child_fds setsid in
+      None child_fds setsid in
   let usable d = try Sys.is_directory d with Sys_error _ -> false in
   let pid = Fun.protect ~finally:(fun () -> List.iter Unix.close owned) (fun () ->
     match cwd with
     | Some d when not (usable d) -> failing ("could not change directory to " ^ d)
     | _ ->
-        try spawn cmd (Array.append [|cmd|] (strings args)) env cwd child_fds setsid
+        try spawn cmd (Array.append [|cmd|] (strings args)) cwd child_fds setsid
         with Unix.Unix_error _ ->
           failing (Printf.sprintf "could not execute external process '%s'" cmd)) in
   let parent i = match snd ends.(i) with Some h -> of_foreign (Handle h) | None -> unit in
@@ -461,7 +446,7 @@ let resolve name : (context -> value list -> value option) option =
   | "IO.Process.setCurrentDir" | "Std.Internal.UV.System.chdir" -> path_io (fun p _ -> Unix.chdir p; unit)
   | "IO.appPath" | "Std.Internal.UV.System.exePath" -> constant app_path
   (* The process and its environment. *)
-  | "IO.getEnv" -> Some (fun _ -> function [v] -> ok (option (Sys.getenv_opt (to_string v))) | _ -> None)
+  | "IO.getEnv" -> Some (fun _ -> function [v] -> ok (option (Ir_environment.get (to_string v))) | _ -> None)
   | "IO.Process.spawn" -> Some (fun _ -> function
       | [args] -> ok (result (fun () -> spawn_child args)) | _ -> None)
   | "IO.Process.Child.wait" -> Some (fun _ -> function
@@ -515,7 +500,7 @@ let resolve name : (context -> value list -> value option) option =
   | "Lean.version.getIsRelease" -> constant (of_bool true)
   | "Lean.version.getSpecialDesc" -> constant (of_string "")
   | "_private.Lean.DocString.Links.0.Lean.getManualRoot" -> Some (fun _ _ ->
-      ok (of_string (Option.value (Sys.getenv_opt "LEAN_MANUAL_ROOT")
+      ok (of_string (Option.value (Ir_environment.get "LEAN_MANUAL_ROOT")
                  ~default:("https://lean-lang.org/doc/reference/" ^ Compact.version ^ "/"))))
   | "_private.Lean.Shell.0.Lean.Internal.getBuildType" -> constant (of_string "Release")
   | "_private.Lean.Shell.0.Lean.Internal.getDefaultMaxMemory"

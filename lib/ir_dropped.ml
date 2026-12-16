@@ -87,6 +87,6 @@ end = struct
         Atomic.set entries !pruned
       end else Atomic.set entries count)
 
-  let () = at_exit (fun () -> if Sys.getenv_opt "LEANOX_GC_TRACE" <> None then
+  let () = at_exit (fun () -> if Ir_environment.get "LEANOX_GC_TRACE" <> None then
     Printf.eprintf "collections: %d minor, %d full\n%!" (Atomic.get minors) (Atomic.get majors))
 end

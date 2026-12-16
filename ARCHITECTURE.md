@@ -1058,6 +1058,15 @@ thread does in Lean. Errors are Lean's own: [a small C stub](lib/ir_os_stubs.c)
 classifies an errno with the constructor and text Lean's runtime gives
 it, from a table read out of Lean's runtime and keyed by errno name, and
 supplies nanosecond `stat`, the clocks, `flock` and the target triple.
+
+[Ir_environment](lib/ir_environment.ml) coordinates access to the process
+environment across IR domains. A short lock protects reads and updates.
+Child launches can overlap. Each registers before copying the environment
+and stays registered through `posix_spawnp`, which can read the parent's
+`PATH`. A pending update stops new launches and waits for current launches
+to return. Running children hold no lock. Native libraries accessing the
+environment independently do not participate in this protocol.
+
 Child processes start with `posix_spawn`, which is safe while other
 domains run, unlike `fork`; a program that cannot run, or a directory
 that cannot be entered, gives a child that reports it and exits with 255,
@@ -1770,9 +1779,9 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 864 have a
+its IR instead. Of the installed library's 1,029 externs, 866 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 99 remain open. The default frontend scan finds only
+Lean code and 97 remain open. The default frontend scan finds only
 `Lean.Dynlib.Symbol.runAsInit` unresolved without explicit plugin bindings.
 
 [Ir_dynlib](lib/ir_dynlib.ml) owns the Unix loader handles. Each symbol

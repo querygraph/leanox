@@ -23,14 +23,14 @@ let passwd () =
   try Unix.getpwuid (Unix.geteuid ()) with
   | Not_found -> raise (Unix.Unix_error (Unix.ENOENT, "getpwuid", ""))
 
-let home () = match Sys.getenv_opt "HOME" with
+let home () = match Ir_environment.get "HOME" with
   | Some path -> path
   | None -> (passwd ()).pw_dir
 
 (* libuv accepts an empty value and removes exactly one trailing slash
    from a non-root path. *)
 let temp () =
-  let path = List.find_map Sys.getenv_opt ["TMPDIR"; "TMP"; "TEMP"; "TEMPDIR"]
+  let path = Ir_environment.first ["TMPDIR"; "TMP"; "TEMP"; "TEMPDIR"]
     |> Option.value ~default:"/tmp" in
   let n = String.length path in
   if n > 1 && path.[n-1] = '/' then String.sub path 0 (n-1) else path
@@ -43,7 +43,17 @@ let environment () =
         let key = String.sub text 0 i in
         let value = String.sub text (i+1) (String.length text-i-1) in
         Some (obj 0 [|of_string key; of_string value|]) in
-  Unix.environment () |> Array.to_list |> List.filter_map pair |> Array.of_list |> of_array
+  Ir_environment.entries () |> Array.to_list |> List.filter_map pair |> Array.of_list |> of_array
+
+let update key value =
+  let checked v =
+    let file = to_string v in
+    if String.contains file '\000' then
+      raise (Ir_os.Lean_error (Ir_os.io_error ~file ~message:"string contains NUL bytes" Unix.EINVAL));
+    file in
+  let key = checked key in
+  Ir_environment.update key (Option.map checked value);
+  unit
 
 (* uid_t and gid_t are unsigned 32-bit values on the supported Unix hosts.
    Lean represents the optional IDs as objects, the group's ID as a raw word. *)
@@ -76,14 +86,15 @@ let resolve name : (context -> value list -> value option) option =
   let unary f = Some (fun _ -> function
     | [x] -> Some (Ir_os.result (fun () -> f x))
     | _ -> None) in
+  let binary f = Some (fun _ -> function
+    | [x;y] -> Some (Ir_os.result (fun () -> f x y))
+    | _ -> None) in
   match name with
   | "Std.Internal.UV.System.uptime" -> query (fun () -> of_int (uptime ()))
   | "Std.Internal.UV.System.getrusage" -> query (fun () -> with_scalars 0 [||] (usage ()))
   | "Std.Internal.UV.System.osGetPriority" ->
       unary (fun p -> of_uint64 (Int64.of_int (get_priority (pid p))))
-  | "Std.Internal.UV.System.osSetPriority" -> Some (fun _ -> function
-      | [p;n] -> Some (Ir_os.result (fun () -> change_priority p n))
-      | _ -> None)
+  | "Std.Internal.UV.System.osSetPriority" -> binary change_priority
   | "Std.Internal.UV.System.osGetPid" -> query (fun () -> of_int (Unix.getpid ()))
   | "Std.Internal.UV.System.osGetPpid" -> query (fun () -> of_int (Unix.getppid ()))
   | "Std.Internal.UV.System.hrtime" -> query (fun () -> of_int (Ir_os.mono_nanos ()))
@@ -94,7 +105,9 @@ let resolve name : (context -> value list -> value option) option =
   | "Std.Internal.UV.System.osGetPasswd" -> query user
   | "Std.Internal.UV.System.osGetGroup" -> unary group
   | "Std.Internal.UV.System.osEnviron" -> query environment
-  | "Std.Internal.UV.System.osGetenv" -> unary (fun k -> Ir_os.option (Sys.getenv_opt (to_string k)))
+  | "Std.Internal.UV.System.osUnsetenv" -> unary (fun key -> update key None)
+  | "Std.Internal.UV.System.osSetenv" -> binary (fun key value -> update key (Some value))
+  | "Std.Internal.UV.System.osGetenv" -> unary (fun k -> Ir_os.option (Ir_environment.get (to_string k)))
   | "Std.Time.Database.Windows.getNextTransition" when Sys.unix ->
       Some (fun _ -> function
         | [_;_;_] -> Some (windows_only "failed to get timezone, its windows only.")

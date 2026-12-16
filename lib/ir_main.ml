@@ -104,7 +104,7 @@ let main () =
   (try Ir_task_call.run init_program
    with Failure msg -> print_endline ("error: " ^ msg); exit 1);
   let initialized = Unix.gettimeofday () in
-  if Sys.getenv_opt "LEANOX_INIT_COUNT" <> None then
+  if Ir_environment.get "LEANOX_INIT_COUNT" <> None then
     Printf.eprintf "initialized %d modules, %d values\n%!" (Hashtbl.length program.Ir_eval.started)
       (Hashtbl.length program.Ir_eval.initialized);
   let lines = match request with

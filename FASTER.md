@@ -4329,3 +4329,19 @@ words. The eight-domain mapBench 120k median fell .821 → .772 s
 over four pairs but only .767 → .760 in a seven-pair repeat with
 identical median wall time and slightly more instructions. All proof
 bodies and map outputs agreed. Keep Ir.arg and the stronger tests.
+
+## 2026-12-16 · Concurrent child launches during environment updates
+
+Compared with df500bd in fresh processes after warmup. Eight domains
+each launched and waited for `true` 100 through 107 times, 828 children
+in total. There were no setters in this benchmark. Holding the environment
+lock across launch raised run time from 262/275 to 389/398 ms (minimum
+and median over four alternating pairs). Dropped that version.
+
+Registering concurrent launches gave 248/268 ms against 233/264 ms over
+eight alternating pairs. Median whole-process time was 595 vs 600 ms,
+instructions 8.836 vs 8.802 billion and RSS 719 vs 716 MB. Five more
+pairs on the final build gave 250/274 vs 243/279 ms. The median difference
+changed sign. On one domain with 180 children the result was 239/248 vs
+240/246 ms, both 1.205 s end to end and 639 MB. A separate one-domain
+allocation check measured 71,696,306 vs 71,689,896 words including startup.

@@ -193,6 +193,18 @@ value leanox_flock(value fd, value how, value block) {
   caml_uerror("flock", Nothing);
 }
 
+/* setenv copies both arguments. No pointers into the OCaml heap are
+   retained in the process environment. */
+value leanox_change_env(value key, value replacement) {
+  if (Is_none(replacement)) {
+    if (unsetenv(String_val(key)) != 0) caml_uerror("unsetenv", Nothing);
+  } else {
+    if (setenv(String_val(key), String_val(Some_val(replacement)), 1) != 0)
+      caml_uerror("setenv", Nothing);
+  }
+  return Val_unit;
+}
+
 static void system_name(struct utsname *u) {
   if (uname(u) != 0) caml_uerror("uname", Nothing);
 }
