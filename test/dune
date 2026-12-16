@@ -394,7 +394,12 @@
 
 (alias
  (name oracle)
- (deps (alias lake-cli)))
+ (deps (alias lake-cli) (alias lake-cache)))
+
+(rule
+ (alias lake-cache)
+ (deps lake_cache.py lake_cli.py frontend_oracle.py ../lean-toolchain)
+ (action (run python3 -B lake_cache.py %{exe:../tools/ir_run.exe})))
 
 (rule
  (alias lake-cli)

@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Cross-read Lake dependency caches
+
+Run the release Dune alias @test/lake-cache. It also runs under
+@oracle and on compared source builds containing LakeMain. The two
+drivers matched seven cache files and four package URL map cases.
+Both use the installed Lean compiler for package jobs. See GOAL.md
+for the upstream revisions and the memory scheduling question.
+
 ## 2026-12-16 · Preserve frozen array versions
 
 Reproduced an out-of-bounds access on the original array after a

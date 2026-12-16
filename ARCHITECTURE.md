@@ -1511,6 +1511,14 @@ providers agree on a public interface but differ in its implementation,
 so an ordinary import succeeds and an all import fails. Identical and
 conflicting legacy modules exercise both outcomes too.
 
+[The cache comparison](test/lake_cache.py) gives each driver a fresh
+local cache at the same path. Only the dependency opts in. After two
+edits, the other driver restores its first version from the cache while
+the importing module proves the expected value by reflexivity. Check
+the build log to exclude recompilation of the dependency and compare
+cache files byte for byte. The same test checks package URL maps with
+quoted names, Unicode values and invalid JSON or value types.
+
 A second project uses a Lean configuration. Swap which process
 writes the configuration and which reads it. Check the package
 in setup-file JSON and the inode and modification time of the

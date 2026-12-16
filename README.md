@@ -138,6 +138,11 @@ and a module archive. Each Lake also loads a compiled `lakefile.lean`
 from the other and recompiles it after an edit. Package compilation
 uses the installed Lean executable on both sides.
 
+Use `@test/lake-cache` with the same Dune command to check artifact
+restoration in both directions. Each driver builds two versions of a
+local dependency. The other restores the first after the build directory
+is removed. The test also compares four `LAKE_PKG_URL_MAP` inputs.
+
 Run `make bench-lake-import JOBS=8` to measure reading the library
 and finalizing the environment for that Lean configuration. Each
 sample starts a new interpreter. The probe alternates extension

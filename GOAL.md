@@ -466,6 +466,13 @@ The isolated toolchain also matched all 420,772 decoded declarations
 in 2,588 separate IR files. LeanChecker, LeanExport and Leanc have
 no separate IR file.
 
+Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
+Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.
+Stock Lake and LeanOx can each restore an earlier dependency version
+from the other's cache. The kernel change at 998d71204 bases retry
+reservations on observed memory. LeanOx schedules by declaration
+weight. Measure peak memory across workers before adding a budget.
+
 Rebuilt slean-kcheck at 98fae50df. Gruszka stayed at bdaa3bd.
 The slean Lake tests in cb17e01cf and 98fae50df compare against
 the stock 4.36 CLI. LakeMain on LeanOx matched all nine commands
