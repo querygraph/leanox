@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:02 PST
+## Resume here · 2026-12-16 13:06 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -14,15 +14,19 @@ The IR compiler coverage is tracked separately.
 Uncommitted lib/simple_equation.ml plus native, type_checker and equation.
 Stock Lean.Meta.mkSimpleEqThm opens body lambdas. Exposed bodies use
 name.eq_1, hidden definitions use Scope.private_name on that name.
-See $B/equations.lean for stock manifests. First release built. Session 59709 failed both Raw.Iterator modules on
-declaration kind (eq-stock). Stock keeps these proofs in public data
-even for hidden bodies, confirmed via eqkind.lean. Revised build 52102 completed but copy failed. Retried 61410, eq2-stock:
-imported equations match, local ones have beta redexes on RHS. Session
-35054 runs release @runtest (eq-tests). Session 44581 waits on its PID
-94754 then adds Equation.reduce_type on RHS in simple_equation.ml, builds
-and repeats both comparisons in eqbuild3 and eq3-stock. Check both before
-adding the Raw.Iterator files to test/stock.py with --names --levels --all.
-Review dedup and run full suite. Mathlib still running.
+See $B/equations.lean for stock manifests. Release tests before RHS reduction passed (35054). Session 44581
+eq3-stock passed both Std/Data/{DTreeMap,TreeMap}/Raw/Iterator
+files via eqcheck.py (21 signatures, 9 equations, two level normalizations).
+Revision eq3 full 88092 logged failures on HashMap, HashSet and DHashMap
+IteratorLemmas caused by private equations referencing Std.Iter.map.
+Stock $B/eqvis/EqVis.lean establishes private equations retain even
+private references. New eq4 checks generated private equations fully in
+the complete environment, and independently validates public signatures.
+Session 14076 passed release @runtest including private and exposure
+edits on 1/4 domains. EqVis passed stock replay (vis4) and all four
+signatures. Current full suite 97170 runs replay/bin/eq4.exe --full
+--jobs 4 --workers 2 --batch-size 12 in eq4-full. Verify 165 passes.
+Update GOAL and ARCHITECTURE on success. No speed work. Mathlib live.
 
 ### Coverage runs
 
@@ -30,7 +34,7 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 907 additional pairs logged as same.
+  modules to 2,107. 945 additional pairs logged as same.
   Last audited snapshot auditwide7.log has 1,588 matches, 133,132 logical
   and 148,122 IR declarations, 38 maximal roots, and 307,467 declarations
   checked uncached on eight domains. Let the driver finish its final
