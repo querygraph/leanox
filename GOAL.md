@@ -83,12 +83,13 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx took 2.520 s
-median and slean d82f94223 took 3.550 s. They reported 212,552 and
+the installed Lean modules with proofs deferred, LeanOx took 2.540 s
+median and slean 56015c282 took 3.430 s. They reported 212,552 and
 204,450 declarations respectively. An earlier LeanOx build (79985fc)
 took 1.470 s with its mapped store. On the Init export LeanOx took
-1.755 s and slean .760 s on NDJSON. Gruszka 3e395ad took .545 s on
-packed Susz, excluding packing. These are launch-to-exit wall times.
+1.615 s, slean .780 s and Gruszka 3e395ad .635 s on the same NDJSON
+file. Gruszka took .530 s on prepacked Susz. These are launch-to-exit
+wall times from `make bench-references`. See FASTER.md for commands.
 The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
 The 77ec0492d review found divergences in heartbeat limits, anonymous
@@ -105,8 +106,10 @@ store cache already tries a validated hit before loading the import
 graph. The repeated singleton append probe grew linearly through
 80,000 elements with versioned arrays. Nine more commits through
 d82f94223 prompted tests for local variable identity and DIMACS
-output across the 64-bit boundary. Both agree with Lean. Gruszka
-is unchanged.
+output across the 64-bit boundary. Both agree with Lean. The next
+eleven through 56015c282 merged frontend crates and enabled more
+direct calls. LeanOx already resolves named IR calls once. All twenty
+slean kernel fixtures agreed. Gruszka is unchanged.
 
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and

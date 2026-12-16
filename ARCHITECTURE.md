@@ -692,6 +692,15 @@ A compiled batch divides the domain budget among requests. A request with at lea
 
 ## Verification and outstanding work
 
+[The reference benchmark](tools/bench_references.py) rebuilds the
+Rust checkers, logs revisions and validates each verdict. For installed
+modules it disables the LeanOx cache and uses slean's cold proofs mode.
+For exports it passes the same NDJSON path to all three checkers.
+Gruszka packs the export in memory. The optional prepacked measurement
+times a second Gruszka invocation on a freshly generated Susz file.
+Wall times include process startup. [FASTER.md](FASTER.md) records the
+workloads, revisions and results.
+
 With `STOCK_BATCH` above one, [the stock runner](test/stock.py) reads the import graph from the header checker after it verifies the source headers against the binaries. The runner selects a large dependency closure, then adds modules with overlapping closures. It excludes candidates that import a group member or are imported by one, including transitive paths. A generated empty module imports the group. Leanox checks shared dependencies once. For each source the Lean replay bridge creates an environment with only that source’s imports. A failed build marks every member of the group as failed. Comparison failures remain specific to a single member.
 
 The source oracle stages the installed dependencies of a local package next to the locally compiled files. This preserves lookup of installed siblings once the first local file creates a package directory. It links individual module parts and IR companions. The temporary directories are removed without following the links.

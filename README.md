@@ -588,6 +588,32 @@ Four reduction proof files cover [list operations](proofs/ListLookup.lean), [fun
 
 ## Reproduction
 
+### Compare the reference kernels on macOS
+
+With the Rust toolchains for the two checkouts installed, run
+
+```sh
+tools/pull-references.sh
+make bench-references MODULE=Lean JOBS=8
+make bench-references MODULE=_ref/arena/_build/tests/init.ndjson JOBS=8 ROUNDS=6
+```
+
+Use an existing NDJSON export for the second comparison. The target
+builds release binaries, records the revisions, warms each checker once
+and rotates the starting order. It reports minimum and median wall time,
+peak resident memory and retired instructions. An installed module uses
+LeanOx with caching disabled and slean with `--cold-proofs`. Declaration
+counts differ, so the report includes each checker's verdict.
+
+For NDJSON all three checkers read the same file. Gruszka includes
+packing in its time. Add `PACKED=1` with `susz` installed to also measure
+a fresh Susz file with packing outside the timer. The default checkouts
+are `~/src/lean/slean` and `~/src/lean/gruszka`. Override them with
+`SLEAN` and `GRUSZKA`. Set `SLEAN_TARGET` to reuse a separate Cargo
+target directory.
+
+### Check source coverage
+
 `make check-headers JOBS=8` compares the parsed headers of all 2,419 installed `Init`, `Std` and `Lean` sources against their official binaries, including 10,523 ordered imports and their flags. This check stops before parsing declarations.
 
 `make source-coverage` reports how far the standalone parser gets through these same files. It writes a declaration count or the first syntax error per file to `_build/source-coverage.tsv`. The report in `_build/source-coverage.md` groups the results by package and lists the most frequent first errors. The parser reaches the end of 485 files (20.0%), of which 258 contain declarations. A successful parse does not imply correct syntax interpretation or successful elaboration.

@@ -2674,3 +2674,44 @@ terms. Source order agreed with reachable postorder for 6,136,717 of
 exports contain reordered nodes. Arbitrary input can have aliases,
 holes and unreachable operands too large to encode. Any parallel pass
 must leave the order of errors and the treatment of dead terms intact.
+
+## 2026-12-15 · Compare all three checkers on the same export
+
+Eleven slean commits through 56015c282 since d82f94223 moved the do,
+grind and linter frontends into their callers' crates, converted more
+calls to direct Rust calls and corrected the version gate for the
+Deprecated initializer. The kernel, term, export and kcheck crates
+were unchanged. LeanOx resolves named calls to machine-local function
+references once in `Ir_eval.resolve`. The corresponding OCaml call
+already transfers arguments into the target frame. All 20 slean
+kernel fixtures matched Lean, including the expected failures.
+
+Gruszka 3e395ad also accepts NDJSON directly. Its `kernel/mod.rs`
+packs that input in memory on the requested number of workers. The
+new benchmark includes that cost and times prepacked input separately.
+On the development Mac with the Arena export available, run
+
+```sh
+make bench-references MODULE=_ref/arena/_build/tests/init.ndjson JOBS=8 ROUNDS=8 PACKED=1
+make bench-references MODULE=Lean JOBS=8 ROUNDS=6
+```
+
+Release builds on the M1 Max. One warmup each, then rotate the first
+checker each round. Installed Lean uses the direct LeanOx loader with
+caching off and slean's `--cold-proofs`. Wall seconds include launch
+and exit. RSS in decimal MB and instructions in billions are medians.
+Counts are reported by each checker. Gruszka prints only a verdict.
+
+| Workload | Checker | Declarations | Min / median s | Peak MB | Instructions B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Lean modules | LeanOx 2a3a024 | 212,552 | 2.470 / 2.540 | 1209 | 104.61 |
+| Lean modules | slean 56015c282 | 204,450 | 3.350 / 3.430 | 1939 | 96.92 |
+| Init NDJSON | LeanOx 2a3a024 | 59,979 | 1.570 / 1.615 | 850 | 62.16 |
+| Init NDJSON | slean 56015c282 | 58,547 | .730 / .780 | 728 | 21.62 |
+| Init NDJSON | Gruszka 3e395ad | — | .620 / .635 | 473 | 24.75 |
+| Init Susz | Gruszka 3e395ad | — | .520 / .530 | 324 | 22.33 |
+
+The three NDJSON runs read the very same file. The last row starts
+from the output of `susz pack` 0.7.1. Packing alone cannot explain
+the remaining export gap. LeanOx retires about 2.5 times as many
+instructions as Gruszka even with packing included.

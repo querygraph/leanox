@@ -18,6 +18,15 @@ verified-scheduler:
 	LEANOX_DEMO=1 $(DUNE) exec --profile release examples/verified_scheduler/demo.exe
 
 SLEAN ?= $(HOME)/src/lean/slean
+GRUSZKA ?= $(HOME)/src/lean/gruszka
+ROUNDS ?= 6
+.PHONY: bench-references
+bench-references:
+	$(DUNE) build --profile release bin/main.exe
+	python3 -B tools/bench_references.py "$(MODULE)" -j $(JOBS) --rounds $(ROUNDS) \
+	  --slean "$(SLEAN)" --gruszka "$(GRUSZKA)" $(if $(SLEAN_TARGET),--slean-target "$(SLEAN_TARGET)") \
+	  $(if $(filter 1,$(PACKED)),--packed)
+
 .PHONY: slean-kernel
 slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe

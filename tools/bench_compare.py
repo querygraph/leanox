@@ -3,7 +3,7 @@
     python3 tools/bench_compare.py run    results.json [--slean DIR]
     python3 tools/bench_compare.py render results.json chart.html
 
-`run` times three things on this machine:
+`run` times two things on this machine:
 
 1. Kernel verification of the Init, Std and Lean import closures straight
    from the toolchain's .olean files: `leanchecker --fresh`, `leanox check`
@@ -31,14 +31,19 @@ LEANOX = ROOT / "_build/default/bin/main.exe"
 THREADS = 8
 
 
-def timed(cmd, env=None):
-    """Wall seconds and peak resident bytes of one run."""
+def timed_output(cmd, env=None):
+    """Wall seconds, peak resident bytes and output of one macOS run."""
     p = subprocess.run(["/usr/bin/time", "-l", *map(str, cmd)], capture_output=True, text=True, env=env)
     if p.returncode != 0:
         raise SystemExit(f"failed: {' '.join(map(str, cmd))}\n{p.stderr[-2000:]}")
     real = re.search(r"([\d.]+) real", p.stderr)
     rss = re.search(r"(\d+)\s+maximum resident set size", p.stderr)
-    return float(real.group(1)), int(rss.group(1))
+    return float(real.group(1)), int(rss.group(1)), p.stdout + '\n' + p.stderr
+
+
+def timed(cmd, env=None):
+    seconds, rss, _ = timed_output(cmd, env)
+    return seconds, rss
 
 
 def measure(rows, repeat=3):

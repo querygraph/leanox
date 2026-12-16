@@ -46,6 +46,9 @@ both the beautiful version and the fast one.
   `tools/pull-references.sh` runs several times a day on the development
   Mac. It fast-forwards clean main branches only. Record the revisions
   used in comparisons and rebuild binaries after upstream changes.
+  `make bench-references MODULE=Lean JOBS=8` does both. For an export,
+  pass its `.ndjson` path as `MODULE` so all three checkers read the
+  same input. Report any prepacked Susz timing separately.
 - Measure before building: bound what an idea can win before spending days
   on it (see `SHARED.md`, where the bound came in far below the estimate).
 - Compare like with like: interleaved runs, minimum and median

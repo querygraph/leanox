@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Time Gruszka on raw NDJSON alongside LeanOx and slean
+
+Pulled slean 56015c282 and Gruszka 3e395ad and rebuilt both release
+checkers with locked dependencies. All 20 slean kernel cases agreed.
+`make bench-references` records revisions, rotates starts and checks
+verdicts. Both input modes passed. `PACKED=1` adds a separate
+measurement after packing a fresh Susz file.
+
+At eight workers installed Lean took 2.540 s median in LeanOx and
+3.430 s in slean. Init NDJSON took 1.615 s, .780 s and .635 s in
+LeanOx, slean and Gruszka respectively. Gruszka took .530 s with
+packing excluded. See FASTER.md for commands, counts and memory.
+
 ## 2026-12-15 · Reuse decoded blocks across export batches
 
 Two sets of growable arrays alternate between workers and the coordinator.
