@@ -22,7 +22,7 @@ ir-frontend:
 	AOT_OPT=-O2 _build/default/tools/ir_aot.exe -I "$$(lean --print-libdir)" \
 	  --select tools/aot/frontend.txt "$$dir"; \
 	$(DUNE) build --profile release -j $(JOBS) "$$dir/aot_run.exe"; \
-	cp "_build/default/$$dir/aot_run.exe" _build/ir_frontend.exe
+	cp "_build/default/$$dir/aot_run.exe" "$$dir/runner" && mv -f "$$dir/runner" _build/ir_frontend.exe
 
 .PHONY: verified-modules verified-scheduler
 verified-modules:

@@ -212,11 +212,11 @@ Programs using unresolved runtime externs still fail.
 For an experimental faster frontend, run `make ir-frontend` and use
 `_build/ir_frontend.exe` in place of `_build/default/tools/ir_run.exe`
 above. It compiles [246 frequently used functions](tools/aot/frontend.txt)
-to OxCaml and interprets the rest. On eight domains this saved 15–25%
-of execution time on two elaboration benchmarks (see FASTER.md).
-Use only with the same trusted Lean library used to build it. Compiled
-functions are selected by name and bypass the interpreter step budget.
-Rebuild after changing the Lean library. Kernel replay is unchanged.
+to OxCaml and interprets the rest. See [measurements](FASTER.md).
+The runner checks the selected bodies and their callees' interfaces
+before initialization. Compiled functions share the interpreter's
+step budget. Rebuild after changing the Lean library. Use trusted
+inputs only. Kernel replay is unchanged.
 
 Use `LeanOx.shell` for frontend options before the file. For example,
 with the same runner, imports and environment, replace the last line with

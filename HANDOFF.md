@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Check generated code against its linked program
+
+The compiled table belongs to one program. Before installing any
+function, the runner checks every selected body and each unselected
+callee's interface. Both engines charge the same fuel, including
+immediate returns after a call. Rebuilding over a read-only executable
+now uses a fresh file and rename.
+
+Release tests, IR profiling, Lake CLI and cache, the rebuilt runner's
+IR evaluation suite and `@test/aot/ir-aot` passed. The latter checks
+five versus six steps, 32 calls on eight domains, changing a live
+interpreted body, replacing it by an extern and changing compiled code.
+All 235 Induction declarations matched. See FASTER.md for measurements.
+
 ## 2026-12-16 · Compile the common frontend functions
 
 `make ir-frontend` builds `_build/ir_frontend.exe` for the pinned library.

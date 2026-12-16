@@ -56,6 +56,11 @@ type body =
   | Unreachable
 and alt = Alt of ctor * body | Default of body
 
+(* A returned call is one instruction in both execution engines. *)
+let tail_call x e k = match e,k with
+  | (Fap _ | Ap _),Ret (Var y) -> x = y
+  | _ -> false
+
 type decl = {
   id : string;
   params : param iarray;

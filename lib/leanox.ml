@@ -44,6 +44,7 @@ module Ir_index = Ir_index
 module Ir_moves = Ir_moves
 module Ir_eval = Ir_eval
 module Ir_bridge = Ir_bridge
+module Ir_selection = Ir_selection
 module Ir_code = Ir_code
 module Ir_primitive = Ir_primitive
 module Ir_runtime = Ir_runtime

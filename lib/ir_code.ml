@@ -109,7 +109,7 @@ let resolve ~lookup ~arity ~compiled (d:Ir.decl) body =
     | IsShared _ -> Value (of_bool true)
     | Reset _ -> Value unit in
   let rec code sc = function
-    | Ir.Let (x,t,(Fap _ | Ap _ as e),Ret (Var y)) when x = y -> Tail (expr sc t e)
+    | Ir.Let (x,t,e,k) when Ir.tail_call x e k -> Tail (expr sc t e)
     | Ir.Let (x,t,e,k) ->
         let e = expr sc t e in
         let slot,sc = bind sc x in

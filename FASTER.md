@@ -4389,3 +4389,30 @@ Lean.Elab.Tactic.Decide execution fell from 7.599/7.644 to 6.281/6.312 s,
 wall from 8.350/8.390 to 6.990/7.035 s, median instructions from 112.95
 to 93.88 billion and median RSS from 1305 to 1288 MB. All 29
 declarations matched stock Lean on every run.
+
+## 2026-12-16 · Check the selected IR and charge for compiled work
+
+On eight domains the held-out Lean.Elab.Tactic.Induction matched
+stock Lean on all 235 declarations. One pair after warmup with the
+original runner took 33.25 s interpreted and 28.49 s compiled. A build
+ran during part of that pair. The new runner checks bodies and callee
+interfaces at link time and charges fuel before each instruction.
+With those checks, a fresh pair took 35.17 vs 31.45 s (35.99 vs 32.23
+end to end). Warmup was 32.93 vs 27.88 s. The instruction counts were
+more stable, 442 vs 368 billion in both pairs with checks. Peak RSS
+was 1741 vs 1792 MB in the measured pair and 1785 vs 1774 MB in warmup.
+Treat the timing and RSS differences as provisional.
+
+Two alternating rounds after warmup on the 250-element lists, eight
+domains. All outputs agreed with stock Lean.
+
+| Runner | Execution min/median s | Wall min/median s | Median billion instructions | Median RSS MB |
+|---|---:|---:|---:|---:|
+| Interpreter | 5.164/5.169 | 5.910/5.915 | 71.24 | 1109 |
+| Original compiled | 3.878/3.907 | 4.560/4.615 | 54.33 | 1093 |
+| Checked compiled | 4.037/4.042 | 4.730/4.765 | 56.55 | 1106 |
+
+The new semantics cost 3.5% in median execution versus unchecked
+code and retain a 22% saving versus interpretation. A separate GC
+run measured 998 vs 846 million allocated words for interpreted vs
+checked. The executable grew from 14.25 to 16.28 MB.

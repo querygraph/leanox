@@ -41,7 +41,7 @@ let () =
   let weak = Weak.create 1 in
   let allocated = ref false in
   let primitive name run =
-    Ir_eval.register name (fun _ _ -> run ());
+    Ir_eval.register machine.program name (fun _ _ -> run ());
     define name [:param 1:] Unreachable in
   primitive "allocate" (fun () ->
     let cell = Ir_value.of_ref Ir_value.unit in
@@ -177,7 +177,7 @@ let () =
 let () =
   let first,define = fixture () in
   let second = Ir_eval.machine ~fuel:100 first.program in
-  Ir_eval.register "owner" (fun m _ -> Ir_value.of_bool (m == first));
+  Ir_eval.register first.program "owner" (fun m _ -> Ir_value.of_bool (m == first));
   define "owner" [:param 1:] Unreachable;
   define "dispatch" [:param 1:]
     (Let (2,Object,Ap (1,[:Irrelevant:]),Ret (Var 2)));
@@ -214,7 +214,7 @@ let () =
   let args = Iarray.init count (fun i ->
     if i = count-1 then Var 2 else Irrelevant) in
   let primitive name f =
-    Ir_eval.register name (fun _ _ -> f ());
+    Ir_eval.register machine.program name (fun _ _ -> f ());
     define name [:param 1:] Unreachable in
   primitive "young" (fun () -> of_ref (of_int 42));
   primitive "collect" (fun () -> Gc.minor (); unit);
@@ -231,3 +231,13 @@ let () =
     assert (field result 0 == unit);
     assert (to_int (ref_get (field result 1)) = 42)
   done
+
+(* Registration is local to a link, even with identical declarations. *)
+let () =
+  let first,define_first = fixture () and second,define_second = fixture () in
+  List.iter (fun define -> define "identity" [:param 1:] (Ret (Var 1)))
+    [define_first;define_second];
+  Ir_eval.register first.program "identity" (fun _ _ -> Ir_value.of_int 17);
+  let call machine = Ir_value.to_int (Ir_eval.call machine "identity" [Ir_value.of_int 42]) in
+  assert (call first = 17);
+  assert (call second = 42)

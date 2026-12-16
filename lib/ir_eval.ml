@@ -6,7 +6,11 @@ open Ir_value
 open Ir_code
 module Frame = Ir_frame
 
+module Functions = Hashtbl.Make (String)
+
 type program = {
+  (* Installed after linking and before any domain starts executing. *)
+  compiled : (string,machine -> value list -> value) Hashtbl.t;
   (* Declarations by name, decoded once when first asked for. *)
   decls : Ir_index.t;
   (* C symbol to the Lean definition exported under it. *)
@@ -28,6 +32,12 @@ type program = {
   defined_lock : Mutex.t;
 }
 
+and machine = {
+  program : program;
+  fns : fn Functions.t;
+  mutable fuel : int;
+}
+
 (* Decode companions on separate domains, then index them once. The
    table is never written after this returns. *)
 let link ?(dirs=[]) ?(plugins=[]) ~jobs paths : program =
@@ -43,28 +53,20 @@ let link ?(dirs=[]) ?(plugins=[]) ~jobs paths : program =
     | None -> false
     | Some md -> Sys.file_exists (Filename.chop_suffix md.path ".ir" ^ ".olean") in
   let plugins = Ir_dynlib.plugins ~linked plugins in
-  {decls;exported;modules=by_name;plugins;
+  {decls;exported;modules=by_name;plugins;compiled=Hashtbl.create 1;
    initialized=Hashtbl.create 256;started=Hashtbl.create 256;
    init_lock=Ir_sync.recursive_mutex ();values_lock=Mutex.create ();
    defined=Hashtbl.create 64;defined_lock=Mutex.create ()}
 
 let link_dirs ?plugins ~jobs dirs = link ?plugins ~dirs ~jobs (Ir.companions dirs)
 
-module Functions = Hashtbl.Make (String)
-
-type machine = {
-  program : program;
-  fns : fn Functions.t;
-  mutable fuel : int;
-}
-
 let machine ~fuel program = {program;fns=Functions.create 1024;fuel}
 
-(* Functions compiled ahead of time (tools/ir_aot), by name, registered
-   before any program runs. A machine runs one in place of interpreting
-   its IR; a constant still comes from its initializer first. *)
-let compiled : (string,machine -> value list -> value) Hashtbl.t = Hashtbl.create 1
-let register name run = Hashtbl.replace compiled name run
+let register p name run = Hashtbl.replace p.compiled name run
+
+let[@inline always] step m =
+  if m.fuel <= 0 then fail "IR step budget exhausted";
+  m.fuel <- m.fuel - 1
 
 (* Each domain runs a program's tasks in a machine of its own, with no
    step budget, so the shared program stays immutable. *)
@@ -112,7 +114,7 @@ let decl_of m f = match f.decl with
 let arity m f = Iarray.length (decl_of m f).params
 
 let resolve m =
-  Ir_code.resolve ~lookup:(lookup m) ~arity:(arity m) ~compiled:(Hashtbl.mem compiled)
+  Ir_code.resolve ~lookup:(lookup m) ~arity:(arity m) ~compiled:(Hashtbl.mem m.program.compiled)
 
 (* Remember the first named target at this site. Hits read the current
    function state and the closure's own captures. Other names use the
@@ -136,8 +138,8 @@ let rec invoke m f (args:value list) =
        | _ when Iarray.length d.params = 0 && initialized_value m.program f.name <> None ->
            let v = Option.get (initialized_value m.program f.name) in
            f.state <- Constant v; v
-       | _ when Hashtbl.mem compiled f.name ->
-           let run = Hashtbl.find compiled f.name in
+       | _ when Hashtbl.mem m.program.compiled f.name ->
+           let run = Hashtbl.find m.program.compiled f.name in
            if Iarray.length d.params = 0 then begin
              let v = run m [] in f.state <- Constant v; v
            end else (f.state <- Extern (run m); run m args)
@@ -238,8 +240,7 @@ and[@loop] run m f code vars = match code with
   (* Clearing a dead slot is not a step of the program. *)
   | Clear (x,k) -> vars.(x) <- unit; run m f k vars
   | _ ->
-    if m.fuel <= 0 then fail "IR step budget exhausted";
-    m.fuel <- m.fuel - 1;
+    step m;
     match code with
     | Let (x,e,k) ->
         (* Keep expression dispatch in the binding loop. Tail calls

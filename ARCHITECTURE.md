@@ -972,10 +972,20 @@ externs and removes erased arguments. Generated units bind each primitive
 once and read its operands with `Ir_value.leaf`. No domain shares a
 machine or frame through those bindings.
 
-This is an opt-in trusted runner. Its registration table keys functions
-by name without authenticating their IR. Compiled calls consume no
-interpreter fuel. Never substitute a different library or use the
-runner for proof checking.
+Each linked program owns its compiled table. Before initialization,
+[Ir_selection](lib/ir_selection.ml) compares every selected declaration
+with the generator's input, including its entire body. An unselected
+callee may change implementation, but its signature, body versus extern
+status and export binding must still match. The runner compares exact
+bytes emitted by the same OxCaml serializer with sharing disabled.
+It never unmarshals the bytes. All checks finish before registration
+because direct calls can bypass the table. This guards against stale
+generated code. It does not authenticate the library.
+
+Both paths charge `Ir_eval.step` before each executable instruction.
+`Ir.tail_call` identifies calls whose return is folded into the same
+step. Join declarations and reference count annotations cost no steps.
+Use the runner only for trusted execution. Kernel replay never runs IR.
 
 Everything else is a host value, one constructor each of the extensible
 `Lean_obj.host`: arrays, byte arrays, closures, references, thunks, handles,

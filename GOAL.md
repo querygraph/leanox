@@ -524,12 +524,16 @@ The two 250-element lists and Std.Data.HashMap.Basic shared 246 of
 their top 500 functions by interpreted steps. `make ir-frontend`
 compiles just these functions to OxCaml. Sharing primitive resolution
 with the interpreter cut median execution time by 25% and 15%
-respectively on eight domains. Keep the runner opt-in. Compiled
-calls are registered by name and bypass the interpreter step budget.
-
+respectively on eight domains in the original prototype.
 On the held-out Lean.Elab.Tactic.Decide, execution fell 17% and
-all 29 declarations matched. Next check Induction. Before default use,
-bind generated bodies to the matching IR and address fuel accounting.
+all 29 declarations matched.
+
+The opt-in runner now checks selected bodies and callee interfaces
+before initialization. Both engines share step accounting. The checked
+runner retired 17% fewer instructions on Lean.Elab.Tactic.Induction
+and matched all 235 declarations. Next exercise a multi-module build
+with the checked runner and compare its artifacts and peak memory.
+Keep the interpreter available for other toolchains and small builds.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.
