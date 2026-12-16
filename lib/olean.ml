@@ -89,7 +89,9 @@ let subsumes lookup a b =
   | Axiom,Axiom -> proposition lookup x.ty
   | _ -> false
 
-let index ~jobs ?(include_extra=fun _ -> false) ?(include_defaults=false) ?(eager=fun _ -> true) ?(include_private=fun _ -> false) ~full sources =
+let index ~jobs ?(release_after_decode=false) ?(include_extra=fun _ -> false)
+    ?(include_defaults=false) ?(eager=fun _ -> true) ?(include_private=fun _ -> false)
+    ~full sources =
   let count = Iarray.length sources in
   let decoders = Iarray.mapi (fun i src -> create src i count) sources in
   (* A worker owns its module's pointer caches. Rooted reads defer term
@@ -105,7 +107,10 @@ let index ~jobs ?(include_extra=fun _ -> false) ?(include_defaults=false) ?(eage
       slot) src.constants in
     if materialize then begin
       Term.Ids.reset decoder.exprs; Term.Ids.reset decoder.levels;
-      Term.Ids.reset decoder.hidden; Term.Ids.reset src.names.table
+      Term.Ids.reset decoder.hidden; Term.Ids.reset src.names.table;
+      (* Every safe slot now owns its decoded result. All other slots
+         fail on their safety tag before reading any mapped fields. *)
+      if release_after_decode then Compact.release src.names.ctx
     end;
     entries) in
   let get slot = decode (Iarray.get decoders slot.owner) slot in
@@ -219,16 +224,22 @@ let parts graph =
    snapshot of a file that changes later. *)
 let snapshot graph = List.map (fun (path,(p : Compact.part)) -> path,Compact.contents p.data) (parts graph)
 
-let environment ?include_extra ?(include_defaults=false) ~jobs ~roots graph =
-  let find,defaults,decoders = index ~jobs ?include_extra ~include_defaults ~full:(roots=[]) graph.sources in
+let environment ?release_after_decode ?include_extra ?(include_defaults=false) ~jobs ~roots graph =
+  let find,defaults,decoders = index ~jobs ?release_after_decode ?include_extra
+    ~include_defaults ~full:(roots=[]) graph.sources in
   let ds = order find (if roots=[] then defaults else roots) in
   let last_id = Iarray.fold_left (fun n d -> max n d.arena.next) 0 decoders in
   Env.of_list ~last_id ds
 
-let load ~jobs ?(includes=[]) ?(roots=[]) ?(metadata=fun _ e -> e) path =
+let load ~jobs ?(includes=[]) ?(roots=[]) ?metadata path =
   let path = Unix.realpath path in
   let graph = closure ~jobs ~dirs:(search_path path includes) [path] in
   let files = List.map fst (parts graph) in
-  metadata graph (environment ~jobs ~roots graph),files
+  (* Only this load owns the mappings. A metadata consumer still
+     needs the graph after decoding, as does a rooted traversal. *)
+  let env = environment ~release_after_decode:(Option.is_none metadata) ~jobs ~roots graph in
+  match metadata with
+  | None -> env,files
+  | Some enrich -> enrich graph env,files
 
 let file ~jobs ?includes ?roots path = fst (load ~jobs ?includes ?roots path)

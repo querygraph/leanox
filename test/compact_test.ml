@@ -3,7 +3,7 @@
    the reader. Addresses are relative to the start of the fixed header. *)
 open Leanox
 
-let fixture ~version ~unsafe ~index ~cycle =
+let fixture ~version ~unsafe ~body =
   let buf = Buffer.create 1024 and base = 0x100000 in
   let position () = base + Buffer.length buf in
   let u8 = Buffer.add_uint8 buf and u16 = Buffer.add_uint16_le buf in
@@ -32,8 +32,13 @@ let fixture ~version ~unsafe ~index ~cycle =
   let name = ctor 1 [1;text] [] in
   let sort = ctor 3 [1] [] in
   let pi = ctor 7 [1;sort;sort] (List.init 9 (fun _ -> 0)) in
-  let bvar = ctor 0 [2*index+1] [] in
-  let lam = ctor 6 [1;sort;(if cycle then position () else bvar)] (List.init 9 (fun _ -> 0)) in
+  let body = match body with
+    | `Bound index -> ctor 0 [2*index+1] []
+    | `Cycle -> position ()
+    (* The type has already cached [sort]. A tagged scalar in the
+       same word must miss the cache and fail the Expr check. *)
+    | `Scalar -> sort lor 1 in
+  let lam = ctor 6 [1;sort;body] (List.init 9 (fun _ -> 0)) in
   let info = ctor 0 [name;1;pi] [] in
   let all = ctor 1 [name;1] [] in
   let value = ctor 0 [info;lam;1;all] [if unsafe then 0 else 1] in
@@ -53,7 +58,7 @@ let () =
     let load ?(roots=[]) s =
       Out_channel.with_open_bin path (fun oc -> output_string oc s);
       Olean.file ~jobs:4 ~roots path in
-    let good version = fixture ~version ~unsafe:false ~index:0 ~cycle:false in
+    let good version = fixture ~version ~unsafe:false ~body:(`Bound 0) in
     let reject ?roots s = match load ?roots s with
       | exception Failure _ -> ()
       | _ -> failwith "accepted invalid binary module" in
@@ -61,13 +66,21 @@ let () =
       Iarray.length env.Env.decls = 1 &&
       Iarray.for_all Option.is_none (Kernel.run ~jobs:2 ~fuel:500000 env) in
     List.iter (fun version ->
-      if not (valid (load (good version))) then failwith "valid binary module rejected";
-      reject (fixture ~version ~unsafe:false ~index:0 ~cycle:true);
-      reject ~roots:["ident"] (fixture ~version ~unsafe:true ~index:0 ~cycle:false);
-      reject ~roots:["missing"] (good version);
-      if valid (load (fixture ~version ~unsafe:false ~index:1 ~cycle:false)) then
-        failwith "unbound variable accepted";
       let s = good version in
+      if not (valid (load s)) then failwith "valid binary module rejected";
+      if not (valid (load ~roots:["ident"] s)) then failwith "rooted import failed";
+      (* Metadata runs after decoding and can still read the whole image. *)
+      let metadata graph env =
+        match Olean.snapshot graph with
+        | [_,bytes] when bytes = s -> env
+        | _ -> failwith "lost module bytes before metadata" in
+      ignore (Olean.load ~jobs:4 ~metadata path);
+      reject (fixture ~version ~unsafe:false ~body:`Cycle);
+      reject (fixture ~version ~unsafe:false ~body:`Scalar);
+      reject ~roots:["ident"] (fixture ~version ~unsafe:true ~body:(`Bound 0));
+      reject ~roots:["missing"] s;
+      if valid (load (fixture ~version ~unsafe:false ~body:(`Bound 1))) then
+        failwith "unbound variable accepted";
       List.iter (fun i -> reject (String.sub s 0 i)) [0;15;88;97;String.length s - 9];
       List.iter (fun i ->
         let data = Bytes.of_string s in

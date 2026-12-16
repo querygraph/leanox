@@ -50,6 +50,12 @@ and `Lean` libraries from their `.olean` files (212,552 declarations, 0
 errors), with an evaluation kernel over a frozen store shared by all
 domains.
 
+**Standalone binary import.** Decoding the 59,979 default declarations
+of Init into the native environment takes 1.492 s median on eight
+domains, down from 1.609 s. Peak RSS fell from 1,469 to 1,199 MB.
+The direct kernel checker uses a separate flat store. Lake startup
+showed no reliable change from the decoder's new address keys.
+
 **Store cache and proof blocks.** The first check of a root builds a
 store for its closure, keyed by the LeanOx build, format, search path,
 resolved imports and file stamps. Later checks map its term arrays and
@@ -433,9 +439,12 @@ allocates 54.83 million words on one domain, down from 71.09 million.
 The 2,578 modules have identical import, export and initializer lists
 at one and eight domains. Use `tools/bench_lake.py --incremental` to
 track no-op builds, setup and one-edit rebuilds against stock Lake.
-The package compiler in this measurement is still stock Lean. Next
-measure the serial part of initialization, preserving action order
-and checking observable effects before attempting to defer any action.
+The package compiler in this measurement is still stock Lean. A probe
+with exact prior knowledge of the 42,161 referenced function names
+spent 63 ms decoding on eight domains and 347 ms initializing, versus
+394 ms for ordinary initialization. Next measure instruction mix and
+frame allocation during startup before proposing any changes to action
+scheduling.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.

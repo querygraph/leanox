@@ -375,6 +375,22 @@ Tried and not kept: derived rules for hot definitions (slean with them disabled 
 
 [Compact](lib/compact.ml) reads v2 and v3 regions from the pinned Lean 4.36.0 build. Each part is the file mapped read-only (`Unix.map_file`), read only through Compact's bounds-checked readers (`u8`, `u16`, `i32`, `i64`, `word`, `sub`), which the IR runtime uses too; virtual addresses index those mappings. The kernel loader ([Olean_store](lib/olean_store.ml)) unmaps a module's parts (`Compact.release`) as soon as the module is decoded when it has no theorem, and otherwise gives back their resident pages (`Compact.drop`), so touched pages do not accumulate; workers read the proofs from them later. The reader checks the version and commit, region bounds, child order, object sizes and field layouts for accessed data. It reads scalar and arbitrary-precision natural literals. For Lean's module system the public, server and private regions form one image. Later regions can reference earlier ones. The private root supplies full definitions for a non-module client. The kernel reader skips extension payloads, compiler IR and executable closures. Use trusted files. Layout checks do not validate the entire image or bound resource consumption.
 
+The object decoder memoizes names, levels and expressions by address
+within each image. `Term.Ids` selects buckets by low bits, and all
+addresses are word aligned. Folding the word address into the byte
+address with XOR distributes the keys. This is reversible from the
+high bits down. Keeping every bit matters because an expression lookup
+precedes object validation. A tagged scalar must never alias a cached
+expression.
+
+For a standalone full import without metadata, each [Olean](lib/olean.ml)
+worker releases its module's mappings after decoding every safe slot.
+Subsequent ordering and duplicate checks use the decoded values.
+Other slots fail the safety check before any field read. A rooted
+traversal can still need undecoded declarations. Metadata callbacks
+can still read the whole image, and callers supplying their own graphs
+retain ownership. All three keep their mappings.
+
 [Olean_decode](lib/olean_decode.ml) reconstructs names, levels, terms and the eight constant kinds. Internal-name filtering inspects original components before rendering escaped identifiers. The decoder erases expression metadata and stores the leading lambda names of `._default` definitions separately from the nameless kernel terms. These names identify the fields a default depends on. For ordinary declarations, the decoder keeps the names and binder kinds from the leading forall expressions. Native applications use them for argument placement. `leanexport` can share alpha-equivalent types with different binder annotations. [Binders.lean](bridge/Binders.lean) reads this information directly from Lean's environment for differential testing and for the bundled prelude.
 
 [Olean](lib/olean.ml) discovers imports from a shared queue: a module's imports start reading as soon as it is parsed, so no domain waits for the slowest file of a level. It then orders modules by deterministic depth-first traversal from the roots. For a full import, each worker decodes a module with private pointer caches and a disjoint sequence of term ids. The coordinator merges the name index and orders declarations by dependencies. With explicit roots, the parallel stage indexes all modules and the coordinator decodes only the terms needed for duplicate resolution and the selected closure. This saves work on small requests while limiting their parallelism. [Closure.lean](proofs/Closure.lean) proves least closure and distribution over unions of roots for a fixed dependency relation. This assumes a correct graph and leaves decoding, edge extraction and traversal order to be verified separately.

@@ -4870,3 +4870,51 @@ The first eight-domain run overlapped the end of the startup probes.
 
 Both eight-domain runs saved about 30 ms on a rebuild. Setup medians
 went in opposite directions. The gap to stock remains large.
+
+## Object decoder address keys and mapping lifetime, 2026-12-16
+
+A LakeMain startup probe recorded 42,161 names and 12,735,742 steps.
+A fresh run given those exact names ahead of time spent 63 ms decoding
+on eight domains and 347 ms initializing. Ordinary initialization took
+394 ms. This diagnostic includes no cost for obtaining the names. It
+gave little reason to add speculative decoding. A separate sample
+pointed to Term.Ids lookups. Aligned byte addresses selected only one
+bucket in eight in the decoder's power-of-two tables.
+
+Folding the word address into the byte address helped full binary
+import. Seven alternating pairs of Olean.file on Init with eight
+domains took 1.493/1.562 s at 2a19c39 and 1.357/1.413 s with only the
+key change. Median RSS rose from 1,474 to 1,537 MB. Inlining three
+lookups or changing the hash globally did not solve the RSS increase.
+Kept the change local to the compacted decoder and shortened the
+mapping lifetime for full standalone imports.
+
+The release probe calls Olean.file as in tools/bench_olean.ml with
+the installed Init.olean. One warmup pair then three alternating
+pairs per domain count. Minimum/median wall seconds inside the load,
+median process instructions and peak RSS from macOS time -l.
+
+| Domains | Version | Import s | Billion instructions | Peak MB |
+| --- | --- | --- | --- | --- |
+| 1 | 2a19c39 | 5.386/5.411 | 37.14 | 1,218 |
+| 1 | both changes | 4.792/4.820 | 36.98 | 872 |
+| 8 | 2a19c39 | 1.505/1.609 | 35.59 | 1,469 |
+| 8 | both changes | 1.340/1.492 | 34.46 | 1,199 |
+
+Serial allocation stayed at 315.7 million words. Worker counters
+sampled on return omit stopped domains. Releasing mappings reduces
+resident pages without changing the representation of kernel terms.
+
+A second eight-domain run after naming the release option, four pairs,
+took 1.418/1.580 to 1.482/1.513 s and 1,493 to 1,186 MB. Median time
+improved in both runs. The RSS reduction was more consistent.
+
+Controls for the key change alone on paths that never request early
+release gave mixed timings. Seven alternating pairs of LakeMain link
+plus init went from 1.165/1.239 to 1.154/1.233 s on one domain and
+.631/.644 to .615/.646 s on eight. With LEANOX_CACHE=off, tools/ab.sh
+Init gave total check medians of 4.896 to 5.110 s on one and .822 to
+.833 s on eight in five pairs. Reversing the runners for four pairs
+gave 4.795 to 4.689 s and .843 to .831 s. The kernel phase accounted
+for almost all the serial variation. Paired instruction medians
+differed by at most .3%. No speedup claim for either control.

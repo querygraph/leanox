@@ -10,7 +10,10 @@ module Objects = struct
   type ctx = image
   type ptr = int
   type nonrec obj = obj
-  let key p = p
+  (* Ids indexes by low bits. Fold the word address into the aligned
+     byte address so all buckets are usable. XOR with a right shift is
+     reversible from the high bits down, even for malformed pointers. *)
+  let key p = p lxor (p lsr 3)
   let is_scalar p = p land 1 = 1
   let small p = p lsr 1
   let obj = locate

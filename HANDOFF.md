@@ -1,4 +1,23 @@
 # LeanOx development handoff
+## 2026-12-16 · Compact object identities and standalone import memory
+
+Olean_decode folds the word address into the full pointer for the
+object caches. A scratch build using just a right shift accepted the
+new malformed scalar fixture. Both region versions now test rejection,
+rooted decoding and metadata access after eager decoding. Standalone
+full loads release mappings on the owning worker when no metadata
+consumer needs the graph. See ARCHITECTURE.md for lifetime rules.
+
+The current leanexport Init matched _build/bench/Init.ndjson byte for
+byte. test/compare_olean matched all 59,979 declarations and all binder
+lists using freshly generated bridge/Binders.lean output. The separate
+uncached eight-domain Lean check accepted 212,552 declarations.
+Release @runtest, test/olean.sh, ir_link_test and Lake CLI passed.
+The IR census still has 90 open externs. See FASTER.md and
+_build/bench/aot-multi/scalar/lake-run/profile/{phase.ml,import.ml,release,final,compare,tests-final}.
+Next isolate the startup instruction mix. Predecoding with known
+function names did not pay for itself in the probe.
+
 ## 2026-12-16 · Read public IR attributes without decoding constants
 
 The public companion lookup and Ir.entries share Olean_decode.extensions.
