@@ -75,6 +75,10 @@ val force : value -> value
 val of_foreign : foreign -> value
 val to_foreign : value -> foreign
 val obj : int -> value array -> value
+
+(** Build fields directly in the constructor with a zeroed scalar area. *)
+val map_ctor : int -> 'a array -> words:int -> ('a -> value) -> value
+
 val with_scalars : int -> value array -> Bytes.t -> value
 val same : value -> value -> bool
 val view : value -> value

@@ -2732,3 +2732,48 @@ Both samples point to the interpreter loop as the next place to
 measure. They cannot predict an end-to-end speedup. Keep the current
 direct argument transfer while comparing dispatch changes on whole
 modules.
+
+## 2026-12-15 · Dispatch and building constructors in their final storage
+
+Release runner f442bc5 on the M1 Max. Its ARM64 function entry for
+`Ir_eval.run` reserves 144 bytes for closures capturing the frame.
+Passing the frame explicitly removed 9.00 million minor words in
+500,000 rotating tail calls. That alone reduced the HashMap.Basic
+median by only 2% and left a one-domain map benchmark essentially flat.
+Asking OxCaml to loop over instructions and gathering operands in a
+single buffer still lost 5% on the latter (.595 to .628 s). Both
+experiments still copied fields into a second array or block and
+constructed a temporary zeroed scalar area.
+
+The final version has the resolver compute the scalar layout once.
+The interpreter reads operands directly into the constructor and
+the allocator already zeroes its scalar words. The measurements include
+the new representation for wide constructors. Each release runner ran
+one warmup and six alternating pairs per row. Execution excludes link
+and startup. Instructions and peak RSS cover the whole process. The
+probe rows name the first input, with successive workers adding one.
+
+| Work | Domains | Before min / median s | After min / median s | Median instructions B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| mapBench 100000 | 1 | .557 / .566 | .546 / .562 | 17.22 → 17.23 | 741 → 740 |
+| mapBench 100000, reverse order | 1 | .559 / .569 | .545 / .550 | 17.22 → 16.81 | 741 → 740 |
+| frameCalls 2000000 | 1 | .185 / .186 | .186 / .186 | 13.21 → 13.26 | 687 → 687 |
+| mapBench 64000 | 8 | .469 / .524 | .451 / .472 | 42.73 → 41.01 | 987 → 985 |
+| frameCalls 2000000 | 8 | .196 / .218 | .192 / .201 | 32.68 → 31.42 | 753 → 753 |
+| scramble 500000 | 8 | .321 / .358 | .304 / .323 | 44.14 → 41.83 | 753 → 754 |
+| kernelBinders 7000 | 8 | .258 / .272 | .246 / .253 | 25.36 → 24.24 | 867 → 867 |
+| Std.Data.HashMap.Basic | 8 | 4.861 / 4.915 | 4.543 / 4.568 | 91.11 → 85.79 | 1184 → 1170 |
+
+All deterministic probe outputs and step counts agreed. The main
+machine's step count during a parallel frontend run varies even
+across repeats of the same binary. For HashMap.Basic every run
+matched stock Lean on messages and all 94 declarations including
+proofs. Wall time including startup was 5.980 to 5.630 s median.
+One-domain map wall time moved from 1.860 to 1.905 s and from 1.870
+to 1.845 s on the repeat. Treat one-domain timing as near parity.
+
+Separate one-domain runs with `Gc.quick_stat` at exit include linking.
+Minor words fell from 199.50 to 167.13 million on mapBench 100000,
+154.19 to 137.79 million on kernelBinders 12000, 149.16 to 137.65
+million on scramble 500000 and 108.91 to 99.90 million on frameCalls
+500000.

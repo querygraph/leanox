@@ -79,7 +79,6 @@ let never t = match kind t with
 (* Constructor shapes: object fields and scalar words, with the largest
    tag allocated at that shape. *)
 let shapes : (int * int,int) Hashtbl.t = Hashtbl.create 16
-let words (c:Ir.ctor) = c.usize + (c.ssize + 7) / 8
 let shape_name (n,k) = Printf.sprintf "s_%d_%d" n k
 (* Views read a word at an absolute field index. *)
 let views : (int,unit) Hashtbl.t = Hashtbl.create 16
@@ -223,7 +222,7 @@ let emit ?(stub=false) (p:Ir_eval.program) root dir =
     | Flt -> Printf.sprintf "%h" (Z.to_float n) in
   let ctor (c:Ir.ctor) ys =
     if c.size = 0 && c.usize = 0 && c.ssize = 0 then Printf.sprintf "(Aot_rt.of_int %d)" c.cidx else begin
-      let k = words c in
+      let k = Ir.scalar_words c in
       let key = (c.size,k) in
       Hashtbl.replace shapes key (max c.cidx (Option.value ~default:0 (Hashtbl.find_opt shapes key)));
       let fields = List.mapi (fun i y -> Printf.sprintf "o%d = %s" i (arg y)) (Iarray.to_list ys)
@@ -407,9 +406,8 @@ let emit_values (p:Ir_eval.program) root dir =
     | t -> failwith ("ir_aot: scalar of type " ^ ty_name t) in
   let ctor (c:Ir.ctor) ys =
     if c.size = 0 && c.usize = 0 && c.ssize = 0 then constant (Printf.sprintf "of_int %d" c.cidx)
-    else Printf.sprintf "(with_scalars %d [|%s|] %s)" c.cidx
-        (String.concat "; " (List.map arg (Iarray.to_list ys)))
-        (let n = 8*c.usize + c.ssize in if n = 0 then "Bytes.empty" else Printf.sprintf "(Bytes.make %d '\\000')" n) in
+    else Printf.sprintf "(map_ctor %d [|%s|] ~words:%d Fun.id)" c.cidx
+        (String.concat "; " (List.map arg (Iarray.to_list ys))) (Ir.scalar_words c) in
   let expr (t:Ir.ty) = function
     | Ir.Ctor (c,ys) | Reuse (_,c,_,ys) -> ctor c ys
     | Reset _ -> "unit"

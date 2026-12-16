@@ -16,6 +16,14 @@ type arg = Var of int | Irrelevant
 type ctor = { name : string; cidx : int; size : int; usize : int; ssize : int }
 type param = { x : int; borrow : bool; ty : ty }
 
+(* A constructor stores its USize words first, followed by packed
+   scalars. Compute the rounded size once, before executing the IR. *)
+let scalar_words (c:ctor) =
+  if c.usize < 0 || c.usize > Sys.max_array_length
+     || c.ssize < 0 || c.ssize > Sys.max_string_length then
+    fail "invalid scalar area for constructor %s" c.name;
+  c.usize + (c.ssize + 7) / 8
+
 type expr =
   | Ctor of ctor * arg iarray
   | Reset of int * int

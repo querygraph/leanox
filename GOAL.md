@@ -254,6 +254,14 @@ The proof covers range membership. Translation and execution are trusted.
   map updates. The eight-domain HashMap.Basic median fell from 4.971
   to 4.919 s excluding startup. The main benefit is a simpler layout
   shared by ordinary and tail calls. Tests check swaps and arity errors.
+- [Ir_code](lib/ir_code.ml) resolves instructions and frame slots.
+  The evaluator passes the frame directly through an OxCaml loop and
+  reads fields into their final constructor slots. HashMap.Basic fell
+  from 4.915 to 4.568 s median with eight domains, or 5.980 to 5.630 s
+  including startup. The 255-field case uses a separate raw suffix
+  because OxCaml's mixed-block prefix holds at most 254 fields. The
+  interpreter and `ir_aot --values` both ran the boundary case. See
+  [FASTER.md](FASTER.md) for the one- and eight-domain comparison.
 - Small `Int` values now use Lean's unsigned 32-bit scalar pattern.
   Larger signed integers keep their heap representation, including
   across compacted regions. The oracle exchanges integer arrays between
@@ -301,9 +309,9 @@ arithmetic simplification and `Lean.Elab.Tactic.BVDecide`. Compare
 proofs, run stock Lean clients against each build and check the
 generated roots independently.
 The regular frontend suite compares proof terms for all seven fixtures.
-The WrapInstance and MutualDef profiles point to interpreter dispatch
-ahead of argument transfer. See FASTER.md. Investigate the intermittent
-frontend stall seen in the first combined build if it recurs.
+Reprofile the longer modules after the interpreter changes. Investigate
+the intermittent frontend stall seen in the first combined build if it
+recurs.
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
    (nested too), casesOn, evalConst, quotients and read-only kernel queries.

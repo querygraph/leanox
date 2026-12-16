@@ -17,7 +17,7 @@ runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 pure = ('sumTo ranges digits arrays repeatedAppend lists big strings chars words scramble mapBench hashing json '
         'options names structures thunks frameCalls primitiveCalls integerObjects signedWords wordEdges floats '
-        'runtimeMisc identities expressions '
+        'runtimeMisc identities expressions wideRoundTrip '
         'printed metavariables').split()
 actions = ('refs files tasks processes timers sockets initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '
@@ -25,13 +25,33 @@ actions = ('refs files tasks processes timers sockets initialized oleans '
            'kernelBudget kernelDepth kernelAnonymous inductiveAdds regionSave').split()
 arguments = (0, 7, 64, 41, 168, 300)
 
+
+def wide_structure():
+    """Exercise Lean's 255 object slots followed by a raw machine word."""
+    fields = ''.join(f'  x{i} : Nat\n' for i in range(255))
+    values = ', '.join(f'n + {i}' for i in range(255))
+    return f"""module
+public section
+set_option maxRecDepth 10000
+set_option maxHeartbeats 2000000
+structure Wide where
+{fields}  word : UInt64
+
+@[noinline] def mkWide (n : Nat) : Wide := ⟨{values}, n.toUInt64⟩
+def wideRoundTrip (n : Nat) : Nat :=
+  let w := mkWide n
+  w.x254 + w.x1 + w.word.toNat
+"""
+
+
 with TemporaryDirectory() as tmp:
     package = Path(tmp) / 'package'
     package.mkdir()
     (package / 'lean-toolchain').write_text((root.parent / 'lean-toolchain').read_text())
     (package / 'lakefile.toml').write_text('name = "probe"\n[[lean_lib]]\nname = "Probe"\n')
     shutil.copytree(root / 'data/ir', package, dirs_exist_ok=True)
-    run(['lake', 'build', 'Probe'], cwd=package, capture_output=True, check=True)
+    (package / 'Probe/Wide.lean').write_text(wide_structure())
+    run(['lake', 'build', 'Probe', 'Probe.Wide'], cwd=package, capture_output=True, check=True)
     built = package / '.lake/build/lib/lean'
     installed = run(['lean', '--print-libdir'], cwd=package, text=True, capture_output=True,
                     check=True).stdout.strip()
@@ -40,7 +60,7 @@ with TemporaryDirectory() as tmp:
     calls.append(('repeatedAppend', 8192))
     calls.append(('cadicalCancel', 14))
     script = Path(tmp) / 'Run.lean'
-    script.write_text('import Probe\n' + ''.join(
+    script.write_text('import Probe\nimport Probe.Wide\n' + ''.join(
         f'#eval IO.println ({f} {n})\n' if f in pure else f'#eval do IO.println (← {f} {n})\n'
         for f, n in calls))
 

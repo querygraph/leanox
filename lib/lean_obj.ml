@@ -9,7 +9,9 @@
      most [max_ctor]), its object fields first, then its scalar area as
      raw 64-bit words the collector skips, then one raw identity word
      (0 until [address] first asks, then claimed by compare-and-set): an
-     OxCaml mixed block, as an inline record of compiled code is. Lean's
+     OxCaml mixed block, as an inline record of compiled code is. When
+     the object prefix cannot fit in its header the last pointer holds
+     a separate block for the scalar and identity words. Lean's
      own header is 8 bytes, so the identity keeps memory at parity. A
      boxed machine word is the constructor 0 with one word, as Lean
      boxes them.
@@ -55,11 +57,22 @@ external get_id : t -> (int [@untagged]) = "leanox_get_id_byte" "leanox_get_id" 
 external claim_id : t -> (int [@untagged]) -> (int [@untagged])
   = "leanox_claim_id_byte" "leanox_claim_id" [@@noalloc]
 
-(* The scannable prefix of a block: its object fields. *)
+(* The eight reserved bits encode a mixed block's object count plus
+   one. Lean admits 255 object fields. Keep all projections at their
+   usual offsets by putting the raw suffix of a wide constructor in
+   a separate block. Only the outer, fully scanned block has zero
+   reserved bits. Ordinary host blocks also have zero reserved bits. *)
+let max_inline = 0xff - 1
+let[@inline] reserved v =
+  Nativeint.to_int (Nativeint.shift_right_logical (header (to_obj v)) 56)
+
 let[@inline] objects v =
-  match Nativeint.to_int (Nativeint.shift_right_logical (header (to_obj v)) 56) with
-  | 0 -> size v
+  match reserved v with
+  | 0 -> let n = size v in if n > max_inline + 1 then n - 1 else n
   | r -> r - 1
+
+let[@inline] storage v =
+  if reserved v = 0 && size v > max_inline + 1 then field v (size v - 1) else v
 
 let box0 : t = repr 0
 let[@inline] of_int (n : int) : t = repr n
@@ -67,32 +80,45 @@ let[@inline] is_scalar (v : t) = is_int v
 
 (* A constructor of tag [tag] with the given object fields, [words]
    zeroed scalar words and its identity word. *)
-let ctor tag (fields : t array) words : t =
-  let n = Array.length fields in
+let create tag n words =
   if n = 0 && words = 0 then of_int tag
   else begin
-    if tag > max_ctor then Compact.fail "constructor index %d is out of range" tag;
-    let v = alloc_ctor tag n (words+1) in
-    Array.iteri (fun i f -> set_field v i f) fields;
-    v
+    if tag < 0 || tag > max_ctor then Compact.fail "constructor index %d is out of range" tag;
+    if n < 0 || words < 0 || words >= Sys.max_array_length - n then
+      Compact.fail "invalid constructor size";
+    if n <= max_inline then alloc_ctor tag n (words+1)
+    else begin
+      let v = alloc_ctor tag (n+1) 0 in
+      set_field v n (alloc_ctor 0 0 (words+1));
+      v
+    end
   end
+
+let[@inline always] map_ctor tag fields ~words f =
+  let v = create tag (Array.length fields) words in
+  Array.iteri (fun i field -> set_field v i (f field)) fields;
+  v
+
+let ctor tag fields words = map_ctor tag fields ~words Fun.id
 
 let[@inline] tag (v : t) = if is_int v then (obj v : int) else block_tag v
 (* The scalar word i of a constructor, counted after its object fields. *)
-let word v i = get_word v (objects v + i)
-let set_word_at v i w = set_word v (objects v + i) w
+let word v i = let v = storage v in get_word v (objects v + i)
+let set_word_at v i w = let v = storage v in set_word v (objects v + i) w
 (* The number of scalar words of a constructor. *)
-let words v = size v - objects v - 1
+let words v = let v = storage v in size v - objects v - 1
 
 (* Scalars of 1, 2, 4 or 8 bytes by byte offset into the scalar area,
    zero-extended; the caller checks the offset against [words]. *)
-let[@inline] get_scalar v off width = get_bytes v (8 * objects v + off) width
-let[@inline] set_scalar v off width w = set_bytes v (8 * objects v + off) width w
+let[@inline] get_scalar v off width =
+  let v = storage v in get_bytes v (8 * objects v + off) width
+let[@inline] set_scalar v off width w =
+  let v = storage v in set_bytes v (8 * objects v + off) width w
 
 (* A constructor's identity: 0 until claimed; [claim v a] sets it to [a]
    unless another domain claimed it first, and returns the one kept. *)
-let id = get_id
-let claim = claim_id
+let id v = get_id (storage v)
+let claim v a = claim_id (storage v) a
 
 let box_word (w : int64) = let v = ctor 0 [||] 1 in set_word_at v 0 w; v
 let unbox_word v = get_word v 0

@@ -26,4 +26,22 @@ let () =
   (* The callee is already resolved, so this uses direct transfer. *)
   define "badCall" [:param 3:]
     (Let (4,Object,Fap ("swap",[:Var 3;Irrelevant:]),Ret (Var 4)));
-  reject "badCall" "IR arity mismatch for swap"
+  reject "badCall" "IR arity mismatch for swap";
+  (* Two pointers, one USize and nine packed bytes. A clear releases
+     the argument after construction and consumes no step. *)
+  let c = {name="Pair";cidx=1;size=2;usize=1;ssize=9} in
+  define "make" [:param 5:]
+    (Let (6,Object,Ctor (c,[:Irrelevant;Var 5:]),Del (5,Ret (Var 6))));
+  let make () = Ir_eval.call machine "make" [Ir_value.of_int 42] in
+  machine.fuel <- 2;
+  let v = make () in
+  assert (machine.fuel = 0);
+  assert (Ir_value.tag v = 1 && Ir_value.nfields v = 2);
+  assert (Ir_value.field v 0 == Ir_value.unit && Ir_value.to_int (Ir_value.field v 1) = 42);
+  let byte v = Ir_value.to_int (Ir_value.scalar v 32 UInt8) in
+  assert (byte v = 0);
+  Ir_value.set_scalar v 32 UInt8 (Ir_value.of_int 7);
+  machine.fuel <- 2;
+  assert (byte (make ()) = 0 && byte v = 7);
+  machine.fuel <- 1;
+  reject "make" "IR step budget exhausted"

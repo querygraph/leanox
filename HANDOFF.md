@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Resolve IR once and build constructors directly
+
+Moved instruction resolution and frame numbering into `Ir_code`.
+The OxCaml evaluator passes a frame directly through the instruction
+loop. Constructors read the frame into their final slots. FASTER.md
+records the two intermediate experiments, the final alternating
+one- and eight-domain results and allocations against f442bc5.
+The eight-domain HashMap.Basic median fell from 4.915 to 4.568 s
+after startup. All 94 declarations agreed after every run.
+
+Lean permits 255 object fields and the mixed-block header can
+describe 254. Wide blocks now keep their raw suffix behind a final
+pointer. Tests cover both layouts under compaction, including
+identity, and exact fuel at a clear. A generated 255-field Lean
+structure with a trailing UInt64 produced 378 at input 41 with
+stock Lean, the interpreter and `ir_aot --values`. The release
+tests and oracle passed, including that structure on one and
+eight domains.
+
 ## 2026-12-15 · Structures and deriving
 
 At f442bc5, revalidated the sources and artifact copies for 1,696

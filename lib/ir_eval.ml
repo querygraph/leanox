@@ -3,6 +3,7 @@
    program on separate domains. Each machine owns its step budget and its
    cache of evaluated constants. *)
 open Ir_value
+open Ir_code
 module Frame = Ir_frame
 
 type program = {
@@ -70,50 +71,6 @@ let rec companions dir acc =
 let link_dirs ~jobs dirs =
   link ~dirs ~jobs (List.sort compare (List.fold_left (fun acc d -> companions d acc) [] dirs))
 
-(* A machine resolves each function once: names become direct references,
-   reference counting disappears, each jump points at its join point's
-   code and literals become values. Resolution is lazy and private to the machine,
-   so the shared program stays immutable. *)
-type fn = {
-  name : string;
-  mutable decl : Ir.decl option;
-  mutable state : state;
-}
-and state =
-  | Pending
-  | Code of code Frame.layout
-  | Constant of value
-  | Extern of (value list -> value)
-and code =
-  | Let of int * expr * code
-  | Jump of join * Ir.arg array
-  | Set of int * int * Ir.arg * code
-  | SetTag of int * int * code
-  | SSet of int * int * Ir.ty * int * code
-  | Case of int * int array * code array * code option
-  | Ret of Ir.arg
-  (* The variable is dead from here on: Lean's dec and del mark where a
-     frame drops a reference. Clearing it lets the collector reclaim
-     what Lean would free, which is how a dropped promise is noticed. *)
-  | Clear of int * code
-  (* A call whose result is returned at once runs in constant stack. *)
-  | Tail of expr
-  | Unreachable
-(* A join point: its parameters and body, shared by the jumps to it. *)
-and join = { base : int; count : int; body : code }
-and expr =
-  | Value of value
-  | Call of fn * Ir.arg array
-  | Unary of (value -> value) * Ir.arg
-  | Binary of (value -> value -> value) * Ir.arg * Ir.arg
-  | Ternary of (value -> value -> value -> value) * Ir.arg * Ir.arg * Ir.arg
-  | Partial of fn * int * Ir.arg array
-  | Apply of int * Ir.arg array
-  | Make of Ir.ctor * Ir.arg array
-  | Field of int * int
-  | Scalar of int * Ir.ty * int
-  | Copy of int
-
 type machine = {
   program : program;
   fns : (string,fn) Hashtbl.t;
@@ -137,12 +94,6 @@ let here program =
   match List.assq_opt program !machines with
   | Some m -> m
   | None -> let m = machine ~fuel:max_int program in machines := (program,m) :: !machines; m
-
-let relevant (p:Ir.param) = match p.ty with Erased | Void -> false | _ -> true
-
-let construct (c:Ir.ctor) fields =
-  if c.size = 0 && c.usize = 0 && c.ssize = 0 then of_int c.cidx
-  else with_scalars c.cidx fields (Bytes.make (8*c.usize + c.ssize) '\000')
 
 let initialized_value p name =
   Mutex.protect p.values_lock (fun () -> Hashtbl.find_opt p.initialized name)
@@ -188,95 +139,8 @@ let decl_of m f = match f.decl with
 
 let arity m f = Iarray.length (decl_of m f).params
 
-(* Specialize a known extern at the call site. Erased parameters
-   disappear once here. Unresolved names, overrides and mismatched
-   arities keep the general call path and its diagnostics. *)
-let direct_call f args =
-  let general () = Call (f,args) in
-  match f.decl,f.state with
-  | _,Constant _ -> general ()
-  | Some {code=None;params;_},_ when Iarray.length params = Array.length args
-                                     && not (Hashtbl.mem compiled f.name) ->
-      (match Ir_runtime.primitive f.name with
-       | None -> general ()
-       | Some op ->
-           let kept = List.filteri (fun i _ -> relevant (Iarray.get params i)) (Array.to_list args) in
-           match op,kept with
-           | Ir_primitive.Unary run,[x] -> Unary (run,x)
-           | Binary run,[x;y] -> Binary (run,x,y)
-           | Ternary run,[x;y;z] -> Ternary (run,x,y,z)
-           | _ -> general ())
-  | _ -> general ()
-
-(* Variables live in frame slots by lexical depth: a variable bound at
-   depth n takes slot n, the branches of a case reuse the same slots,
-   and a join point's body starts after its parameters. Lean numbers
-   variables across the whole declaration, so a frame sized by the
-   numbers would be mostly empty. *)
-module Slots = Map.Make (Int)
-type scope = { slots : int Slots.t; depth : int; joins : (int * join) list }
-
-let resolve m (d:Ir.decl) body =
-  let top = ref 0 in
-  let bind sc x =
-    let slot = sc.depth in
-    if slot + 1 > !top then top := slot + 1;
-    slot,{sc with slots = Slots.add x slot sc.slots; depth = slot + 1} in
-  let binds sc ps =
-    Iarray.fold_left (fun sc (p:Ir.param) -> snd (bind sc p.x)) sc ps in
-  let var sc x = match Slots.find_opt x sc.slots with
-    | Some slot -> slot
-    | None -> fail "%s: variable x_%d out of scope" d.id x in
-  let args sc ys = Array.map (function
-    | Ir.Var x -> Ir.Var (var sc x)
-    | Irrelevant -> Irrelevant) (Iarray.to_array ys) in
-  let expr sc (t:Ir.ty) = function
-    | Ir.Num n -> Value (of_z n)
-    | Ir.Str s -> Value (of_string s)
-    | Fap (f,ys) -> direct_call (lookup m f) (args sc ys)
-    | Pap (f,ys) -> let f = lookup m f in Partial (f,arity m f,args sc ys)
-    | Ap (x,ys) -> Apply (var sc x,args sc ys)
-    | Ctor (c,ys) | Reuse (_,c,_,ys) -> Make (c,args sc ys)
-    | Proj (i,x) -> Field (i,var sc x)
-    | UProj (i,x) -> Scalar (8*i,USize,var sc x)
-    | SProj (n,off,x) -> Scalar (8*n + off,t,var sc x)
-    | Box (_,x) | Unbox x -> Copy (var sc x)
-    (* Every value counts as shared, so a reset never yields a cell. *)
-    | IsShared _ -> Value (of_bool true)
-    | Reset _ -> Value unit in
-  let rec code sc = function
-    | Ir.Let (x,t,(Fap _ | Ap _ as e),Ret (Var y)) when x = y -> Tail (expr sc t e)
-    | Ir.Let (x,t,e,k) ->
-        let e = expr sc t e in
-        let slot,sc = bind sc x in
-        Let (slot,e,code sc k)
-    | Join (j,ps,v,k) ->
-        let join = {base=sc.depth;count=Iarray.length ps;body=code (binds sc ps) v} in
-        (* The continuation's variables are dead once it jumps, and a
-           jump reads its arguments before it sets the parameters. *)
-        code {sc with joins = (j,join)::sc.joins} k
-    | Jump (j,ys) ->
-        (match List.assoc_opt j sc.joins with
-         | Some join when join.count = Iarray.length ys -> Jump (join,args sc ys)
-         | Some _ -> fail "%s: jump to join point %d has wrong arity" d.id j
-         | None -> fail "%s: jump to join point %d out of scope" d.id j)
-    | Set (x,i,y,k) -> Set (var sc x,i,(args sc [:y:]).(0),code sc k)
-    | SetTag (x,c,k) -> SetTag (var sc x,c,code sc k)
-    | USet (x,i,y,k) -> SSet (var sc x,8*i,USize,var sc y,code sc k)
-    | SSet (x,n,off,y,t,k) -> SSet (var sc x,8*n + off,t,var sc y,code sc k)
-    | Inc (_,_,k) -> code sc k
-    | Dec (x,_,k) | Del (x,k) -> Clear (var sc x,code sc k)
-    | Case (_,x,_,alts) ->
-        let tags = ref [] and bodies = ref [] and default = ref None in
-        Iarray.iter (function
-          | Ir.Alt (c,k) -> tags := c.cidx :: !tags; bodies := code sc k :: !bodies
-          | Default k -> default := Some (code sc k)) alts;
-        Case (var sc x,Array.of_list (List.rev !tags),Array.of_list (List.rev !bodies),!default)
-    | Ret x -> Ret (args sc [:x:]).(0)
-    | Unreachable -> Unreachable in
-  let sc = binds {slots = Slots.empty; depth = 0; joins = []} d.params in
-  let body = code sc body in
-  Code {size=max 1 !top;arity=sc.depth;body}
+let resolve m =
+  Ir_code.resolve ~lookup:(lookup m) ~arity:(arity m) ~compiled:(Hashtbl.mem compiled)
 
 let rec invoke m f (args:value list) =
   match f.state with
@@ -294,13 +158,12 @@ let rec invoke m f (args:value list) =
            if Iarray.length d.params = 0 then begin
              let v = run m [] in f.state <- Constant v; v
            end else (f.state <- Extern (run m); run m args)
-       | Some body when Iarray.length d.params = 0 ->
-           (match resolve m d body with
-            | Code c ->
-                let v = run m f c.body (Frame.of_list f.name c []) in
-                f.state <- Constant v; v
-            | _ -> assert false)
-       | Some body -> f.state <- resolve m d body; invoke m f args
+       | Some body ->
+           let c = resolve m d body in
+           if c.arity = 0 then begin
+             let v = run m f c.body (Frame.of_list f.name c []) in
+             f.state <- Constant v; v
+           end else (f.state <- Code c; invoke m f args)
        | None ->
            let keep = Array.map relevant (Iarray.to_array d.params) in
            let rec strip i = function
@@ -352,52 +215,55 @@ and apply m f args = match args with
         and later = List.filteri (fun i _ -> i >= arity) all in
         apply m (enter now) later
 
-and run m f code vars =
-  let arg = Frame.read vars and values = Frame.values vars in
-  let expr = function
-    | Value v -> v
-    | Call (g,ys) ->
-        (match g.state with
-         | Code c -> run m g c.body (Frame.transfer g.name c vars ys)
-         | Constant v -> v
-         | Pending | Extern _ -> invoke m g (values ys))
-    | Unary (run,a) -> run (view (arg a))
-    | Binary (run,a,b) -> run (view (arg a)) (view (arg b))
-    | Ternary (run,a,b,c) -> run (view (arg a)) (view (arg b)) (view (arg c))
-    | Partial (g,arity,ys) -> closure (Named g.name) arity (values ys)
-    | Apply (x,ys) -> apply m vars.(x) (values ys)
-    | Make (c,ys) -> construct c (Array.map arg ys)
-    | Field (i,x) -> field vars.(x) i
-    | Scalar (off,t,x) -> scalar vars.(x) off t
-    | Copy x -> vars.(x) in
-  let rec body b = match b with
-    (* Clearing a dead slot is not a step of the program. *)
-    | Clear (x,k) -> vars.(x) <- unit; body k
-    | _ ->
+(* Pass the frame directly between expression and instruction dispatch.
+   Capturing it in local closures allocates them on every function entry,
+   even for a tail call. *)
+and expr m vars e =
+  let primitive_arg a = view (Frame.read vars a) in
+  match e with
+  | Value v -> v
+  | Call (g,ys) ->
+      (match g.state with
+       | Code c -> run m g c.body (Frame.transfer g.name c vars ys)
+       | Constant v -> v
+       | Pending | Extern _ -> invoke m g (Frame.values vars ys))
+  | Unary (run,a) -> run (primitive_arg a)
+  | Binary (run,a,b) -> run (primitive_arg a) (primitive_arg b)
+  | Ternary (run,a,b,c) -> run (primitive_arg a) (primitive_arg b) (primitive_arg c)
+  | Partial (g,arity,ys) -> closure (Named g.name) arity (Frame.values vars ys)
+  | Apply (x,ys) -> apply m vars.(x) (Frame.values vars ys)
+  | Make {tag;words;fields} -> map_ctor tag fields ~words (Frame.read vars)
+  | Field (i,x) -> field vars.(x) i
+  | Scalar (off,t,x) -> scalar vars.(x) off t
+  | Copy x -> vars.(x)
+
+and[@loop] run m f code vars = match code with
+  (* Clearing a dead slot is not a step of the program. *)
+  | Clear (x,k) -> vars.(x) <- unit; run m f k vars
+  | _ ->
     if m.fuel <= 0 then fail "IR step budget exhausted";
     m.fuel <- m.fuel - 1;
-    match b with
-    | Let (x,e,k) -> vars.(x) <- expr e; body k
+    match code with
+    | Let (x,e,k) -> vars.(x) <- expr m vars e; run m f k vars
     | Jump (j,ys) ->
         (* Read every argument before assigning any parameter. *)
-        let vs = Array.map arg ys in
+        let vs = Frame.operands vars ys in
         Array.iteri (fun i v -> vars.(j.base+i) <- v) vs;
-        body j.body
-    | Set (x,i,y,k) -> set_field vars.(x) i (arg y); body k
-    | SetTag (x,c,k) -> set_tag vars.(x) c; body k
-    | SSet (x,off,t,y,k) -> set_scalar vars.(x) off t vars.(y); body k
+        run m f j.body vars
+    | Set (x,i,y,k) -> set_field vars.(x) i (Frame.read vars y); run m f k vars
+    | SetTag (x,c,k) -> set_tag vars.(x) c; run m f k vars
+    | SSet (x,off,t,y,k) -> set_scalar vars.(x) off t vars.(y); run m f k vars
     | Case (x,tags,bodies,default) ->
         let tag = tag vars.(x) in
         let rec choose i =
           if i = Array.length tags then
             (match default with Some k -> k | None -> fail "%s: missing IR branch" f.name)
           else if tags.(i) = tag then bodies.(i) else choose (i+1) in
-        body (choose 0)
+        run m f (choose 0) vars
     | Clear _ -> assert false
-    | Ret x -> arg x
-    | Tail e -> expr e
-    | Unreachable -> fail "%s: reached unreachable code" f.name in
-  body code
+    | Ret x -> Frame.read vars x
+    | Tail e -> expr m vars e
+    | Unreachable -> fail "%s: reached unreachable code" f.name
 
 (* Module initialization, as a compiled program does it: the imports
    first, then each [builtin_init] and [init] entry of the module in

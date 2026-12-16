@@ -756,8 +756,11 @@ collector, where the whole library decoded is 700 MB of small objects:
 reading in place made linking twice as fast and a full collection, which
 dropped promises need, half as long (0.7 s). Any number of
 machines then run over one program, each on its own domain with its own
-step budget. A machine resolves a function the first time it is called:
-callee names become direct references, `inc` is dropped and `dec`/`del`
+step budget.
+
+[Ir_code](lib/ir_code.ml) resolves a function the first time that
+machine calls it. Callee names become direct references, `inc` is
+dropped and `dec`/`del`
 clear the variable's slot (Lean's reference counting marks there that the
 frame lets go, so the collector can reclaim what Lean would free), each
 jump points at its join point's code, and a call whose result is
@@ -778,8 +781,10 @@ function. It checks the arity of every jump. Jumps read their
 arguments together before overwriting any slots, even for a swap.
 Resolved calls read directly from the caller into a fresh frame.
 The first call, runtime callbacks and applied closures still accept
-lists. Tail calls use the ordinary expression evaluator in tail
-position. [Probe.Calls](test/data/ir/Probe/Calls.lean) checks the
+lists. Instruction and expression dispatch pass the machine and frame
+explicitly. OxCaml compiles the recursive instruction walk as a loop
+with `[@loop]`. A tail call enters expression evaluation in tail position.
+Clearing a dead slot consumes no fuel. [Probe.Calls](test/data/ir/Probe/Calls.lean) checks the
 permutation and partial application paths against Lean. A separate
 [IR test](test/ir_frame_test.ml) forces an overlapping jump and
 rejects arity mismatches.
@@ -794,6 +799,19 @@ a custom block when big), a `String` an
 OxCaml string, a constructor with fields a mixed block tagged with its
 constructor index (object fields, then the scalar area as raw words, Lean's
 small scalars packed in them by byte offset, then one raw identity word).
+The mixed-block header stores the scanned field count plus one in eight
+bits. For Lean's largest constructor with 255 object fields, a fully
+scanned block holds the fields at their usual offsets and a final pointer
+to the raw words in a separate block. Both layouts keep the scalars and
+identity outside the collector's scan. The [layout test](test/lean_obj_test.ml)
+checks the boundary through promotion and compaction.
+
+Resolution computes the scalar word count and folds fieldless
+constructors into immediate values. For a block, `Ir_value.map_ctor`
+reads fields from the current frame into their final slots. The
+allocator zeroes the scalar area once. The `ir_aot --values` backend
+uses the same constructor operation.
+
 Everything else is a host value, one constructor each of the extensible
 `Lean_obj.host`: arrays, byte arrays, closures, references, thunks, handles,
 packed region objects, and floats (an OxCaml boxed float in a `value array`
@@ -831,7 +849,7 @@ lacks is counted as open. [Ir_primitive](lib/ir_primitive.ml) describes
 operations that take one, two or three values without a machine context.
 This includes effects on objects passed in, such as writing a reference.
 
-For a direct call to a known primitive, [Ir_eval](lib/ir_eval.ml)
+For a direct call to a known primitive, [Ir_code](lib/ir_code.ml)
 removes erased and `void` operands once using the declaration. The
 instruction reads the remaining operands from the frame through `view`,
 including values from a mapped region. A call through a closure or by

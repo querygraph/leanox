@@ -243,6 +243,7 @@ let[@inline] to_foreign v = match host v with
 (* Constructors with object fields, then scalars: usize fields, then
    packed scalars in declaration order of offsets, in whole words. One
    with neither is its tag, as Lean boxes it. *)
+let map_ctor = L.map_ctor
 let with_scalars tag fields scalars =
   let len = Bytes.length scalars in
   let v = L.ctor tag fields ((len+7)/8) in

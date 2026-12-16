@@ -11,7 +11,29 @@ type L.host += Cell of L.t ref
 
 let check what b = if not b then (prerr_endline ("FAIL: " ^ what); exit 1)
 
+(* Lean permits one more object than fits in a mixed block's prefix.
+   Every pointer must survive promotion and the collector must skip
+   the raw words, even when a word resembles a pointer. *)
+let check_wide n =
+  let v = L.map_ctor 0 (Array.init n Fun.id) ~words:2
+      (fun i -> L.repr (string_of_int i)) in
+  check "wide shape" (L.objects v = n && L.words v = 2 && L.kind v = L.Ctor);
+  check "initially zero" (L.word v 0 = 0L && L.word v 1 = 0L && L.id v = 0);
+  L.set_word_at v 0 0x1234_5678_9abc_def0L;
+  L.set_scalar v 10 2 0xabcdL;
+  check "claim wide" (L.claim v 42 = 42);
+  Gc.full_major ();
+  L.set_field v (n-1) (L.repr (string_of_int n));
+  Gc.compact ();
+  for i = 0 to n - 1 do
+    check "wide field" ((L.obj (L.field v i) : string) = string_of_int (if i = n-1 then n else i))
+  done;
+  check "wide word" (L.word v 0 = 0x1234_5678_9abc_def0L);
+  check "wide scalar" (L.get_scalar v 10 2 = 0xabcdL);
+  check "wide identity" (L.id v = 42 && L.claim v 77 = 42)
+
 let () =
+  List.iter check_wide [254;255];
   let name = L.repr "part" in
   let built = L.ctor 1 [|L.box0; name|] 1 in
   L.set_word_at built 0 0x1234_5678_9abc_def0L;
