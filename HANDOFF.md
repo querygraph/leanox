@@ -1,4 +1,27 @@
 # LeanOx development handoff
+## 2026-12-16 · Replay the complete installed Ord.Vector
+
+2c19f54 passes @runtest. The reduced equality chain failed before
+the change. SectionUniverses now checks 1,397 declarations and zero
+axioms on one and eight domains. The source module itself checks
+22,429 declarations including imports, four axioms and no errors.
+Stock Lean replayed 22 declarations. The signature comparison first
+caught two swapped universes in compareLex_map_map. Ordering inferred
+levels using the open theorem signature corrected it. All 22 signatures
+and both sets of five name registrations agree at one and eight domains.
+Run test/stock.py with --full --shard 148/148 --jobs 8 for that file.
+
+Under _build/mathlib436/real-6539a94, alias-stock passed 147/147 on
+75ff5ba. chain-stock is the expanded 148-file suite on the new runner.
+The probe.py scratch driver logs unmodified standalone source builds
+in probe.log and probe-2c19f54. Of 260 files parsed with declarations,
+147 were already in the suite. The other suite member is the empty
+Lean/Meta/Tactic/Grind/SynthInstance. Probe successes still need
+independent signature comparisons before inclusion in the suite.
+
+auditwide6.log covers 1,503 modules, 33 roots and an uncached
+eight-domain kernel replay of 298,611 declarations. wide.log continues.
+
 ## 2026-12-16 · Infer callback universes through local methods
 
 a8a05b3 passes @runtest. The firstVal fixture failed on 75ff5ba.
