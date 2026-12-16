@@ -22,6 +22,12 @@ def stem(module):
     return module.replace('.', '/')
 
 
+def source_path(module):
+    """Lake has its own source root but shares the installed module layout."""
+    root = 'lake/' if module.partition('.')[0] in ('Lake', 'LakeMain') else ''
+    return root + stem(module) + '.lean'
+
+
 def compare(expected, actual):
     if expected != actual:
         raise AssertionError(''.join(unified_diff(
@@ -32,7 +38,7 @@ def compare(expected, actual):
 class Frontend:
     """Build Front.compile once. Each module runs in its own process."""
 
-    def __init__(self, runner, package):
+    def __init__(self, runner, package, *, installed_imports=True):
         self.runner = Path(runner).resolve()
         package.mkdir(parents=True, exist_ok=True)
         shutil.copy(TOOLCHAIN, package / 'lean-toolchain')
@@ -46,6 +52,7 @@ class Frontend:
                             text=True, check=True).stdout.strip())
 
         self.installed = pinned('--print-libdir')
+        self.installed_imports = installed_imports
         prefix = pinned('--print-prefix')
         self.sources = prefix / 'src/lean'
         # bv_decide locates its LRAT solver next to lean, or on PATH.
@@ -58,7 +65,7 @@ class Frontend:
         while pending:
             modules = sorted(pending)
             pending.clear()
-            paths = ''.join(stem(m) + '.lean\n' for m in modules)
+            paths = ''.join(source_path(m) + '\n' for m in modules)
             result = run(['lean', '--deps-json', '--stdin'], cwd=self.sources, text=True,
                          env=dict(os.environ, PATH=self.path, LEAN_PATH=str(self.installed)),
                          input=paths, stdout=PIPE, check=True)
@@ -80,11 +87,13 @@ class Frontend:
         prefix = stem(module)
         src, obj = prefix + '.lean', prefix + '.olean'
         (directory / src).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(source or self.sources / src, directory / src)
+        shutil.copy(source or self.sources / source_path(module), directory / src)
         env = dict(os.environ, LEAN_PATH=str(directory), PATH=self.path)
         if extra_env:
             env.update(extra_env)
         if leanox:
+            if self.installed_imports:
+                env['LEAN_PATH'] += os.pathsep + str(self.installed)
             cmd = [self.runner, '--fuel', str(2**62 - 1), '-I', self.built,
                    '-I', compiler_ir or self.installed, '--init', 'Lean', 'Front.compile', '0']
             env.update(LEANOX_FILE=src, LEANOX_OLEAN=obj, LEANOX_MODULE=module)

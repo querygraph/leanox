@@ -38,6 +38,21 @@ class Stage(unittest.TestCase):
         self.assertFalse((self.out / MANIFEST).exists())
         self.assertEqual((self.base / 'ours/A.ir').read_text(), 'ours.ir')
 
+    def test_lake_layout(self):
+        # Source roots differ, while compiled modules keep their Lean names.
+        src = self.src / 'lake/Lake'
+        src.mkdir(parents=True)
+        (src / 'Version.lean').write_text('module')
+        for side in ('ours', 'theirs'):
+            d = self.base / side / 'Lake'
+            d.mkdir()
+            for suffix in PARTS:
+                (d / ('Version' + suffix)).write_text('module' if suffix == '.lean' else side + suffix)
+        graph = {'Lake.Version': []}
+        record(self.base, self.src, graph, {})
+        extend(self.base, self.out, self.src, graph)
+        self.assertEqual((self.out / 'ours/Lake/Version.ir').read_text(), 'ours.ir')
+
     def test_edited_or_missing_product(self):
         (self.base / 'theirs/A.olean.private').write_text('different')
         with self.assertRaisesRegex(ValueError, 'changed'):

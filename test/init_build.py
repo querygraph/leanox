@@ -57,7 +57,7 @@ for lib in args.installed:
            for d in ('ours', 'theirs')):
         parser.error(f'a local {lib} would shadow the installed library in {out}')
 
-frontend = Frontend(args.runner, out / 'front')
+frontend = Frontend(args.runner, out / 'front', installed_imports=bool(args.installed))
 outputs = Outputs(out)
 
 graph = frontend.import_graph(args.roots, args.installed)

@@ -113,6 +113,13 @@ checks the pinned sources, toolchain, both sets of artifacts and exact
 compiler IR membership. Keep that directory unchanged during the run.
 The small Front entry point is still built by the pinned toolchain.
 
+`make bootstrap-lake JOBS=8 EXTEND=_build/bootstrap-lean` adds
+165 modules through `Lake` and `LakeMain`. The client parses a library
+target from TOML, tests a malformed configuration and runs the Lake
+version command. Full source builds restrict the LeanOx frontend's
+imports to its output tree. The executable IR used to run the
+compiler has a separate search path.
+
 To extend a previous full-source comparison, run
 `make bootstrap-all-tactics JOBS=8 EXTEND=_build/bootstrap-grind`.
 The driver checks and copies the recorded library files, builds the

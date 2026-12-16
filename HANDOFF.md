@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Isolate frontend imports and start the Lake comparison
+
+slean fast-forwarded aae365118 → e2c976ddb and slean-kcheck rebuilt
+with --release --locked. Gruszka stayed at 3e395ad. The new Front
+driver gets its import path explicitly, independently of compiler IR.
+An empty tree rejected Init. The isolated second-stage pilot with the
+new jump code matched all 2,372 declarations in the same three modules.
+The eight bootstrap stage tests passed. The release suite and 20
+slean cases are still in progress.
+
+`make bootstrap-lake JOBS=4 EXTEND=_build/bootstrap-lean` adds the
+separate source tree under src/lean/lake. The TOML and CLI client
+passed on installed Lean. The ongoing 165-module extension started
+before import isolation and has private copies of the tools in
+`_build/bootstrap-lake`. Check build.log for results. The independent
+clean 2,419-module run is also still in progress.
+
 ## 2026-12-15 · Resolve IR jumps to simultaneous frame moves
 
 Ir_moves schedules last reads before writes, then rotates remaining

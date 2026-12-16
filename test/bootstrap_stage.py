@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import shutil
 
-from frontend_oracle import LIBRARY_OUTPUTS, TOOLCHAIN, stem
+from frontend_oracle import LIBRARY_OUTPUTS, TOOLCHAIN, source_path, stem
 
 MANIFEST = 'compared-library.json'
 PARTS = ('.lean', *LIBRARY_OUTPUTS)
@@ -18,7 +18,7 @@ PARTS = ('.lean', *LIBRARY_OUTPUTS)
 def fingerprint(root, sources, module, *, copy_from=None):
     """Check the actual destination files before any compiler reads them."""
     prefix = stem(module)
-    source = (sources / (prefix + '.lean')).read_bytes()
+    source = (sources / source_path(module)).read_bytes()
     digest = sha256()
     for side in ('ours', 'theirs'):
         for suffix in PARTS:

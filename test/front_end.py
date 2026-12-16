@@ -28,3 +28,11 @@ with TemporaryDirectory() as tmp:
         outputs.compare_modules(sys.argv[2], 1, [name])
         used = outputs.client(DATA / f'{name}.use.lean')
         assert used.count('\n') > 5, used
+
+    # The runner can execute installed IR while the module search path
+    # is empty. Only imports from the build itself may satisfy this file.
+    frontend.installed_imports = False
+    source = tmp / 'Missing.lean'
+    source.write_text('import Init\n#check Nat\n')
+    frontend.compile(tmp / 'empty', 'Missing', leanox=True, source=source,
+                     expect_error="unknown module prefix 'Init'", timeout=90)

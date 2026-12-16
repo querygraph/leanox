@@ -36,7 +36,7 @@ slean-kernel:
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
 STAGE1 ?= _build/bootstrap-lean
-WITH_LEAN = bootstrap-lean bootstrap-lean-stage2
+WITH_LEAN = bootstrap-lean bootstrap-lean-stage2 bootstrap-lake
 WITH_META = bootstrap-meta $(WITH_LEAN)
 WITH_ELAB = bootstrap-elab $(WITH_META)
 WITH_ALL_TACTICS = bootstrap-all-tactics $(WITH_ELAB)
@@ -104,6 +104,8 @@ $(WITH_META): SOURCE_EXAMPLES += test/data/front/LeanMeta.lean
 bootstrap-lean-stage2: SOURCE_EXTERNAL = --compiler-stage "$(STAGE1)"
 $(WITH_LEAN): EXTRA_ROOTS += Lean.Compiler Lean.Server Lean
 $(WITH_LEAN): SOURCE_EXAMPLES += test/data/front/LeanRoot.lean
+bootstrap-lake: EXTRA_ROOTS += Lake LakeMain
+bootstrap-lake: CLIENTS += LakeProjects
 EXAMPLE_NAMES = $(basename $(notdir $(SOURCE_EXAMPLES)))
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe

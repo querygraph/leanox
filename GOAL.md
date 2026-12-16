@@ -370,6 +370,20 @@ earlier compared IR. Once the clean run passes, use
 to compile the full library a second time. Compare
 proofs, run stock clients and check each generated root independently.
 The native OxCaml source frontend remains a separate coverage target.
+The comparison through Lake and LakeMain adds 165 sources for a total
+of 2,584. That run started before the import isolation change below.
+The next full build should check Lake under isolation too.
+
+Reviewed 16 slean commits through e2c976ddb. Gruszka stayed at
+3e395ad. Following slean's bceaecf6c bootstrap, a full LeanOx IR
+source build can no longer satisfy a missing import from the host.
+The empty-tree test rejects Init. The second-stage pilot again matched
+all 2,372 declarations with isolated imports. The compiler shim and
+initial IR still require the pinned toolchain. The initializer change
+in 1ff7a64a6 targets generated initializer chains. Our interpreter
+already visits each module once in dependency order. The simp probe
+in d4e4785dd highlights the need to preserve fresh names on speculative
+failure, even when the resulting theorem still checks.
 The regular frontend suite compares proof terms for all fourteen fixtures.
 The bootstrap now checks the planned dependencies against the emitted
 headers. Planning the full Lean tree took .882 s median, down from

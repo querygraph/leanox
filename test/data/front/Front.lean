@@ -10,8 +10,9 @@ does. -/
 namespace Front
 
 public unsafe def compile (_ : Nat) : IO String := do
-  let root := ((← IO.Process.run { cmd := "lean", args := #["--print-prefix"] }).splitOn "\n").head!
-  Lean.initSearchPath root
+  -- The driver lists all permitted imports. A source bootstrap cannot
+  -- silently fill a missing module from the host toolchain.
+  Lean.searchPathRef.set (← Lean.addSearchPathFromEnv [])
   Lean.enableInitializersExecution
   let some path ← IO.getEnv "LEANOX_FILE" | return "no LEANOX_FILE"
   let some olean ← IO.getEnv "LEANOX_OLEAN" | return "no LEANOX_OLEAN"

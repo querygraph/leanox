@@ -1319,6 +1319,20 @@ Every module is a new job. Only the compiler reads IR from the previous
 stage. Both output trees use their own freshly produced imports. The
 stock frontend provides the reference build in each stage.
 
+The Front entry reads its complete import path from `LEAN_PATH`.
+The bootstrap sets only the fresh output directory. Partial builds and
+standalone fixtures explicitly add the pinned installed library.
+The compiler's own `-I` roots provide executable IR independently. An
+empty import tree must therefore reject even `import Init`, as tested
+in [front_end.py](test/front_end.py).
+
+`bootstrap-lake` adds `Lake` and `LakeMain`. The source path resolver
+accounts for the pinned distribution's separate `src/lean/lake` tree
+when planning, copying and fingerprinting. Output paths still follow
+module names. [The client](test/data/front/LakeProjects.use.lean)
+loads a TOML library target, rejects a duplicate key and exercises
+the CLI version command.
+
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use
 the same toolchain and sources. Once both finish, the driver supplies
