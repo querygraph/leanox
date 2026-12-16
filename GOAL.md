@@ -238,8 +238,11 @@ accepts and returns finite recursive rule trees. Theorems cover each
 constructor and the effect of adding a required editor. Review proof
 strength separately. Monomorphic mutual inductives now share a family
 of types and codecs. The alternating step example proves the effect of
-two steps and runs through depth 100 in OCaml. General parameterized
-and indexed families remain open at this boundary.
+two steps and runs through depth 100 in OCaml. Type parameters now
+work for records, variants and uniform mutual families at concrete
+entry types. Shared conversions are created at module initialization.
+Indexed families, value parameters, higher-kinded parameters and
+polymorphic public functions remain open at this boundary.
 
 **Coverage: the main gap.**
 - With the pinned toolchain, 864 runtime externs are implemented natively
@@ -414,7 +417,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 1,490 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 1,696 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.

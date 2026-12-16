@@ -675,9 +675,20 @@ result to one binder with `Nat.le`. It changes only the boundary codec.
 declarations in dependency order, sharing one codec per Lean type.
 A constructor argument that names a member of its own inductive family
 becomes a reference. Each member is checked before the family can be
-published. A generation request shares the completed schemas of closed
-types with no term or universe arguments. The table stays local to the
-request and contains no kernel environments or checker state.
+published. A generation request uses one checker over the already
+checked environment. Entries are closed, share reductions and each
+receive the full reduction budget. Neither the checker nor the schema
+table crosses requests. For a family without universe parameters, the
+table caches its generic declaration independently of its applications.
+
+Parameter binders must be types. The schema records their positions
+and checks that recursive references pass those parameters unchanged.
+Constructor payloads omit the parameters, matching the erasure in Lower.
+A codec factory accepts one converter per type argument and constructs
+the recursive conversion records together. Child conversions use the
+local records directly. Binding_codegen names closed codec applications
+at module scope in dependency order. Only the factory can see parameter
+converters, so expressions in generic fields stay in that scope.
 
 The emitter reserves a whole family before visiting external dependencies.
 Lean declaration order determines the OCaml `type … and` group and its

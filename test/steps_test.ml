@@ -12,4 +12,5 @@ let () =
       assert (next = EvenSteps_more odd);
       check (n + 2) next
     end in
-  check 0 EvenSteps_zero
+  check 0 EvenSteps_zero;
+  assert (Z.equal (lean_unbox (Box Z.one)) Z.one)

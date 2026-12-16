@@ -465,11 +465,30 @@ source and Dune checks its proofs before rebuilding the client.
   proves the grant never exceeds the limit. Negative OCaml integers
   are rejected, intermediate arithmetic retains Lean's Nat semantics
   and the conversion back to `int` is checked.
-- Plain monomorphic Lean structures and inductives become OCaml records
-  and variants. Constructors can refer to their own type or a sibling
-  in a mutual declaration. Pass finite, acyclic values. Conversion uses
-  stack proportional to tree depth and visits shared subtrees once per
-  occurrence. Indexed families and inherited records need a wrapper.
+- Plain structures and inductives become OCaml records and variants.
+  Type parameters become OCaml type variables. Recursive constructors
+  can refer to their own type or a sibling in a mutual declaration
+  with the same parameters in order. Pass finite, acyclic values.
+  Conversion uses stack proportional to tree depth and visits shared
+  subtrees once per occurrence. Indexed families, value parameters,
+  higher-kinded parameters and inherited records need a wrapper.
+
+[Generic.lean](test/data/Generic.lean) uses one binary tree at two
+element types. Exported functions still have concrete signatures.
+The [OCaml client](test/generic_test.ml) uses these declarations
+
+```ocaml
+type 'a0 lean_tree = Leaf of 'a0 | Fork of 'a0 lean_tree * 'a0 lean_tree
+type ('a0, 'a1) lean_tagged = { lean_value : 'a0; lean_tag : 'a1 }
+val lean_combine : Z.t lean_tree -> Z.t lean_tree -> Z.t lean_tree
+val lean_annotate : bool lean_tree -> Z.t -> (bool lean_tree, Z.t) lean_tagged
+val lean_swap : (bool lean_tree, Z.t) lean_tagged -> (Z.t, bool lean_tree) lean_tagged
+```
+
+The required proofs specify the tree constructor, the two record fields,
+and how swapping the fields changes their order. The generated module
+builds conversions for concrete types once, so repeated calls and
+concurrent callers share them.
 
 [Inductive.lean](examples/Inductive.lean) defines even and odd step
 counts together. Both have a constructor called `more`. LeanOx prefixes

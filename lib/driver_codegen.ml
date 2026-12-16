@@ -5,7 +5,8 @@ open Printf
 let rec schema = function
   | Natural -> "Natural" | Boolean -> "Boolean" | StringArg -> "StringArg"
   | CharArg -> "CharArg" | NameArg -> "NameArg"
-  | FamilyRef _ | OptionArg _ | Named _ -> failwith "structured inputs require a module"
+  | Parameter _ | Applied _ | FamilyRef _ | OptionArg _ | Named _ ->
+      failwith "structured inputs require a module"
   | Enum ns -> sprintf "(Enum [%s])" (String.concat ";" (List.map (sprintf "%S") ns))
   | ArrayArg t -> sprintf "(ArrayArg %s)" (schema t)
   | ListArg t -> sprintf "(ListArg %s)" (schema t)

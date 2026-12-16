@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Type parameters in verified OCaml modules
+
+Entry_schema distinguishes declaration parameters, applications and
+uniform references within a family. A module request shares reductions
+for its closed entries. The generated module constructs closed codecs
+once. The concrete API still rejects indexed and value-dependent types.
+The new test covers two uses of Tree, a two-parameter record, a mutual
+family, a large Nat and a rejected negative leaf. Steps also tests
+unboxing a universe-polymorphic family at Nat.
+
+Release @runtest and make verified-modules passed, including stock Lean
+checks for Generic.lean and Inductive.lean. Generic checked 1,259
+declarations with no axioms. One and eight domains emitted identical
+files. The per-call prototype allocated 2,856 bytes per four operations,
+the final code 992. Access stayed at 272 bytes per ticket. The isolated
+compiler probe allocated 10.8% less than 6c94dd4. See FASTER.md.
+The frozen second stage passed 1,696 matches and remains in progress.
+
 ## 2026-12-16 · Mutual families in verified modules
 
 The generated Steps module crosses both ways between EvenSteps and

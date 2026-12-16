@@ -484,8 +484,8 @@
  (targets steps.ml steps.mli)
  (deps ../examples/Inductive.lean)
  (action
-  (run %{bin:leanox} compile --no-axioms --verified-module twoSteps
-   -o steps.ml ../examples/Inductive.lean evenStep oddStep evenLength)))
+  (run %{bin:leanox} compile --no-axioms --verified-module twoSteps --verified-module boxed
+   -o steps.ml ../examples/Inductive.lean evenStep oddStep evenLength unbox)))
 
 (executable
  (name steps_test)
@@ -495,3 +495,30 @@
 (rule
  (alias verified-modules)
  (action (run %{exe:steps_test.exe})))
+
+(rule
+ (targets generic.ml generic.mli)
+ (deps data/Generic.lean)
+ (action
+  (run %{bin:leanox} compile --no-axioms
+   --verified-module Generic.combine_eq --verified-module Generic.annotate_eq
+   --verified-module Generic.swap_eq --verified-module Generic.wrap_eq
+   -o generic.ml data/Generic.lean Generic.combine Generic.annotate Generic.swap Generic.wrap)))
+
+(executable
+ (name generic_test)
+ (modules generic_test generic)
+ (libraries zarith))
+
+(rule
+ (alias verified-modules)
+ (action (run %{exe:generic_test.exe})))
+
+(rule
+ (alias verified-modules)
+ (enabled_if (= %{env:LEANOX_DEMO=0} 1))
+ (deps data/Generic.lean ../examples/Inductive.lean ../lean-toolchain)
+ (action
+  (progn
+   (run lean data/Generic.lean)
+   (run lean ../examples/Inductive.lean))))

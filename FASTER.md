@@ -3562,3 +3562,46 @@ The reduction applies to binding generation. End-to-end wall time
 was unchanged at this resolution. Eight independent callers in the
 probe exercise a different workload from parallel compilation of
 one small file. No runtime speedup is claimed for generated code.
+
+## 2026-12-16 · Type arguments and closed conversions
+
+A first working generic emitter constructed conversions at each call.
+The final one creates closed applications once in the generated module.
+Both generated the same generic interface. The existing access client
+uses 6c94dd4 as its baseline. Its interface stayed identical and only
+the conversion for Option Nat moved out of the function.
+
+OxCaml -O3 clients ran 12 alternating pairs after warmup alongside the
+second stage. The generic iteration combined two Nat trees, annotated
+a Bool tree, swapped the tagged fields and wrapped a group. The access
+iteration checked an approved optional ticket. Times are minimum /
+median seconds. Ratios are paired medians. Instruction counts and peak
+RSS include process startup. Caller counts are domains, with the listed
+number of iterations per caller.
+
+| Work | Callers | Iterations | Before | Shared | Time ratio | Instruction ratio | RSS ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Generic | 1 | 500,000 | .199 / .206 | .063 / .064 | .317 | .369 | .992 |
+| Generic | 8 | 125,000 | .310 / .805 | .104 / .131 | .157 | .188 | .995 |
+| Access | 1 | 2,500,000 | .090 / .091 | .090 / .091 | .999 | 1.000 | 1.003 |
+| Access | 8 | 500,000 | .131 / .152 | .110 / .143 | .826 | .885 | 1.001 |
+
+Generic allocation per four-call iteration fell from 2,856 to 992 bytes
+on both runs. Access used 272 bytes per call either way. Parallel
+timings were noisy on the busy host. The generic comparison measures
+the cost of per-call setup in the prototype. The previous release did
+not support these functions.
+
+Repeating the isolated Access probe above, the initial extension
+raised allocation from 105,248 to 108,728 bytes per generated module.
+Sharing one checker within each closed entry batch reduced it to
+93,864. In 16 alternating pairs, one-task time fell from .02125 / .02182
+to .02082 / .02120 s (paired ratio .976), eight-task time from
+.10633 / .16644 to .10774 / .14117 s (.784).
+
+The full Access compile with generation and proof contracts took
+40 / 50 ms on one domain for both versions and 40 / 60 to 50 / 60 ms
+on eight over 24 alternating pairs. Paired wall ratios were 1.000 on
+both. Paired instruction ratios were 1.000 and .957, RSS ratios .996
+and 1.022. The existing interface matched on every comparison. No
+end-to-end compiler speedup is established.

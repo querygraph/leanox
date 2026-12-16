@@ -75,3 +75,13 @@ theorem keepTree_eq (r : Root) : keepTree r = r := by rfl
 LEAN
 entry=keepTree
 reject 'unsupported argument of keepTree' --verified-module keepTree_eq
+
+# Erasing a value parameter would let different Lean types share a codec.
+cat > "$src" <<'LEAN'
+inductive Sized (n : Nat) where
+  | mk (value : Nat)
+def keepSized (x : Sized 5) := x
+theorem keepSized_eq (x : Sized 5) : keepSized x = x := by rfl
+LEAN
+entry=keepSized
+reject 'expected type parameters for Sized' --verified-module keepSized_eq

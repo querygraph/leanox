@@ -13,8 +13,10 @@ type input =
   | ListArg of input | ArrayArg of input | OptionArg of input
   | Pair of input * input
   | Enum of string list
-  | FamilyRef of string
-  | Named of {name : string; recursive : bool; members : (string * shape) list}
+  | Parameter of int
+  | Applied of input * input list
+  | FamilyRef of string * int
+  | Named of {name : string; arity : int; recursive : bool; members : (string * shape) list}
 and shape =
   | Variant of (string * input list) list
   | Record of string * (string * input) list
@@ -23,15 +25,18 @@ and shape =
    also needs a first-order result type. *)
 type _ target = Program : unit target | Library : input target
 
-let describe known (type a) (target : a target) ~fuel env name =
-  let d = lookup_decl env name in
+let describe known (type a) (target : a target) c (d:Env.decl) =
+  let env = c.env and name = d.name in
   if d.params <> [] then fail "entry %s needs a monomorphic wrapper" name;
-  let c = checker ~fuel env {d with line=max_int} in
   let library = match target with Library -> true | Program -> false in
-  let rec schema family role ty =
-    let input = schema family role in
+  let rec schema family params role ty =
+    let input = schema family params role in
     let h,args = spine (whnf c ty) in
     match h.node,args with
+    | Local _,[] ->
+        (match List.find_index (Term.same h) params with
+         | Some i -> Parameter i
+         | None -> fail "unsupported %s of %s: %s" role name (show ty))
     | Const ("Nat",[]),[] -> Natural
     | Const ("Bool",[]),[] -> Boolean
     | Const ("String",[]),[] -> StringArg
@@ -43,14 +48,15 @@ let describe known (type a) (target : a target) ~fuel env name =
     | Const ("Prod",_),[x;y] -> Pair (input x,input y)
     (* Each member refers to its siblings by name. Expanding their
        fields here would unfold a recursive family indefinitely. *)
-    | Const (id,_),[] when List.mem id family -> FamilyRef id
-    | Const (id,[]),[] when library ->
-        (match Hashtbl.find_opt known id with
-         | Some input -> input
-         | None ->
-             let input = named role ty id [] in
-             Hashtbl.add known id input;
-             input)
+    | Const (id,_),_ when List.mem id family ->
+        if not (List.equal Term.same args params) then
+          fail "unsupported %s of %s: nonuniform application %s" role name (show ty);
+        FamilyRef (id,List.length params)
+    | Const (id,levels),_ when library ->
+        let head = match levels,Hashtbl.find_opt known id with
+          | [],Some head -> head
+          | _ -> named role ty id args in
+        if args=[] then head else Applied (head,List.map input args)
     | Const (id,_),_ -> named role ty id args
     | _ -> fail "unsupported %s of %s: %s" role name (show ty)
   and named role ty id args =
@@ -59,31 +65,38 @@ let describe known (type a) (target : a target) ~fuel env name =
     let nullary ctor = match (lookup c ctor).kind with
       | Constructor {fields=0;_} -> true | _ -> false in
     match (lookup c id).kind with
-    | Inductive {params=0; indices=0; recursive; all; _}
-      when library && args=[] && List.mem id all ->
+    | Inductive {params=arity; indices=0; recursive; all; _}
+      when library && List.length args=arity && List.mem id all ->
         let member name =
           let decl = lookup c name in
           match decl.kind with
-          | Inductive {params=0;indices=0;ctors;_} when ctors <> [] ->
-              if name <> id && (decl.params <> [] || is_prop c (const c name)) then
-                fail "unsupported member %s of %s" name id;
-              name,shape all role name ctors
+          | Inductive {params;indices=0;ctors;_} when params=arity && ctors <> [] ->
+              if name <> id then begin
+                let _,result = Recursor.binders c ~reduce:true decl.ty in
+                match (whnf c result).node with
+                | Sort u when Level.positive u -> ()
+                | _ -> fail "unsupported member %s of %s" name id
+              end;
+              name,shape all arity role name ctors
           | _ -> fail "unsupported member %s of %s" name id in
         let recursive = recursive || List.length all > 1 in
         let members = List.map member all in
-        let schema name = Named {name;recursive;members} in
+        let schema name = Named {name;arity;recursive;members} in
         (* Names in a mutual family share all universe parameters. *)
         if (lookup c id).params = [] then
-          List.iter (fun name ->
-            if name <> id then Hashtbl.replace known name (schema name)) all;
+          List.iter (fun name -> Hashtbl.replace known name (schema name)) all;
         schema id
     | Inductive {indices=0;ctors;_} when not library && ctors<>[] && List.for_all nullary ctors ->
         Enum ctors
     | _ -> unsupported ()
-  and shape family role name ctors =
+  and shape family arity role name ctors =
     let fields ctor =
       let xs,_ = Recursor.binders c ~reduce:true (lookup c ctor).ty in
-      List.map (fun x -> schema family role (local_type x)) xs in
+      let params = List.take arity xs in
+      List.iter (fun x -> match (whnf c (local_type x)).node with
+        | Sort u when Level.positive u -> ()
+        | _ -> fail "expected type parameters for %s" name) params;
+      List.map (fun x -> schema family params role (local_type x)) (List.drop arity xs) in
     match record_info env name,ctors with
     | Some {fields=labels;parents=[]},[ctor] when labels<>[] ->
         let types = fields ctor in
@@ -95,14 +108,23 @@ let describe known (type a) (target : a target) ~fuel env name =
   let xs,ty = Recursor.binders c ~reduce:true d.ty in
   if is_prop c ty || (match ty.node with Sort _ -> true | _ -> false)
   then fail "%s returns a proof or type" name;
-  let args = List.map (fun x -> schema [] "argument" (local_type x)) xs in
-  let result : a = match target with Program -> () | Library -> schema [] "result" ty in
+  let args = List.map (fun x -> schema [] [] "argument" (local_type x)) xs in
+  let result : a = match target with Program -> () | Library -> schema [] [] "result" ty in
   name,args,result
 
-(* A closed type with no universe or term arguments has one schema in
-   this environment. Keep the table local to this generation request. *)
-let entries target ~fuel env names =
-  List.map (describe (Hashtbl.create 8) target ~fuel env) names
+(* Public entries are closed and see the same checked environment.
+   Share their type reductions and generic schemas for one request.
+   Each entry still starts with its full reduction budget. *)
+let entries target ~fuel env = function
+  | [] -> []
+  | first::rest ->
+      let d = lookup_decl env first in
+      let c = checker ~fuel env {d with line=max_int;params=[]} in
+      let convert = describe (Hashtbl.create 8) target c in
+      let head = convert d in
+      head :: List.map (fun name ->
+        c.fuel <- fuel;
+        convert (lookup_decl env name)) rest
 
 let entry target ~fuel env name =
-  describe (Hashtbl.create 8) target ~fuel env name
+  List.hd (entries target ~fuel env [name])
