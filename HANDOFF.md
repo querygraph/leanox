@@ -1,4 +1,28 @@
 # LeanOx development handoff
+## 2026-12-16 · Unix signal subscriptions
+
+All four signal operations now share one registry and one lazy pipe.
+SIGWINCH tests cover concurrent callers, canceled and restored waits,
+user resolution, buffered arrivals, collection and host ownership.
+The GC test allocates 64 handles dynamically. A single top-level
+allocation stayed reachable through repeated collections in a weak
+reference probe. The host must serialize changes to signal dispositions.
+Custom handlers cause EBUSY on first wait. Tested on macOS.
+
+Release tests and the stock IR oracle passed at the final revision.
+The census leaves 91 open externs, including 82 LLVM calls. The frontend
+scan reaches only the unresolved plugin call. Without libuv, 99 remained
+open and uncached Init passed on eight domains with 66,150 declarations.
+
+The task cell reports whether a publisher won the race. Twelve interleaved
+pairs of 20 million cells per domain with callbacks on half and repeated
+fills on a quarter took 0.39/0.39 s minimum/median before and 0.39/0.395 s
+after on one domain. Eight domains took 0.47/0.47 s both ways in the
+quiet repeat. Peak RSS medians matched and allocations did not increase.
+The first eight-domain comparison overlapped other work and varied more.
+See _build/bench/aot-multi/scalar/sig/{bench.ml,bench.py,quiet,Alive.lean}.
+Next implement Loop.alive using the stock lifetime observations in GOAL.md.
+
 ## 2026-12-16 · Compare standalone OCaml reports with Rust
 
 Vermod `ddaa2a7` used its pinned LeanOx `58f7c42` bridge. Its test suite

@@ -20,7 +20,7 @@ pure = ('sumTo ranges digits arrays insertions repeatedAppend lists big strings 
         'options names structures thunks frameCalls benchClosure changingClosure primitiveCalls integerObjects signedWords wordEdges crossWidths floats '
         'runtimeMisc identities expressions expressionEquality wideRoundTrip bvEvaluate '
         'printed metavariables assignmentKeys compilerFlags').split()
-actions = ('refs files tasks channels lockKinds processes timers timerQueue timerResume timerDrop '
+actions = ('refs files tasks channels lockKinds processes signals timers timerQueue timerResume timerDrop '
            'sockets tcpCancel datagrams datagrams6 '
            'blockingQueries resourceQueries hardwareQueries titleQueries interfaceQueries windowsQueries initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '

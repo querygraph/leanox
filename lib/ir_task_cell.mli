@@ -9,6 +9,8 @@ val read : 'a t -> 'a state
 val pending : 'a t -> bool
 val start : 'a t -> unit
 
-(** First publication wins. Run previously registered callbacks in FIFO order. *)
+(** First publication wins. Run previously registered callbacks in FIFO order.
+    [try_fill] returns true only to the winning publisher. *)
+val try_fill : 'a t -> 'a -> bool
 val fill : 'a t -> 'a -> unit
 val on_fill : 'a t -> ('a -> unit) -> unit

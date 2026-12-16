@@ -49,6 +49,7 @@ let call () = match current_task () with
 
 let cell () = {state=Cell.create (); call=call (); canceled=Atomic.make false}
 let pending c = Cell.pending c.state
+let try_fill c outcome = Cell.try_fill c.state outcome
 let fill c outcome = Cell.fill c.state outcome
 let on_fill c k = Cell.on_fill c.state k
 let finished v = let c = cell () in fill c (Done v); c

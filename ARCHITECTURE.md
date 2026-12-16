@@ -1738,6 +1738,28 @@ of each wait to its nanosecond counter. With profiling signals blocked,
 it restores its previous signal mask before dispatching callbacks,
 including after an interrupted wait. Other domains keep their masks.
 
+[Ir_signal](lib/ir_signal.ml) shares one Unix handler per signal number.
+The [handler](lib/ir_signal_stubs.c) sets a lock-free pending bit and
+writes a byte to a nonblocking pipe. The first subscription creates
+that pipe. A full pipe already promises a wakeup. Only the loop and
+registering callers dispatch pending arrivals, under the registry lock.
+A new subscriber joins after dispatch to existing listeners. The last
+departure restores the saved disposition if LeanOx still owns it.
+Hosts must serialize changes to the same signal disposition. LeanOx
+rejects existing custom handlers and reserves synchronous fault signals
+and SIGPIPE.
+
+Concurrent calls to `next` share one pending promise. The task cell
+reports which publisher won. If the caller already resolved a repeating
+listener's promise, the arrival stays buffered for the next wait.
+Cancellation releases the promise and leaves the handle listening.
+The registry owns the state separately from the caller's handle. Its
+finalizer sets a flag and wakes the loop without taking the registry
+lock. A canceled subscription can then leave the registry. The
+[ownership test](test/signal_test.ml) covers collection, handler
+restoration and concurrent callers. The [stock probe](test/data/ir/Probe/Signals.lean)
+exercises one-shot and repeating delivery.
+
 [Ir_timer](lib/ir_timer.ml) gives each timer its own lock. Its armed
 state pairs the current alarm key with a promise. Only a callback with
 the current key can fire. Reset, cancellation and stop invalidate the
@@ -1862,9 +1884,9 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 868 have a
+its IR instead. Of the installed library's 1,029 externs, 872 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 95 remain open. The default frontend scan finds only
+Lean code and 91 remain open. The default frontend scan finds only
 `Lean.Dynlib.Symbol.runAsInit` unresolved without explicit plugin bindings.
 
 [Ir_dynlib](lib/ir_dynlib.ml) owns the Unix loader handles. Each symbol

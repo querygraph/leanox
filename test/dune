@@ -472,6 +472,11 @@
  (libraries leanox))
 
 (test
+ (name signal_test)
+ (modules signal_test)
+ (libraries leanox unix))
+
+(test
  (name timer_test)
  (modules timer_test)
  (libraries leanox))

@@ -192,7 +192,7 @@ let resolve ?(plugins=Ir_dynlib.empty) name =
   let named () =
     List.find_map (fun resolve -> resolve name)
       [Ir_ffi.resolve; Ir_text.resolve; resolve_object; Ir_expr.resolve; Ir_mvars.resolve;
-       Ir_os.resolve; Ir_system.resolve; Ir_task.resolve; Ir_sync.resolve; Ir_async.resolve;
+       Ir_os.resolve; Ir_system.resolve; Ir_task.resolve; Ir_sync.resolve; Ir_async.resolve; Ir_signal.resolve;
        Ir_blocking.resolve; Ir_udp.resolve; Ir_dynlib.resolve plugins; Ir_region.resolve;
        Ir_kernel.resolve; Ir_env.resolve; Ir_inductive.resolve; Ir_cadical.resolve] in
   match primitive name with

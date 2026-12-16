@@ -19,6 +19,7 @@ public import Probe.System
 public import Probe.Hardware
 public import Probe.TcpCancel
 public import Probe.Timers
+public import Probe.Signals
 public import Probe.Words
 public import Probe.WordBench
 public import Lean.Data.Json

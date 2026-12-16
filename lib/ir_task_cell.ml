@@ -16,13 +16,16 @@ let rec start t =
       if not (Atomic.compare_and_set t old (Pending (Running, ks))) then start t
   | Pending (Running, _) | Finished _ -> ()
 
-let rec fill t result =
+let rec try_fill t result =
   match read t with
-  | Finished _ -> ()
+  | Finished _ -> false
   | Pending (_, ks) as old ->
-      if Atomic.compare_and_set t old (Finished result) then
-        List.iter (fun k -> k result) (List.rev ks)
-      else fill t result
+      if Atomic.compare_and_set t old (Finished result) then begin
+        List.iter (fun k -> k result) (List.rev ks);
+        true
+      end else try_fill t result
+
+let[@inline] fill t result = ignore (try_fill t result)
 
 let rec on_fill t k =
   match read t with

@@ -60,6 +60,7 @@ module Ir_mvars = Ir_mvars
 module Ir_async = Ir_async
 module Ir_poll = Ir_poll
 module Ir_timer = Ir_timer
+module Ir_signal = Ir_signal
 module Ir_region = Ir_region
 module Ir_kernel = Ir_kernel
 module Ir_objects = Ir_objects

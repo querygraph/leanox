@@ -257,8 +257,8 @@ Dependent callbacks, indexed families, value parameters and
 higher-kinded parameters remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 868 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 95 still open, Lean's own
+- With the pinned toolchain, 872 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 91 still open, Lean's own
   front end reaches one (`tools/ir_reach`), `Lean.Dynlib.Symbol.runAsInit`.
   Unix library loading and symbol lookup work. With explicit
   `--plugin-ir LIB SYMBOL MODULE` bindings, the runner can initialize
@@ -270,7 +270,7 @@ higher-kinded parameters remain open at this boundary.
 - Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.
   Lean code handles root substitution and the static or shared choice.
   A C smoke test linked both ways and ran with static linking on macOS.
-  Of the remaining 95 externs, 82 are in `Lean.LLVM`.
+  Of the remaining 91 externs, 82 are in `Lean.LLVM`.
 - The [shell entry](tools/Run.lean) executes trusted Lean source through
   `Lean.shellMain`. The runtime loads `main` from the resulting environment.
   `LeanOx.shell` uses Lean's option processor for frontend flags,
@@ -285,7 +285,7 @@ higher-kinded parameters remain open at this boundary.
   and memory. Environment changes reach `IO.getEnv`, `osEnviron` and
   children that inherit the environment. Both process title operations,
   five hardware calls and `Std.Net.interfaceAddresses` use libuv from
-  the Lean toolchain. Without that archive 103 externs remain open.
+  the Lean toolchain. Without that archive 99 externs remain open.
 - Unix `Std.Internal.UV.Loop.configure` supports idle time accounting
   and masking SIGPROF while polling. `Loop.alive` still needs to count
   active handles and outstanding requests, including work that has
@@ -597,8 +597,21 @@ slean's session memory work, measured eight-domain Lean worker buffers.
 Two resets out of 218 followed sessions above twice the usual size.
 Returning oversized value buffers at reset did not reduce peak RSS
 on either Init or Lean. Kept the existing reset path. See FASTER.md.
-Next examine lifetime and cancellation of Unix signal subscriptions,
-including concurrent consumers and handler ownership.
+
+Unix signals now share one process handler per number. Concurrent waits,
+cancellation, buffered arrivals, collection and restoration of the host
+disposition have dedicated tests. A custom host handler stays in
+place and the first wait returns EBUSY. The IR census and frontend scan
+leave one UV call open, `Loop.alive`, outside the frontend closure.
+A stock probe found idle repeating timers and listening TCP sockets
+keep the loop alive after cancellation. The same holds for canceled
+signals. UDP binds and canceled one-shot timers leave it idle. Next
+track these lifetimes and outstanding requests without counting internal
+wakeup descriptors.
+
+Rebuilt slean-kcheck at 7f4617ebb. Gruszka remained at c2d1ea5.
+Review slean's deferred frontend initialization and setup-file and
+one-edit Lake timings (8f1a46ae7 and ebe63613a) against the LeanOx driver.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.
