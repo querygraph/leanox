@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:18 PST
+## Resume here · 2026-12-16 13:23 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -9,26 +9,23 @@ The verified native baseline 1a7467d covers 166 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Two independent changes in progress
+### Structural helper work in progress
 
-Mathlib expand.py logged Mathlib.Data.Fin.Tuple.NatAntidiagonal FAILED
-at wide.log:1041 with CamlinternalLazy.Undefined. Let the other branches
-complete. First reproduce the failed module using $B/wide imports in
-a separate output. Reuse the successful branches for the final retry.
-A new four-domain test in test/lean_obj_test.ml reproduced that exception
-on demand (45717, thunk-old). Fixed lib/ir_value.ml and .mli, ir_main.ml,
-ir_region.ml with synchronized first forcing. Session 56855 thunk-build
-builds the checked AOT runner $B/thunkrunner and reruns the test. Verify
-the failure independently. Keep this runtime commit separate.
+91f9e0b fixes shared thunk forcing. Wide.log:1041 has one failed
+Mathlib.Data.Fin.Tuple.NatAntidiagonal. Let session 21801 finish
+and publish wide/compared-library.json before extending wide into
+a new target with the rebuilt AOT runner. Three isolated retries
+passed. Rebuild AOT for the last packed-view adjustment.
 
-Structural recursion experiment in lib/structural_helpers.ml, native.ml,
-olean_encode.ml and olean_write.ml. Rec3 replayed all 15 declarations in
-Std/Data/Internal/List/Defs (97443, rec3.log). Session 9331 passed
---names --levels --all, rec3-stock. Structural comparison of motives
-is required. Stock _unsafe_rec is Partial in full data, Unsafe in public
-signature. Writer only derives it from _sunfold after kernel checking.
-Next add safety comparison in test/Stock.lean and include this file
-in test/stock.py, run @runtest and full suite. Update docs at commits.
+Working tree lib/structural_helpers.ml, native.ml, olean_write.ml,
+olean_encode.ml plus tests. Rec3 replayed 15/15 List.Defs signatures
+including runtime safety (rec3safety). Session 75847 rec3-full had
+two failed ToExpr groups, caused by multiple recursive fields.
+Session 18371 passed @runtest before adding the new project test.
+Session 58206 rec4-tests failed viaStep lookup, fixed private name.
+Session 36923 tests the new PProdN traversal via rec5-build,
+rec5-project and rec5-check. Inspect both logs. Next run final
+@runtest and full 167-file suite. Update docs at checkpoint.
 
 ### Coverage runs
 
@@ -36,7 +33,7 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 1085 additional pairs logged as same.
+  modules to 2,107. 1135 additional pairs logged as same.
   Last audited snapshot auditwide8.log has 1,911 matches, 167,527 logical
   and 162,450 IR declarations, 41 maximal roots, and 342,416 declarations
   checked uncached on eight domains. Let the driver finish its final
@@ -59,6 +56,16 @@ handles before restarting anything. Check the logs even if handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Shared thunk forcing
+
+91f9e0b serializes first evaluation and publishes a successful result
+atomically. The four-domain test failed with CamlinternalLazy.Undefined
+before this change (thunk-old) and passed in session 56855. Session
+3041 matched NatAntidiagonal three times (retried.log, 65 logical and
+27 IR declarations). The old runner also passed once in retryOld.log.
+The exact original call site is unknown. Thunkrunner predates the final
+change to request a view of packed values in the region writer.
 
 ## 2026-12-16 · Simple equation proofs and 166 installed modules
 
