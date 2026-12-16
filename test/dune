@@ -15,6 +15,11 @@
     (with-stdin-from data/demo.ndjson (run %{bin:leanox} check - -j 1 --no-axioms))))))
 
 (test
+ (name pair_memo_test)
+ (modules pair_memo_test)
+ (libraries leanox_core))
+
+(test
  (name reader_test)
  (modules reader_test)
  (libraries leanox_core))

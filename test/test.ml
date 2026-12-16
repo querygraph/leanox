@@ -664,6 +664,17 @@ let () =
       require (same result (nested depth expect)) "open substitution captured an index"
     done
   done;
+  (* The same DAG appears at depths zero and one. Both traversals
+     rewrite it, with different results. Sharing must survive growth of
+     the memo table, including a nested rewrite of the open argument. *)
+  let rec shared n x =
+    if n = 0 then x else shared (n-1) (make a (App (x,x))) in
+  let tree x = shared 96 (make a (App (nat,x))) in
+  let branch = tree (bound 1) in
+  let body = make a (App (branch,lam branch)) in
+  let expected = make a (App (tree (bound 0),lam (tree (replacement 1)))) in
+  require (Equation.instantiate_open a body (replacement 0) == expected)
+    "shared substitution lost binder depth";
   print_endline "Open substitution tests passed"
 
 let () =

@@ -5118,3 +5118,41 @@ No reproducible wall-time change. At eight domains the new run allocated
 0.26% more words and mean peak RSS rose from 210 to 214 MB. Both builds
 ranged from about 196 to 221 MB. The old build could evict another
 reader's imports and fail outright on a larger replay.
+
+## 2026-12-16 · Allocation in substitution and fresh replay
+
+Sampling the checked runner on LeanChecker --fresh Init.Data.Array.Lemmas
+showed GC marking, the interpreter, Term.rewrite and table probes among
+the busy frames. The process reported 2.98 billion allocated words.
+slean d549cbb5d uses an exact map of expression and binder depth with a
+thread-local pool in expr.rs. LeanOx already shared the traversal at
+that granularity. Here each traversal owns a small table. Passing the
+two coordinates as an unboxed tuple removes the temporary key. Storing
+them in the same bucket as the answer removes another allocation on
+insertion. The same representation handles conversion, class variables
+and simplifier ordering.
+
+Against b8e8c50, use `sh tools/arrays.sh --proof` to obtain the
+2,420-declaration export. Check with `LEANOX_KERNEL=subst`, caches off,
+matching -j and LEANOX_MAX_DOMAINS. Nine interleaved pairs after one
+warmup pair, reversing order each round. The table shows minimum and
+median kernel seconds, median retired instructions and peak RSS.
+
+| Workers | Before | After | Instructions G before / after | MB before / after |
+|---|---:|---:|---:|---:|
+| 1 | .6350 / .6632 | .6012 / .6156 | 6.55 / 6.10 | 73 / 75 |
+| 8 | .1863 / .2006 | .1719 / .1784 | 6.12 / 5.59 | 228 / 226 |
+
+Serial allocation fell from 94.44 to 90.34 million words. The runtime
+counter on the main domain omits worker allocation. These results
+measure the substitution checker, which also serves the kernel bridge.
+The default evaluation checker takes a different path.
+
+For checked AOT LeanChecker --fresh -v Init.Data.List.Basic, four
+pairs per budget after warmup matched the stock output and exit code.
+At one domain the wall minimum/median changed from 2.63/2.690 s to
+2.57/2.675 s and median RSS from 207 to 210 MB. At eight, 2.62/2.655 s
+became 2.57/2.620 s with 260 to 259 MB. Median instructions fell
+about 0.8% in both cases. The smaller end-to-end change is within
+wall-time noise. Fresh replay runs through the full interpreter and
+compiler runtime, including import and dependency discovery.

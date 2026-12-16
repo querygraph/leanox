@@ -518,8 +518,12 @@ key also retain independent identities across saves. The interpreter
 matched all ten verbose Std.Data.HashMap replay lines and exit status.
 Before these fixes, fresh Lean.Data.Trie replay matched stock output
 but took 74.24 s and 1.85 GB against 29.09 s and 378 MB in one run.
-Next profile allocations in fresh replay and separate kernel work from
-runtime conversion costs. Keep IR disabled during proof checking.
+A fresh replay profile led to an unboxed pair key for the substitution
+checker. On the 2,420-declaration array export, median kernel time
+fell 7% on one worker and 11% on eight. End-to-end fresh replay of
+Init.Data.List.Basic retired 0.8% fewer instructions. Next measure
+the unsigned word conversion cost seen in the same profile.
+Keep IR disabled during proof checking.
 
 Updated slean to d549cbb5d and rebuilt slean-kcheck. Gruszka remained
 at cba7bc4. slean d4d25c87c wakes the Lake monitor when jobs finish.

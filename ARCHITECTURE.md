@@ -512,6 +512,15 @@ The implementation depends on every environment read inside a cached computation
 
 Input terms have positive ids. A declaration's temporary terms have negative ids and are interned by immediate children. Cached loose-variable bounds, maximum local ids and universe flags allow substitution to skip subgraphs. Beta reduction consumes several arguments in one pass. Definitional equality tries to align heads using reducibility hints and projections before reducing both sides. Speculation has a separate limit so that an ignored argument cannot consume the entire budget of a normal check. A memo table records comparisons that finished.
 
+[Pair_memo](lib/pair_memo.ml) stores two integer coordinates directly
+in each bucket. Substitution keys by term id and binder depth, since
+the same subterm may need different replacements under a lambda.
+Conversion keys by the ordered pair of term ids. Each rewrite owns its
+table, including a nested rewrite from an open substitution. Equality
+results live only for the owning checker. The unboxed key and nullable
+result avoid allocating a pair or wrapping a hit. Resizing preserves
+every entry, so sharing in the input DAG also bounds the traversal.
+
 ## Primitive validation
 
 The kernel can unfold a definition on symbolic arguments and run a native operation on literals. A type signature alone cannot establish that those two paths agree. In [altered-add.ndjson](test/data/altered-add.ndjson), `Nat.add` has the usual type but returns the first argument. The literal rule gives `Nat.add 0 1 = 1`. Unfolding on a variable gives `∀ x, Nat.add 0 x = 0`. Substitution then gives `0 = 1`. Both Lean 4.36.0 export replay executables accepted this synthetic stream in local testing. Leanox reports a body mismatch at `Nat.add`. This test concerns a replacement prelude supplied by an export. It does not show that a source file importing standard `Init` can redefine addition.

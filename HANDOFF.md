@@ -1,4 +1,26 @@
 # LeanOx development handoff
+## 2026-12-16 · Substitution and runtime reachability
+
+Pair_memo replaces Term.Pairs with unboxed keys and nullable hits.
+Array proof kernel medians improved 7% at one and 11% at eight workers
+against b8e8c50. See FASTER.md for the smaller whole-replay effect.
+Release runtest, checked AOT, embedded tools, the IR differential suite
+and fresh Lean.Data.Trie replay passed. The Trie smoke run took 76.94 s
+and 1.84 GB alongside tests. Do not use it for a speed comparison.
+
+The census decoded 2,588 companions with no failures. Of 1,029 externs,
+90 are open. From Lean.Elab.runFrontend and startup the static scan
+reached 185,716 functions and only Dynlib.Symbol.runAsInit was open.
+The isolated toolchain build log still records zero differences across
+2,591 modules. It predates this change.
+
+Next measure Ir_value.of_uint64. On this switch Z.of_int64_unsigned
+masks a signed conversion with Z.logand. For 2.62 million mixed words
+a scratch benchmark reduced 105 MB to 73 MB by converting nonnegative
+words directly and representing negative bit patterns as a signed
+immediate offset from 3 * 2^62 before one Z.add. Test boundary values
+and whole replay before considering this in production.
+
 ## 2026-12-16 · Concurrent LeanChecker imports and compacted identities
 
 A replay of Std.Data.HashMap failed loading Init/Syntax.olean.server

@@ -34,13 +34,7 @@ module Node_key = struct
     | n -> Hashtbl.hash n
 end
 
-(* Most keys are consecutive ids. Mix pairs before masking off the low
-   bits to avoid the cost of polymorphic hashing in substitution. *)
-module Pairs = Hashtbl.Make(struct
-  type t = int * int
-  let equal (a,b) (x,y) = a = x && b = y
-  let hash (a,b) = (a * 65599) lxor (b * 16777619)
-end)
+module Pairs = Pair_memo
 
 module Ids = Hashtbl.Make(struct
   type t = int
@@ -169,16 +163,15 @@ let spine e =
 (* Rewrite each shared subterm once per binder depth. Only closed terms
    are substituted, so inserted variables never need shifting. *)
 let rewrite a ~skip ~leaf e =
-  let cache = Pairs.create 16 in
+  let cache = Pairs.create () in
   let rec go n e =
     if skip n e then e else
     match e.node with
     | Bound _ | Local _ -> preserve a e (leaf n e)
     | _ ->
-    let key = e.id,n in
-    match Pairs.find_opt cache key with
-    | Some v -> v
-    | None ->
+    match Pairs.find cache #(e.id,n) with
+    | This v -> v
+    | Null ->
         let binder ctor x y =
           let x' = go n x and y' = go (n+1) y in
           if x == x' && y == y' then e else rebind a e (ctor x' y')
@@ -194,7 +187,7 @@ let rewrite a ~skip ~leaf e =
           | _ -> leaf n e
         in
         let v = preserve a e v in
-        Pairs.add cache key v; v
+        Pairs.add cache #(e.id,n) v; v
   in go 0 e
 
 let inst a body arg =

@@ -516,16 +516,16 @@ let equation c = Equation.reduce c ~replace:(replace c)
 (* Compare syntax without arena ids. Parallel work distribution and
    incremental rebuilding must not affect permutation orientation. *)
 let decreasing c x y =
-  let seen = Pairs.create 16 in
+  let seen = Pairs.create () in
   let tag t = match t.node with
     | Bound _ -> 0 | Local _ -> 1 | Sort _ -> 2 | Const _ -> 3
     | Nat _ -> 4 | Str _ -> 5 | App _ -> 6 | Lam _ -> 7
     | Pi _ -> 8 | Let _ -> 9 | Proj _ -> 10 in
   let rec order x y =
     if x==y then 0 else
-    match Pairs.find_opt seen (x.id,y.id) with
-    | Some i -> i
-    | None ->
+    match Pairs.find seen #(x.id,y.id) with
+    | This i -> i
+    | Null ->
         tick c;
         let next i f = if i<>0 then i else f () in
         let i = match x.node,y.node with
@@ -540,7 +540,7 @@ let decreasing c x y =
               next (order a u) (fun () -> next (order b v) (fun () -> order d w))
           | Proj (s,i,a),Proj (t,j,b) -> next (compare (s,i) (t,j)) (fun () -> order a b)
           | _ -> Int.compare (tag x) (tag y) in
-        Pairs.add seen (x.id,y.id) i; i
+        Pairs.add seen #(x.id,y.id) i; i
   in order x y > 0
 
 type simplification =

@@ -83,9 +83,9 @@ let memo_id table k compute =
   | None -> let v = compute () in Ids.add table k v; v
 
 let memo_pair table k compute =
-  match Pairs.find_opt table k with
-  | Some v -> v
-  | None -> let v = compute () in Pairs.add table k v; v
+  match Pairs.find table k with
+  | This v -> v
+  | Null -> let v = compute () in Pairs.add table k v; v
 
 let mk c node = make c.a node
 let const c name = mk c (Const (name,[]))
@@ -678,7 +678,7 @@ and defeq c a b = descend c (fun () -> defeq_here c a b)
 
 and defeq_here c a b =
   a == b ||
-  memo_pair c.equalities (a.id,b.id) (fun () ->
+  memo_pair c.equalities #(a.id,b.id) (fun () ->
     tick c;
     let eq = defeq c in
     let congruent a b =
@@ -895,4 +895,4 @@ let checker ?(depth=max_int) ~fuel env decl =
   { env; decl; list_prefix=None; local_defs=None; local_binders=[]; a = arena ~shared:false;
     fuel; depth_left=depth; rules_visible = false; speculation_limit = -1; ir = None;
     types = Ids.create 32; checked = Ids.create 32; reduced = Ids.create 32;
-    specialized = Ids.create 8; equalities = Pairs.create 32 }
+    specialized = Ids.create 8; equalities = Pairs.create () }

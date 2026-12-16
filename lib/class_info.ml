@@ -17,15 +17,15 @@ let parameters (d:decl) =
 (* Collect the outer telescope positions mentioned in one expression.
    Under nested binders a shared subterm can denote different variables. *)
 let variables ?levels count t =
-  let result = ref Positions.empty and seen = Pairs.create 16 in
+  let result = ref Positions.empty and seen = Pairs.create () in
   let rec level = function
     | Level.Zero -> ()
     | Param p -> Option.iter (fun set -> set := Names.add p () !set) levels
     | Succ u -> level u
     | Max (u,v) | Imax (u,v) -> level u; level v in
   let rec visit depth t =
-    if (t.loose>depth || (levels<>None && t.poly)) && not (Pairs.mem seen (t.id,depth)) then begin
-      Pairs.add seen (t.id,depth) ();
+    if (t.loose>depth || (levels<>None && t.poly)) && not (Pairs.mem seen #(t.id,depth)) then begin
+      Pairs.add seen #(t.id,depth) ();
       match t.node with
       | Bound i when i>=depth -> result := Positions.add (count-1-(i-depth)) !result
       | Const (_,us) -> List.iter level us
