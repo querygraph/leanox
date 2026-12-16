@@ -21,26 +21,37 @@ let identifiers name =
   let id = "lean_" ^ String.uncapitalize_ascii (leaf name) in
   id,"codec_" ^ id
 
-let register ?(recursive=false) t name describe =
+let reserve t name id =
+  match Hashtbl.find_opt t.names id with
+  | Some other when other <> name -> failwith ("duplicate OCaml type " ^ id)
+  | Some _ -> false
+  | None -> Hashtbl.add t.names id name; true
+
+(* Reserve the whole family before emitting dependencies. The order
+   comes from Lean, independent of which member the client uses first. *)
+let register t ~recursive name members describe =
   let id,codec = identifiers name in
-  (match Hashtbl.find_opt t.names id with
-   | Some other when other <> name -> failwith ("duplicate OCaml type " ^ id)
-   | Some _ -> ()
-   | None ->
-       Hashtbl.add t.names id name;
-       let shape,into,out = describe () in
-       let decl = sprintf "type %s = %s" id shape in
-       let adapter = sprintf
-         "let %s%s : %s codec = { into = (%s); out = (function %s | _ -> failwith %S) }"
-         (if recursive then "rec " else "") codec id into out ("expected " ^ name) in
-       t.bindings <- (decl,adapter)::t.bindings);
+  if reserve t name id then begin
+    List.iter (fun (other,_) ->
+      if other <> name then ignore (reserve t other (fst (identifiers other)))) members;
+    let emit (member,fields) =
+      let id,codec = identifiers member in
+      let shape,into,out = describe member fields in
+      sprintf "%s = %s" id shape,
+      sprintf "%s : %s codec = { into = (%s); out = (function %s | _ -> failwith %S) }"
+        codec id into out ("expected " ^ member) in
+    let decls,codecs = List.split (List.map emit members) in
+    let group prefix parts = prefix ^ String.concat "\nand " parts in
+    let binding = group "type " decls,group (if recursive then "let rec " else "let ") codecs in
+    t.bindings <- binding::t.bindings
+  end;
   id,codec
 
 let join sep f xs = String.concat sep (List.map f xs)
 
-let variant ctors =
+let variant ~prefix ctors =
   let tag c =
-    let tag = String.capitalize_ascii (leaf c) in
+    let tag = String.capitalize_ascii (prefix ^ leaf c) in
     if tag.[0] < 'A' || tag.[0] > 'Z' then failwith ("invalid constructor " ^ c);
     tag in
   let tags = List.map (fun (c,_) -> tag c) ctors in

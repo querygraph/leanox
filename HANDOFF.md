@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Mutual families in verified modules
+
+The generated Steps module crosses both ways between EvenSteps and
+OddSteps. Stock Lean checked examples/Inductive.lean. LeanOx checked
+1,310 declarations without axioms and required twoSteps. One and eight
+domains emitted identical files. The linked OCaml test exercised depths
+through 100. An indexed sibling fails generation and leaves previous
+outputs intact. Release @runtest and make verified-modules passed.
+
+The original family traversal allocated more on Access. Sharing closed
+schemas within a generation request reduced allocation 14.4% versus
+ad980bc in the isolated binding probe. Whole-compiler median wall time
+was flat. See FASTER.md for the distinction. The frozen second stage
+continues with 1,490 matching modules. General type parameters and
+indices remain open at the OCaml boundary.
+
 ## 2026-12-16 · Recursive verified modules
 
 Entry_schema now separates public type discovery from term lowering.

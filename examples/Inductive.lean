@@ -66,3 +66,9 @@ def childPresent : Nested → Bool
 
 theorem evenCases : isZeroStep (.more (.more .zero)) = false := rfl
 theorem nestedCases : childPresent (.wrap (.some (.wrap .none))) = true := rfl
+
+def oddStep (x : EvenSteps) : OddSteps := .more x
+def evenStep (x : OddSteps) : EvenSteps := .more x
+
+theorem twoSteps (x : EvenSteps) :
+    evenLength (evenStep (oddStep x)) = (evenLength x + 1) + 1 := by rfl

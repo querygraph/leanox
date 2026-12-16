@@ -19,13 +19,18 @@ let rec boundary types = function
   | OptionArg t -> collection types "option" t
   | ListArg t -> collection types "list" t
   | ArrayArg t -> collection types "array" t
-  | SelfArg name -> Boundary_types.identifiers name
-  | VariantArg {name;recursive;ctors} ->
-      Boundary_types.register ~recursive types name (fun () ->
-        Boundary_types.variant (List.map (fun (ctor,ts) -> ctor,List.map (boundary types) ts) ctors))
-  | RecordArg (name,ctor,fields) ->
-      Boundary_types.register types name (fun () ->
-        Boundary_types.record ctor (List.map (fun (label,t) -> label,boundary types t) fields))
+  | FamilyRef name -> Boundary_types.identifiers name
+  | Named {name;recursive;members} ->
+      let describe member = function
+        | Variant ctors ->
+            let prefix = match members with
+              | [_] -> "" | _ -> Boundary_types.leaf member ^ "_" in
+            Boundary_types.variant ~prefix
+              (List.map (fun (ctor,ts) -> ctor,List.map (boundary types) ts) ctors)
+        | Record (ctor,fields) ->
+            Boundary_types.record ctor
+              (List.map (fun (label,t) -> label,boundary types t) fields) in
+      Boundary_types.register types ~recursive name members describe
   | NameArg | Enum _ -> failwith "wrap names in a supported OCaml entry type"
 and collection types kind t =
   let ty,f = boundary types t in

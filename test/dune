@@ -479,3 +479,19 @@
  (name ir_poll_test)
  (modules ir_poll_test)
  (libraries leanox unix zarith))
+
+(rule
+ (targets steps.ml steps.mli)
+ (deps ../examples/Inductive.lean)
+ (action
+  (run %{bin:leanox} compile --no-axioms --verified-module twoSteps
+   -o steps.ml ../examples/Inductive.lean evenStep oddStep evenLength)))
+
+(executable
+ (name steps_test)
+ (modules steps_test steps)
+ (libraries zarith))
+
+(rule
+ (alias verified-modules)
+ (action (run %{exe:steps_test.exe})))

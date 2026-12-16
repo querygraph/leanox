@@ -21,8 +21,9 @@ theorem intermediate : first 0 0 = 1 := assumptionOnly
 theorem untrusted : first 0 0 = 1 := intermediate
 LEAN
 
+entry=first
 compile() {
-  "$tool" compile "$@" -o "$out" "$src" first
+  "$tool" compile "$@" -o "$out" "$src" "$entry"
 }
 # Coverage follows the predicate in the statement, even without a bound.
 compile --verified-module viaPredicate
@@ -58,3 +59,19 @@ reject 'expected a universal Nat.le bound' --int-bound assumedBound
 sed 's/:= x$/:= y/' "$src" > "$dir/changed"
 mv "$dir/changed" "$src"
 reject 'bound' --int-bound bound
+
+# A valid outer type cannot hide an indexed sibling from the boundary.
+cat > "$src" <<'LEAN'
+mutual
+  inductive Root where
+    | root (child : Layer 0)
+  inductive Layer : Nat → Type where
+    | endHere : Layer 0
+    | next (tree : Root) : Layer 0
+end
+
+def keepTree (r : Root) := r
+theorem keepTree_eq (r : Root) : keepTree r = r := by rfl
+LEAN
+entry=keepTree
+reject 'unsupported argument of keepTree' --verified-module keepTree_eq

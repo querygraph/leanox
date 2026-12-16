@@ -465,11 +465,28 @@ source and Dune checks its proofs before rebuilding the client.
   proves the grant never exceeds the limit. Negative OCaml integers
   are rejected, intermediate arithmetic retains Lean's Nat semantics
   and the conversion back to `int` is checked.
-- Plain monomorphic Lean structures and single inductives become OCaml
-  records and variants. Constructors can refer to their own type.
-  Pass finite, acyclic values. Conversion uses stack proportional to
-  tree depth and visits shared subtrees once per occurrence. Indexed
-  types, inherited records and mutually recursive types need a wrapper.
+- Plain monomorphic Lean structures and inductives become OCaml records
+  and variants. Constructors can refer to their own type or a sibling
+  in a mutual declaration. Pass finite, acyclic values. Conversion uses
+  stack proportional to tree depth and visits shared subtrees once per
+  occurrence. Indexed families and inherited records need a wrapper.
+
+[Inductive.lean](examples/Inductive.lean) defines even and odd step
+counts together. Both have a constructor called `more`. LeanOx prefixes
+each constructor in a mutual group with its type name. The
+[client test](test/steps_test.ml) uses the generated interface
+
+```ocaml
+type lean_evenSteps = EvenSteps_zero | EvenSteps_more of lean_oddSteps
+and lean_oddSteps = OddSteps_more of lean_evenSteps
+val lean_evenStep : lean_oddSteps -> lean_evenSteps
+val lean_oddStep : lean_evenSteps -> lean_oddSteps
+val lean_evenLength : lean_evenSteps -> Z.t
+```
+
+The required theorem `twoSteps` proves that taking an odd step followed
+by an even step increases the measured length by two for every even
+starting value.
 
 The proof applies to the Lean definitions. The translation, runtime,
 data conversions and OCaml client remain trusted. Use Dune to manage

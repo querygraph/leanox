@@ -673,11 +673,18 @@ must apply the entry to every Nat binder in order and compare the
 result to one binder with `Nat.le`. It changes only the boundary codec.
 [Boundary_types](lib/boundary_types.ml) emits record and variant
 declarations in dependency order, sharing one codec per Lean type.
-When a constructor argument names the enclosing inductive, the
-schema records a reference instead of unfolding the fields again.
-A recursive codec is a record of functions. Each direction calls
-the same codec for its children. Only finite acyclic inputs correspond
-to Lean values. Mutual families remain outside the boundary.
+A constructor argument that names a member of its own inductive family
+becomes a reference. Each member is checked before the family can be
+published. A generation request shares the completed schemas of closed
+types with no term or universe arguments. The table stays local to the
+request and contains no kernel environments or checker state.
+
+The emitter reserves a whole family before visiting external dependencies.
+Lean declaration order determines the OCaml `type … and` group and its
+matching `let rec … and` group of conversion records. Constructor names
+in mutual groups include the type name, so siblings can both use `more`.
+Each conversion calls the corresponding child codec. Only finite acyclic
+inputs correspond to Lean values.
 The same signature seals the runtime and supplies the public .mli.
 Both files are staged before publication. Individual renames are
 atomic, so use the Dune rule to coordinate readers of the pair.

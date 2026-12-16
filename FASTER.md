@@ -3524,3 +3524,41 @@ on eight domains shrank on repetition, but remains uncertain. These
 short concurrent runs cannot establish a compiler speedup or rule out
 a small regression. New recursive values require a traversal in each
 direction, including repeated conversion of shared children.
+
+## 2026-12-16 · Mutual families and shared entry schemas
+
+Compared ad980bc with the mutual-family emitter on the five access
+entries, including the recursive Rule. The initial family traversal
+allocated 128,768 bytes per binding generation versus 122,976 before.
+It rediscovered fields of the same named types through several entries.
+A request-local table now shares the schema for each closed name,
+including its siblings. The final version allocated 105,248 bytes
+per generation, down 14.4%.
+
+The isolated release probe compiled both versions of Entry_schema,
+Boundary_types and Binding_codegen into one binary. Both used the same
+already elaborated Access environment and a stand-in for global names.
+Outputs agreed. Each parallel task ran 750 discoveries and emissions,
+measuring its own allocated bytes. One warmup and 16 alternating pairs
+ran alongside the bootstrap. Times are minimum / median seconds per
+batch. Ratios are medians within pairs.
+
+| Concurrent tasks | ad980bc | Shared families | Ratio |
+|---|---:|---:|---:|
+| 1 | .02750 / .02809 | .02137 / .02168 | .776 |
+| 8 | .13837 / .19538 | .10906 / .16600 | .805 |
+
+Separately ran the full compiler with the Access proof contracts
+for 24 alternating pairs after warmup. Both generated files matched
+byte for byte on every comparison. Times below are milliseconds.
+Instructions and RSS cover the whole process.
+
+| Domains | Generation before | Generation after | Wall before | Wall after | Generation ratio | Wall ratio | Instruction ratio | RSS ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | .6 / .6 | .5 / .6 | 40 / 50 | 40 / 50 | 1.000 | 1.000 | 1.000 | 1.003 |
+| 8 | 3.6 / 8.6 | 4.1 / 7.95 | 40 / 60 | 40 / 60 | .837 | 1.000 | .942 | .978 |
+
+The reduction applies to binding generation. End-to-end wall time
+was unchanged at this resolution. Eight independent callers in the
+probe exercise a different workload from parallel compilation of
+one small file. No runtime speedup is claimed for generated code.

@@ -105,7 +105,7 @@ let prepare ?contract (type a) (target : a target) ~jobs ~fuel env names =
     | None,_ -> []
     | Some _,Program -> failwith "proof contracts require a library"
     | Some spec,Library -> Module_contract.check spec env names in
-  let entries = List.map (entry target ~fuel env) names in
+  let entries = Entry_schema.entries target ~fuel env names in
   let functions = program ~jobs ~fuel env names in
   let plans = Hashtbl.create 16 in
   let globals = Hashtbl.create (Iarray.length functions) in
