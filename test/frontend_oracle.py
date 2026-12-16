@@ -2,8 +2,7 @@
 from dataclasses import dataclass
 from difflib import unified_diff
 from pathlib import Path
-from subprocess import PIPE, run
-import json
+from subprocess import run
 import os
 import shutil
 import signal
@@ -79,32 +78,6 @@ class Frontend:
         self.sources = prefix / 'src/lean'
         # bv_decide locates its LRAT solver next to lean, or on PATH.
         self.path = os.pathsep.join((str(prefix / 'bin'), os.environ['PATH']))
-
-    def import_graph(self, roots, installed=()):
-        """Use Lake's header parser on one frontier at a time, including meta imports."""
-        graph = {}
-        pending = set(roots)
-        while pending:
-            modules = sorted(pending)
-            pending.clear()
-            paths = ''.join(source_path(m) + '\n' for m in modules)
-            result = run(['lean', '--deps-json', '--stdin'], cwd=self.sources, text=True,
-                         env=dict(os.environ, PATH=self.path, LEAN_PATH=str(self.installed)),
-                         input=paths, stdout=PIPE, check=True)
-            # Lean returns an entry for every path, even on a header error.
-            rows = json.loads(result.stdout)['imports']
-            if len(rows) != len(modules):
-                raise ValueError(f'got {len(rows)} headers for {len(modules)} modules')
-            for module, row in zip(modules, rows):
-                if row['errors']:
-                    raise ValueError(module + ': ' + '\n'.join(row['errors']))
-                # Keep external edges for the comparison with the .olean header.
-                header = row['result']
-                deps = tuple(dep['module'] for dep in header['imports'])
-                graph[module] = Header(deps, header['isModule'])
-                pending.update(m for m in deps if m.partition('.')[0] not in installed)
-            pending.difference_update(graph)
-        return graph
 
     def compile(self, directory, module, *, leanox, source=None, timeout=None, expect_error=None,
                 extra_env=None, compiler_ir=None):

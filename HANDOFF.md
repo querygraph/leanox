@@ -1,4 +1,19 @@
 # LeanOx development handoff
+## 2026-12-16 · Plan source builds with the OxCaml header parser
+
+Build tools/check_headers.exe alongside tools/compare_modules.exe when
+running the bootstrap scripts directly. Make builds both. The planner
+and the compiler-stage verifier use the same scanner. Run
+`dune build @test/bootstrap-headers` to compare all 2,591 source headers
+and 11,378 ordered imports with the pinned Lean. See FASTER.md for timings.
+The scanner retains the parser's stricter rejection of public meta import
+all, which stock dependency discovery accepts but compilation rejects.
+Error wording also differs.
+
+Revalidated the second stage's 392,837 IR declarations. Rebuilt Init.Coe
+and Init.Prelude with that compiler and matched 2,510 logical and 1,322
+IR declarations. The previous full builds predate this scanner.
+
 ## 2026-12-16 · Compile directly with the linked Lean shell exports
 
 Ir_compile invokes the compiler's exported shell operations. Source

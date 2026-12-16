@@ -164,7 +164,7 @@ let ident s = s <> "" && (match s.[0] with
 (* Source escapes use guillemets literally. The environment quotes
    numeric and dotted string components to distinguish them from indices
    and namespace separators during serialization. *)
-let identifier s =
+let identifier ?(escape=Env.name_part) s =
   if not (String.contains s '\194') then s else
   let n = String.length s in
   let rec loop i acc =
@@ -174,7 +174,7 @@ let identifier s =
         if j+1>=n then failwith "unterminated escaped identifier";
         if s.[j]='\194' && s.[j+1]='\187' then j else stop (j+1) in
       let j = stop (i+2) in
-      j+2,Env.name_part (String.sub s (i+2) (j-i-2))
+      j+2,escape (String.sub s (i+2) (j-i-2))
     end else begin
       let j = Option.value ~default:n (String.index_from_opt s i '.') in
       j,String.sub s i (j-i)
@@ -1712,9 +1712,9 @@ let boundaries tokens first =
 (* Lean.Parser.Module and Lean.Elab.Import. Return the first tokens of
    the body in reverse order. In particular "public" and "meta" may
    introduce either an import or the first declaration. *)
-let header buf =
-  let current = ref (next buf) in
-  let take () = let t = !current in current := next buf; t in
+let parse_header token buf =
+  let current = ref (token buf) in
+  let take () = let t = !current in current := token buf; t in
   let accept s = if !current.text=s then Some (take ()) else None in
   let error msg = failwith (Printf.sprintf "%d:%d: %s near %S"
       !current.line !current.column msg !current.text) in
@@ -1736,8 +1736,10 @@ let header buf =
       modular,initial,List.rev acc,prefix,!current in
   imports []
 
+let header buf = parse_header (raw Header) buf
+
 let read buf =
-  let modular,initial,imports,prefix,first = header buf in
+  let modular,initial,imports,prefix,first = parse_header (fun b -> next b) buf in
   let rec go acc t =
     if t.text="" then Iarray.of_list (List.rev (t::acc))
     else

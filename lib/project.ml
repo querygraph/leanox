@@ -97,7 +97,7 @@ let load ~jobs ?root ?previous ?(includes=[]) path =
             let explicit = List.exists (fun (_,i) -> i.Module_header.id = "Init") file.header in
             if explicit then explicit_init := true;
             let initial = file.implicit || explicit in
-            let header = (if file.implicit then Module_header.implicit else []) @ List.map snd file.header in
+            let header = Module_header.imports ~initial:file.implicit file.header in
             Hashtbl.add parsed path (List.map fst deps,initial,file.modular,header,file.body);
             List.rev_append deps acc) [] batch in
       discover pool (List.rev next)

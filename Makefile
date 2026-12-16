@@ -53,7 +53,7 @@ slean-kernel:
 STAGE1 ?= _build/bootstrap-lean
 .PHONY: bootstrap-shell
 bootstrap-shell:
-	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
+	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe tools/check_headers.exe
 	python3 -B test/bootstrap_shell.py "$(STAGE1)" $(JOBS)
 
 WITH_LAKE = bootstrap-lake bootstrap-toolchain
@@ -143,7 +143,7 @@ ir-shell:
 	  --compile Run.lean ../_build/shell/Run.olean
 
 $(SOURCE_TESTS):
-	LEANOX_AOT=$(AOT) $(DUNE) build --profile release bin/main.exe $(SOURCE_RUNNER) tools/compare_modules.exe
+	LEANOX_AOT=$(AOT) $(DUNE) build --profile release bin/main.exe $(SOURCE_RUNNER) tools/compare_modules.exe tools/check_headers.exe
 	python3 -B test/init_build.py _build/default/$(SOURCE_RUNNER) _build/$@ $(JOBS) \
 	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) --compare _build/default/tools/compare_modules.exe \
 	  $(if $(EXTEND),--extend "$(EXTEND)") \

@@ -1,5 +1,8 @@
 {
 (* The standalone grammar covers the explicit core of Lean's Parser.Term. *)
+(* A dependency scan ends at a documentation command. The full parser
+   needs the documentation attached to the following declaration. *)
+type mode = Header | Body
 type doc = { start_line:int; start_column:int; content:string }
 type token = { text : string; line : int; column : int; documented : doc option;
                interpolation : piece list option }
@@ -68,21 +71,23 @@ let byte = ['\128'-'\191']
 let scalar = [^ '\128'-'\255' '\\' '\'' '\n' '\r'] | ['\194'-'\223'] byte
            | ['\224'-'\239'] byte byte | ['\240'-'\244'] byte byte byte
 let escaped = '\\' (['\\' '"' '\'' 'r' 'n' 't'] | 'x' hex hex | 'u' hex hex hex hex)
-rule raw = parse
+rule raw mode = parse
   | '`' '`'? part ('.' part)* | part ('.' part)* | "decl_name%"
   | '\'' (scalar | escaped) '\'' { token lexbuf }
-  | [' ' '\r' '\t']+ { raw lexbuf }
-  | '\n' { Lexing.new_line lexbuf; raw lexbuf }
-  | "--" [^ '\n']* { raw lexbuf }
-  | "/--/" { raw lexbuf }
+  | [' ' '\r' '\t']+ { raw mode lexbuf }
+  | '\n' { Lexing.new_line lexbuf; raw mode lexbuf }
+  | "--" [^ '\n']* { raw mode lexbuf }
+  | "/--/" { if mode = Header then token lexbuf else raw mode lexbuf }
+  | "/-!" { if mode = Header then token lexbuf else (comment 1 lexbuf; raw mode lexbuf) }
   | "/--" {
+      if mode = Header then token lexbuf else
       let start = token lexbuf in
       let start_column = scalar_column lexbuf start + 3 in
       let buf = Buffer.create 128 in
       doc_comment buf 1 lexbuf;
       let doc = {start_line=start.line;start_column;content=Buffer.contents buf} in
-      let t = raw lexbuf in {t with documented=Some doc} }
-  | "/-" { comment 1 lexbuf; raw lexbuf }
+      let t = raw mode lexbuf in {t with documented=Some doc} }
+  | "/-" { comment 1 lexbuf; raw mode lexbuf }
   | '"' { token lexbuf }
   | "<;>" | "<$>" | "<*>" | "<*" | "*>" | ">>=" | ">>" | ">=>" | "<=<" | "=<<" | "<|>" | "<&&>" | "<||>"
   | "|||" | "^^^" | "&&&" | "<<<" | ">>>" | "~~~"
@@ -90,6 +95,9 @@ rule raw = parse
   | ".." | "|>" | "<|" | "#[" | "==" | "<-" | "?_" | "&&" | "||" | "<=" | ">=" | "!=" | "++" | "::" | ":=" | "=>" | "->" | ".{" | digit+ { token lexbuf }
   | eof { token lexbuf }
   | _ { token lexbuf }
+and bare_identifier = parse
+  | ident eof { true }
+  | _ | eof { false }
 and doc_comment buf n = parse
   | "/-" { Buffer.add_string buf "/-"; doc_comment buf (n+1) lexbuf }
   | "-/" { if n>1 then (Buffer.add_string buf "-/"; doc_comment buf (n-1) lexbuf) }
@@ -138,7 +146,7 @@ let interpolation_context = function
   | _ -> false
 
 let rec next ?(history=[]) buf =
-  let start = raw buf in
+  let start = raw Body buf in
   if start.text<>"\"" then start else
   let interpolate = interpolation_context history in
   let chunk = Buffer.create 32 in

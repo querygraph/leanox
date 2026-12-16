@@ -2,8 +2,35 @@
    This tests the module header grammar independently of declaration support. *)
 open Leanox
 
-let () =
-  let jobs = int_of_string Sys.argv.(1) and prefix = Sys.argv.(2) in
+let read path =
+  let modular,initial,specs,_,_ = In_channel.with_open_bin path (fun ic ->
+    Parser.header (Lexing.from_channel ic)) in
+  modular,Module_header.imports ~initial specs
+
+(* The bootstrap consumes Lean's --deps-json schema. Parse source only,
+   before the corresponding binary modules exist. Keep one row per path,
+   including failures, in input order regardless of worker scheduling. *)
+let dependencies jobs =
+  let paths = In_channel.input_lines stdin |> Iarray.of_list in
+  (* Name.toString elides redundant escapes, including around keywords. *)
+  let escape part =
+    if Lexer.bare_identifier (Lexing.from_string part) then part else "«" ^ part ^ "»" in
+  let edge (i : Module_header.import) =
+    `Assoc ["importAll",`Bool i.all; "isExported",`Bool i.exported;
+            "isMeta",`Bool i.meta; "module",`String (Parser.identifier ~escape i.id)] in
+  let parse i =
+    let path = Iarray.get paths i in
+    try
+      let modular,imports = read path in
+      let result = `Assoc ["imports",`List (List.map edge imports); "isModule",`Bool modular] in
+      `Assoc ["errors",`List []; "result",result]
+    with Failure msg | Sys_error msg ->
+      `Assoc ["errors",`List [`String (path ^ ": " ^ msg)]] in
+  let rows = Parallel.init ~jobs ~grain:4 (Iarray.length paths) parse in
+  Yojson.Safe.to_channel stdout (`Assoc ["imports",`List (Iarray.to_list rows)]);
+  print_newline ()
+
+let check jobs prefix =
   let src = Filename.concat prefix "src/lean" and lib = Filename.concat prefix "lib/lean" in
   let rec collect path acc =
     let file = Filename.concat src path in
@@ -39,9 +66,7 @@ let () =
     let results = Parallel.init ~jobs ~grain:4 (Iarray.length inputs) (fun i ->
       let path = Iarray.get inputs i in
       try
-        let modular,initial,imports,_,_ = In_channel.with_open_bin
-            (Filename.concat src (path ^ ".lean")) (fun ic -> Parser.header (Lexing.from_channel ic)) in
-        let header = (if initial then Module_header.implicit else []) @ List.map snd imports in
+        let modular,header = read (Filename.concat src (path ^ ".lean")) in
         let expected = Olean.module_header (Filename.concat lib (path ^ ".olean")) in
         if (modular,header)<>expected then failwith "different module header";
         Ok header
@@ -61,3 +86,9 @@ let () =
       (Iarray.length inputs) !count !errors (Unix.gettimeofday () -. start);
     if !errors<>0 then exit 1
   end
+
+let () =
+  let jobs = int_of_string Sys.argv.(1) in
+  match Sys.argv.(2) with
+  | "--deps-json" -> dependencies jobs
+  | prefix -> check jobs prefix

@@ -8,12 +8,38 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
-from subprocess import run
+from subprocess import PIPE, run
 
-from frontend_oracle import LIBRARY_OUTPUTS, TOOLCHAIN, source_path, stem
+from frontend_oracle import HERE, LIBRARY_OUTPUTS, TOOLCHAIN, Header, source_path, stem
 
+SCANNER = HERE.parent / '_build/default/tools/check_headers.exe'
 MANIFEST = 'compared-library.json'
 PARTS = ('.lean', *LIBRARY_OUTPUTS)
+
+
+def import_graph(sources, roots, installed=(), *, jobs, scanner=SCANNER):
+    """Parse each new frontier in parallel, retaining meta and external edges."""
+    graph = {}
+    pending = set(roots)
+    while pending:
+        modules = sorted(pending)
+        pending.clear()
+        paths = ''.join(source_path(m) + '\n' for m in modules)
+        result = run([scanner, str(jobs), '--deps-json'], cwd=sources, text=True,
+                     input=paths, stdout=PIPE, check=True)
+        rows = json.loads(result.stdout)['imports']
+        if len(rows) != len(modules):
+            raise ValueError(f'got {len(rows)} headers for {len(modules)} modules')
+        for module, row in zip(modules, rows):
+            if row['errors']:
+                raise ValueError(module + ': ' + '\n'.join(row['errors']))
+            # Keep external edges for the comparison with the .olean header.
+            header = row['result']
+            deps = tuple(dep['module'] for dep in header['imports'])
+            graph[module] = Header(deps, header['isModule'])
+            pending.update(m for m in deps if m.partition('.')[0] not in installed)
+        pending.difference_update(graph)
+    return graph
 
 
 def fingerprint(root, sources, module, header, *, copy_from=None):
@@ -97,7 +123,7 @@ def compare_ir(root, comparator, jobs, names):
 
 
 def checked_compiler(base, frontend, comparator, jobs):
-    graph = frontend.import_graph(['Lean'])
+    graph = import_graph(frontend.sources, ['Lean'], jobs=jobs)
     library = compiler(base, frontend.sources, graph)
     # Older manifests fingerprint both products but compare only the .olean files.
     compare_ir(base, comparator, jobs, graph)

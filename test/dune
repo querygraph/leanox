@@ -609,3 +609,17 @@
  (alias ir-profile)
  (deps ir_profile.py data/ProfileProbe.lean ../lean-toolchain)
  (action (run python3 -B ir_profile.py %{exe:../tools/ir_run.exe})))
+
+(rule
+ (alias runtest)
+ (deps bootstrap_headers.py bootstrap_stage.py frontend_oracle.py ../lean-toolchain)
+ (action (run python3 -B bootstrap_headers.py %{exe:../tools/check_headers.exe})))
+
+(rule
+ (alias bootstrap-headers)
+ (deps bootstrap_headers.py bootstrap_stage.py frontend_oracle.py ../lean-toolchain)
+ (action (run python3 -B bootstrap_headers.py %{exe:../tools/check_headers.exe} --oracle)))
+
+(alias
+ (name oracle)
+ (deps (alias bootstrap-headers)))

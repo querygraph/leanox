@@ -131,8 +131,10 @@ recompile every library module using the compared compiler IR. To
 select a different complete first stage, pass `STAGE1=DIR`. The driver
 checks the pinned sources, toolchain, both sets of artifacts and exact
 compiler IR membership. Keep that directory unchanged during the run.
-LeanOx invokes the selected compiler directly. Stock Lean still supplies
-the first library seed, dependency planning and the comparison build.
+LeanOx plans imports with its parallel OxCaml header parser and invokes
+the selected compiler directly. Stock Lean still supplies the first
+library seed and the comparison build. Run `dune build @test/bootstrap-headers`
+to compare the planner with the pinned toolchain on every installed module.
 
 `make bootstrap-lake JOBS=8 EXTEND=_build/bootstrap-lean` adds
 165 modules through `Lake` and `LakeMain`. The client parses a library

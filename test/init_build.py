@@ -65,9 +65,12 @@ for lib in args.installed:
 frontend = Frontend(args.runner, installed_imports=bool(args.installed))
 outputs = Outputs(out)
 
-graph = frontend.import_graph(args.roots, args.installed)
-if args.check_inventory:
-    check_inventory(frontend.installed, graph)
+try:
+    graph = bootstrap_stage.import_graph(frontend.sources, args.roots, args.installed, jobs=args.jobs)
+    if args.check_inventory:
+        check_inventory(frontend.installed, graph)
+except (OSError, ValueError) as error:
+    parser.error(f'cannot plan source build: {error}')
 
 compiler_ir = None
 if args.compiler_stage:

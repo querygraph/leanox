@@ -5177,3 +5177,26 @@ At one domain the runtime reported 230.42 to 228.04 million allocated
 words. At eight the main domain reported 234.17 to 231.76 million.
 This is a startup and small-file measurement. The full library build
 has a different balance of import and elaboration work.
+
+## Bootstrap dependency discovery, 2026-12-16
+
+Five alternating warm runs from the seven toolchain roots, after one
+warmup per configuration. All graphs covered 2,591 sources and agreed
+on module markers and the order and multiplicity of dependencies.
+Times are minimum and median wall seconds for the Python planner,
+including each frontier's subprocess.
+
+| Scanner | Minimum | Median |
+| --- | ---: | ---: |
+| Lean 4.36.0 | 0.787 | 0.796 |
+| OxCaml, one worker | 0.173 | 0.175 |
+| OxCaml, eight workers | 0.150 | 0.154 |
+
+A separate single batch of all paths produced byte-identical JSON for
+11,378 edges. Seven alternating runs after warmup under /usr/bin/time -l
+gave minimum and median 0.20/0.20 s for stock, 0.07/0.07 s for one
+worker and 0.04/0.04 s for eight. Median peak RSS was 64.8, 22.3 and
+53.2 MB respectively. The one-worker scanner allocated 5.17 million
+words. The main domain's counter excludes other workers.
+The checked IR shell also matched the batch but took 135.82 s in a
+single probe. Planning saves less than a second per complete build.

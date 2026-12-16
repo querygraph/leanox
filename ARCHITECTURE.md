@@ -1508,9 +1508,12 @@ generated recursors, rewrites with the imported theorem and reduces
 a concrete tree.
 
 [The library build](test/init_build.py) uses the same
-[front-end comparison](test/frontend_oracle.py). One invocation of
-`lean --deps-json --stdin` reads all newly discovered headers in
-each round with Lake's parser. Only the work list is deduplicated.
+[front-end comparison](test/frontend_oracle.py). The [stage planner](test/bootstrap_stage.py)
+sends each round of newly discovered source paths to the
+[OxCaml scanner](tools/check_headers.ml) in one batch. Domains parse
+headers independently. Documentation commands end the scan before the
+body. Results follow input order and use Lean's dependency JSON format,
+including a row for each failure. Only the work list is deduplicated.
 The ordered import lists keep external and repeated dependencies,
 including both implicit imports of Init. A missing header or a parser
 error fails the build. Independent modules run in separate processes.

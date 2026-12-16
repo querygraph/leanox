@@ -480,8 +480,12 @@ selected compiler's exported shell functions directly. The second-stage
 compiler produced both shells and the LeanRoot client with executable
 lookup disabled for the three LeanOx launches. Generated shells live
 outside the compiler tree. Use `make ir-shell IR_LIB=_build/bootstrap-lean-stage2/ours`
-to keep a shell. The initial library seed, dependency planning, reference
-compilations and comparison clients still use the pinned toolchain.
+to keep a shell. The pinned toolchain still provides paths, the initial
+library seed, reference compilations and comparison clients.
+The parallel OxCaml scanner now plans both source builds and compiler
+verification. All 2,591 source headers matched Lean's dependency JSON
+at one and eight workers. Median graph discovery fell from 796 ms with
+stock Lean to 175 ms on one worker and 154 ms on eight.
 The full library rebuild above predates the direct entry. Rebuilding
 Init.Prelude with the second-stage compiler and empty source imports
 matched all 2,352 logical and 1,232 IR declarations. A stock client
