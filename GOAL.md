@@ -531,9 +531,17 @@ all 29 declarations matched.
 The opt-in runner now checks selected bodies and callee interfaces
 before initialization. Both engines share step accounting. The checked
 runner retired 17% fewer instructions on Lean.Elab.Tactic.Induction
-and matched all 235 declarations. Next exercise a multi-module build
-with the checked runner and compare its artifacts and peak memory.
-Keep the interpreter available for other toolchains and small builds.
+and matched all 235 declarations. Source builds accept `AOT=1`.
+The 20-module Std collections test matched 3,183 declarations and
+4,142 IR declarations. With two processes the checked frontend took
+125 s vs 149 s interpreted, with sampled peak group RSS 3.80 vs
+4.04 GiB in one pair. Consecutive runner builds reused all compiled
+units in 0.84 s after the 63 s first build. Keep the interpreter
+as the default while the cold cost dominates short builds.
+
+Next profile DTreeMap.Internal.Balancing and Operations. Check which
+uncompiled functions dominate both and compare with unrelated modules
+before growing the frontend selection.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

@@ -13,16 +13,13 @@ test:
 oracle:
 	LEANOX_DEMO=1 $(DUNE) build --profile release @oracle
 
-# Keep the generated units out of subsequent default builds.
+CHECKED_RUNNER = tools/aot/checked/runner/aot_run.exe
 .PHONY: ir-frontend
 ir-frontend:
-	$(DUNE) build --profile release tools/ir_aot.exe
-	@set -eu; dir=$$(mktemp -d tools/aot/frontendXXXXXX); \
-	trap 'rm -rf "$$dir"' EXIT; \
-	AOT_OPT=-O2 _build/default/tools/ir_aot.exe -I "$$(lean --print-libdir)" \
-	  --select tools/aot/frontend.txt "$$dir"; \
-	$(DUNE) build --profile release -j $(JOBS) "$$dir/aot_run.exe"; \
-	cp "_build/default/$$dir/aot_run.exe" "$$dir/runner" && mv -f "$$dir/runner" _build/ir_frontend.exe
+	LEANOX_AOT=1 $(DUNE) build --profile release -j $(JOBS) $(CHECKED_RUNNER)
+	@set -eu; tmp=$$(mktemp _build/ir_frontend.XXXXXX); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	cp -p _build/default/$(CHECKED_RUNNER) "$$tmp"; mv -f "$$tmp" _build/ir_frontend.exe
 
 .PHONY: verified-modules verified-scheduler
 verified-modules:
@@ -127,9 +124,11 @@ bootstrap-toolchain: EXTRA_ROOTS += Lake.All LeanChecker LeanExport LeanIR Leanc
 bootstrap-toolchain: CLIENTS += Toolchain
 bootstrap-toolchain: SOURCE_EXTERNAL = --check-inventory
 EXAMPLE_NAMES = $(basename $(notdir $(SOURCE_EXAMPLES)))
+AOT ?= 0
+SOURCE_RUNNER = $(if $(filter 1,$(AOT)),$(CHECKED_RUNNER),tools/ir_run.exe)
 $(SOURCE_TESTS):
-	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
-	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
+	LEANOX_AOT=$(AOT) $(DUNE) build --profile release bin/main.exe $(SOURCE_RUNNER) tools/compare_modules.exe
+	python3 -B test/init_build.py _build/default/$(SOURCE_RUNNER) _build/$@ $(JOBS) \
 	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) --compare _build/default/tools/compare_modules.exe \
 	  $(if $(EXTEND),--extend "$(EXTEND)") \
 	  $(foreach c,$(CLIENTS) $(EXAMPLE_NAMES),--client test/data/front/$(c).use.lean) \

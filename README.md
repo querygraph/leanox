@@ -42,6 +42,15 @@ Set `SWITCH` to use another OxCaml switch. The oracle tests require Python 3. Th
 modules and their `Std` imports with both Lean and the LeanOx IR runtime.
 It uses the installed `Init`, compares messages and runs a stock Lean
 client against each build. LeanOx then checks both generated roots.
+
+For the checked native frontend, run `make std-collections AOT=1 JOBS=2`.
+The same option works on the source bootstrap targets below. It changes
+only the LeanOx compiler. The stock comparison and kernel checks stay
+the same. The first build compiles the selected OxCaml units. Dune can
+reuse unchanged units on consecutive checked builds. A full default
+build clears those optional units but keeps the executable published
+by `make ir-frontend`.
+
 `make std-lemmas JOBS=4` extends this to the 47 modules through the
 two sets' `Lemmas` and checks proofs about insertion and union.
 `make std-sets JOBS=4` builds all 157 `Std` modules for the complete

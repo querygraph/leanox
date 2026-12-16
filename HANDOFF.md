@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Run source builds with the checked frontend
+
+Use `make std-collections AOT=1 JOBS=2` for the 20-module pilot or
+add `AOT=1` to a source bootstrap target. The default remains the
+interpreter. Dune owns the generated directory. Consecutive builds
+reuse units, while a default full build clears them. The standalone
+executable from `make ir-frontend` survives.
+
+One and two compiler processes passed the declaration, IR and client
+comparisons. The two roots replayed on one and eight domains. See
+FASTER.md for the timings and RSS sampling. Next inspect the shared
+work of DTreeMap.Internal.Balancing and Operations.
+
 ## 2026-12-16 · Check escaped Lake targets and unknown facets
 
 Added the numeric path and facet cases from slean 9a1ffe6ab to

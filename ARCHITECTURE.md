@@ -1378,6 +1378,15 @@ each round with Lake's parser. Only the work list is deduplicated.
 The ordered import lists keep external and repeated dependencies,
 including both implicit imports of Init. A missing header or a parser
 error fails the build. Independent modules run in separate processes.
+
+With `AOT=1`, the Make source targets pass Dune's checked executable
+to the same driver. [The generation rule](tools/aot/checked/dune)
+owns a directory because the set of OxCaml units depends on the IR
+call graph. The installed Lean library is outside Dune's source tree.
+The rule therefore rereads it on each requested build and lets Dune
+compare generated files by content. Ordinary builds leave this rule
+disabled. The runner still checks each linked input before execution.
+
 The [build queue](test/bootstrap_queue.py) walks the graph in reverse
 topological order. Each module's priority is its estimated cost plus the
 largest priority among its direct dependents. Source bytes estimate

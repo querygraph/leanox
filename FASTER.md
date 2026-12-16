@@ -4416,3 +4416,41 @@ The new semantics cost 3.5% in median execution versus unchecked
 code and retain a 22% saving versus interpretation. A separate GC
 run measured 998 vs 846 million allocated words for interpreted vs
 checked. The executable grew from 14.25 to 16.28 MB.
+
+## 2026-12-16 · Reuse compiled frontend units across source builds
+
+The former Make recipe created a fresh Dune source directory every
+time. The new `make ir-frontend JOBS=4` generates the same 246 functions
+in 59 units under Dune's build directory. With the generator and runtime
+already built, first compilation took 62.62 s. Two consecutive rebuilds
+took 0.84 s each including relinking the Lean input and installing the
+executable. All 62 .cmx files retained their inodes and mtimes. These
+measurements cover consecutive builds with the checked profile enabled.
+
+One pair on the 20-module Std.Data.HashSet.Basic and Std.Data.TreeSet.Basic
+closure using the installed Init. Two compiler processes, each with the
+usual domain pool. Run the checked frontend first and the interpreter
+second. Each reads its own dependencies. Checks include stock compilation,
+messages, import order, 3,183 logical declarations, 4,142 IR declarations
+and the StdSets client. Neither timing includes building the runner or
+the separate kernel replay.
+
+| Runner | Module loop | Whole driver | Sampled group RSS | Largest process |
+|---|---:|---:|---:|---:|
+| Checked frontend | 122 s | 124.64 s | 3.80 GiB | 2.63 GiB |
+| Interpreter | 147 s | 149.28 s | 4.04 GiB | 2.68 GiB |
+
+Sampled process-group RSS with ps about every 150 ms. Shared pages
+can be counted more than once and brief peaks can be missed. Treat
+this as a pilot. Three DTreeMap modules (Balancing, Operations, Queries)
+accounted for 111 of 173 summed LeanOx compiler seconds in the checked
+build. These are useful targets for the next profile.
+
+`make std-collections AOT=1 JOBS=1` used the new Dune path and took
+192 s in the module loop versus 122 s above with two processes.
+Both allow parallel work inside a process. The whole Make invocation
+took 199.64 s including the warm runner build and kernel replay.
+Its sampled peak group RSS was 2.62 GiB. Both roots replayed with
+zero errors at one domain and again on the two-process outputs with
+eight domains. A subsequent ordinary `make build` removed the optional
+units, leaving the published `_build/ir_frontend.exe` intact.

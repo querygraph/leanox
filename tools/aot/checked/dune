@@ -1,0 +1,25 @@
+; Re-read the external Lean installation on each requested build. Only
+; changed .ml contents invalidate downstream compilation.
+(rule
+ (enabled_if (= %{env:LEANOX_AOT=0} 1))
+ (targets (dir generated))
+ (deps ../frontend.txt ../../../lean-toolchain (universe))
+ (action
+  (bash "%{exe:../../ir_aot.exe} -I \"$(lean --print-libdir)\" --select ../frontend.txt generated")))
+
+(subdir runner
+ (copy_files
+  (enabled_if (= %{env:LEANOX_AOT=0} 1))
+  (files ../generated/*.ml))
+ (library
+  (name aot_values)
+  (enabled_if (= %{env:LEANOX_AOT=0} 1))
+  (modules (:standard \ aot_run))
+  (flags (:standard -w -a))
+  (ocamlopt_flags (:standard -O2))
+  (libraries leanox zarith))
+ (executable
+  (name aot_run)
+  (enabled_if (= %{env:LEANOX_AOT=0} 1))
+  (modules aot_run)
+  (libraries aot_values leanox)))
