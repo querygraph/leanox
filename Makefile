@@ -32,7 +32,8 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_TACTICS = bootstrap-tactics bootstrap-bvdecide
+WITH_BVDECIDE = bootstrap-bvdecide bootstrap-grind
+WITH_TACTICS = bootstrap-tactics $(WITH_BVDECIDE)
 WITH_DERIVING = bootstrap-deriving $(WITH_TACTICS)
 WITH_DECLARATION = bootstrap-declaration $(WITH_DERIVING)
 WITH_OMEGA = bootstrap-omega $(WITH_DECLARATION)
@@ -84,9 +85,12 @@ $(WITH_TACTICS): EXTRA_ROOTS += Lean.Elab.Parallel Lean.Elab.Tactic.Induction \
   Lean.Elab.Tactic.Calc Lean.Elab.Tactic.Decide Lean.Elab.Tactic.Simpa
 $(WITH_TACTICS): SOURCE_EXAMPLES += LeanTactics
 $(WITH_TACTICS): CLIENTS += LeanTactics
-bootstrap-bvdecide: EXTRA_ROOTS += Lean.Elab.Tactic.BVDecide
-bootstrap-bvdecide: SOURCE_EXAMPLES += Sat
-bootstrap-bvdecide: CLIENTS += Sat
+$(WITH_BVDECIDE): EXTRA_ROOTS += Lean.Elab.Tactic.BVDecide
+$(WITH_BVDECIDE): SOURCE_EXAMPLES += Sat
+$(WITH_BVDECIDE): CLIENTS += Sat
+bootstrap-grind: EXTRA_ROOTS += Lean.Elab.Tactic.Grind
+bootstrap-grind: SOURCE_EXAMPLES += LeanGrind
+bootstrap-grind: CLIENTS += LeanGrind
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \

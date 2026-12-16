@@ -81,6 +81,9 @@ parallel metaprograms that share an initial goal.
 `make bootstrap-bvdecide JOBS=8` reaches 1,924 modules. It checks
 bit-vector proofs, a counterexample at unsigned overflow and the
 axioms reported by stock Lean for both generated modules.
+`make bootstrap-grind JOBS=8` reaches 2,014 modules. It compares
+proofs about splitting a batch, identifying jobs and computing grid
+offsets using `grind`.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.

@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compare both frontends through Grind
+
+Extended the verified BVDecide build by 90 modules with f0cae08.
+Checked the pinned sources and copied artifacts on both sides before
+reuse. The extension took 501 s on eight processes with other work
+running. The planned imports, compiled headers, public and full
+declarations including proof terms matched for all 2,014 module pairs
+and 192,040 full declarations.
+
+The six example pairs agreed on 262 declarations. All 14 stock Lean
+clients matched. The new one uses three imported grind proofs and
+reports only propext, Classical.choice and Quot.sound for each.
+All 27 library roots and six examples replayed without errors on eight
+domains with caching off. LeanGrind reached 181,747 declarations.
+
+Run `make bootstrap-grind JOBS=8` for the full stage. The complete
+Lean.Elab.Tactic root adds another 164 modules.
+
 ## 2026-12-15 · Match the source bootstrap through BVDecide
 
 Extended the existing 1,728-module comparison by 196 modules on

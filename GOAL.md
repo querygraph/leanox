@@ -320,9 +320,9 @@ The proof covers range membership. Translation and execution are trusted.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab.Tactic.BVDecide`.
-Extend it through `Lean.Elab.Tactic.Grind`, which adds 90 modules
-to the current 1,924. The full `Lean` root adds 495. Compare
+The joint source comparison reached `Lean.Elab.Tactic.Grind`.
+Extend it through `Lean.Elab.Tactic`, which adds 164 modules
+to the current 2,014. The full `Lean` root adds 405. Compare
 proofs, run stock Lean clients against each build and check the
 generated roots independently.
 The regular frontend suite compares proof terms for all nine fixtures.
@@ -519,6 +519,14 @@ recurs.
    256 declarations and all 13 stock Lean clients matched. The two
    bit-vector proofs depend on native verification axioms on both
    builds. Rebuild with `make bootstrap-bvdecide JOBS=8`.
+   At f0cae08 another 90 modules through `Lean.Elab.Tactic.Grind`
+   matched in 501 s on eight processes. The staged comparison checked
+   8,651 direct imports and 192,040 full declarations across 2,014
+   module pairs. The six compiled examples agreed on 262 declarations.
+   All 14 stock Lean clients matched and all 33 generated roots passed
+   uncached kernel checks on eight domains. The new example tests
+   quantified rules, congruence, integer constraints and polynomial
+   normalization. Rebuild with `make bootstrap-grind JOBS=8`.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as
