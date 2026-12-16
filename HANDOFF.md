@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Transfer arguments straight into interpreted frames
+
+Ir_frame owns the parameter layout. A function's parameters start at
+zero. A join starts at its lexical depth. Callers no longer construct a
+list for each resolved call or look up parameter slots in a separate
+array. Calls still own fresh frames. Jumps read every argument before
+assignment. Added an oracle for permutation, currying and tail calls,
+plus a direct test of overlapping slots and two arity errors.
+
+Release @runtest and @oracle passed. Reran all twenty external fixtures
+on slean 313a2b657. All matched. FASTER.md records the interleaved
+runs, the repeat for the noisy binder result and the allocation counts.
+The 100,000-update map probe saved 11.1 million minor words. Complete
+HashMap.Basic median including startup went from 6.060 to 6.010 s.
+
+The first 28 additional Lean modules matched. PrefixTree and Json.Basic
+both expose a missed induction hypothesis for a function-valued
+parameter in a nested container. The exact recursor check caught it.
+
 ## 2026-12-15 · Match the joint source closure through Std
 
 Revalidated the 882 prior successes against Lean's installed sources

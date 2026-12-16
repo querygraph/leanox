@@ -199,6 +199,12 @@ source builds and Lean replays its 12 declarations, including
   these changes cut median time to elaborate `Std.Data.HashMap.Basic`
   from 7.88 to 6.85 s including startup, with imports already built.
   See `FASTER.md` for the one- and eight-domain measurements.
+- Interpreted functions and joins now use contiguous parameter slots.
+  A resolved call fills a fresh frame directly. On the current runtime
+  this reduced minor allocations by 11.1 million words for 100,000
+  map updates. The eight-domain HashMap.Basic median fell from 4.971
+  to 4.919 s excluding startup. The main benefit is a simpler layout
+  shared by ordinary and tail calls. Tests check swaps and arity errors.
 - Small `Int` values now use Lean's unsigned 32-bit scalar pattern.
   Larger signed integers keep their heap representation, including
   across compacted regions. The oracle exchanges integer arrays between
@@ -208,9 +214,9 @@ source builds and Lean replays its 12 declarations, including
   in Lean. The evaluator is the speed target once coverage is there.
   Elaboration runs on about 1.4 cores; the critical path is interpretation
   (21.5 million calls for the fixture). Frames by lexical depth made it
-  12% faster with 40% less memory. Measured and not kept: a callee
-  frame written by the caller (1%), passing runtime-call arguments
-  unstripped (0%). The rest is spread over dispatching each step (~27%),
+  12% faster with 40% less memory. Earlier experiments avoiding frame
+  allocation altogether (1%) and passing runtime-call arguments
+  unstripped (0%) were dropped. The rest is spread over dispatching each step (~27%),
   the collector (~20%) and C calls in the runtime (~15%), with scalars
   as Zarith integers. Closing a 7x gap to compiled Lean takes a
   structural change, not tuning. Bound: interpretation (dispatch, frames,

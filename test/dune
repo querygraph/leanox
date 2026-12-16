@@ -368,6 +368,11 @@
  (libraries leanox))
 
 (test
+ (name ir_frame_test)
+ (modules ir_frame_test)
+ (libraries leanox))
+
+(test
  (name timer_test)
  (modules timer_test)
  (libraries leanox))

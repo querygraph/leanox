@@ -2367,3 +2367,51 @@ release mode and verified 204,450 declarations on installed Lean.
   concurrent large proofs before adding one.
 - 3d67f8aa7 decodes only the requested character of a string slice.
   LeanOx already uses `String.get_utf_8_uchar` at the byte offset.
+
+### Contiguous parameter slots in the interpreter
+
+Sampled two long modules from the Std comparison, the implementation
+and lemmas for BVExpr.Circuit.Expr. Both spent substantial time in
+Ir_eval.body and Ir_eval.expr. The earlier review of slean d24e2f070
+led to direct primitive calls. For interpreted functions the analogous
+opportunity is to use the lexical numbering already assigned to every
+parameter. The old resolver built a separate array containing 0 through
+arity minus one. The caller made a list and the callee traversed it
+while looking up each index. Now resolved calls copy the operands
+straight into the new frame. Joins only store a base and count. This
+retains frame allocation, unlike the earlier experiment in HANDOFF.md.
+
+Release runner at 835c11d versus the new layout on the M1 Max. Warmed
+each binary once and alternated orders. The repeated binder and
+inductive comparisons rotated a third runner, 21fa522, to measure the
+cumulative cost of the kernel changes too. Execution times exclude
+linking and initialization. Instructions and maximum RSS cover the
+whole process. Output was compared on every run.
+
+| Work | Domains | Runs each | Before min / median s | After min / median s | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| mapBench 100000 | 1 | 5 | .566 / .567 | .563 / .564 | 17.30 → 17.21 | 734 → 733 |
+| mapBench 24000 per worker | 8 | 5 | .200 / .241 | .194 / .211 | 22.10 → 21.61 | 818 → 817 |
+| scramble 190000 per worker | 8 | 5 | .124 / .141 | .123 / .125 | 23.39 → 23.21 | 750 → 750 |
+| Binders with depth limit | 1 | 5 | 2.147 / 2.164 | 2.112 / 2.149 | 35.12 → 34.01 | 838 → 838 |
+| Binders with depth limit | 8 | 6 | .401 / .441 | .397 / .402 | 35.48 → 34.97 | 941 → 941 |
+| Binders without depth limit | 8 | 8 | .397 / .407 | .394 / .400 | 35.25 → 34.99 | 942 → 942 |
+| Inductive blocks | 8 | 6 | .598 / .663 | .567 / .646 | 50.54 → 49.66 | 1095 → 1086 |
+| Std.Data.HashMap.Basic | 8 | 5 | 4.956 / 4.971 | 4.885 / 4.919 | 93.32 → 91.78 | 1191 → 1184 |
+
+The first five unlimited binder pairs had a slower median (.428
+to .445 s) and a faster minimum (.424 to .405 s). The repeat above
+gave a small improvement on both measures. Against 21fa522, the
+eight-domain medians were .429 to .402 s with a depth limit, .440
+to .400 s without one and .633 to .646 s for inductives. The last
+increase was 2%, with the minimum falling from .604 to .567 s and
+median instructions from 49.96 to 49.66 billion. Treat the small
+timing differences as noise. HashMap.Basic took 6.060 to 6.010 s
+including link and startup.
+
+Separate one-domain Gc.quick_stat measurements include linking.
+Minor words fell from 210.48 to 199.33 million for mapBench 100000,
+158.95 to 154.07 million for 12,000 checked binders, and 191.35 to
+186.31 million for 80 batches of nine successful inductive blocks.
+For 500,000 tail calls rotating arguments the saving was 6.00 million
+words, consistent with removing four list cells per call.

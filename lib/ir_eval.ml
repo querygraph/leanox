@@ -3,6 +3,7 @@
    program on separate domains. Each machine owns its step budget and its
    cache of evaluated constants. *)
 open Ir_value
+module Frame = Ir_frame
 
 type program = {
   (* Declarations by name, decoded once when first asked for. *)
@@ -80,7 +81,7 @@ type fn = {
 }
 and state =
   | Pending
-  | Code of { frame : int; params : int array; code : code }
+  | Code of code Frame.layout
   | Constant of value
   | Extern of (value list -> value)
 and code =
@@ -99,7 +100,7 @@ and code =
   | Tail of expr
   | Unreachable
 (* A join point: its parameters and body, shared by the jumps to it. *)
-and join = { params : int array; body : code }
+and join = { base : int; count : int; body : code }
 and expr =
   | Value of value
   | Call of fn * Ir.arg array
@@ -222,10 +223,7 @@ let resolve m (d:Ir.decl) body =
     if slot + 1 > !top then top := slot + 1;
     slot,{sc with slots = Slots.add x slot sc.slots; depth = slot + 1} in
   let binds sc ps =
-    let sc = ref sc in
-    let slots = Array.map (fun (p:Ir.param) -> let slot,s = bind !sc p.x in sc := s; slot)
-        (Iarray.to_array ps) in
-    slots,!sc in
+    Iarray.fold_left (fun sc (p:Ir.param) -> snd (bind sc p.x)) sc ps in
   let var sc x = match Slots.find_opt x sc.slots with
     | Some slot -> slot
     | None -> fail "%s: variable x_%d out of scope" d.id x in
@@ -253,14 +251,14 @@ let resolve m (d:Ir.decl) body =
         let slot,sc = bind sc x in
         Let (slot,e,code sc k)
     | Join (j,ps,v,k) ->
-        let params,inner = binds sc ps in
-        let join = {params; body = code inner v} in
+        let join = {base=sc.depth;count=Iarray.length ps;body=code (binds sc ps) v} in
         (* The continuation's variables are dead once it jumps, and a
            jump reads its arguments before it sets the parameters. *)
         code {sc with joins = (j,join)::sc.joins} k
     | Jump (j,ys) ->
         (match List.assoc_opt j sc.joins with
-         | Some join -> Jump (join,args sc ys)
+         | Some join when join.count = Iarray.length ys -> Jump (join,args sc ys)
+         | Some _ -> fail "%s: jump to join point %d has wrong arity" d.id j
          | None -> fail "%s: jump to join point %d out of scope" d.id j)
     | Set (x,i,y,k) -> Set (var sc x,i,(args sc [:y:]).(0),code sc k)
     | SetTag (x,c,k) -> SetTag (var sc x,c,code sc k)
@@ -276,13 +274,13 @@ let resolve m (d:Ir.decl) body =
         Case (var sc x,Array.of_list (List.rev !tags),Array.of_list (List.rev !bodies),!default)
     | Ret x -> Ret (args sc [:x:]).(0)
     | Unreachable -> Unreachable in
-  let params,sc = binds {slots = Slots.empty; depth = 0; joins = []} d.params in
-  let code = code sc body in
-  Code {frame = max 1 !top;params;code}
+  let sc = binds {slots = Slots.empty; depth = 0; joins = []} d.params in
+  let body = code sc body in
+  Code {size=max 1 !top;arity=sc.depth;body}
 
 let rec invoke m f (args:value list) =
   match f.state with
-  | Code c -> run m f c.frame c.params c.code args
+  | Code c -> run m f c.body (Frame.of_list f.name c args)
   | Constant v -> v
   | Extern run -> run args
   | Pending ->
@@ -299,7 +297,7 @@ let rec invoke m f (args:value list) =
        | Some body when Iarray.length d.params = 0 ->
            (match resolve m d body with
             | Code c ->
-                let v = run m f c.frame c.params c.code [] in
+                let v = run m f c.body (Frame.of_list f.name c []) in
                 f.state <- Constant v; v
             | _ -> assert false)
        | Some body -> f.state <- resolve m d body; invoke m f args
@@ -354,21 +352,15 @@ and apply m f args = match args with
         and later = List.filteri (fun i _ -> i >= arity) all in
         apply m (enter now) later
 
-and run m f frame params code args =
-  let vars = Array.make frame unit in
-  let rec bind i = function
-    | [] -> if i <> Array.length params then fail "IR arity mismatch for %s" f.name
-    | v::rest ->
-        if i >= Array.length params then fail "IR arity mismatch for %s" f.name;
-        vars.(params.(i)) <- v; bind (i+1) rest in
-  bind 0 args;
-  let arg = function Ir.Var x -> vars.(x) | Irrelevant -> unit in
-  let values ys =
-    let rec loop i acc = if i < 0 then acc else loop (i-1) (arg ys.(i) :: acc) in
-    loop (Array.length ys - 1) [] in
+and run m f code vars =
+  let arg = Frame.read vars and values = Frame.values vars in
   let expr = function
     | Value v -> v
-    | Call (g,ys) -> invoke m g (values ys)
+    | Call (g,ys) ->
+        (match g.state with
+         | Code c -> run m g c.body (Frame.transfer g.name c vars ys)
+         | Constant v -> v
+         | Pending | Extern _ -> invoke m g (values ys))
     | Unary (run,a) -> run (view (arg a))
     | Binary (run,a,b) -> run (view (arg a)) (view (arg b))
     | Ternary (run,a,b,c) -> run (view (arg a)) (view (arg b)) (view (arg c))
@@ -389,7 +381,7 @@ and run m f frame params code args =
     | Jump (j,ys) ->
         (* Read every argument before assigning any parameter. *)
         let vs = Array.map arg ys in
-        Array.iteri (fun i v -> vars.(j.params.(i)) <- v) vs;
+        Array.iteri (fun i v -> vars.(j.base+i) <- v) vs;
         body j.body
     | Set (x,i,y,k) -> set_field vars.(x) i (arg y); body k
     | SetTag (x,c,k) -> set_tag vars.(x) c; body k
@@ -403,8 +395,6 @@ and run m f frame params code args =
         body (choose 0)
     | Clear _ -> assert false
     | Ret x -> arg x
-    | Tail (Call (g,ys)) -> invoke m g (values ys)
-    | Tail (Apply (x,ys)) -> apply m vars.(x) (values ys)
     | Tail e -> expr e
     | Unreachable -> fail "%s: reached unreachable code" f.name in
   body code

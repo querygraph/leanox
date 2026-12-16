@@ -712,6 +712,20 @@ whole declaration, and frames sized by those numbers were mostly empty,
 go straight to the major heap. Compiling that file got 12% faster and
 resident memory fell from 3 GB to 1.8 GB.
 
+[Ir_frame](lib/ir_frame.ml) uses that same numbering for calls.
+Function parameters start at slot zero. Join parameters start at
+the lexical depth of the join. Resolution therefore needs only a
+base and a count for a join, and the arity and frame size for a
+function. It checks the arity of every jump. Jumps read their
+arguments together before overwriting any slots, even for a swap.
+Resolved calls read directly from the caller into a fresh frame.
+The first call, runtime callbacks and applied closures still accept
+lists. Tail calls use the ordinary expression evaluator in tail
+position. [Probe.Calls](test/data/ir/Probe/Calls.lean) checks the
+permutation and partial application paths against Lean. A separate
+[IR test](test/ir_frame_test.ml) forces an overlapping jump and
+rejects arity mismatches.
+
 [Ir_value](lib/ir_value.ml) defines the values. OxCaml's collector owns all
 storage and every value is treated as shared, so `isShared` is true and
 `reset` never yields a reusable cell. A boxed scalar, a constructor
