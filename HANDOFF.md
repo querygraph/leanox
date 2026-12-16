@@ -1,39 +1,46 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 14:53 PST
+## Resume here · 2026-12-16 15:12 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 402 distinct installed files with stock dependencies.
+Native tests cover 403 distinct installed files with stock dependencies.
 The parser reads 489/2,419 sources, 262 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
+dc896c1 passed 178 main modules (60 Init, 48 Std, 70 Lean) and
+225 import modules. See $B/prio39-{full,facades,tests,repeat,olean}.
+32 main modules check full public manifests and SInt checks the full
+private manifest with an empty public view. Stock dependencies remain.
+Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-77ba6f5 passed the main 177 ($B/prio26-full), with 32 complete public
-manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,017 remaining files,
-1,930 fail parsing and 86 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,016 remaining files,
+1,930 fail parsing and 85 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next try private instance proof abstraction. Init/Data/SInt/Package
-exhausted normal fuel in prio21 and replayed at --fuel 3000000 in
-prio23. Stock exports zero public constants and 55 private declarations
-including proof helpers. Compare both views. BitVec/Package moved
-to no_index. Reuse $B/private-names.lean and $B/firstdiff.lean.
+Next try abbreviation-aware receiver lookup in Application.elaborate.
+$B/prio39-Grind-package stops at Lean/Elab/Tactic/Grind/Anchor:12.
+Lean.TSyntax.getHexNumSize expects Syntax.HexNum, an abbreviation
+for TSyntax hexnumKind (Init/Meta/Defs.lean lines 454 and 1332).
+$B/prio39-MonadLift-package needs Pure.pure universe v and
+$B/prio39-Operations-package has Int vs Nat in ofScientific.
+At Init/Data/BitVec/Package.lean line 32, no_index is an annotation
+(Lean/Elab/BuiltinNotation.lean:551). Preserve its effect on simp
+discrimination keys when implementing it.
+Reuse $B/private-names.lean and $B/firstdiff.lean.
 The primary Int and UInt instance bodies differ from stock.
 
 The quantified dictionary fix advances
 Init/System/FilePath to line 213 (some 0 on String.Pos.Raw) and
 Std/Http/Data/Headers/Basic to a missing $dot1 type at line 53.
-See $B/prio13-FilePath and $B/prio13-Basic. Disk had 30 GiB free.
+See $B/prio13-FilePath and $B/prio13-Basic. Disk had 18 GiB free.
 
 Init.Data.Format.Instances lacks instToFormatProd.match_1. The bodies
 of List.format and instToFormatArray differ from stock.
@@ -80,6 +87,19 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Private signed integer orders
+
+dc896c1 runs Init/Data/SInt/Package at standard fuel. All 55 private
+signatures match, plus five private and zero public registrations.
+No claim of identical proof bodies. Both installed suites passed with
+403 distinct paths counted directly from logs. For frozen binaries use
+--headers _build/default/tools/check_headers.exe with --facades.
+Release @runtest, repeated simp edit regression and test/olean.sh passed.
+On Capitola, six alternating uncached pairs of 1,200 records (prio26
+to prio39) gave six-domain minimum/median 125/128 to 122/125 ms,
+median peak RSS 90.6 to 89.9 MiB. One domain gave 175/177 to 174/175 ms,
+54.8 to 54.7 MiB. Treat these small differences as noise.
 
 ## 2026-12-16 · Automatic fields in imported structures
 
