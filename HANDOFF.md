@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Match kernel numeral limits and refresh the Rust comparison
+
+Kernel_nat owns Lean's byte accounting and refuses oversized powers
+and shifts before allocating. Both evaluators use it. Generated code
+and the IR runtime still use Natural. Its separate 8,000,000-bit
+resource budget remains. The small-limit test exercises rounding
+to limbs and verifies that runtime arithmetic is unaffected.
+
+All eighteen selected slean f4c93788d cases matched, including seven
+rejections. Release @runtest and @oracle passed. The stock client
+and the uncached checks of the three previously generated roots
+passed again. No new source rebuild was required for those checks.
+
+Compared against the rebuilt slean-kcheck and Gruszka 3e395ad.
+External and internal timers, command differences and open mismatches
+are in FASTER.md. Five alternating pairs on eight domains against
+4df2dbe took the median Init export check from 5.539 to 3.014 s
+and peak RSS from 1805 to 1355 MB. Reading and packing still take
+1.905 s. The next coverage target is the Std.Data closure.
+
 ## 2026-12-15 · Reject term indices before they wrap
 
 The slean f4c93788d kernel and Meta projection fixtures agreed with

@@ -1218,7 +1218,7 @@ and reduce_nat w v =
   let n = va w h in
   if vc w v = 1 && n = w.store.known.nat_succ then begin
     let x = whnf w (arg w v 0) in
-    if is_lit w x then of_z w (Natural.succ (to_z w x)) else -1
+    if is_lit w x then of_z w (Kernel_nat.succ (to_z w x)) else -1
   end else if vc w v = 2 then begin
     match Array.unsafe_get w.store.ops n with
     | None -> -1
@@ -1782,7 +1782,7 @@ let rec infer w t env =
       end else begin
         let n,what = if k = S.nat then w.store.known.nat,"Nat" else w.store.known.string,"String" in
         if n < 0 || w.store.decls.(n).line >= w.limit then fail "%s is not declared" what;
-        if k = S.nat then ignore (Natural.bounded (S.nat_at w.store w.arena (node w t 1)))
+        if k = S.nat then ignore (Kernel_nat.literal (S.nat_at w.store w.arena (node w t 1)))
         else if not (String.is_valid_utf_8 (S.str_at w.store w.arena (node w t 1))) then
           fail "invalid UTF-8 in string literal";
         mk_const w n 0

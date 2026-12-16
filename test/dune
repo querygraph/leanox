@@ -140,6 +140,12 @@
  (modules recursor_test)
  (libraries leanox zarith))
 
+(test
+ (name kernel_nat_test)
+ (modules kernel_nat_test)
+ (libraries leanox zarith)
+ (action (setenv LEAN_NAT_MAX_SIZE 16 (run %{test}))))
+
 (rule
  (alias runtest)
  (deps store_indices.py data/eta-struct-major-and.ndjson)

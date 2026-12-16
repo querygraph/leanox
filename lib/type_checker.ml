@@ -179,7 +179,7 @@ and squared_translation c args =
             | None -> None
             | Some k ->
                 (match (whnf c arg).node with
-                 | Nat a -> Some (nat c (Natural.add a (Z.shift_left (Z.of_int k) (Z.to_int n))))
+                 | Nat a -> Some (nat c (Kernel_nat.add a (Z.shift_left (Z.of_int k) (Z.to_int n))))
                  | _ -> None))
        | _ -> None)
   | _ -> None
@@ -434,7 +434,7 @@ and reduce_head c e finish =
                      | _ -> unfold ())
                 | "Nat.zero",[] -> nat c Z.zero
                 | "Nat.succ",[x] ->
-                    (match (whnf c x).node with Nat n -> nat c (Natural.succ n) | _ -> e)
+                    (match (whnf c x).node with Nat n -> nat c (Kernel_nat.succ n) | _ -> e)
                 | _,[x;y] when String.starts_with ~prefix:"Nat." name ->
                     (match Primitive.binary name with
                      | None -> unfold ()
@@ -474,7 +474,7 @@ and infer c check e =
         List.iter validate us;
         let d = lookup c name in
         apply_levels c d us d.ty
-    | Nat n -> ignore (Natural.bounded n); ignore (lookup c "Nat"); const c "Nat"
+    | Nat n -> ignore (Kernel_nat.literal n); ignore (lookup c "Nat"); const c "Nat"
     | Str s ->
         if check && not (String.is_valid_utf_8 s) then fail "invalid UTF-8 in string literal";
         ignore (lookup c "String"); const c "String"

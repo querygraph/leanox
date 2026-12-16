@@ -143,6 +143,17 @@ The exact inference cache and this cache have distinct slot types.
 
 **Trust.** Native arithmetic on literals is used only after `Primitive.check` has compared the definitions with the pinned ones, as before. Universe parameters are validated when a term is checked, and a cached check of a term that mentions universes is reused only by declarations with the same parameter list. Evaluation is only applied to terms that have been checked, and every beta step, unfolding and conversion draws from the declaration's step budget.
 
+[Kernel_nat](lib/kernel_nat.ml) applies Lean's `LEAN_NAT_MAX_SIZE`
+to kernel literals and arithmetic. The size is in bytes, rounded
+up to a whole 64-bit limb, with at least one limb per numeral.
+Power and left shift check the exponent or shift count and estimate
+the size before allocating. The default selects the existing
+arithmetic operations for ordinary literals, successors, sums,
+differences and products when their own allocation bound suffices.
+Both kernel evaluators share the primitive registry. The runtime
+and generated code use [Natural](lib/natural.ml) directly and keep
+their existing allocation bound.
+
 **Loading.** [Olean_store.load](lib/olean_store.ml) numbers constant
 names, gives each module to one domain and lays the resulting segments
 end to end in parallel. The loader never builds a heap graph of terms.

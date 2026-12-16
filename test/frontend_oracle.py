@@ -54,11 +54,14 @@ class Frontend:
             path = Path(obj).relative_to(self.installed)
             yield '.'.join(path.with_suffix('').parts)
 
-    def compile(self, directory, module, *, leanox, source=None, timeout=None, expect_error=None):
+    def compile(self, directory, module, *, leanox, source=None, timeout=None, expect_error=None,
+                extra_env=None):
         src, obj = stem(module) + '.lean', stem(module) + '.olean'
         (directory / src).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source or self.sources / src, directory / src)
         env = dict(os.environ, LEAN_PATH=str(directory), PATH=self.path)
+        if extra_env:
+            env.update(extra_env)
         if leanox:
             cmd = [self.runner, '--fuel', str(2**62 - 1), '-I', self.built,
                    '-I', self.installed, '--init', 'Lean', 'Front.compile', '0']

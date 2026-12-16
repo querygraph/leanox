@@ -12,19 +12,19 @@ type operation =
   | Predicate of (Z.t -> Z.t -> bool)
 
 let operations = [
-  "Nat.add",("add",Number Natural.add);
-  "Nat.sub",("sub",Number Natural.sub);
-  "Nat.mul",("mul",Number Natural.mul);
+  "Nat.add",("add",Number Kernel_nat.add);
+  "Nat.sub",("sub",Number Kernel_nat.sub);
+  "Nat.mul",("mul",Number Kernel_nat.mul);
   "Nat.div",("div",Number Natural.div);
   "Nat.mod",("rem",Number Natural.rem);
-  "Nat.pow",("power",Number Natural.power);
+  "Nat.pow",("power",Number Kernel_nat.power);
   "Nat.gcd",("gcd",Number Natural.gcd);
   "Nat.beq",("beq",Predicate Natural.beq);
   "Nat.ble",("ble",Predicate Natural.ble);
   "Nat.land",("land_nat",Number Natural.land_nat);
   "Nat.lor",("lor_nat",Number Natural.lor_nat);
   "Nat.xor",("xor_nat",Number Natural.xor_nat);
-  "Nat.shiftLeft",("shift_left",Number Natural.shift_left);
+  "Nat.shiftLeft",("shift_left",Number Kernel_nat.shift_left);
   "Nat.shiftRight",("shift_right",Number Natural.shift_right)
 ]
 

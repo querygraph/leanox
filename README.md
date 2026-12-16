@@ -51,10 +51,15 @@ bringing the total to 825 source modules, and checks all three roots.
 Allow more than an hour for this last test.
 These tests require Python 3.9 or later.
 
-`make slean-kernel` compares Lean and LeanOx on seventeen source fixtures
+`make slean-kernel` compares Lean and LeanOx on eighteen source fixtures
 from the slean checkout in `~/src/lean/slean`. Set `SLEAN` to use a
 different checkout. It needs no Rust build. The ordinary oracle suite
 runs independently of that checkout.
+
+The checker reads `LEAN_NAT_MAX_SIZE` in bytes at startup. A smaller
+limit can reproduce Lean's refusal of large kernel computations.
+LeanOx also keeps its own allocation budget of 8,000,000 bits.
+Changing the environment variable cannot lift that budget.
 
 The IR runtime uses the pinned toolchain's static CaDiCaL 2.1.2 library
 for incremental SAT solving. The checker builds without it. Set

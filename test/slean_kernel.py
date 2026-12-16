@@ -14,7 +14,8 @@ print(f'slean {revision}', flush=True)
 # A broken import on both sides cannot stand in for a kernel rejection.
 accepted = ('queries', 'other_imports', 'unsafe_blocks', 'word_literals',
             'quot', 'unchecked_inductives', 'lazy', 'lazy_values', 'own_terms',
-            'big_numeral')
+            'big_numeral', 'nat_size')
+settings = {'nat_size': {'LEAN_NAT_MAX_SIZE': '16'}}
 rejected = dict.fromkeys(('add_decl', 'exceptions', 'mutual_block', 'big_name_number'),
                          ': error: (kernel)')
 rejected['heartbeats'] = ': error: (kernel) deterministic timeout'
@@ -30,5 +31,6 @@ with TemporaryDirectory() as tmp:
         name = 'fast_kernel_' + case
         outputs = Outputs(root / case)
         lean, ox = outputs.check(frontend, name, source=data / (name + '.lean'),
-                                 expect_error=rejected.get(case), timeout=600)
+                                 expect_error=rejected.get(case), extra_env=settings.get(case),
+                                 timeout=600)
         print(f'{case} lean {lean:.1f}s leanox {ox:.1f}s same', flush=True)

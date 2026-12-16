@@ -83,11 +83,11 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx took 2.260 s
-median and slean 77ec0492d took 3.210 s. They reported 212,552 and
+the installed Lean modules with proofs deferred, LeanOx took 2.310 s
+median and slean f4c93788d took 3.230 s. They reported 212,552 and
 204,450 declarations respectively. An earlier LeanOx build (79985fc)
 took 1.470 s with its mapped store. On the Init export LeanOx took
-3.045 s and slean .715 s on NDJSON. Gruszka 3e395ad took .495 s on
+3.055 s and slean .745 s on NDJSON. Gruszka 3e395ad took .515 s on
 packed Susz, excluding packing. These are launch-to-exit wall times.
 The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
@@ -104,8 +104,9 @@ fell from 1,801 to 1,391 MB. Workers now split records in reusable
 buffers. Against 2794220, eight-domain Init checks went from 4.08 to
 3.01 s and Std from 6.97 to 5.32 s. Reading still takes 1.87 s of
 the 3.01 s on Init. All changes together against 4df2dbe reduced
-eight-domain Init time from 5.62 to 3.05 s and peak RSS from 1,822
-to 1,365 MB. These series use the internal checker timer.
+eight-domain Init time from 5.54 to 3.01 s and peak RSS from 1,805
+to 1,355 MB in the final five pairs. These series use the internal
+checker timer.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial
@@ -268,6 +269,11 @@ intermittent frontend stall seen in the first combined build.
    in inductive declarations remain open. The slean depth, diagnostics
    and exception_env fixtures expose mismatches in recursion limits,
    unfolding reports and errors in constructor types respectively.
+   Kernel numeral limits now use Lean's byte accounting and preflight
+   checks for powers and shifts. All eighteen selected slean f4c93788d
+   fixtures matched, including seven expected failures and nat_size
+   under `LEAN_NAT_MAX_SIZE=16`. The separate LeanOx allocation
+   budget remains in force.
    Anonymous runtime constants now round-trip separately from names
    with an empty or NUL-containing string component. The signed GMP
    region tests exchange integers through 2,097,153 bits with Lean

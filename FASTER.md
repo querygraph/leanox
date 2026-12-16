@@ -2268,3 +2268,45 @@ The checks prevent a false acceptance and apply only at the leaves.
 | Lean | 5 | 2.236 / 2.281 | 2.190 / 2.225 | 105.36 → 105.45 | 1212 → 1201 |
 | Init NDJSON | 5 | 2.961 / 2.999 | 2.939 / 3.094 | 87.54 → 88.37 | 1361 → 1376 |
 | Init NDJSON | 7 | 2.925 / 2.982 | 2.947 / 3.034 | 88.03 → 88.34 | 1366 → 1352 |
+
+### Numeral limits and refreshed comparison
+
+slean 8311e848f checks the size of computed naturals in whole limbs.
+Under LEAN_NAT_MAX_SIZE=16, stock Lean accepts the product 2^32 × 2^32
+and refuses 2^64 × 2^64. It also refuses the power 2^100 because
+its estimate multiplies the base's storage by the exponent. LeanOx
+now agrees on all five results in fast_kernel_nat_size, including
+the exponent that exceeds 32 bits. The regression also checks that
+ordinary runtime multiplication can still produce a third limb.
+
+Against 14a5796 on installed Lean, five direct pairs at eight
+domains took 2.174 / 2.217 s before and 2.170 / 2.277 s after.
+The kernel medians moved from 1.389 to 1.368 s. Median retired
+instructions fell from 105.29 to 104.86 billion and median peak RSS
+from 1217 to 1215 MB. The full-check median was 2.7% higher, within
+the spread of the installed runs.
+
+Repeated the external comparison at eight workers on the same M1 Max,
+with one warm-up per binary, seven alternating pairs on installed
+Lean and six rotating rounds on the Init export. The two installed
+commands reported 212,552 and 204,450 declarations. On Init the two
+NDJSON readers reported 59,979 and 58,547. Gruszka reads the packed
+Susz form of the same export. The table excludes packing time.
+
+| Input | Checker | Wall min / median s | Median peak MB | Median instructions, B |
+| --- | --- | ---: | ---: | ---: |
+| Installed Lean | LeanOx | 2.220 / 2.310 | 1208 | 104.72 |
+| Installed Lean | slean f4c93788d | 3.130 / 3.230 | 1932 | 96.79 |
+| Init NDJSON | LeanOx | 2.980 / 3.055 | 1363 | 88.14 |
+| Init NDJSON | slean f4c93788d | .700 / .745 | 724 | 21.56 |
+| Init Susz | Gruszka 3e395ad | .480 / .515 | 326 | 22.35 |
+
+Five fresh interleaved pairs against 4df2dbe on Init NDJSON with
+eight domains, including all changes through the numeral limits.
+The internal median fell 45.6% and peak RSS fell 25.0%. Reading
+and packing the export now take 63% of the median total time.
+
+| Build | Total min / median s | Median load s | Median kernel s | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4df2dbe | 5.498 / 5.539 | 3.351 | 2.237 | 113.54 | 1805 |
+| With kernel numeral limits | 2.961 / 3.014 | 1.905 | 1.111 | 88.13 | 1355 |
