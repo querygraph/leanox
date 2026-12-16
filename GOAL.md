@@ -451,15 +451,15 @@ and checked compiler, including an axiom-free proof about casting a sum.
 Uncached eight-domain checks accepted 145,445 and 148,029 declarations
 respectively.
 
-The 814-module Mathlib.Data.Real.Basic closure and all 404 external
-dependencies of Mathlib together cover 933 distinct modules. The
-combined audit includes 753 modules from the Real closure and 37
-additional dependencies. All 790 matched 59,403 declarations
-and 108,251 IR entries. Stock Lean imported 40 maximal roots on each
-side. Uncached checking on eight domains accepted 233,793 declarations.
-All five initial failures now pass. Continue both comparisons and
-the extension toward Mathlib.Basic.Complex.Basic. Audit the union of
-successful modules. The Mathlib driver now accepts an explicit prior
+The closures of Mathlib.Data.Real.Basic, Mathlib.Basic.Complex.Basic
+and all 404 external dependencies together cover 964 distinct modules.
+The latest audit includes 775 modules from the Real closure, 59
+additional package modules and two more dependencies of Complex.
+All 836 matched 62,290 declarations and 110,519 IR entries. Stock Lean
+imported 58 maximal roots on each side. Uncached checking on eight
+domains accepted 236,677 declarations. All five initial failures now
+pass. Continue the three comparisons and audit the union of successful
+modules. The Mathlib driver now accepts an explicit prior
 comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 
 Lake startup now reads public attributes directly. Linking LakeMain

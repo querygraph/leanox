@@ -1,4 +1,17 @@
 # LeanOx development handoff
+## 2026-12-16 · Combined Real, package and Complex dependency audit
+
+In _build/mathlib436/real-6539a94, combined.py supersedes union.py.
+It rejects duplicated successes, verifies dependency closure, compares
+imports, declarations and IR, imports both trees with stock Lean and
+runs the current checker. It records a stage manifest in joint/ for
+an explicit --extend. The initial combined.log covers 836 of 964
+modules. Rerun after natlog, foreign.log and more.log settle. The
+current Complex run selects 16 of the 31 extra dependencies. Use
+Mathlib.Data.Real.Basic, Mathlib.Basic.Complex.Basic and every name in
+foreign as roots for the next extension to include the whole stage.
+The joint tree links to the individual trees, so keep those intact.
+
 ## 2026-12-16 · Staged Mathlib comparisons
 
 fc0f5a0 adds external stage reuse. All 14 stage tests and @runtest
