@@ -63,6 +63,21 @@ let join r s =
 
 let constrain r u = join r (ref (Known u))
 
+(* Turn an inferred domain back into binder syntax. Under an arrow,
+   indices below depth refer to the callback's own parameters. A
+   dependent arrow cannot be expressed with an anonymous binder. *)
+let binder_syntax ~bound ty =
+  let rec syntax depth t = match t.node with
+    | Bound j when j >= depth -> bound (j - depth)
+    | Sort u -> Some (Parser.Universe u)
+    | Const (s,us) -> Some (Parser.Ref ("_root_." ^ s,us))
+    | Pi (a,b) -> Option.bind (syntax depth a) (fun a ->
+        Option.map (fun b -> Parser.Forall (Explicit,"_",a,b)) (syntax (depth+1) b))
+    | App (f,x) -> Option.bind (syntax depth f) (fun f ->
+        Option.map (fun x -> Parser.Apply (f,x)) (syntax depth x))
+    | _ -> None in
+  syntax 0 ty
+
 let parameters a env line (cmd:Parser.command) vs =
   let inferred = ref [] and omitted = ref [] and functions = ref [] in
   let exists n = match Env.find env n with Some d -> d.line < line | _ -> false in
@@ -121,8 +136,8 @@ let parameters a env line (cmd:Parser.command) vs =
   (* A later argument can determine implicit parameters used by earlier
      fields. For cons k v l with l : AssocList α β, recover α and β from
      the type of l, then instantiate the domains α and β k in order.
-     Only reconstruct applications of variables. The normal elaborator
-     still checks the resulting binders and the complete application. *)
+     A callback domain may also mention these parameters under arrows.
+     The elaborator still checks the binders and the full application. *)
   let dependent = ref [] and equations = ref [] in
   let infer_domains (d:decl) args =
     let values = Array.of_list (List.rev args) in
@@ -145,14 +160,11 @@ let parameters a env line (cmd:Parser.command) vs =
           collect (i+1) rest ((i,dom)::acc)
       | _ -> acc in
     List.iter (fun (i,dom) ->
-      let rec syntax t = match t.node with
-        | Bound j when j<i -> values.(i-1-j)
-        | App (f,x) -> Option.bind (syntax f) (fun f ->
-            Option.map (fun x -> Parser.Apply (f,x)) (syntax x))
-        | _ -> None in
-      match values.(i),syntax dom with
-      | Some (Parser.Ref (x,[])),Some ty when List.mem x !omitted ->
-          dependent := (x,ty)::!dependent
+      match values.(i) with
+      | Some (Parser.Ref (x,[])) when List.mem x !omitted && not dom.poly ->
+          (* Do not introduce level parameters from the callee. *)
+          let bound j = if j<i then values.(i-1-j) else None in
+          Option.iter (fun ty -> dependent := (x,ty)::!dependent) (binder_syntax ~bound dom)
       | _ -> ()) (collect 0 d.ty []) in
   let rec scan ?receiver ctx expected = function
     | Parser.Equality (x,y) as eq when !omitted<>[] || (cmd.scope.auto && not !ascription) ->
@@ -325,13 +337,9 @@ let parameters a env line (cmd:Parser.command) vs =
           make a (Pi (v,type_at r))
       | Fixed dom -> dom in
     if List.mem id !omitted then begin
-      let rec syntax t = match t.node with
-        | Sort u -> Parser.Universe u
-        | Pi (a,b) when b.loose=0 -> Parser.Forall (Env.Explicit,"_",syntax a,syntax b)
-        | Const (s,us) -> Ref ("_root_." ^ s,us)
-        | App (f,x) -> Apply (syntax f,syntax x)
-        | _ -> failwith ("unsupported implicit binder type for " ^ id) in
-      explicit := (id,syntax dom)::!explicit; vs
+      match binder_syntax ~bound:(fun _ -> None) dom with
+      | Some ty -> explicit := (id,ty)::!explicit; vs
+      | None -> failwith ("unsupported implicit binder type for " ^ id)
     end else (id,Implicit,fresh a dom)::vs) vs (List.rev !inferred) in
   let replace id = function
     | (Parser.Hole | Parser.Ref ("_",[])) as t -> Option.value ~default:t (List.assoc_opt id !explicit)

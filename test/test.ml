@@ -315,6 +315,8 @@ let () =
   rejects "namespace N\ndef x := 4\nexport N (x)\nend N";
   rejects "def A.x := 4\ndef B.x := 5\nexport A (x)\nexport B (x)\ndef bad := x";
   rejects "def A.x := 4\ndef a := 7\ndef b := a\ndef c := b + x\nexport A (x)";
+  rejects "variable {α} (i : Fin α) (f : α → α)";
+  rejects "theorem bad (n : Nat) : n = 0 := by show n = n; rfl";
   rejects "variable {α : Type u}\ndef bad.{u} (β : Type u) := β";
   rejects "variable {α : Type u}\nset_option autoImplicit false\ndef bad (a : α) (β : Type u) := a";
   rejects "set_option autoImplicit false in\ndef bad (x : α) := x";

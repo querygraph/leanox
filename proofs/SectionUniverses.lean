@@ -157,4 +157,26 @@ def inferredCast {n m : Nat} (h : n = m) (i : Fin n) := h ▸ i
 
 theorem castIndex_id {n : Nat} (i : Fin n) : castIndex (m := n) rfl i = i := rfl
 
+-- A later binder in the same variable command determines the domains.
+section
+variable {α β} (f : α → β)
+
+def applyMap (a : α) := f a
+theorem applyMap_eq (a : α) : applyMap f a = f a := by
+  show f a = f a
+  rfl
+end
+
+section
+variable {n} (i : Fin n)
+
+def indexValue := i.val
+end
+
+-- The pair fixes the callback domain beneath both arrows.
+def score {α : Type u} (f : α → α → Nat) (p : Prod α α) : Nat :=
+  f p.1 p.2
+
+theorem score_eq {α f} {p : Prod α α} : score f p = f p.1 p.2 := rfl
+
 end SectionUniverses

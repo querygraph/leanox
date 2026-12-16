@@ -623,6 +623,15 @@ The parser groups bullet scripts by indentation. `refine` elaborates a skeleton 
 
 Unconstrained numerals default to `Nat`. With an expected type, elaboration searches for the corresponding `OfNat` instance. The compiler replaces a closed natural numeral with its raw value only after checking conversion with the selected instance. Prefix negation uses `Neg.neg` and bit-vector literals such as `1#_` use `BitVec.ofNat` with a width inferred from the expected type. Namespace lookup for a dot application can try an intermediate type alias before reducing to its underlying type.
 
+Implicit binders in a section's `variable` command can take their types
+from later binders in that command. The same domain reconstruction
+handles omitted callback types under arrows. For example, the type
+of a pair can fix both inputs of the function applied to its members.
+When reconstructing a domain, an index below the current arrow depth
+refers to a callback parameter. Such a dependency cannot be represented
+by an anonymous arrow and must not be captured by an outer binder.
+In a focused proof, `show` uses the same conversion check as `change`.
+
 [Auto_bound](lib/auto_bound.ml) shares universe constraints between omitted binder types when the corresponding type constructor arguments share a level. For example, the first argument of `ToStream` can constrain the universe of the iterator in the second. The input and output levels of a parameter such as `m : Type u → Type v` can be constrained separately. An ascription on a definition body can relate existing variables, as in `IterM m α`, where the input universe of `m` is the universe of `α`. It cannot introduce new implicit parameters. An explicit universe list can supply a prefix, as in `ULift.{v} α`. The elaborator also recognizes a maximum of successor levels as a successor. For class projections it follows dependencies through later parameters and the result when inferring which parameters are implicit.
 
 [Quantifier](lib/quantifier.ml) infers an omitted binder domain from uses in applications, type ascriptions and equalities. A trial application asks the regular elaborator for the expected argument type, including the output of a membership instance. The trial shares the declaration’s step budget. It cannot assign later locals to an earlier domain. The normal elaboration pass checks all uses against that domain. Restricted universals introduce an implication and restricted existentials introduce a conjunction.

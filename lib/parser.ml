@@ -745,7 +745,7 @@ and before_next st start =
 and alternatives st arity = parse_alts st arity term
 
 and tactic_start = function
-  | "injection" | "trivial" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rintro" | "obtain" | "rw" | "change" | "cases" | "induction" | "exact" | "intro" | "intros" | "assumption"
+  | "injection" | "trivial" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rintro" | "obtain" | "rw" | "change" | "show" | "cases" | "induction" | "exact" | "intro" | "intros" | "assumption"
   | "rfl" | "refine" | "apply" | "constructor" | "left" | "right"
   | "by_cases" | "split" | "unfold" | "rename_i"
   | "have" | "let" | "decide" | "exfalso" -> true
@@ -924,7 +924,8 @@ and tactic st =
   | "rfl" -> ignore (pop st); Refl
   | "exact" -> ignore (pop st); term st
   | "assumption" -> ignore (pop st); Assumption
-  | "change" ->
+  | "change" | "show" ->
+      (* Inside a focused goal both tactics require the same conversion. *)
       let start = current st in
       ignore (pop st);
       let goal = before_next st start in
@@ -1243,7 +1244,7 @@ and typed_vars ?(defaults=false) ?(omitted=false) ?(quantified=false) st =
     | None when omitted -> xs,Hole
     | None -> error st "expected binder type"
 
-and binders ?kinds ?(defaults=false) ?(quantified=false) st bare =
+and binders ?kinds ?(defaults=false) ?(omitted=defaults) ?(quantified=false) st bare =
   let remember kind = Option.iter (fun ks -> ks := kind :: !ks) kinds in
   let rec loop acc =
     if peek st = "[" && Option.is_some kinds then begin
@@ -1259,7 +1260,7 @@ and binders ?kinds ?(defaults=false) ?(quantified=false) st bare =
         | "{" -> "}",Env.Implicit
         | "⦃" -> "⦄",Env.Strict
         | _ -> ")",Env.Explicit in
-      let xs,ty = typed_vars ~quantified ~omitted:(defaults && close="}") ~defaults:(defaults && close=")") st in
+      let xs,ty = typed_vars ~quantified ~omitted:(omitted && close="}") ~defaults:(defaults && close=")") st in
       need st close;
       loop (List.fold_left (fun acc x ->
         remember kind;
@@ -1636,7 +1637,7 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
     | "variable" ->
         ignore (pop st);
         let kinds = ref [] in
-        let bs = binders ~kinds st false in
+        let bs = binders ~kinds ~omitted:true st false in
         if bs = [] then error st "expected variable binders";
         {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind="variable";name="variable";line;params=[];binders=List.rev !kinds;
          ty=Some (pis bs (Universe Level.Zero));value=None;inductives=[]}

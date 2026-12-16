@@ -225,7 +225,15 @@ of the memory: it is the bar the kernel now aims at. Charts: `bench/compare.png`
 puts Init at 4.35 s against Gruszka's 3.05 s on one worker. Profile cache
 misses by instruction before changing the evaluator layout again.
 
-**Native source coverage.** Inline Verso terms now see parameters of
+**Native source coverage.** The native parser handles implicit section
+variables with types inferred from later binders, and focused `show`
+goals. The installed source scan now parses 487 of 2,419 modules.
+Init.Data.Ord.Vector parses all 23 declarations. Its build reaches
+compare_eq_compare_toList, where implicit argument inference supplies a
+vector in place of an array. The SectionUniverses regression file
+passes Lean replay on one and eight domains.
+
+Inline Verso terms now see parameters of
 the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
 source builds and Lean replays its 12 declarations, including
 `Iter.ensureTermination` with dot notation in its documentation.
