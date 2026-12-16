@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Lean shell frontend options
+
+`LeanOx.shell` passes frontend options to Lean 4.36's own processor.
+`LeanOx.run` uses that same path, including the switch that forces
+IR emission. The generated FFI configuration now holds the compiler
+target. The old banner reported Darwin 25.2.0 on this host, while
+the compiler was built for Darwin 24.6.0. Both one and eight domains
+matched the stock banner. The expanded test/ir_main.py passed,
+including importing the output with stock Lean and rejecting an
+unsupported process limit. A separate eight-domain stdin probe
+evaluated 21 * 2 and printed 42 on both runners. Release @runtest passed.
+
+Pulled five slean commits through 3f8e6b57c and rebuilt slean-kcheck.
+Gruszka remained at bdaa3bd. The frozen second stage continues in
+`_build/bootstrap-lean-stage2` with over 1,000 matches.
+Two scratch profiles in FASTER.md point to slot packing across ordinary
+calls. The 79.8 million word gap is an estimate. The evaluator's layout
+is unchanged.
+
 ## 2026-12-16 · Recursive frame tests and allocation profile
 
 Kept fresh IR call frames. Both reuse variants sped up rotations but

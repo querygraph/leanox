@@ -177,6 +177,20 @@ entry signature. `LeanOx.run` uses Lean's own shell to elaborate the file
 and run its `main`. Add project imports to `LEAN_PATH` as needed.
 Programs using unresolved runtime externs still fail.
 
+Use `LeanOx.shell` for frontend options before the file. For example,
+with the same runner, imports and environment, replace the last line with
+
+```sh
+  --init Lean --entry LeanOx.shell -Dpp.universes=true --run Example.lean --flag
+```
+
+Without `--run`, the shell checks the file. Use `-o Example.olean` to
+write an importable module or `--deps-json` to inspect its header.
+Options end at `--`, the first file or `--run`. The supported flags
+and parameters are listed in [Run.lean](tools/Run.lean). Lean's help
+describes the full upstream CLI. This entry rejects unsupported flags,
+including process limits. Set interpreter parallelism before `--entry`.
+
 For a plugin built from Lean, supply the compiled modules with `-I`
 and pair each initializer with its module. For example, a host function
 `runHost` that calls `Lean.loadPlugin` on `libExample.so` can run with

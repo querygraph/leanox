@@ -14,6 +14,7 @@ private def literal (s : String) : String := Id.run do
   return out ++ "\""
 
 public def main : IO Unit := do
+  IO.println ("let target = Some " ++ literal System.Platform.target)
   let values := [getLeancExtraFlags (), getLeancInternalFlags (),
     getBuiltinInternalLinkerFlags (), getBuiltinLinkerFlags true, getBuiltinLinkerFlags false]
   IO.println ("let values = Some (" ++ String.intercalate ",\n" (values.map literal) ++ ")")

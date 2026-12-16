@@ -3442,3 +3442,38 @@ The last bootstrap worker finished near warmup. Removing the first
 eight-domain map pair raised the paired execution ratio to 1.040.
 Neither variant demonstrated a reliable frontend win while preserving
 map performance. Keep fresh frames and the regression tests.
+
+## 2026-12-16 · Ordinary direct calls by entry instruction
+
+A one-domain counter build based on 0f7ccd9 classified already resolved
+non-tail calls by the callee's first instruction. Two runs including
+initialization matched all 94 declarations of Std.Data.HashMap.Basic.
+Counts from the first run include array headers for nonempty frames.
+
+| First instruction | Calls | Allocated frame words |
+|---|---:|---:|
+| Return | 222,098 | 456,701 |
+| Tail call | 553,141 | 2,292,854 |
+| Let immediately returning the new variable | 118,344 | 446,113 |
+| Case | 4,797,511 | 57,372,566 |
+| Other | 10,920,299 | 116,581,960 |
+
+The first three rows together account for 1.80% of these words.
+Even eliminating their frames entirely would save about 0.33% of
+the frontend's total allocation. The second run differed by fewer
+than 2,000 frame words overall. No entry shortcut was added. The
+largest individual allocator was Lean.Name.quickCmpImpl at 9.11
+million words.
+
+A second scratch build walked each called body backwards. At a case
+it took the union of live inputs, at a jump the arguments plus the
+join's free variables. It counted every function and join parameter,
+every destination even when unused, and kept values live through
+explicit clears. For each ordinary direct call, the difference between
+frame size and peak live slots estimates what perfect packing could
+save. Two more runs matched all 94 declarations. The gaps were
+79,769,657 and 79,762,473 words, about 45% of ordinary direct frames
+or 8.2% of total allocation. This ignores constraints on consecutive
+join parameters and the cost of analysis. A smaller frame may also
+drop a reference sooner. Preserve observable finalizer and promise
+behavior before measuring a candidate.

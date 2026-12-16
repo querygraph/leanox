@@ -42,3 +42,33 @@ with TemporaryDirectory() as tmp:
         assert actual.stdout == oracle.stdout, (actual, oracle)
         assert actual.stderr == oracle.stderr, (actual, oracle)
     print('Lean --run agrees on both arities, all result types, IO errors and missing main')
+
+    shell = [*command[:-1], 'LeanOx.shell']
+    (root / args[0]).write_text(
+        'def main (xs : List String) : IO UInt32 := do IO.println xs; return 23\n')
+    for options, status in [
+        (['--short-version'], 0),
+        (['--version'], 0),
+        (['--trust=bad'], 1),
+        (['-q', '-Dpp.universes=true', '--root=.', '--run', *args, '-V'], 23),
+        (['-D', 'pp.universes=true', '--', args[0]], 0),
+        (['--deps-json', args[0]], 0),
+        (['--o=Example.olean', '-i', 'Example.ilean', args[0]], 0),
+    ]:
+        oracle = invoke('lean', *options)
+        assert oracle.returncode == status, oracle
+        outputs = [root / f'Example.{ext}' for ext in ('olean', 'ilean')]
+        expected = [path.is_file() for path in outputs]
+        for path in outputs:
+            path.unlink(missing_ok=True)
+        actual = invoke(*shell, *options)
+        assert actual.returncode == status, actual
+        assert actual.stdout == oracle.stdout, (actual, oracle)
+        assert actual.stderr == oracle.stderr, (actual, oracle)
+        assert [path.is_file() for path in outputs] == expected, actual
+    print('Shell options agree on early exits, validation, arguments, dependencies and outputs')
+    (root / 'Client.lean').write_text('import Example\n#check main\n')
+    client = invoke('lean', 'Client.lean')
+    assert not client.returncode and 'main' in client.stdout, client
+    unsupported = invoke(*shell, '--timeout=1', args[0])
+    assert unsupported.returncode == 1 and 'Unknown command line option' in unsupported.stderr, unsupported

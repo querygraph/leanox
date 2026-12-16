@@ -18,7 +18,7 @@ external stat : string -> bool -> int * int * int * int * int * int * int = "lea
 external mono_nanos : unit -> int = "leanox_mono_nanos"
 external realtime : unit -> int * int = "leanox_realtime"
 external flock : Unix.file_descr -> int -> bool -> bool = "leanox_flock"
-external target : unit -> string = "leanox_target"
+external host_target : unit -> string = "leanox_target"
 external spawn : string -> string array -> string array -> string option -> Unix.file_descr array
   -> bool -> int = "leanox_spawn_bytecode" "leanox_spawn"
 external waitpid : int -> bool -> int = "leanox_waitpid"
@@ -211,10 +211,19 @@ let random_bytes n =
       | count -> fill (pos + count) in
     fill 0)
 
-(* Whether the target triple names this system. *)
+(* Lean reports the compiler's target, even on a newer host OS. *)
+let target () = match Ffi_flags.target with
+  | Some triple -> triple
+  | None -> host_target ()
+
+(* A Lean build may omit its target. OS queries still work in that case. *)
 let on system =
-  List.mem system (String.split_on_char '-' (target ()))
-  || String.starts_with ~prefix:system (List.nth (String.split_on_char '-' (target ())) 2)
+  let triple = match target () with "" -> host_target () | t -> t in
+  let parts = String.split_on_char '-' triple in
+  List.mem system parts ||
+  match parts with
+  | _ :: _ :: os :: _ -> String.starts_with ~prefix:system os
+  | _ -> false
 
 (* A child process. Lean closes the parent's end of a child's piped
    standard input when its last reference goes, which tells the child its

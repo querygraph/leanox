@@ -253,7 +253,9 @@ data and general parameterized inductives remain open at this boundary.
   Of the remaining 99 externs, 82 are in `Lean.LLVM`.
 - The [shell entry](tools/Run.lean) executes trusted Lean source through
   `Lean.shellMain`. The runtime loads `main` from the resulting environment.
-  The full shell option parser and its process limits remain open.
+  `LeanOx.shell` uses Lean's option processor for frontend flags,
+  output files, dependency queries, configuration and `--run`.
+  Process limits, server options and full CLI parity remain open.
 - Twenty-three synchronous Unix operations in `Std.Internal.UV.System` cover
   process identity and priority, time, resource usage, working directories,
   executable paths, environment, host and account lookups, CPU inventory
@@ -407,7 +409,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 825 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 1,019 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
@@ -431,7 +433,10 @@ matched. All 21 stock clients and 50 distinct uncached root checks
 passed. Its manifest matches the full installed inventory. This is an
 extension of the isolated first stage. The second stage is separate.
 
-Rebuilt slean at b5a345d3d and Gruszka at bdaa3bd. The latest review
+Rebuilt slean-kcheck at 3f8e6b57c. Gruszka stayed at bdaa3bd.
+The five new slean commits cover Lake and syntax bootstrapping.
+The setup-file change in a8ad876e6 preserves a header read from stdin
+across delegation. Our shell passes stdin straight to Lean. The prior review
 covered slean's recursion and heartbeat errors and Gruszka's cache
 sizing (see FASTER.md). Following slean-build's dag.rs,
 new bootstrap jobs prioritize the longest remaining chain of imports.
@@ -468,10 +473,12 @@ binding to another on Std.Data.HashMap.Basic. A separate binding
 loop increased paired time by 2.5% on eight domains. Keep the shared
 dispatcher. Direct recursive tail calls allocated 58.4 million words
 on this module. Reusing frames slowed eight-domain map updates, so
-keep fresh frames. Measure ordinary direct calls next (177.4 million
-words). Investigate
-the intermittent frontend stall seen in the first combined build if it
-recurs.
+keep fresh frames. Simple returns, forwarding and immediately returned
+bindings account for only 1.8% of ordinary direct frame allocation.
+Peak live slots suggest up to 79.8 million words of packing potential.
+Measure a layout that preserves drop points and join argument moves.
+Investigate the intermittent
+frontend stall seen in the first combined build if it recurs.
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
    (nested too), casesOn, evalConst, quotients and read-only kernel queries.

@@ -1136,10 +1136,14 @@ declaration whose module the program does not have, the same way, and
 gives the declaration the value (`context.set_initialized`), as module
 initialization does for the program's own modules.
 
-The [source runner](tools/Run.lean) calls Lean's shell with the run
-option set. Its `runMain` extern uses the same environment lookup as
-`evalConst`. If the requested declaration is missing, an unrelated
-linked definition such as Lake's `main` cannot supply it. Lean checks
+The [source runner](tools/Run.lean) tokenizes frontend arguments and
+passes each option to Lean's `ShellOptions.process` for validation,
+early exit and changes to compiler options. `LeanOx.run` prepends
+`--run` to the same `LeanOx.shell` entry so postponed compilation is
+disabled and program arguments remain untouched. Only options backed
+by the interpreter are exposed. The `runMain` extern uses the same
+environment lookup as `evalConst`. If the requested declaration is
+missing, an unrelated linked definition such as Lake's `main` cannot supply it. Lean checks
 the source signature before emitting IR. The interpreter passes the
 argument list when present, followed by the world token. Successful
 `Unit` and `PUnit` results already represent exit status zero. An IO
@@ -1601,7 +1605,9 @@ with private declarations visible and captures the exact bytes for C,
 internal C, internal linker, static and shared linker flags. The generated
 module holds immutable strings shared across domains. The public Lean
 functions split and relocate those flags. A missing or different Lean
-version leaves the four externs unresolved.
+version leaves the four externs unresolved. The same build probe records
+`System.Platform.target` for the version header and platform queries.
+Without a matching toolchain the runner uses the host triple.
 
 [Ir_cadical](lib/cadical/ir_cadical.ml) translates Lean's signed words
 and solver operations. Each [solver](lib/cadical/solver.ml) owns a
