@@ -1484,6 +1484,23 @@ module names. [The client](test/data/front/LakeProjects.use.lean)
 loads a TOML library target, rejects a duplicate key and exercises
 the CLI version command.
 
+[The CLI comparison](test/lake_cli.py) runs the upstream LakeMain
+entry on the evaluator after comparing its library, with a fresh
+workspace at the same absolute path as the stock run. This preserves
+the paths in setup-file JSON and prevents reuse of prior build results.
+The evaluator loads Lake from the selected tree. Both Lake processes
+launch the pinned native Lean compiler for package jobs. The two
+providers agree on a public interface but differ in its implementation,
+so an ordinary import succeeds and an all import fails. Identical and
+conflicting legacy modules exercise both outcomes too.
+
+A second project uses a Lean configuration. Swap which process
+writes the configuration and which reads it. Check the package
+in setup-file JSON and the inode and modification time of the
+compiled lakefile before and after a source change. This exercises
+configuration elaboration in the interpreter and cache compatibility
+in both directions.
+
 `bootstrap-toolchain` compares the planned graph with the installed
 `.olean` inventory before starting compilation. The header parser
 keeps the ordered imports and Lean's `isModule` flag together.

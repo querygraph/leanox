@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Run LakeMain on the evaluator
+
+Run the release Dune alias @test/lake-cli for installed IR, or
+python3 -B test/lake_cli.py _build/default/tools/ir_run.exe
+_build/bootstrap-toolchain-isolated-3d7121d/ours for the isolated tree.
+Compared source builds containing LakeMain now run this after clients.
+Inspired by slean 98fae50df, the two-provider workspace matched
+stock Lake on nine commands and 22 files including an archive.
+A separate Lean project passed both directions of compiled configuration
+reuse and invalidation. The Lake driver runs on LeanOx, while child
+jobs still use the pinned Lean executable. Measure startup separately
+from lakefile elaboration and child processes.
+
 ## 2026-12-16 · Compare compiler IR and rebuild the shell twice
 
 The frozen d6c6830 stage in _build/bootstrap-lean-stage2 finished.

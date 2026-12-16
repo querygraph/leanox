@@ -20,6 +20,7 @@ import sys
 import time
 
 import bootstrap_stage
+import lake_cli
 from bootstrap_queue import BuildQueue
 from frontend_oracle import CompileFailure, Frontend, Outputs, check_inventory, source_path
 
@@ -146,3 +147,6 @@ if args.compare and examples:
 
 for client in args.client:
     print(outputs.client(client), end='')
+
+if args.compare and not args.installed and 'LakeMain' in graph:
+    lake_cli.check(args.runner, outputs.ours)

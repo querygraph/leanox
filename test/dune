@@ -392,6 +392,15 @@
  (deps ir_reach.py ../lean-toolchain)
  (action (run python3 ir_reach.py %{exe:../tools/ir_reach.exe} %{exe:../tools/ir_run.exe})))
 
+(alias
+ (name oracle)
+ (deps (alias lake-cli)))
+
+(rule
+ (alias lake-cli)
+ (deps lake_cli.py frontend_oracle.py ../lean-toolchain)
+ (action (run python3 -B lake_cli.py %{exe:../tools/ir_run.exe})))
+
 (rule
  (alias oracle)
  (deps ir_main.py ../tools/Run.lean ../lean-toolchain)

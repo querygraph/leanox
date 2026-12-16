@@ -130,6 +130,14 @@ version command. Full source builds restrict the LeanOx frontend's
 imports to its output tree. The executable IR used to run the
 compiler has a separate search path.
 
+Both full Lake builds and `make oracle` compare LakeMain on LeanOx
+with stock Lake. Run just this test on installed IR with
+`opam exec --switch=5.4.0+ox -- dune build --profile release @test/lake-cli`.
+It checks dependency resolution, ambiguous imports, setup-file output
+and a module archive. Each Lake also loads a compiled `lakefile.lean`
+from the other and recompiles it after an edit. Package compilation
+uses the installed Lean executable on both sides.
+
 `make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
 `Lake.All`, `Lake.CLI`, `Lake.Load`, `LeanIR`, `Leanc`, `LeanChecker`
 and `LeanExport`. It requires the source graph to match all 2,591 installed

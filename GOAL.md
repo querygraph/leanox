@@ -464,10 +464,14 @@ no separate IR file.
 
 Rebuilt slean-kcheck at 98fae50df. Gruszka stayed at bdaa3bd.
 The slean Lake tests in cb17e01cf and 98fae50df compare against
-the stock 4.36 CLI. Next, run LakeMain from the compared tree on
-LeanOx and compare diagnostics and artifacts with stock Lake.
-Include the multiple-provider cases from 41d7b242c where the
-import kind determines which artifact hashes must agree.
+the stock 4.36 CLI. LakeMain on LeanOx matched all nine commands
+and 22 artifacts on the installed and isolated rebuilt trees. The
+multiple-provider cases from 41d7b242c exercise the difference
+between public imports and import all. Both sides invoke stock
+Lean for package compilation. Stock Lake and LakeMain running
+on LeanOx each reused a lakefile.olean produced by the other,
+then invalidated it after a package rename. Next measure Lake
+startup and configuration elaboration separately from child jobs.
 
 Rebuilt slean-kcheck at 8d06f4ea0. Gruszka stayed at bdaa3bd.
 The 891f5ee26 change generates Rust initializers for 52 Init modules
