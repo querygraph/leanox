@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 14:31 PST
+## Resume here · 2026-12-16 14:42 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -11,11 +11,17 @@ The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
+Uncommitted Field_tactic and dependency fix (prio20). No live jobs.
+$B/prio20-{Int,UInt,BitVec}-package fail at public checking of
+instLawfulOrderLT, SInt exhausts fuel. prio19 replayed the prototype
+$B/auto19/src/WithDefaults.lean importing $B/auto19/imports/Defaults.lean.
+Inspect proof abstraction for hidden instance arguments and preserve
+the public interface check. Keep syntax decoding fail-closed.
+Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-3aafdac passed the main 175 ($B/prio13-full), with 30 complete public
+7543ffb passed the main 175 ($B/prio18-full), with 30 complete public
 manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
 and STOCK_BATCH=12 and 20 respectively. Of 2,019 remaining files,
@@ -23,10 +29,7 @@ and STOCK_BATCH=12 and 20 respectively. Of 2,019 remaining files,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next investigate inherited record fields and defaults. Init/Data/Int/Package
-fails at toLinearPreorderOfLEArgs ($B/prio13-Package, lib/native.ml
-near missing, lib/structure_fields.ml). Probe BitVec, SInt and UInt
-packages for the same issue. The quantified dictionary fix advances
+The quantified dictionary fix advances
 Init/System/FilePath to line 213 (some 0 on String.Pos.Raw) and
 Std/Http/Data/Headers/Basic to a missing $dot1 type at line 53.
 See $B/prio13-FilePath and $B/prio13-Basic. Disk had 30 GiB free.
@@ -76,6 +79,16 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Imported inherited record literals
+
+7543ffb passed @runtest, test/olean.sh and 175 stock modules on Capitola
+($B/prio18-tests, $B/prio18-olean, $B/prio18-full). Nine signatures,
+the point body and a conflict rejection in test/inheritance.sh.
+Select the ordinary constructor for directly supplied fields or parent
+instance synthesis, including LawfulEqCmp. Native extends syntax and
+automatic field tactics remain separate work. No change to stock counts.
+
 
 ## 2026-12-16 · Delayed quantified instance goals
 
