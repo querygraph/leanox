@@ -1,0 +1,43 @@
+(rule
+ (targets access.ml access.mli)
+ (deps Access.lean)
+ (action
+  (run %{bin:leanox} compile --no-axioms
+   --verified-module Access.readerDenied --verified-module Access.editorPolicy
+   --verified-module Access.readerReviewDenied
+   --verified-module Access.lockedDenied --verified-module Access.grantedTicket
+   --verified-module Access.readerNoTicket --verified-module Access.lockedNoTicket
+   --verified-module Access.editorTicket
+   --verified-module Access.singlePolicy --verified-module Access.bothPolicy
+   --verified-module Access.requiredEditor
+   -o access.ml Access.lean Access.canEdit Access.review Access.approvedTicket
+   Access.permits Access.requireEditor)))
+
+(library
+ (name policies)
+ (modules access quota)
+ (libraries zarith))
+
+(test
+ (name client)
+ (modules client)
+ (libraries policies zarith))
+
+(rule
+ (targets quota.ml quota.mli)
+ (deps Quota.lean)
+ (action
+  (run %{bin:leanox} compile --no-axioms --int-bound bounded
+   --verified-module withinLimit --verified-module overLimit
+   -o quota.ml Quota.lean grant)))
+
+(rule
+ (alias oracle)
+ (deps Access.lean Quota.lean ../../lean-toolchain parity.jsonl check_vectors.py)
+ (action (run python3 -B check_vectors.py)))
+
+(test
+ (name parity)
+ (modules parity)
+ (libraries policies yojson zarith)
+ (action (with-stdin-from %{dep:parity.jsonl} (run %{test}))))

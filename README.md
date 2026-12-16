@@ -6,6 +6,12 @@ LeanOx is an experimental implementation of Lean 4.36.0 in OxCaml, derived from 
 
 **[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Alpha test results](release/0.1.0-alpha.1.md) · [Benchmarks](BENCHMARKS.md)
 
+## Verified modules
+
+Run `make verified-modules` to generate typed OCaml libraries and check
+the shared Lean examples. See [the implementation guide](VERIFIED-MODULES.md)
+for the slean and Rust port, proof requirements and parity tests.
+
 ## Goals
 
 - **Implement the whole of Lean in OxCaml.** Extend native parsing, elaboration, tactics, kernel checking, compilation and runtime support until LeanOx can rebuild Lean and Mathlib from source.

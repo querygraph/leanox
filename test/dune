@@ -77,7 +77,7 @@
 
 (rule
  (alias runtest)
- (deps ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../proofs/Inlining.lean ../proofs/Visibility.lean ../proofs/ArgumentOrder.lean (source_tree ../examples/Modules) ../examples/Conditions.lean ../proofs/Ownership.lean ../proofs/Instances.lean ../lib/primitives.ndjson ../examples/Equations.lean ../examples/Inductive.lean ../examples/Classes.lean data/functions.ndjson)
+ (deps data/Bindings.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../proofs/Inlining.lean ../proofs/Visibility.lean ../proofs/ArgumentOrder.lean (source_tree ../examples/Modules) ../examples/Conditions.lean ../proofs/Ownership.lean ../proofs/Instances.lean ../lib/primitives.ndjson ../examples/Equations.lean ../examples/Inductive.lean ../examples/Classes.lean data/functions.ndjson)
  (action (run %{exe:compiled_test.exe} %{bin:leanox} native)))
 
 (rule
@@ -289,3 +289,72 @@
 (rule
  (alias oracle)
  (action (bash "./%{exe:ir_nat_test.exe} \"$(lean --print-prefix)\"")))
+
+(rule
+ (target policy.ml)
+ (deps data/Bindings.lean)
+ (action
+  (run %{bin:leanox} compile --native --no-axioms --emit-module -o %{target}
+   data/Bindings.lean Policy.fee Policy.check Policy.members Policy.letters Policy.answer Policy.optional
+   Policy.applyTwice)))
+
+(test
+ (name bindings_test)
+ (modules bindings_test policy)
+ (libraries zarith))
+
+(alias
+ (name runtest)
+ (deps (alias verified-modules)))
+
+(rule
+ (alias verified-modules)
+ (deps verified_module.sh)
+ (action (run sh verified_module.sh %{bin:leanox})))
+
+(rule
+ (targets steps.ml steps.mli)
+ (deps ../examples/Inductive.lean)
+ (action
+  (run %{bin:leanox} compile --no-axioms --verified-module twoSteps --verified-module boxed
+   -o steps.ml ../examples/Inductive.lean evenStep oddStep evenLength unbox)))
+
+(executable
+ (name steps_test)
+ (modules steps_test steps)
+ (libraries zarith))
+
+(rule
+ (alias verified-modules)
+ (action (run %{exe:steps_test.exe})))
+
+(rule
+ (targets generic.ml generic.mli)
+ (deps data/Generic.lean)
+ (action
+  (run %{bin:leanox} compile --no-axioms
+   --verified-module Generic.combine_eq --verified-module Generic.annotate_eq
+   --verified-module Generic.swap_eq --verified-module Generic.wrap_eq
+   --verified-module Generic.exchange_eq --verified-module Generic.duplicate_eq
+   --verified-module Generic.absent_eq --verified-module Generic.mark_eq
+   --verified-module Generic.compose_eq --verified-module Generic.foldPair_eq
+   -o generic.ml data/Generic.lean Generic.combine Generic.annotate Generic.swap Generic.wrap
+   Generic.exchange Generic.duplicate Generic.absent Generic.mark Generic.compose Generic.foldPair)))
+
+(executable
+ (name generic_test)
+ (modules generic_test generic)
+ (libraries leanox_core zarith))
+
+(rule
+ (alias verified-modules)
+ (action (run %{exe:generic_test.exe})))
+
+(rule
+ (alias verified-modules)
+ (enabled_if (= %{env:LEANOX_DEMO=0} 1))
+ (deps data/Generic.lean ../examples/Inductive.lean ../lean-toolchain)
+ (action
+  (progn
+   (run lean data/Generic.lean)
+   (run lean ../examples/Inductive.lean))))

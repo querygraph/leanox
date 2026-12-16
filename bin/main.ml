@@ -17,7 +17,13 @@ let main () =
   let includes = ref [] and prelude_roots = ref [] in
   let ir = ref [] in
   let no_axioms = ref false in
-  let output = ref None and source = ref false in
+  let bounds = ref [] in
+  let proofs = ref [] and allowed = ref [] in
+  let output = ref None and format = ref `Executable in
+  let emit kind () =
+    if !format <> `Executable && !format <> kind then
+      failwith "choose either --emit-ml or --emit-module";
+    format := kind in
   let oracle = ref false and native = ref false and prelude = ref None and root = ref None in
   let args = [
     "--version",Arg.Unit (fun () -> Printf.printf "leanox %s (Lean 4.36.0)\n" Config.version; exit 0)," print version and targeted Lean release";
@@ -26,7 +32,14 @@ let main () =
     "--oracle",Arg.Set oracle,"also run the standard Lean checker";
     "--native",Arg.Set native,"use the native source parser for eval or compile";
     "-o",Arg.String (fun s -> output := Some s),"PATH executable path or module output directory";
-    "--emit-ml",Arg.Set source,"write OxCaml source instead of an executable";
+    "--emit-ml",Arg.Unit (emit `Source),"write OxCaml source instead of an executable";
+    "--allow-axiom",Arg.String (fun name -> allowed := name :: !allowed),
+      "NAME explicitly trust a named axiom for --verified-module (repeatable)";
+    "--int-bound",Arg.String (fun name -> emit `Module (); bounds := name :: !bounds),
+      "THEOREM prove a Nat result fits a machine input and expose int (repeatable)";
+    "--verified-module",Arg.String (fun name -> emit `Module (); proofs := name :: !proofs),
+      "THEOREM require a checked theorem and emit a native .ml/.mli pair (repeatable)";
+    "--emit-module",Arg.Unit (emit `Module),"write a typed OxCaml module for use in another program";
     "-I",Arg.String (fun path -> includes := path :: !includes),"DIR search path for imported .olean modules (repeatable)";
     "-R",Arg.String (fun path -> root := Some path),"DIR native module root (default entry file directory)";
     "--prelude-root",Arg.String (fun s -> prelude_roots := s :: !prelude_roots),"DECL include this .olean prelude dependency closure (repeatable)";
@@ -35,6 +48,13 @@ let main () =
     "--fuel",Arg.Set_int fuel,"N kernel steps per declaration";
   ] in
   Arg.parse args (fun s -> files := s :: !files) usage;
+  let contract =
+    if !proofs=[] && !bounds=[] then None
+    else Some Module_contract.{proofs= !proofs; bounds= !bounds; allowed= !allowed} in
+  let verified = Option.is_some contract in
+  if !allowed <> [] && (not verified || !no_axioms) then
+    failwith "--allow-axiom requires --verified-module and conflicts with --no-axioms";
+  if verified then native := true;
   if !jobs < 1 || !fuel < 1 then failwith "jobs and fuel must be positive";
   let includes = List.rev !includes and prelude_roots = List.rev !prelude_roots in
   let jobs = min !jobs Parallel.capacity and fuel = !fuel in
@@ -123,7 +143,7 @@ let main () =
   | ["build";file] ->
       let output = match !output with
         | Some path when path <> "" -> path | _ -> failwith "build requires -o DIR" in
-      if !prelude <> None || prelude_roots <> [] || !source then
+      if !prelude <> None || prelude_roots <> [] || !format <> `Executable then
         failwith "build uses source imports and the standard prelude";
       let project = Project.load ~jobs ?root:!root ~includes file in
       let inputs = ref [] in
@@ -146,18 +166,30 @@ let main () =
   | "compile"::file::(_::_ as names) ->
       let output = match !output with
         | Some path -> path | None -> failwith "compile requires -o OUTPUT" in
+      if verified then begin
+        if not (Filename.check_suffix output ".ml" && Filename.check_suffix file ".lean") then
+          failwith "--verified-module requires a .lean source and -o NAME.ml";
+        List.iter (fun path ->
+          if Sys.file_exists path && (Sys.is_directory path ||
+              Option.fold ~none:false ~some:(fun p -> Unix.realpath path = Unix.realpath p) !prelude)
+          then failwith ("invalid module output " ^ path)) [output;output ^ "i"]
+      end;
       if Sys.file_exists output &&
          (Unix.realpath output = Unix.realpath file ||
           Option.fold ~none:false ~some:(fun p -> Unix.realpath output = Unix.realpath p) !prelude)
       then failwith "refusing to overwrite an input file";
       load file names (fun env ->
         let start = Unix.gettimeofday () in
-        let unit_ = Codegen.prepare ~jobs ~fuel env names in
+        let prepare target = Codegen.prepare ?contract target ~jobs ~fuel env names in
+        let unit_ = match !format with
+          | `Module -> prepare Library
+          | `Source | `Executable -> prepare Program in
         let lowered = Unix.gettimeofday () in
-        Compiler.write ~jobs ~source:!source ~output unit_;
+        Compiler.write ~jobs ~source:(!format <> `Executable) ~output unit_;
         Printf.eprintf "code generation %.4fs  build %.4fs  wrote %s\n%!"
           (lowered -. start) (Unix.gettimeofday () -. lowered) output)
-  | _ when !output <> None || !source -> failwith "-o requires build or compile and --emit-ml requires compile"
+  | _ when !output <> None || !format <> `Executable ->
+      failwith "-o requires build or compile and --emit-ml or --emit-module requires compile"
   | "check"::file::roots when binary file -> compiled_module file roots ignore
   | "export"::file::roots when binary file -> compiled_module ~export:true file roots ignore
   | ["check";file] -> exported file ignore file

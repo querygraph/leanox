@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Share the verified module contract with slean
+
+Start with [VERIFIED-MODULES.md](VERIFIED-MODULES.md). The quota example
+requires the two exact outcomes as well as the machine bound.
+`make verified-modules` checks the same 20 examples by definitional
+equality in Lean and through the OCaml public interface. slean-kcheck
+87a233a53 accepted the LeanOx exports of both sources on one and eight
+workers. Rust library generation and contract checking remain to port.
+
 ## 2026-12-13 · Executable IR for scalar Nat functions
 
 0b41de5 passed release runtest and test/ir_nat_test.exe with the installed Lean prefix. Both countDigits and countDigits.loop ran directly from Basic.ir at 27 boundary inputs each. Fuel exhaustion checked. See ARCHITECTURE.md for the command. This is a standalone prototype for trusted scalar functions only. Next bind companions to their defining modules and validate erased Nat call conventions before integrating with #eval. Never enable IR during proof checking. derived_from_ir.lean still blocked at line 17. No jobs active. Alpha unchanged.

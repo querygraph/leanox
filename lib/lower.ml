@@ -124,10 +124,7 @@ let rec dependencies acc = function
   | Call (f,args) -> List.fold_left dependencies (dependencies acc f) args
   | _ -> acc
 
-let lookup_decl env name =
-  match Names.find_opt name env.names with
-  | Some d -> d
-  | None -> fail "unknown compiled declaration %s" name
+include Entry_schema
 
 let lower ~fuel env name =
   let d = lookup_decl env name in
@@ -412,35 +409,3 @@ let program ~jobs ~fuel env roots =
   let required = Primitive.required_from externs env in
   Names.iter (fun name _ -> Primitive.check required (lookup_decl env name)) required;
   List.sort order functions |> Iarray.of_list
-
-type input = Natural | Boolean | StringArg | CharArg | NameArg | ListArg of input | ArrayArg of input | Pair of input * input
-           | Enum of string list
-
-let entry ~fuel env name =
-  let d = lookup_decl env name in
-  if d.params <> [] then fail "entry %s needs a monomorphic wrapper" name;
-  let c = checker ~fuel env {d with line=max_int} in
-  let rec input ty =
-    let h,args = spine (whnf c ty) in
-    match h.node,args with
-    | Const ("Nat",[]),[] -> Natural
-    | Const ("Bool",[]),[] -> Boolean
-    | Const ("String",[]),[] -> StringArg
-    | Const ("Char",[]),[] -> CharArg
-    | Const ("Lean.Name",[]),[] -> NameArg
-    | Const ("List",_),[x] -> ListArg (input x)
-    | Const ("Array",_),[x] -> ArrayArg (input x)
-    | Const ("Prod",_),[x;y] -> Pair (input x,input y)
-    | Const (id,_),_ when not (is_prop c ty) ->
-        let nullary ctor = match (lookup c ctor).kind with
-          | Constructor {fields=0;_} -> true | _ -> false in
-        (match (lookup c id).kind with
-         | Inductive {indices=0;ctors;_} when ctors<>[] && List.for_all nullary ctors ->
-             Enum ctors
-         | _ -> fail "unsupported argument of %s: %s" name (show ty))
-    | _ -> fail "unsupported argument of %s: %s" name (show ty)
-  in
-  let xs,ty = Recursor.binders c ~reduce:true d.ty in
-  if is_prop c ty || (match ty.node with Sort _ -> true | _ -> false)
-  then fail "%s returns a proof or type" name;
-  name,List.map (fun x -> input (local_type x)) xs

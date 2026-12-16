@@ -290,6 +290,9 @@ The shared lowering pass projects known methods from closed dictionaries and com
 
 ## Executable code
 
+[Verified modules](VERIFIED-MODULES.md) specifies the contract audit,
+boundary schemas, shared Lean inputs and cross-language conformance tests.
+
 Generated programs accept `Lean.Name` as an array of strings and natural numbers and `Char` as a string containing a single Unicode scalar. [NameParts.lean](proofs/NameParts.lean) models the conversion between components and names after parsing. It leaves JSON validation and the runtime representation outside the proof.
 
 The CLI checks the whole input before compiling the requested roots. Each worker lowers a reachable declaration into a pure expression language using fresh local ids. Proof and type arguments retain their positions as erased values. Only dependencies that remain in the lowered program need executable implementations. Successive batches discover outgoing dependencies, including mutual recursor references. The linker orders definitions by original declaration group. Native closure calls use OxCaml functions. A saturated global call statically names its destination. Partial applications become closures. Natural operations use Zarith.

@@ -71,4 +71,8 @@ let write ~jobs ~source ~output unit_ =
       Out_channel.with_open_bin file (fun oc -> output_string oc (Codegen.flat unit_));
       file
     end else build (Unix.realpath dir) jobs unit_ in
+    Option.iter (fun signature ->
+      let file = Filename.concat dir "Program.mli" in
+      Out_channel.with_open_bin file (fun oc -> output_string oc signature);
+      Unix.rename file (output ^ "i")) unit_.interface;
     Unix.rename target output)

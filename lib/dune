@@ -63,6 +63,16 @@
    (run %{exe:../tools/embed.exe} %{deps}))))
 
 (rule
+ (target driver_source.ml)
+ (deps ../runtime/driver.ml)
+ (action (with-stdout-to %{target} (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target bindings_source.ml)
+ (deps ../runtime/bindings.ml)
+ (action (with-stdout-to %{target} (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
  (target runtime_source.ml)
  (deps ../runtime/runtime.ml)
  (action

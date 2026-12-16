@@ -454,6 +454,13 @@ let native path =
   ignore (run path ~status:2 Sys.argv.(1) ["compile";"--native";"--emit-ml";
     "-o";path "Leaf.lean";path "Main.lean";"answer"]);
   check_equal "protected import" (read (path "Leaf.lean")) "def value := 21";
+  let target = path "Policy.ml" in
+  write target "previous build";
+  List.iter (fun entries ->
+    ignore (run path ~status:2 Sys.argv.(1) (["compile";"--native";"--emit-module";
+      "-o";target;"data/Bindings.lean"] @ entries));
+    check_equal "preserved module" (read target) "previous build")
+    [["Policy.fee";"Other.fee"];["Policy.dependent"]];
   let file = "../examples/Equations.lean" in
   let env = Native.file ~jobs:4 ~fuel:500000 file in
   let roots = scalar @ ["reverseInto";"sumList";"zipSum";"takeSecond";"incrementAll";
