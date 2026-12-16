@@ -29,6 +29,9 @@ and code =
   (* A call whose result is returned at once runs in constant stack. *)
   | Tail of expr
   | Unreachable
+(* Only the call site belongs to this machine. A closure passed to
+   another domain must resolve its name in that domain's machine. *)
+and application = { slot : int; args : Ir.arg array; mutable target : fn or_null }
 and expr =
   | Value of value
   | Call of fn * Ir.arg array
@@ -36,7 +39,7 @@ and expr =
   | Binary of (value -> value -> value) * Ir.arg * Ir.arg
   | Ternary of (value -> value -> value -> value) * Ir.arg * Ir.arg * Ir.arg
   | Partial of fn * int * Ir.arg array
-  | Apply of int * Ir.arg array
+  | Apply of application
   | Make of { tag : int; words : int; fields : Ir.arg array }
   | Field of int * int
   | Scalar of int * Ir.ty * int
@@ -93,7 +96,7 @@ let resolve ~lookup ~arity ~compiled (d:Ir.decl) body =
     | Ir.Str s -> Value (of_string s)
     | Fap (f,ys) -> direct_call ~compiled (lookup f) (args sc ys)
     | Pap (f,ys) -> let f = lookup f in Partial (f,arity f,args sc ys)
-    | Ap (x,ys) -> Apply (var sc x,args sc ys)
+    | Ap (x,ys) -> Apply {slot=var sc x;args=args sc ys;target=Null}
     | Ctor (c,ys) | Reuse (_,c,_,ys) ->
         let fields = args sc ys and words = Ir.scalar_words c in
         if c.size = 0 && words = 0 then Value (of_int c.cidx)

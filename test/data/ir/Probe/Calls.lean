@@ -33,3 +33,13 @@ public def frameCalls (n : Nat) : String :=
 @[noinline] private def step (a b i x : Nat) := x + i + a + b
 
 public def benchClosure (n : Nat) := iterate (step n 7) n 0
+
+/- One application site sees both new captures and different functions. -/
+@[noinline] private def scale (a i x : Nat) := x + a * i
+
+@[noinline, nospecialize] private def rotateLoop (f g h : Nat → Nat → Nat) : Nat → Nat → Nat
+  | 0, x => x
+  | n+1, x => rotateLoop g h f n (f n x)
+
+public def changingClosure (n : Nat) : Nat :=
+  rotateLoop (step n 1) (step 2 n) (scale 3) n 0

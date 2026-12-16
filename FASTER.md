@@ -4202,3 +4202,50 @@ domains took 3.768/3.811 s before and 3.759/3.803 s after (three
 interleaved pairs after warmup). Median instructions were 66.79/66.87
 billion and peak RSS 1116/1118 MB. All 94 declarations matched stock
 Lean on every run. Differences were within run-to-run variation.
+
+## 2026-12-16 · Closure targets on the executing machine
+
+On the 1,500-element list pair, setting profiler.threshold to zero
+gave 24,004 individual typeclass reports, all OfNat. Their median
+was .505 ms and the 95th percentile .706 ms. Stock Lean's
+`-Dtrace.Meta.synthInstance.cache=true` showed 24,003 new searches
+and just one hit, for OfNat Nat 1500. Of the queries, 21,004 still
+had a metavariable in the type position. Repeated printed types
+do not imply that the local context or assignments match. Both
+theorems matched stock Lean with profiling enabled. On the final
+build, passing the same trace option to runFrontend on eight domains
+reproduced all 24,004 lines in order, including metavariable names.
+Both theorem bodies matched in this run too.
+
+The next experiment measured the general higher-order call path.
+A last-target cache saved 12% of instructions with one repeated
+closure but cost 2% on one domain when two targets alternated.
+Two slots moved the problem to three targets. With three rotating
+functions the eight-domain median rose from .132 to .165 s.
+Specializing the machine table with Hashtbl.Make(String) alone took
+.126 vs .128 s for one target on eight domains. Keep one reference
+per site, initialized once, and use that table for every other name.
+
+Release dbc711a vs this change. Seven alternating pairs after
+warmup, minimum/median interpreter seconds, median whole-process
+instructions in billions. The repeated loop uses benchClosure in
+Probe.Calls. The two-target loop swaps step and scale on every
+iteration. The three-target loop rotates step, scale and a function
+adding the captured number and the index to the accumulator. Each
+domain starts with n plus its index. Answers and step counts matched.
+
+| Targets | Domains | n | Before | After | Instructions before / after |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 1,600,000 | .351/.353 | .318/.319 | 5.219 / 4.587 |
+| 1 | 8 | 550,000 | .139/.143 | .128/.133 | 14.311 / 12.580 |
+| 2 | 8 | 450,000 | .103/.120 | .099/.110 | 11.200 / 10.196 |
+| 3 | 1 | 1,300,000 | .289/.290 | .276/.277 | 4.009 / 3.696 |
+| 3 | 8 | 450,000 | .104/.105 | .099/.100 | 11.053 / 10.187 |
+
+At those one-domain sizes the repeated loop allocated 40.29 → 37.04
+million words and the three-target loop 32.64 → 30.58 million.
+Median peak RSS was within 0.1 MB across all five comparisons.
+On eight domains, three pairs of two 250-element lists took
+5.298/5.388 → 5.243/5.251 s with median RSS 1117 → 1110 MB and
+74.33 → 73.71 billion instructions. Both theorem bodies matched
+every time. The frontend effect is small relative to timing noise.

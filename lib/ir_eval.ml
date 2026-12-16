@@ -50,13 +50,15 @@ let link ?(dirs=[]) ?(plugins=[]) ~jobs paths : program =
 
 let link_dirs ?plugins ~jobs dirs = link ?plugins ~dirs ~jobs (Ir.companions dirs)
 
+module Functions = Hashtbl.Make (String)
+
 type machine = {
   program : program;
-  fns : (string,fn) Hashtbl.t;
+  fns : fn Functions.t;
   mutable fuel : int;
 }
 
-let machine ~fuel program = {program;fns=Hashtbl.create 1024;fuel}
+let machine ~fuel program = {program;fns=Functions.create 1024;fuel}
 
 (* Functions compiled ahead of time (tools/ir_aot), by name, registered
    before any program runs. A machine runs one in place of interpreting
@@ -92,13 +94,13 @@ let define p (d:Ir.decl) =
       | Some old when old = d -> ()
       | Some _ -> fail "IR declaration %s compiled twice, differently" d.id)
 
-let lookup m name = match Hashtbl.find_opt m.fns name with
-  | Some f -> f
-  | None ->
+let lookup m name = match Functions.find m.fns name with
+  | f -> f
+  | exception Not_found ->
       let state = match initialized_value m.program name with
         | Some v -> Constant v | None -> Pending in
       let f = {name;decl=find_decl m.program name;state} in
-      Hashtbl.add m.fns name f; f
+      Functions.add m.fns name f; f
 
 (* A name looked up before the program defined it. *)
 let decl_of m f = match f.decl with
@@ -111,6 +113,17 @@ let arity m f = Iarray.length (decl_of m f).params
 
 let resolve m =
   Ir_code.resolve ~lookup:(lookup m) ~arity:(arity m) ~compiled:(Hashtbl.mem compiled)
+
+(* Remember the first named target at this site. Hits read the current
+   function state and the closure's own captures. Other names use the
+   machine table without churning the cache on alternating calls. *)
+let resolve_target m site name =
+  match site.target with
+  | This g -> if g.name == name then g else lookup m name
+  | Null ->
+      let g = lookup m name in
+      site.target <- This g;
+      g
 
 let rec invoke m f (args:value list) =
   match f.state with
@@ -185,12 +198,13 @@ and apply_args m fn arity bound args =
   else if n = arity then enter all
   else apply m (enter (List.take arity all)) (List.drop arity all)
 
-and apply_frame m f vars ys =
+and apply_frame m vars site =
+  let f = vars.(site.slot) and ys = site.args in
   if Array.length ys = 0 then f else
   let fn,arity,bound = to_closure f in
   match fn with
   | Named name when List.length bound = arity - Array.length ys ->
-      let g = lookup m name in
+      let g = resolve_target m site name in
       (match g.state with
        | Code c -> run m g c.body (Frame.bind name c bound vars ys)
        | _ -> invoke m g (bound @ Frame.values vars ys))
@@ -214,7 +228,7 @@ and expr m vars e =
   | Binary (run,a,b) -> run (primitive_arg a) (primitive_arg b)
   | Ternary (run,a,b,c) -> run (primitive_arg a) (primitive_arg b) (primitive_arg c)
   | Partial (g,arity,ys) -> closure (Named g.name) arity (Frame.values vars ys)
-  | Apply (x,ys) -> apply_frame m vars.(x) vars ys
+  | Apply site -> apply_frame m vars site
   | Make {tag;words;fields} -> map_ctor tag fields ~words (Frame.read vars)
   | Field (i,x) -> field vars.(x) i
   | Scalar (off,t,x) -> scalar vars.(x) off t
@@ -268,7 +282,7 @@ and initialize_module m ~startup root =
         let v = field r 0 in
         if stores then begin
           Mutex.protect p.values_lock (fun () -> Hashtbl.replace p.initialized decl v);
-          (match Hashtbl.find_opt m.fns decl with
+          (match Functions.find_opt m.fns decl with
            | Some f -> f.state <- Constant v
            | None -> ())
         end

@@ -915,8 +915,14 @@ The [frame test](test/ir_frame_test.ml) forces a minor collection
 inside a 300-parameter callee.
 
 A closure holds its target name, arity and a list of captured values.
-When a call supplies exactly the remaining arguments, the current
-machine looks up the name. If the target has resolved code, the frame
+Each resolved application site remembers the first named function
+it calls with exactly the remaining arguments. The reference belongs
+to the machine that resolved the site. An identical name object leads
+straight to that function cell. All other names go through the machine's
+string table without replacing the reference. This avoids repeated
+writes when many different closures pass through one site. Each call
+reads the cell's current state and the actual closure's captured values.
+If the target has resolved code, the frame
 takes the captured values first and copies the remaining operands
 directly from the caller. This preserves argument order and keeps
 resolved code private to the executing domain. The frame checks the

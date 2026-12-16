@@ -489,9 +489,19 @@ Typeclass inference accounted for 13 s of worker time and elaboration
 12 s. Parsing took 280 ms and serialization 201 ms. Worker times can
 overlap. Both theorem bodies matched stock Lean.
 
-Next group typeclass inference by the head constant already supplied
-to profileit. Measure repeated goals and cache hits before changing
-the interpreter. Keep this instrumentation out of the default path.
+All 24,004 requests in that run were OfNat. Stock Lean reports
+one cache hit. LeanOx reproduced all 24,004 cache trace lines in
+order on eight domains. A printed metavariable can stand for different
+assignments, so keep Lean's dependency-aware cache intact.
+The interpreter now remembers the first saturated named closure
+target at each site. On eight domains the median for a repeated closure
+fell from .143 to .133 s and for three rotating targets from .105
+to .100 s. See FASTER.md for the alternating-target experiments.
+
+Next sample the interpreter during the OfNat searches. Measure
+how many instructions go to frame construction, argument movement
+and primitive operations before choosing a change. Keep profiling
+out of the default execution path.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

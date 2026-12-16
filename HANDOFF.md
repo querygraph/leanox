@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Reuse the first closure target at each site
+
+Ir_code stores one machine-local function cell per application site.
+Ir_eval reads fresh captures on each call and uses a string-specific
+table for all other names. Replacing entries on every miss hurt
+alternating and rotating workloads. See FASTER.md for comparisons.
+The frame test shares a closure between two machines with different
+extern bindings. The Lean probe rotates functions and captures.
+
+On slean's fast_kernel_own_terms, every typeclass request was OfNat.
+All 24,004 cache trace lines matched stock Lean in order on eight
+domains and both theorem bodies agreed. Only one lookup hit.
+Next sample the work inside those searches with tracing disabled.
+
 ## 2026-12-16 · Separate timer freshness from scheduling latency
 
 The eight-domain comparison observed an already completed third

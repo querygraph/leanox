@@ -172,6 +172,19 @@ let () =
   | exception Failure msg when msg = "IR arity mismatch for pack" -> ()
   | _ -> failwith "accepted an inconsistent closure"
 
+(* A closure can cross machines. An extern binds its machine at
+   resolution, so a shared target cell would return the wrong owner. *)
+let () =
+  let first,define = fixture () in
+  let second = Ir_eval.machine ~fuel:100 first.program in
+  Ir_eval.register "owner" (fun m _ -> Ir_value.of_bool (m == first));
+  define "owner" [:param 1:] Unreachable;
+  define "dispatch" [:param 1:]
+    (Let (2,Object,Ap (1,[:Irrelevant:]),Ret (Var 2)));
+  let shared = Ir_value.closure (Named "owner") 1 [] in
+  let run m = Ir_value.to_bool (Ir_eval.call m "dispatch" [shared]) in
+  assert (run first && not (run second) && run first && not (run second))
+
 (* Direct primitives can carry a mapped constructor through an array
    without copying it. The mapped array and string still need decoding. *)
 let () =
