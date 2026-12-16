@@ -273,6 +273,10 @@ data and general parameterized inductives remain open at this boundary.
   and from 1.377 to 1.177 s for mixed tasks. The paired nested tree
   timings were even. See [FASTER.md](FASTER.md) for allocation,
   memory and the slower designs we dropped.
+- The IR resolver schedules simultaneous jump assignments once. Swaps
+  handle cycles without per-jump arrays. Median eight-domain execution
+  of HashMap.Basic fell from 4.464 to 4.294 s. The eight-domain map
+  benchmark was even. See FASTER.md for memory and whole-process times.
 - The IR linker reads the public module once and shares one index
   for ownership and lazy decoding across machines. Eight-domain
   linking fell from .543 to .411 s median, one-domain linking from

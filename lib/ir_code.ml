@@ -16,7 +16,7 @@ and state =
   | Extern of (value list -> value)
 and code =
   | Let of int * expr * code
-  | Jump of join * Ir.arg array
+  | Jump of Ir_moves.t * code
   | Set of int * int * Ir.arg * code
   | SetTag of int * int * code
   | SSet of int * int * Ir.ty * int * code
@@ -29,8 +29,6 @@ and code =
   (* A call whose result is returned at once runs in constant stack. *)
   | Tail of expr
   | Unreachable
-(* A join point: its parameters and body, shared by the jumps to it. *)
-and join = { base : int; count : int; body : code }
 and expr =
   | Value of value
   | Call of fn * Ir.arg array
@@ -72,6 +70,7 @@ let direct_call ~compiled f args =
    variables across the whole declaration, so a frame sized by the
    numbers would be mostly empty. *)
 module Slots = Map.Make (Int)
+type join = { base : int; count : int; body : code }
 type scope = { slots : int Slots.t; depth : int; joins : (int * join) list }
 
 let resolve ~lookup ~arity ~compiled (d:Ir.decl) body =
@@ -119,7 +118,8 @@ let resolve ~lookup ~arity ~compiled (d:Ir.decl) body =
         code {sc with joins = (j,join)::sc.joins} k
     | Jump (j,ys) ->
         (match List.assoc_opt j sc.joins with
-         | Some join when join.count = Iarray.length ys -> Jump (join,args sc ys)
+         | Some join when join.count = Iarray.length ys ->
+             Jump (Ir_moves.plan ~base:join.base (args sc ys),join.body)
          | Some _ -> fail "%s: jump to join point %d has wrong arity" d.id j
          | None -> fail "%s: jump to join point %d out of scope" d.id j)
     | Set (x,i,y,k) -> Set (var sc x,i,arg sc y,code sc k)

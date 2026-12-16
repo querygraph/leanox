@@ -40,6 +40,7 @@ module Lean_ir = Lean_ir
 
 module Module_header = Module_header
 module Ir = Ir
+module Ir_moves = Ir_moves
 module Ir_eval = Ir_eval
 module Ir_bridge = Ir_bridge
 module Ir_runtime = Ir_runtime

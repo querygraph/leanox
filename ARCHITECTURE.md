@@ -820,8 +820,13 @@ resident memory fell from 3 GB to 1.8 GB.
 Function parameters start at slot zero. Join parameters start at
 the lexical depth of the join. Resolution therefore needs only a
 base and a count for a join, and the arity and frame size for a
-function. It checks the arity of every jump. Jumps read their
-arguments together before overwriting any slots, even for a swap.
+function. It checks the arity of every jump. [Ir_moves](lib/ir_moves.ml)
+plans simultaneous assignments at resolution time. A destination with
+no remaining readers can be overwritten. Each such copy releases its
+source. What remains is a permutation, handled by swaps along each
+cycle. The interpreter follows the plan and jumps to the shared body
+without allocating a temporary array. [The exhaustive test](test/ir_moves_test.ml)
+compares the plan with reading a frozen frame first.
 Resolved calls read directly from the caller into a fresh frame.
 The first call, runtime callbacks and applied closures still accept
 lists. Instruction and expression dispatch pass the machine and frame

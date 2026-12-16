@@ -217,11 +217,9 @@ and[@loop] run m f code vars = match code with
     m.fuel <- m.fuel - 1;
     match code with
     | Let (x,e,k) -> vars.(x) <- expr m vars e; run m f k vars
-    | Jump (j,ys) ->
-        (* Read every argument before assigning any parameter. *)
-        let vs = Frame.operands vars ys in
-        Array.iteri (fun i v -> vars.(j.base+i) <- v) vs;
-        run m f j.body vars
+    | Jump (moves,k) ->
+        Ir_moves.apply vars moves;
+        run m f k vars
     | Set (x,i,y,k) -> set_field vars.(x) i (Frame.read vars y); run m f k vars
     | SetTag (x,c,k) -> set_tag vars.(x) c; run m f k vars
     | SSet (x,off,t,y,k) -> set_scalar vars.(x) off t vars.(y); run m f k vars

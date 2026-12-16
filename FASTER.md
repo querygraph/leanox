@@ -3014,3 +3014,40 @@ and median peak MB, with old results first.
 Median paired old/new wall ratios were 0.998 and 1.004 respectively.
 Instruction ratios were 0.998 and 0.997. These runs show no clear
 overall speedup. The benefit is avoiding unnecessary evaluation.
+
+## 2026-12-15 · Resolve simultaneous assignments once
+
+On one domain the instrumented interpreter ran 13,593,675 jumps with
+21,325,272 arguments in 207,730,273 steps while compiling
+`Std.Data.HashMap.Basic` (including work on task machines). The previous
+interpreter allocated an array at every nonempty jump. The new resolver
+orders the copies and turns cycles into swaps. The execution loop has
+no operand buffer. An initial polymorphic plan left float array checks
+in the hot loop. The final plan accepts only an IR frame and jumps
+directly to the shared body.
+
+Compared release d6c6830 with the final interpreter on the development
+Mac. Paused new source-build submissions and let running jobs finish.
+One warmup per build and six alternating pairs. The map workload uses
+`Probe.mapBench` at 100000 on one domain and 64000 through 64007 on
+eight. Map times are execution only. The frontend row runs Front.compile
+with installed imports, excluding link and initialization. Instructions
+and peak resident MB cover the process. Each map run reproduced the
+result and step count. All frontend runs matched the 94 declarations
+from stock Lean, including proofs.
+
+| Work | Domains | Before min / median s | After min / median s | Median billion instructions | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Map | 1 | .577 / .583 | .545 / .550 | 14.44 → 14.00 | 702.5 → 702.8 |
+| Map | 8 | .480 / .504 | .458 / .506 | 38.27 → 36.20 | 925.7 → 928.2 |
+| HashMap.Basic | 8 | 4.396 / 4.464 | 4.225 / 4.294 | 82.09 → 78.54 | 1123.9 → 1129.7 |
+
+Whole-process min / median seconds were 1.630 / 1.640 → 1.600 / 1.620,
+.940 / .975 → .890 / .970 and 5.330 / 5.410 → 5.150 / 5.270
+respectively. The many-domain map time is within noise. The frontend
+gained 3.8% during execution, with a 0.5% increase in median peak RSS.
+
+Separate one-domain builds printed Gc.quick_stat at exit. The map
+benchmark used 143.138 → 139.661 million minor words. Two frontend
+runs used 996.97–998.82 → 964.56–969.13 million, including startup.
+The frontend may schedule slightly different work across runs.

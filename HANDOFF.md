@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Resolve IR jumps to simultaneous frame moves
+
+Ir_moves schedules last reads before writes, then rotates remaining
+cycles with swaps. The interpreter now carries just the plan and the
+shared destination code. The frame test and all 35,415 assignments
+through arity five passed, plus a 100,000-slot chain and cycle. Six
+alternating pairs after warmup reproduced map results and steps and
+all 94 HashMap.Basic declarations. See FASTER.md for timing, memory
+and allocation. Keep the typed frame. A generic array version retained
+float dispatch in the execution loop.
+
+The source coordinators paused new submissions during the quiet runs
+and resumed at 23:29:35. Their totals and individual times across the
+pause include that wait. Treat them as correctness runs. The broad
+release and oracle suites were running at this checkpoint.
+
 ## 2026-12-15 · Separate compiler inputs from fresh library builds
 
 Started the full clean comparison at d6c6830 with eight jobs, stable

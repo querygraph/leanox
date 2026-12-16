@@ -445,3 +445,8 @@
  (alias runtest)
  (deps verified_module.sh)
  (action (run sh verified_module.sh %{bin:leanox})))
+
+(test
+ (name ir_moves_test)
+ (modules ir_moves_test)
+ (libraries leanox))
