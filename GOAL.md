@@ -283,8 +283,9 @@ The proof covers range membership. Translation and execution are trusted.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab.Frontend`. The next
-18 modules reach `Lean.Elab.BuiltinCommand`. Compare generated declarations, run stock Lean
+The joint source comparison reached `Lean.Elab.BuiltinCommand` and
+`Lean.Elab.Tactic.Simp`. The next 21 modules reach
+`Lean.Elab.Tactic.Omega`. Compare generated declarations, run stock Lean
 clients against each build and check the generated roots independently.
 Profile IR evaluation and argument handling on the longer modules. Investigate the intermittent frontend stall
 seen in the first combined build if it recurs.
@@ -430,6 +431,11 @@ seen in the first combined build if it recurs.
    type error across edits. All eleven generated roots passed uncached
    checks on eight domains. The frontend root reaches 146,094
    declarations. Rebuild with `make bootstrap-frontend JOBS=8`.
+   At 04a14bc, another 46 modules through `Lean.Elab.BuiltinCommand`
+   and `Lean.Elab.Tactic.Simp` matched in 202 s on eight processes.
+   Both views agreed across 1,574 modules and 164,430 full declarations.
+   Nine clients agreed and all thirteen generated roots passed uncached
+   checks on eight domains. Rebuild with `make bootstrap-simp JOBS=8`.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

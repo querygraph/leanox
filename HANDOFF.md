@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compare built-in commands and simp
+
+Rechecked sources and both artifact trees for the preceding 1,528
+modules before extending the staged build. At 04a14bc all 46 new
+modules matched in 202 seconds on eight processes. The ordered public
+and full declaration comparisons agreed across all 1,574 pairs and
+164,430 full declarations. All thirteen generated roots passed uncached
+checks on eight domains, including 99,688 declarations for
+`Lean.Elab.BuiltinCommand` and 102,149 for `Lean.Elab.Tactic.Simp`.
+
+Reran the nine stock Lean clients from `make -n bootstrap-simp JOBS=8`
+against both trees. The new client tests scoped names, simplifies a
+goal and a hypothesis and reduces the exported function to 42. Use
+`make bootstrap-simp JOBS=8` for a clean rebuild. The import closure
+of `Lean.Elab.Tactic.Omega` adds 21 modules.
+
 ## 2026-12-15 · Link proved partition functions into OxCaml
 
 `make verified-scheduler` builds a typed `Plan` module from

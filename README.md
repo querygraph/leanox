@@ -64,8 +64,10 @@ tests parsing, reprinting and rejection with a sixth client.
 `make bootstrap-command JOBS=8` reaches 1,515 modules. Its seventh
 client elaborates a definition and proves the result.
 `make bootstrap-frontend JOBS=8` reaches 1,528 modules and checks
-diagnostics and declaration visibility across incremental edits. Each
-bootstrap compares the ordered public and full declarations of every
+diagnostics and declaration visibility across incremental edits.
+`make bootstrap-simp JOBS=8` reaches 1,574 modules and tests scoped
+names and `simp only` on a goal and a hypothesis.
+Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.
 These tests require Python 3.9 or later.

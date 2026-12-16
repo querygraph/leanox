@@ -1111,6 +1111,11 @@ The [frontend client](test/data/front/LeanFrontend.use.lean) for
 a definition with an ill-typed one and then corrects it. The old
 definition and the temporary diagnostic must disappear. A proof
 in the final edit uses both the retained and replacement definitions.
+The [simp client](test/data/front/LeanSimp.use.lean) for
+`make bootstrap-simp` imports `Lean.Elab.BuiltinCommand` and
+`Lean.Elab.Tactic.Simp`. It exports a definition, opens a theorem
+for a single example and runs `simp only` on a goal and a hypothesis.
+Both builds must reduce the exported definition to the same value.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use
