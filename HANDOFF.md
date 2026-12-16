@@ -1,4 +1,25 @@
 # LeanOx development handoff
+## 2026-12-16 · Keep incompatible implicit arguments open
+
+b9dd2d6 reaches Init.Data.Ord.Vector line 52. The previous runner failed
+on the new projection fixture. @runtest passed and stock Lean accepted
+1,351 declarations with no axioms at one and eight domains. binder-stock
+finished 147/147 before this change. projected-stock is the repeat.
+A scratch experiment scanning applications passed to Pi domains
+inferred n but still lacked the universe of Std.ReflCmp. That experiment
+is outside the source tree.
+
+In _build/mathlib436/real-6539a94, pairbench3.log compares 6,000
+pair applications, 12 interleaved runs per version and domain count.
+One-domain minimum and median wall time went from 340/365 to 330/350 ms.
+On eight domains they went from 250/305 to 250/310 ms, with 750 ms
+median user CPU for both and median RSS within 0.5 MB. Earlier runs
+varied considerably under simultaneous Mathlib compilation.
+
+auditwide.py checks the completed subset without changing the build.
+auditwide2.log covers 1,099 modules through 22 maximal roots, including
+all 964 reused modules. Continue monitoring wide.log for new failures.
+
 ## 2026-12-16 · Native implicit binders and focused show
 
 7eb0271 passes @runtest. Stock Lean replay of SectionUniverses passed
