@@ -15,68 +15,92 @@ let binder_info = function
   | "instImplicit" -> Instance
   | _ -> Explicit
 
+(* The last record may end at [length] without a newline. *)
+type block = { data : bytes; length : int }
+
 exception Fallback
 
-let number s start =
-  let rec loop i acc =
-    if i >= String.length s || i - start > 16 then raise Fallback;
-    match s.[i] with
-    | '0'..'9' as c -> loop (i+1) (acc * 10 + Char.code c - 48)
-    | _ ->
-        if i = start || (i > start+1 && s.[start] = '0') then raise Fallback;
-        #(acc,i)
-  in loop start 0
+(* Pass the buffer and start explicitly. Capturing them in a local
+   recursive function would allocate a closure for every integer.
+   On this 64-bit runtime even the first excess digit fits. Longer
+   numbers go through JSON and the reader's ordinary range check. *)
+let rec digits s start i acc =
+  if i >= s.length || i - start > 16 then raise_notrace Fallback;
+  match Bytes.get s.data i with
+  | '0'..'9' as c -> digits s start (i+1) (acc * 10 + Char.code c - 48)
+  | _ ->
+      if i = start || (i > start+1 && Bytes.get s.data start = '0') then raise_notrace Fallback;
+      #(acc,i)
+
+let number s start = digits s start start 0
 
 let after s pos pattern =
   let n = String.length pattern in
-  if pos + n > String.length s then raise Fallback;
+  if pos + n > s.length then raise_notrace Fallback;
   for i = 0 to n-1 do
-    if s.[pos+i] <> pattern.[i] then raise Fallback
+    if Bytes.get s.data (pos+i) <> pattern.[i] then raise_notrace Fallback
   done;
   pos + n
-
-let finish s i suffix =
-  if after s i suffix <> String.length s then raise Fallback
 
 (* Both binder forms have the same fields. Only a plain alphabetic
    binderInfo can be read without unescaping a JSON string. *)
 let binder s i =
   let start = after s i {|{"binderInfo":"|} in
   let rec stop j =
-    if j >= String.length s then raise Fallback;
-    match s.[j] with
+    if j >= s.length then raise_notrace Fallback;
+    match Bytes.get s.data j with
     | 'a'..'z' | 'A'..'Z' -> stop (j+1)
     | '"' -> j
-    | _ -> raise Fallback
+    | _ -> raise_notrace Fallback
   in
   let j = stop start in
-  let info = binder_info (String.sub s start (j-start)) in
+  let info = binder_info (Bytes.sub_string s.data start (j-start)) in
   let #(body,k) = number s (after s j {|","body":|}) in
   let #(name,k) = number s (after s k {|,"name":|}) in
   let #(ty,k) = number s (after s k {|,"type":|}) in
   #(info,body,name,ty,k)
 
-let decode s =
-  let json () =
-    try Json (Yojson.Basic.from_string s) with Yojson.Json_error s -> Invalid s
-  in
-  let app = {|{"app":{"arg":|} and pi = {|{"forallE":|} and ie = {|{"ie":|} in
+let json buf line =
+  Buffer.clear buf;
+  try Json (Yojson.Basic.from_string ~buf line) with Yojson.Json_error s -> Invalid s
+
+let fallback s scratch start =
+  let len = s.length in
+  let rec newline i =
+    if i = len || Bytes.get s.data i = '\n' then i else newline (i+1) in
+  let stop = newline start in
+  #(json scratch (Bytes.sub_string s.data start (stop-start)),stop+1)
+
+let finish s pos suffix record =
+  let stop = after s pos suffix in
+  if stop < s.length && Bytes.get s.data stop <> '\n' then raise_notrace Fallback;
+  #(record,stop+1)
+
+(* Only literals, digits and letters can match here. None can cross
+   a newline. Only the general parser needs to find and copy a line. *)
+let next s ~scratch start =
+  if start + 2 >= s.length then fallback s scratch start else
   try
-    if String.starts_with ~prefix:app s then begin
-      let #(arg,i) = number s (String.length app) in
-      let #(fn,j) = number s (after s i {|,"fn":|}) in
-      let #(id,k) = number s (after s j {|},"ie":|}) in
-      finish s k "}";
-      Application (id,fn,arg)
-    end else if String.starts_with ~prefix:pi s then begin
-      let #(info,body,name,ty,i) = binder s (String.length pi) in
-      let #(id,j) = number s (after s i {|},"ie":|}) in
-      finish s j "}";
-      Binder {id; kind=Forall info; name; ty; body}
-    end else if String.starts_with ~prefix:ie s then begin
-      let #(id,i) = number s (String.length ie) in
-      let #(_,body,name,ty,j) = binder s (after s i {|,"lam":|}) in
-      finish s j "}}";
-      Binder {id; kind=Lambda; name; ty; body}
-    end else json ()
-  with Fallback -> json ()
+    match Bytes.get s.data (start+2) with
+    | 'a' ->
+        let #(arg,i) = number s (after s start {|{"app":{"arg":|}) in
+        let #(fn,j) = number s (after s i {|,"fn":|}) in
+        let #(id,k) = number s (after s j {|},"ie":|}) in
+        finish s k "}" (Application (id,fn,arg))
+    | 'f' ->
+        let #(info,body,name,ty,i) = binder s (after s start {|{"forallE":|}) in
+        let #(id,j) = number s (after s i {|},"ie":|}) in
+        finish s j "}" (Binder {id; kind=Forall info; name; ty; body})
+    | 'i' ->
+        let #(id,i) = number s (after s start {|{"ie":|}) in
+        let #(_,body,name,ty,j) = binder s (after s i {|,"lam":|}) in
+        finish s j "}}" (Binder {id; kind=Lambda; name; ty; body})
+    | _ -> fallback s scratch start
+  with Fallback -> fallback s scratch start
+
+let decode line =
+  let scratch = Buffer.create 256 in
+  if String.contains line '\n' then json scratch line else
+  let block = {data=Bytes.of_string line; length=String.length line} in
+  let #(record,_) = next block ~scratch 0 in
+  record

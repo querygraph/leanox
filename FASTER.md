@@ -2498,3 +2498,104 @@ the totals were 10.57, 10.77, 11.16 and 11.96 billion. Doubling the
 input roughly doubled the additional work. The original seed, final
 size, last element and length after `flatMapM` agreed with Lean.
 Keep the general array operation.
+
+## 2026-12-15 · Read canonical records in place and verify direct ids
+
+slean-ndjson reads common records directly from the input window
+(9aaf1859a, 63b230903). Gruszka 3e395ad uses Susz expression ids
+directly, adding a base for block references in kernel/env.rs.
+NDJSON allows aliases and sparse ids, so the corresponding property
+has to be established while reading each export.
+
+On Arena Init, 5,228,615 applications and 834,224 binders left
+432,457 lines for JSON. The first prototype removed line scans and
+copies for those two common forms. The parser accepts only a complete
+match ending in a newline or at the end of the block. Other layouts
+use the original JSON decoder with a scratch buffer per block.
+
+A probe around each decode still counted 176 allocated bytes per
+application and 264 per binder. A recursive function closing over
+the buffer and start offset cost 48 bytes per number. Passing them
+as arguments brought the counts to 32 and 72 bytes. Summing allocation
+inside worker tasks over all batches gave 2,180 MB originally, 1,657 MB
+after the line and scratch changes and 744 MB with explicit arguments.
+Using a byte array and its valid length also cut the single-domain
+decode phase from 1.91 to 1.53 s in a trial. The coordinator still
+spent most of its time resolving ids.
+
+The compact graph assigns ids starting at one. Its table now remembers
+the length of the verified prefix for which external id i maps to i+1.
+The first mismatch starts an ordinary page. Entries beyond gaps stay
+in the sparse table and still participate in duplicate checks. Two
+alternating pairs measuring only the build up to the graph went from
+.703 and .709 s to .576 and .598 s at eight domains, with peak RSS
+down from 480–487 to 396–405 MB. The ordinary environment reader
+retains explicit values throughout.
+
+Release checks against a6483cf on the M1 Max, alternating the order
+in each successive pair. Times are internal minimum / median seconds
+including packing and checking. Load includes packing. Instructions
+and peak RSS are medians for the whole process.
+
+| Export | Domains | Pairs | Before | After | Load median s | Instructions B | Peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Init | 1 | 3 | 8.003 / 8.003 | 6.878 / 6.905 | 3.512 → 2.406 | 73.10 → 63.20 | 700 → 603 |
+| Init | 8 | 6 | 1.968 / 1.982 | 1.727 / 1.742 | 1.227 → .993 | 76.65 → 66.68 | 991 → 901 |
+| Std | 8 | 6 | 3.601 / 3.698 | 3.173 / 3.248 | 2.108 → 1.683 | 143.05 → 126.66 | 1491 → 1363 |
+
+The one-domain graph reader and packer allocated 1,171,932,496 bytes
+on Init, down from 2,657,498,064. The frozen 151,690,374-byte Init
+and 246,380,325-byte Std snapshots were identical across builds and
+domain counts. All 232 diagnostic and exit-code comparisons agreed.
+
+After removing the duplicate batch length, repeated six eight-domain
+pairs per export in two groups with opposite starting orders. This
+series was noisier. Init kernel medians alone moved from .804 to
+.862 s, versus .750 to .743 s above. Load medians still fell from
+1.302 to 1.051 s and from 2.187 to 1.739 s. The end-to-end results
+below include that variance.
+
+| Export | Before s | After s | Instructions B | Peak MB |
+| --- | ---: | ---: | ---: | ---: |
+| Init | 1.972 / 2.159 | 1.730 / 1.949 | 77.02 → 66.83 | 992 → 902 |
+| Std | 3.617 / 3.987 | 3.184 / 3.405 | 143.53 → 126.72 | 1484 → 1363 |
+
+The ordinary environment reader also improved. In three Init pairs,
+read time on one domain went from 4.501 / 4.502 to 3.570 / 3.592 s.
+At eight domains it went from 1.864 / 1.890 to 1.813 / 1.824 s.
+Median peak RSS fell from 928 to 900 MB and from 978 to 951 MB.
+
+## 2026-12-15 · Refresh through slean d82f94223
+
+The 19:34 pull brought nine more slean commits. Rebuilt slean-kcheck
+from its lockfile. Gruszka stayed at 3e395ad. Same machine, eight
+workers, one warm-up, then seven rotations on the installed Lean
+closure with cold proofs and six on Init. No LeanOx store cache.
+Both NDJSON readers saw the same file. The Susz result excludes packing.
+These are whole-command times with different declaration counts.
+
+| Input | Checker | Declarations | Wall min / median s | Median peak MB | Median instructions B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Lean modules | LeanOx | 212,552 | 2.360 / 2.520 | 1192 | 104.51 |
+| Lean modules | slean d82f94223 | 204,450 | 3.350 / 3.550 | 1938 | 96.91 |
+| Init NDJSON | LeanOx | 59,979 | 1.750 / 1.755 | 907 | 66.78 |
+| Init NDJSON | slean d82f94223 | 58,547 | .750 / .760 | 728 | 21.59 |
+| Init Susz | Gruszka 3e395ad | — | .520 / .545 | 325 | 22.36 |
+
+slean cfb2b548a reuses validated content digests for import images
+across copies of a source tree. Our checker manifest stores resolved
+module paths and stamps. Copied files can have a different search
+order or shadow a dependency. A shared digest cache would still need
+to resolve every import before reuse. Measure copied-tree workloads
+and account for the first hash before adopting this change.
+
+The isDefEq comparison in a59ca8ace found that two objects with
+the same free variable id must denote the same local. LeanOx already
+keys the query table by the decoded name. The Queries fixture now
+reconstructs that id, compares with a different local bearing the
+same user name and assigns an expression metavariable. The Sat
+fixture covers a745d39c1's DIMACS boundary by printing literals
+numbered from one for atoms 2^64−1 and 2^100. Both fixtures agree
+with Lean. Std.Time arithmetic from d82f94223 already runs through
+Lean's IR. The generated Std client covers leap days, invalid dates
+and epoch conversion.

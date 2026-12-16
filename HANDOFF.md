@@ -1,5 +1,29 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Read canonical exports in place and verify direct links
+
+Pulled slean d76565a21 to d82f94223 and rebuilt the locked release
+checker. Gruszka remained at 3e395ad. All 20 slean kernel fixtures
+agreed with Lean. Added oracle cases for free variable identity,
+metavariable assignment and DIMACS numbering beyond 64 bits.
+
+Follow slean-ndjson's in-place decoding. Inspecting allocation by
+record class also revealed a closure per integer. Worker allocation
+fell from 2,180 to 744 MB on Init. Gruszka addresses Susz expressions
+by their ids. Export_ids verifies the offset on every insertion before
+omitting a table entry. An alias can end this prefix at any point.
+Tests cover crossing a page after that transition, malformed lines,
+read boundaries, metadata and sparse ids. The Init and Std packed
+snapshots were byte-identical and all 232 small verdicts and
+diagnostics agreed. Release @runtest and @oracle passed. Arena passed
+226 exports in each mode.
+
+Six alternating pairs against a6483cf at eight domains reduced median
+Init time from 1.982 to 1.742 s and Std from 3.698 to 3.248 s. Three
+one-domain Init pairs went from 8.003 to 6.905 s. FASTER.md records
+allocations, peak memory and the new Rust comparisons. Time the
+coordinator and packer before considering another representation.
+
 ## 2026-12-15 · Generate and check Lean.Elab.Command
 
 Verified the sources and generated artifacts of the prior 1,425

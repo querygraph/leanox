@@ -83,11 +83,11 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx took 2.280 s
-median and slean d76565a21 took 3.290 s. They reported 212,552 and
+the installed Lean modules with proofs deferred, LeanOx took 2.520 s
+median and slean d82f94223 took 3.550 s. They reported 212,552 and
 204,450 declarations respectively. An earlier LeanOx build (79985fc)
 took 1.470 s with its mapped store. On the Init export LeanOx took
-1.925 s and slean .725 s on NDJSON. Gruszka 3e395ad took .480 s on
+1.755 s and slean .760 s on NDJSON. Gruszka 3e395ad took .545 s on
 packed Susz, excluding packing. These are launch-to-exit wall times.
 The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
@@ -103,7 +103,10 @@ d76565a21 added module comparison, faster image hits and in-place
 list appends. LeanOx now checks both generated module views. Its
 store cache already tries a validated hit before loading the import
 graph. The repeated singleton append probe grew linearly through
-80,000 elements with versioned arrays. Gruszka is unchanged.
+80,000 elements with versioned arrays. Nine more commits through
+d82f94223 prompted tests for local variable identity and DIMACS
+output across the 64-bit boundary. Both agree with Lean. Gruszka
+is unchanged.
 
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
@@ -126,8 +129,19 @@ from 8.739 to 7.405 s. The timer now counts packing in load. On Init
 the median load was 1.183 s at eight domains. The ordinary and compact
 readers froze byte-identical snapshots. All 232 small exports retained
 the same diagnostics and exit codes. `check -` accepts exports over
-standard input, including replay with `--oracle`. The main remaining costs are
-decoding, resolving references and packing the reachable graph.
+standard input, including replay with `--oracle`.
+
+**In-place decoding.** Workers now read applications and binders
+directly from reusable byte arrays, as in slean. Gruszka uses Susz
+expression ids directly. LeanOx verifies the corresponding mapping
+while reading and stores exceptional mappings explicitly. Against
+a6483cf, six alternating pairs on eight domains cut Init checks from
+1.982 to 1.742 s median and Std from 3.698 to 3.248 s. Peak RSS fell
+from 991 to 901 MB and from 1,491 to 1,363 MB. On one domain Init
+went from 8.003 to 6.905 s in three pairs. The reader and packer
+allocated 1.17 GB, down from 2.66 GB. Eight-domain Init load alone
+still takes .993 s. Measure ordered resolution and packing separately
+before changing the frozen layout.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial

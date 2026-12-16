@@ -16,37 +16,19 @@ let tag x =
   match List.filter (fun (k,_) -> k <> "ie" && k <> "in" && k <> "il") (obj x) with
   | [pair] -> pair | _ -> fail "expected a single record kind"
 
-(* Keep the dense prefix in fixed-size pages. Appending a page never
-   copies terms already read. The first entry initializes the page,
-   and the length keeps the unused tail inaccessible. *)
-let table label =
-  let size = 4096 in
-  let pages = Dynarray.create () and length = ref 0 and sparse = Hashtbl.create 8 in
-  let page i = Dynarray.get pages (i / size) in
-  let add i v =
-    if i < !length || (Hashtbl.length sparse > 0 && Hashtbl.mem sparse i) then
-      fail "duplicate %s id %d" label i;
-    if i = !length then begin
-      if i mod size = 0 then Dynarray.add_last pages (Array.make size v)
-      else (page i).(i mod size) <- v;
-      incr length
-    end else Hashtbl.add sparse i v
-  and find i =
-    if i < !length then (page i).(i mod size)
-    else match Hashtbl.find_opt sparse i with
-      | Some v -> v | None -> fail "undefined %s id %d" label i
-  in add,(fun x -> find (int x)),find
-
 let at line f =
   try f () with
   | Failure s | Yojson.Json_error s | Invalid_argument s -> fail "line %d: %s" line s
 
 (* Decode and validate in file order. The target chooses how to
    represent expression links and whether to retain binder metadata. *)
-let[@inline always] decode ~jobs ~make ~abstraction ~declare fill =
-  let add_name,name,name_id = table "name" and add_level,level,_ = table "level"
-  and add_expr,expr,expr_id = table "expression" in
-  add_name 0 ""; add_level 0 Level.Zero;
+let[@inline always] decode ~jobs ~layout ~make ~abstraction ~declare fill =
+  let names = Export_ids.create Values "name"
+  and levels = Export_ids.create Values "level"
+  and exprs = Export_ids.create layout "expression" in
+  let name x = names.find (int x) and level x = levels.find (int x)
+  and expr x = exprs.find (int x) in
+  names.add 0 ""; levels.add 0 Level.Zero;
   let decls = ref [] in
   let consume line x =
     let k,v = tag x in
@@ -74,7 +56,7 @@ let[@inline always] decode ~jobs ~make ~abstraction ~declare fill =
               Env.name_part s
           | "num" -> string_of_int (number v "i")
           | _ -> fail "unknown name %s" k
-        in add_name (number x "in") (if pre = "" then part else pre ^ "." ^ part)
+        in names.add (number x "in") (if pre = "" then part else pre ^ "." ^ part)
     | ["il"] ->
         let l = match k,v with
           | "succ",_ -> Level.Succ (level v)
@@ -82,7 +64,7 @@ let[@inline always] decode ~jobs ~make ~abstraction ~declare fill =
           | "max",`List [u;w] -> Max (level u,level w)
           | "imax",`List [u;w] -> Imax (level u,level w)
           | _ -> fail "invalid level %s" k
-        in add_level (number x "il") l
+        in levels.add (number x "il") l
     | ["ie"] ->
         let term = match k with
           | "mdata" -> e "expr"
@@ -112,7 +94,7 @@ let[@inline always] decode ~jobs ~make ~abstraction ~declare fill =
             | "proj" -> Proj (n "typeName",number v "idx",e "struct")
             | _ -> fail "unknown expression %s" k)
         in
-        add_expr (number x "ie") term
+        exprs.add (number x "ie") term
     | [] ->
         (match k with
          | "meta" when line = 1 ->
@@ -177,10 +159,10 @@ let[@inline always] decode ~jobs ~make ~abstraction ~declare fill =
       | Record.Json x -> consume line x
       | Invalid s -> fail "%s" s
       | Binder {id; kind; name; ty; body} ->
-          ignore (name_id name);
-          let ty = expr_id ty and body = expr_id body in
-          add_expr id (abstraction kind ty body)
-      | Application (id,fn,arg) -> add_expr id (make (App (expr_id fn,expr_id arg)))));
+          ignore (names.find name);
+          let ty = exprs.find ty and body = exprs.find body in
+          exprs.add id (abstraction kind ty body)
+      | Application (id,fn,arg) -> exprs.add id (make (App (exprs.find fn,exprs.find arg)))));
   if !decls = [] then fail "no declarations";
   List.rev !decls
 
@@ -200,7 +182,7 @@ let load ~jobs fill =
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind; binders=binders ty;
       domains=Env.domains binders ty; body_binders=Env.body_binders binders kind } in
-  let ds = decode ~jobs ~make:(make a) ~abstraction ~declare fill in
+  let ds = decode ~jobs ~layout:Values ~make:(make a) ~abstraction ~declare fill in
   Env.of_list ~last_id:a.next ds
 
 let read ~jobs ic = load ~jobs (Record_stream.channel ic)

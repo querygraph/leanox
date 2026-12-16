@@ -70,7 +70,7 @@ let load ~jobs fill =
   let graph = Graph.create () in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
-  let ds = Reader.decode ~jobs ~make:(Graph.make graph)
+  let ds = Reader.decode ~jobs ~layout:One_based ~make:(Graph.make graph)
     ~abstraction:(Graph.abstraction graph) ~declare fill in
   let decls = Iarray.of_list ds in
   let store = Store_pack.of_graph ~last_id:graph.length ~node:(Graph.node graph) decls in

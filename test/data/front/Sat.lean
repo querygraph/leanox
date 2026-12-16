@@ -1,5 +1,11 @@
+import Std.Sat.CNF.Dimacs
 import Std.Tactic.BVDecide
 import Lean.Cadical.Basic
+
+-- DIMACS numbers atoms from one, including at and beyond the UInt64 boundary.
+#eval show String from
+  let c := Std.Sat.CNF.Clause.empty.add (2^64 - 1) false
+  Std.Sat.CNF.dimacs ⟨#[c.add (2^100) true]⟩
 
 def forcedBit : IO Bool := do
   let s ← Lean.Cadical.Solver.new

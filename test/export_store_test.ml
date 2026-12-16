@@ -50,6 +50,21 @@ let () =
       output_string oc {|{"ie":8194,"forallE":{"body":0,"name":9,"type":9999999999}}
 {"axiom":{"name":9,"type":8194,"levelParams":[]}}|})
       (compare_file jobs);
+    (* An alias ends a nonempty one-based prefix. Fill one page after
+       the alias, then refer to it, the prefix and an out-of-order id. *)
+    temporary (fun oc ->
+      output_string oc {|{"in":1,"str":{"pre":0,"str":"A"}}
+{"ie":0,"sort":0}
+{"ie":1,"bvar":0}
+{"ie":2,"mdata":{"expr":0}}
+|};
+      for i = 3 to 4098 do
+        Printf.fprintf oc "{\"ie\":%d,\"bvar\":%d}\n" i i
+      done;
+      output_string oc {|{"ie":4100,"forallE":{"body":2,"name":1,"type":0}}
+{"ie":4099,"forallE":{"body":4100,"name":1,"type":2}}
+{"axiom":{"name":1,"type":4099,"levelParams":[]}}|})
+      (compare_file jobs);
     temporary (fun oc ->
       output_string oc {|{"in":1,"str":{"pre":0,"str":"A"}}
 {"ie":0,"sort":0}

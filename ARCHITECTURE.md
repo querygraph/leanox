@@ -28,14 +28,20 @@ The design follows slean's separate term store, checker, build scheduling and re
 1. Native lexing identifies commands. Parsing uses a bounded set of domains. A syntactic dependency walk assigns each command a rank above every earlier declaration it references. Shadowed names can impose unnecessary ordering. Each layer elaborates against an immutable environment, then the coordinator publishes the new declarations. Each command has a disjoint sequence of term ids. The checker still enforces source visibility.
 2. [Record_stream](lib/record_stream.mli) reads exports from channels
    and strings. The coordinator fills up to 64 reusable buffers, each
-   ending at the first newline at or beyond 16 KiB or at end of input.
-   Workers split lines and decode records in private arrays. The buffers
-   are read-only until all workers join. [Record](lib/record.ml) decodes
-   canonical applications and binders directly and uses JSON for other
-   layouts. [Reader](lib/reader.ml) resolves the previous batch in file
-   order while workers decode the current one. Only this coordinator
-   writes the term arena and id tables. Dense ids use fixed-size pages,
-   sparse ids use hash tables and metadata wrappers share the underlying
+   targeting 16 KiB and finishing the last record even on a short
+   read. Workers treat the bytes as read-only until the batch joins.
+   [Record](lib/record.ml) parses canonical applications and binders
+   in place. The grammar cannot consume a newline. Each closing brace
+   must end the record or the worker finds the entire line and passes
+   it to JSON. Only decoded values leave the worker.
+   [Reader](lib/reader.ml) resolves the previous batch in file order
+   while workers decode the current one. Only this coordinator writes
+   the term arena and [id tables](lib/export_ids.ml). For integer
+   links the table records how many consecutive ids map to their
+   successor. It verifies each mapping on insertion. After the first
+   exception, explicit pages hold the rest of the dense range. The
+   same pages hold all dense ids for other value types. Sparse ids
+   use hash tables and metadata wrappers share the underlying
    expression. The first error is reported in source order. Dune uses
    the same reader for the bundled prelude and primitive reference.
    `check -` reads the same channel format from standard input.
@@ -1029,6 +1035,10 @@ compares the messages with `lean -o` byte for byte, and has Lean import
 both `.olean` files and print the same. A fixture may import modules
 Lean compiles first (`InitUse` imports `Inits`, whose initializers run
 through `runInit`).
+The [query fixture](test/data/front/Queries.lean) distinguishes
+locals by their free variable ids even when their user names agree.
+The [SAT fixture](test/data/front/Sat.lean) checks DIMACS output for
+large atoms separately from the solver and the bit-vector proof.
 
 [The library build](test/init_build.py) uses the same
 [front-end comparison](test/frontend_oracle.py). The pinned Lean

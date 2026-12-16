@@ -112,9 +112,28 @@ let () =
         failwith "export block boundary changed a record")
   in
   let literal n = "\"" ^ String.make (n-2) 'x' ^ "\"" in
+  let app = {|{"app":{"arg":0,"fn":1},"ie":2}|} in
   List.iter (fun jobs ->
     List.iter (fun n ->
       let s = literal n ^ "\n\n" ^ literal (size*3) ^ "\r\n" ^ {|{"ie":1,"sort":0}|} in
       check jobs s;
-      check jobs (s ^ "\n"))
+      check jobs (s ^ "\n");
+      (* End the fast record either side of a read boundary. A broken
+         record must not consume any bytes of the next one. *)
+      let first = literal (n - 1 - String.length app) in
+      check jobs (String.concat "\n"
+        [first; app; app ^ "\r"; app ^ "X"; app; ""; {|{"app":{"arg":|}; app;
+         {|{"ie":1,"lam":{"binderInfo":"implicit|}; app]))
       [size-1; size; size+1]) [1;8]
+
+(* A syntactically different number or a nonempty suffix needs the
+   JSON parser, including its exact error text for this line. *)
+let () =
+  let app arg = Printf.sprintf {|{"app":{"arg":%s,"fn":1},"ie":2}|} arg in
+  List.iter (fun line ->
+    let expected =
+      try Record.Json (Yojson.Basic.from_string line)
+      with Yojson.Json_error msg -> Record.Invalid msg in
+    if Record.decode line <> expected then failwith "incorrect JSON fallback")
+    [app "01"; app "-1"; app "12345678901234567"; app "1.2"; app "0" ^ " ";
+     app "0" ^ "x"; app "0" ^ app "1"]

@@ -1,15 +1,26 @@
 (* Blocks end on a record boundary. The coordinator fills them,
    workers only read them and the next fill waits for every worker. *)
-type t = Buffer.t -> unit
+type t = bytes -> Record.block
 
 let block_size = 16 * 1024
 
+(* Keep oversized records only until this batch joins. *)
+let append buf n s pos len =
+  let length = n + len in
+  let data = if length <= Bytes.length buf then buf else begin
+    let data = Bytes.create length in
+    Bytes.blit buf 0 data 0 n;
+    data
+  end in
+  Bytes.blit_string s pos data n len;
+  Record.{data; length}
+
 let channel ic buf =
-  try
-    Buffer.add_channel buf ic block_size;
-    if Buffer.nth buf (block_size-1) <> '\n' then
-      Buffer.add_string buf (input_line ic)
-  with End_of_file -> () (* Buffer keeps the partial read. *)
+  let n = input ic buf 0 block_size in
+  if n = 0 || Bytes.get buf (n-1) = '\n' then Record.{data=buf; length=n}
+  else
+    let rest = try input_line ic with End_of_file -> "" in
+    append buf n rest 0 (String.length rest)
 
 let string s =
   let pos = ref 0 and len = String.length s in
@@ -20,23 +31,20 @@ let string s =
       match String.index_from_opt s (start+block_size-1) '\n' with
       | Some i -> i+1
       | None -> len in
-    Buffer.add_substring buf s start (stop-start);
-    pos := stop
+    pos := stop;
+    append buf 0 s start (stop-start)
 
 (* A worker owns its result until the batch joins. No string kept by
    the decoder refers to the input buffer. Only the coordinator reads
    the completed arrays, in order. *)
-let decode buf =
-  let len = Buffer.length buf in
-  let rec newline i =
-    if i = len || Buffer.nth buf i = '\n' then i else newline (i+1) in
-  let records = Dynarray.create () in
+let decode (buf : Record.block) =
+  let scratch = Buffer.create 256 and records = Dynarray.create () in
   Dynarray.ensure_capacity records 256;
   let rec loop start =
-    if start < len then begin
-      let stop = newline start in
-      Dynarray.add_last records (Record.decode (Buffer.sub buf start (stop-start)));
-      loop (stop+1)
+    if start < buf.length then begin
+      let #(record,next) = Record.next buf ~scratch start in
+      Dynarray.add_last records record;
+      loop next
     end in
   loop 0;
   records
@@ -44,15 +52,15 @@ let decode buf =
 (* Keep the previous batch in file order for the coordinator to
    resolve while the workers decode the next batch. *)
 let iter ~jobs fill emit =
-  let blocks = Array.init 64 (fun _ -> lazy (Buffer.create (2 * block_size))) in
+  let buffers = Array.init 64 (fun _ -> lazy (Bytes.create (2 * block_size))) in
+  let blocks = Array.make (Array.length buffers) Record.{data=Bytes.empty; length=0} in
   let rec read i =
     if i = Array.length blocks then i else
-    let buf = Lazy.force blocks.(i) in
-    Buffer.reset buf;
-    fill buf;
-    if Buffer.length buf = 0 then i else read (i+1)
+    let b = fill (Lazy.force buffers.(i)) in
+    blocks.(i) <- b;
+    if b.length = 0 then i else read (i+1)
   in
-  let block k = decode (Lazy.force blocks.(k)) in
+  let block k = decode blocks.(k) in
   Parallel.with_workers (fun dispatch ->
     let pending = ref [: :] and line = ref 0 in
     let flush () =
