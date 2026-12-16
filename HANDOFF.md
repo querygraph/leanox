@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Recursive frame tests and allocation profile
+
+Kept fresh IR call frames. Both reuse variants sped up rotations but
+neither cleared the eight-domain map comparison in FASTER.md. The
+tests cover simultaneous parameter moves, arity, exact step budgets
+and collection of the previous iteration's local during a non-tail
+probe. Release @runtest, ir_frame_test and make verified-modules passed.
+The isolated toolchain snapshot passed all seven checksum checks.
+
+Second-stage submissions paused for measurements from 02:26:33 to
+02:30:04, 02:30:45 to 02:37:03 and 02:37:39 to 02:43:43 local time.
+The coordinator resumed and passed 825 matching modules. Leave it
+running. Profile ordinary direct calls next.
+
 ## 2026-12-16 · Isolated first stage through the full toolchain
 
 `_build/bootstrap-toolchain-isolated-3d7121d/run.sh` exited successfully.

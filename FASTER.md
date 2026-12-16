@@ -3379,3 +3379,66 @@ in those instrumented pairs and .939 over sixteen more uninstrumented
 pairs alongside the builds. Neither a consistent memory change nor a
 wall-time speedup is established. Enabling either option explicitly
 adds the corresponding clock or signal-mask operations.
+
+## 2026-12-16 · Tail calls and parallel assignment
+
+A one-domain counter build on Std.Data.HashMap.Basic recorded frame
+transfers for already resolved direct calls during initialization and
+execution. All 94 declarations and proofs matched. Words include the
+array header for each nonempty frame. These are allocation counts,
+not live memory or a prediction of time saved.
+
+| Direct calls | Transfers | Frame words |
+|---|---:|---:|
+| Ordinary | 16,627,197 | 177,434,350 |
+| Tail to the same function | 4,896,509 | 58,400,670 |
+| Tail to another function with equal frame size | 394,188 | 2,402,355 |
+| Tail to a smaller frame | 1,042,707 | 9,052,360 |
+| Tail to a larger frame | 3,067,427 | 41,290,500 |
+
+104 of the direct self calls read a source below its destination.
+Writing the arguments in order can destroy a value that a later
+argument needs. Both variants used the join move planner for self calls.
+The old frame has exactly the required size. For other tail calls
+the target layout can be unresolved, and keeping a larger frame
+would change retention.
+
+Release comparison against 426782e after the bootstrap queue drained.
+One warmup and six alternating pairs per workload. Each domain uses
+the listed input plus its zero-based index. Time columns give minimum /
+median execution seconds. Ratios are medians of candidate / baseline
+within each pair. Instructions and RSS include link and initialization.
+
+| Work | Domains | Fresh | Reused | Run ratio | Wall ratio | Instruction ratio | RSS ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| frameCalls 3000000 | 1 | .281 / .282 | .245 / .245 | .869 | .974 | .953 | .994 |
+| frameCalls 3000000 | 8 | .348 / .366 | .308 / .322 | .879 | .941 | .895 | .997 |
+| mapBench 100000 | 1 | .535 / .538 | .544 / .554 | 1.032 | .997 | 1.003 | 1.000 |
+| mapBench 64000 | 8 | .448 / .483 | .465 / .503 | 1.042 | 1.005 | 1.006 | .991 |
+| Std.Data.HashMap.Basic | 8 | 4.195 / 4.250 | 4.165 / 4.216 | .997 | .988 | .982 | .999 |
+
+Always reusing the frame reduced single-domain allocation samples from
+143.855 to 132.825 million words on mapBench, and from 975.645 to
+916.027 million on the frontend. But updates slowed down. Eight pairs
+starting in the opposite order confirmed the map regression. Execution
+was .532 / .542 → .542 / .550 on one domain and .450 / .475 →
+.472 / .495 on eight. A long-lived frame can survive collection and
+subsequently incur the cost of recording writes into an older object.
+
+A second variant copied the parameters to a fresh frame after promotion,
+reusing only young frames. Same protocol, with a new baseline sample.
+
+| Work | Domains | Fresh | Young only | Run ratio | Wall ratio | Instruction ratio | RSS ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| frameCalls 3000000 | 1 | .280 / .281 | .249 / .249 | .886 | .981 | .960 | .994 |
+| frameCalls 3000000 | 8 | .320 / .327 | .287 / .294 | .893 | .961 | .901 | 1.002 |
+| mapBench 100000 | 1 | .528 / .534 | .517 / .534 | .987 | 1.006 | 1.005 | 1.000 |
+| mapBench 64000 | 8 | .453 / .476 | .434 / .489 | 1.006 | 1.016 | .994 | 1.015 |
+| Std.Data.HashMap.Basic | 8 | 4.212 / 4.234 | 4.164 / 4.213 | .995 | 1.000 | .992 | .999 |
+
+Single-domain allocation samples fell from 143.855 to 132.827 million
+words on mapBench and 973.386 to 916.612 million on the frontend.
+The last bootstrap worker finished near warmup. Removing the first
+eight-domain map pair raised the paired execution ratio to 1.040.
+Neither variant demonstrated a reliable frontend win while preserving
+map performance. Keep fresh frames and the regression tests.

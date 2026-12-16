@@ -12,6 +12,53 @@ let fixture () =
     Ir_eval.define program {id;params;result=Object;code=Some body;symbol=None} in
   machine,define
 
+(* A tail call rotates two parameters and reads the new flag from a
+   local slot. The fused call costs one step, just like any Tail. *)
+let () =
+  let machine,define = fixture () in
+  let loop id args =
+    let stop = {name="Stop";cidx=0;size=0;usize=0;ssize=0} in
+    let again = Let (9,Object,Num Z.zero,Let (10,Object,Fap (id,args),Ret (Var 10))) in
+    define id [:param 1;param 4;param 7:]
+      (Case ("Flag",1,Object,[:Alt (stop,Ret (Var 7));Default again:]));
+    fun fuel ->
+      machine.fuel <- fuel;
+      Ir_eval.call machine id (List.map Ir_value.of_int [1;17;42]) in
+  let rotate = loop "rotate" [:Var 9;Var 7;Var 4:] in
+  assert (Ir_value.to_int (rotate 5) = 17 && machine.fuel = 0);
+  let reject f message =
+    match f () with
+    | exception Failure msg -> assert (msg = message)
+    | _ -> failwith ("expected " ^ message) in
+  reject (fun () -> rotate 4) "IR step budget exhausted";
+  let bad = loop "badRecursion" [:Var 9;Var 4:] in
+  reject (fun () -> bad 5) "IR arity mismatch for badRecursion"
+
+(* A local created on the first iteration must be collectible on entry
+   to the second, before that iteration overwrites any local slot. *)
+let () =
+  let machine,define = fixture () in
+  let weak = Weak.create 1 in
+  let allocated = ref false in
+  let primitive name run =
+    Ir_eval.register name (fun _ _ -> run ());
+    define name [:param 1:] Unreachable in
+  primitive "allocate" (fun () ->
+    let cell = Ir_value.of_ref Ir_value.unit in
+    allocated := true;
+    Weak.set weak 0 (Some cell);
+    cell);
+  primitive "released" (fun () ->
+    Gc.full_major ();
+    Ir_value.of_bool (!allocated && not (Weak.check weak 0)));
+  let stop = {name="Stop";cidx=0;size=0;usize=0;ssize=0} in
+  let recur = Let (4,Object,Fap ("repeat",[:Irrelevant:]),Ret (Var 4)) in
+  let first = Let (2,Object,Fap ("allocate",[:Var 1:]),recur) in
+  (* Keep this call non-tail so the frame is live during collection. *)
+  let check = Let (3,Object,Fap ("released",[:Irrelevant:]),Del (1,Ret (Var 3))) in
+  define "repeat" [:param 1:] (Case ("Flag",1,Object,[:Alt (stop,check);Default first:]));
+  assert (Ir_value.to_bool (Ir_eval.call machine "repeat" [Ir_value.of_int 1]))
+
 let () =
   let machine,define = fixture () in
   let join args =

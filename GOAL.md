@@ -407,7 +407,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 697 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 825 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
@@ -466,7 +466,10 @@ tables failed to improve frontend time consistently (see FASTER.md).
 The binding profile found 78.8 million direct transitions from one
 binding to another on Std.Data.HashMap.Basic. A separate binding
 loop increased paired time by 2.5% on eight domains. Keep the shared
-dispatcher and measure frame allocation on tail calls next. Investigate
+dispatcher. Direct recursive tail calls allocated 58.4 million words
+on this module. Reusing frames slowed eight-domain map updates, so
+keep fresh frames. Measure ordinary direct calls next (177.4 million
+words). Investigate
 the intermittent frontend stall seen in the first combined build if it
 recurs.
 
