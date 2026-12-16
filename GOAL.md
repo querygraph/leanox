@@ -230,9 +230,10 @@ derives a typed OCaml interface from selected Lean definitions.
 functions from the same file and links them into a parallel array sum.
 The proof covers range membership. Translation and execution are trusted.
 `make verified-modules` also links a record and variant policy with optional tickets and a
-quota function into an OCaml library. Named proofs guard both generated
-files. An unconditional bound on the returned Nat permits a checked
-machine-int interface. Proof strength still needs review. Recursive
+quota function into an OCaml library. Named proofs cover access decisions
+for both roles and both lock states. The OCaml client tests the same
+cases with zero and large tickets. An unconditional bound on the returned
+Nat permits a checked machine-int interface. Proof strength still needs review. Recursive
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**

@@ -4,6 +4,7 @@
  (action
   (run %{bin:leanox} compile --no-axioms
    --verified-module Access.readerDenied --verified-module Access.editorPolicy
+   --verified-module Access.readerReviewDenied
    --verified-module Access.lockedDenied --verified-module Access.grantedTicket
    --verified-module Access.readerNoTicket --verified-module Access.lockedNoTicket
    --verified-module Access.editorTicket

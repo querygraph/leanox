@@ -26,6 +26,9 @@ inductive Decision where
 def review (r : Request) (ticket : Nat) : Decision :=
   if canEdit r then Decision.granted r ticket else Decision.denied
 
+theorem readerReviewDenied (locked : Bool) (ticket : Nat) :
+    review (Request.mk Role.reader locked) ticket = Decision.denied := by rfl
+
 theorem lockedDenied (ticket : Nat) :
     review (Request.mk Role.editor true) ticket = Decision.denied := by rfl
 

@@ -360,9 +360,11 @@ let approved = Quota.lean_grant 12 8
 ```
 
 The public result type is `Denied | Granted of lean_request * Z.t`.
-Lean `Option Nat` becomes `Z.t option` in both directions. The policy
-proves that readers and locked editors receive `None` and that unlocked
-editors receive exactly the supplied ticket, including `None`.
+Lean `Option Nat` becomes `Z.t option` in both directions.
+For every ticket, the proofs require `review` to deny readers and locked
+editors and to grant unlocked editors the original request and ticket.
+The optional interface returns `None` on denial and preserves the supplied
+option on approval, including `None`.
 The quota function has type `int -> int -> int`. Edit either Lean
 source and Dune checks its proofs before rebuilding the client.
 

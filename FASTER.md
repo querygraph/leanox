@@ -3090,3 +3090,25 @@ The clean bootstrap and toolchain checks ran concurrently. These timings
 support keeping the current default until a quieter comparison includes
 heavy modules. Sharing immutable compiler state across jobs would also
 avoid repeating link work, which a cap alone cannot do.
+
+## 2026-12-16 · Discarded saved compiler index
+
+Compared the 37706b7 runtime with a temporary 51 MB serialized index of
+IR names, declaration addresses and assembled tables. Each launch checked
+the file stamps and reopened the compiler images in parallel. On Lean
+4.36.0 at eight domains with one warmup and alternating pairs, including
+initialization and execution, excluding index creation, min/median seconds
+and median peak RSS in decimal MB were
+
+| Work | Pairs | Direct | Saved | Direct MB | Saved MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty calls | 4 | 0.46/0.48 | 0.22/0.24 | 718 | 294 |
+| Init.System.Promise | 5 | 1.81/1.83 | 1.75/1.78 | 967 | 816 |
+| Std.Data.HashMap.Basic | 3 | 5.07/5.15 | 5.10/5.16 | 1128 | 995 |
+
+All 28 and 94 declarations respectively matched stock Lean on every run.
+For HashMap the median link fell from 446 to 243 ms but initialization
+rose from 448 to 581 ms and execution from 4.252 to 4.319 s. A smaller
+index rebuilding the tables on launch took 5.27 s versus 5.18 s.
+The memory reduction is interesting, but the elapsed times do not
+justify a second loading path and a new trusted file format.

@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Verified policy decisions
+
+Require readerReviewDenied alongside the two editor cases. The OCaml
+client checks all four role and lock combinations with zero and 2^100.
+The contract suite accepts coverage through a predicate and rejects an
+indirect axiom dependency and a bound on swapped arguments. Both clients and the
+failure tests passed with `make verified-modules`. In a temporary copy,
+granting readers access failed only readerReviewDenied and produced
+neither file. The valid generated access.ml stayed byte-identical.
+
+The saved IR index experiment was removed. See FASTER.md for the
+comparison including initialization and execution.
+
 ## 2026-12-16 · Full toolchain comparison passed
 
 The frozen 6f01d2a extension in _build/bootstrap-toolchain exited zero.
