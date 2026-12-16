@@ -4107,3 +4107,57 @@ used 520.25 million words, down from 564.55 million for the same
 98,057,761 steps. The eight-domain insertion result is the median
 of five pairs with overlapping ranges. Its median whole-process
 instruction count fell 13%.
+
+## Gather arguments in fresh IR frames (2026-12-16)
+
+Used slean c6dc5e614's fast_kernel_own_terms source. Shorten both
+lists to their first n elements and adjust each length claim. The
+zero control keeps the options and omits both theorems. Run
+Front.compile with eight domains, each time in a fresh process.
+A separate diagnostic build timed Ir_kernel.add, including decoding
+and insertion. These times can overlap other frontend work.
+
+| n | Baseline run s | Allocated M words | Diagnostic run s | Two adds, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 2.000 | 304.47 | | |
+| 100 | 2.970 | 591.81 | 2.984 | 4.56 |
+| 500 | 10.022 | 1698.04 | 10.097 | 9.38 |
+| 1500 | 31.510 | 4458.64 | 28.505 | 20.34 |
+
+Single runs, excluding linking and initialization. CPU sampling
+overlapped the full baseline. Its time is unsuitable for a speedup
+claim. The two kernel additions are small. The remaining time includes
+parsing, elaboration, tasks and serialization. A separate build sampled
+the executing function every 997 IR steps across machines. Subtracting
+the empty control left 451,258 samples at n = 500. Name.quickCmpImpl
+accounted for 4.3%, Expr.isAppOfArity 2.7% and a DiscrTree.getUnify
+loop 2.5%. These are instruction frequencies, not CPU shares.
+
+CPU samples showed array allocation, frame transfer and write
+barriers. Resolved direct and saturated calls can gather arguments
+during frame construction. Keep a fresh array even on tail calls
+to preserve aliasing and the lifetime of captured values.
+
+Release runners against c2f05d9 after one warmup each, alternating
+order. Minimum/median execution seconds. Ratios are paired medians
+for execution, whole-process retired instructions and peak RSS.
+The compiler comparisons include declaration bodies.
+
+| Work | Domains | Pairs | Before | After | Time | Instructions | RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| frameCalls 3M | 1 | 4 | .266/.266 | .239/.240 | .902 | .949 | 1.000 |
+| mapBench 180k | 1 | 9 | .731/.742 | .694/.728 | .963 | .977 | 1.000 |
+| mapBench 120k | 8 | 9 | .783/.833 | .734/.806 | .978 | .961 | 1.005 |
+| Std.Data.HashMap.Basic | 8 | 4 | 3.963/3.977 | 3.714/3.781 | .951 | .934 | .998 |
+| Two lists of 250 | 8 | 3 | 5.567/5.570 | 5.248/5.304 | .948 | .931 | 1.003 |
+| mapBench 64k | 8 | 4 | .418/.424 | .379/.448 | 1.015 | .965 | 1.007 |
+| Same, reverse starting order | 8 | 12 | .402/.4325 | .392/.4325 | .997 | .961 | .998 |
+
+The shorter parallel map test gave mixed results. Across all sixteen
+pairs, median wall time was .770 s on both builds. On one domain
+mapBench 180k allocated 164.56 million words on both and frameCalls
+110.90 million. All 94 HashMap.Basic declarations and both theorem
+bodies matched stock Lean each time. The full 1,500-element case
+also matched, taking 25.903 s in one new run with 4458.58 million
+words allocated. The optimization reduces work per frame, leaving
+the number and lifetime of frames unchanged.

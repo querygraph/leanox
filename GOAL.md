@@ -476,10 +476,17 @@ bitvector expressions and Boolean formulas with Std on one and
 eight domains. Both outputs match stock Lean. The two frontends
 agreed on all twenty slean kernel fixtures at c6dc5e614.
 
-Next profile fast_kernel_own_terms. During concurrent testing the
-two 1,500-element lists took 33.7 s with the interpreted frontend
-and 2.2 s with stock Lean. Separate fixed import cost from growth
-with the number of numerals before choosing an optimization.
+On fast_kernel_own_terms, adding both theorems to the kernel
+took about 20 ms during a 28.5 s run. The empty control took 2 s.
+The IR runtime now gathers arguments while allocating fresh frames.
+On eight domains the median for two 250-element lists fell from
+5.570 to 5.304 s and HashMap.Basic from 3.977 to 3.781 s.
+The full two 1,500-element statements matched stock Lean.
+
+Next separate frontend parsing, elaboration and serialization.
+Lean.profileit currently runs its action without timing it. Check
+the stock profiler's threshold, nested timings and output first.
+Measure the default path before enabling the option in LeanOx.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

@@ -21,24 +21,22 @@ let of_list name layout args =
   prefix name vars layout.arity 0 args;
   vars
 
-let[@inline] copy vars offset caller args =
-  for i = 0 to Array.length args - 1 do
-    vars.(offset+i) <- read caller args.(i)
-  done
+(* The new array is initialized to [unit] except for the arguments
+   starting at [offset]. A captured prefix is filled in afterwards. *)
+external gather : int -> int -> value array -> Ir.arg array -> value array =
+  "leanox_gather"
 
 let transfer name layout caller args =
   if Array.length args <> layout.arity then mismatch name;
-  let vars = Array.make layout.size unit in
-  copy vars 0 caller args;
-  vars
+  gather layout.size 0 caller args
 
 (* A saturated closure supplies the first parameters from its captured
    list and the rest from the caller. Neither needs a new list. *)
 let bind name layout bound caller args =
   let split = layout.arity - Array.length args in
-  let vars = Array.make layout.size unit in
+  if split < 0 then mismatch name;
+  let vars = gather layout.size split caller args in
   prefix name vars split 0 bound;
-  copy vars split caller args;
   vars
 
 let values vars args =

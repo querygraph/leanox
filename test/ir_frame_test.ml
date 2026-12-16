@@ -190,3 +190,31 @@ let () =
   let push x = to_array (Ir_eval.call machine "push" [field packed 0;x]) in
   assert ((push packed).(0) == packed);
   assert (to_string (push (field packed 1)).(0) = "mapped")
+
+(* The frame is allocated directly on the major heap. Its last slot
+   must keep the caller's young reference alive through collection. *)
+let () =
+  let machine,define = fixture () in
+  let open Ir_value in
+  let count = 300 in
+  let params = Iarray.init count (fun i -> param (i+1)) in
+  let args = Iarray.init count (fun i ->
+    if i = count-1 then Var 2 else Irrelevant) in
+  let primitive name f =
+    Ir_eval.register name (fun _ _ -> f ());
+    define name [:param 1:] Unreachable in
+  primitive "young" (fun () -> of_ref (of_int 42));
+  primitive "collect" (fun () -> Gc.minor (); unit);
+  let pair = {name="Pair";cidx=0;size=2;usize=0;ssize=0} in
+  define "wide" params
+    (Let (301,Object,Fap ("collect",[:Irrelevant:]),
+     Let (302,Object,Ctor (pair,[:Var 1;Var count:]),Ret (Var 302))));
+  define "send" [:param 1:]
+    (Let (2,Object,Fap ("young",[:Irrelevant:]),
+     Let (3,Object,Fap ("wide",args),Ret (Var 3))));
+  (* Resolve on the first call and exercise direct transfer on the second. *)
+  for _ = 1 to 2 do
+    let result = Ir_eval.call machine "send" [unit] in
+    assert (field result 0 == unit);
+    assert (to_int (ref_get (field result 1)) = 42)
+  done

@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Gather resolved arguments into fresh frames
+
+Ir_frame keeps arity checks and closure binding. A small C allocator
+fills the caller-supplied slots before publishing the frame. Keep the
+Ir.arg representation and the unit encoding in sync with this stub.
+The new wide-frame test forces a collection with a young argument.
+It passed with default and small minor heaps. Release runtest, the
+verified modules, both Lake comparisons and the one/eight-domain IR
+suite passed. See FASTER.md for the list and map comparisons. The
+kernel additions took about 20 ms across both 1,500-element proofs.
+Next address the missing Lean.profileit timings in Ir_os.
+
 ## 2026-12-16 · Compare bitvector evaluation and initializer failures
 
 Reviewed slean through c6dc5e614 and rebuilt slean-kcheck. Gruszka

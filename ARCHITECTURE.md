@@ -905,6 +905,15 @@ cycle. The interpreter follows the plan and jumps to the shared body
 without allocating a temporary array. [The exhaustive test](test/ir_moves_test.ml)
 compares the plan with reading a frozen frame first.
 Resolved calls read directly from the caller into a fresh frame.
+[The frame allocator](lib/ir_frame_stubs.c) receives the resolved
+`Ir.arg` array and checks both the destination range and each source
+index. It allocates an ordinary scanned array. Erased parameters
+and unused slots keep the allocator's unit value. Private young
+frames need no write barrier before publication. Major frames use
+`caml_initialize` so the collector sees references into the nursery.
+The [frame test](test/ir_frame_test.ml) forces a minor collection
+inside a 300-parameter callee.
+
 A closure holds its target name, arity and a list of captured values.
 When a call supplies exactly the remaining arguments, the current
 machine looks up the name. If the target has resolved code, the frame
