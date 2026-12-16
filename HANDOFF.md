@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compare parallel elaboration and tactics
+
+The e97b399 evaluator built the next 15 modules in 115 s on eight
+processes after revalidating the 1,713 earlier pairs. Both views
+matched across 1,728 modules and 174,452 full declarations. All 25
+generated library roots and four compiled examples passed uncached on
+eight domains. Twelve subsequent stock clients agreed on both trees.
+The new example matched 38 declarations and reaches 127,685 including
+dependencies. All nine regular frontend fixtures matched too.
+Rebuild with `make bootstrap-tactics JOBS=8`.
+
+A 12 s sample at 2 ms intervals during `Lean.Elab.Tactic.Induction`
+put 1,068 top-of-stack samples in `Ir_eval.run`, 692 in `expr`, 362
+in `caml_modify` and 182 in `Ir_frame.gather`. Keep measuring whole
+modules when changing dispatch.
+
 ## 2026-12-15 · Resolve IR once and build constructors directly
 
 Moved instruction resolution and frame numbering into `Ir_code`.

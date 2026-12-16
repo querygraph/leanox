@@ -7,8 +7,11 @@ from frontend_oracle import DATA, Frontend, Outputs
 
 # Dependencies here are supplied by Lean on both sides. For chains
 # built against the preceding LeanOx outputs see init_build.py.
-fixtures = [('Basics', []), ('InitUse', ['Inits']), ('Quot', []),
-            ('Queries', []), ('Sat', []), ('Init.Prelude', []), ('LeanDeclaration', [])]
+fixtures = [
+    ('Basics', []), ('InitUse', ['Inits']), ('Quot', []),
+    ('Queries', []), ('Sat', []), ('Init.Prelude', []),
+    ('LeanDeclaration', []), ('LeanDeriving', []), ('LeanTactics', []),
+]
 
 with TemporaryDirectory() as tmp:
     tmp = Path(tmp)

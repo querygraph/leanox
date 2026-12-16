@@ -75,6 +75,9 @@ frontends compile a mutually recursive leaf counter. Stock Lean
 imports both results and uses the theorem about counting a pair.
 `make bootstrap-deriving JOBS=8` reaches 1,713 modules and checks
 derived equality, ordering, hashing and JSON on an inherited structure.
+`make bootstrap-tactics JOBS=8` reaches 1,728 modules. It checks
+induction, arithmetic simplification and extensionality, and runs
+parallel metaprograms that share an initial goal.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.

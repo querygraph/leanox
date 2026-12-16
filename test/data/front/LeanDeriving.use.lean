@@ -15,5 +15,9 @@ example (a : Assignment) : (move a 2).toChunk = a.toChunk :=
 #guard compare lastChunk (move lastChunk 4) == .lt
 #guard hash lastChunk == hash (move lastChunk 3)
 #guard decide (lastChunk = move lastChunk 3)
+#synth LawfulBEq Assignment
+#synth Ord Assignment
+#synth Lean.FromJson Assignment
+#synth Lean.ToJson Assignment
 #eval Lean.toJson lastChunk
 #print axioms same_assignment

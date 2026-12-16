@@ -303,13 +303,13 @@ The proof covers range membership. Translation and execution are trusted.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab.Structure` and
-`Lean.Elab.Deriving`. Extend the tactic coverage through induction,
-arithmetic simplification and `Lean.Elab.Tactic.BVDecide`. Compare
+The joint source comparison reached `Lean.Elab.Parallel`, induction,
+arithmetic simplification and extensionality. Extend the tactic
+coverage through `Lean.Elab.Tactic.BVDecide`. Compare
 proofs, run stock Lean clients against each build and check the
 generated roots independently.
-The regular frontend suite compares proof terms for all seven fixtures.
-Reprofile the longer modules after the interpreter changes. Investigate
+The regular frontend suite compares proof terms for all nine fixtures.
+Instruction dispatch still leads the Induction profile. Investigate
 the intermittent frontend stall seen in the first combined build if it
 recurs.
 
@@ -480,6 +480,13 @@ recurs.
    checks on eight domains. Stock Lean used the generated equality,
    ordering, hash and JSON instances of an inherited structure.
    Rebuild with `make bootstrap-deriving JOBS=8`.
+   At e97b399, all 15 new modules for parallel elaboration and tactics
+   matched in 115 s on eight processes. Both views of 1,728 modules
+   agreed on 174,452 full declarations. The 25 library roots and four
+   examples passed uncached checks on eight domains. The examples
+   agreed on 197 declarations. The new one tests isolated metavariable
+   assignments and ordered results in the presence of a failed job.
+   Rebuild with `make bootstrap-tactics JOBS=8`.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

@@ -1171,6 +1171,14 @@ extends a chunk with a worker number, proves that moving work preserves
 the chunk and derives instances for both structures. The
 [client](test/data/front/LeanDeriving.use.lean) uses the equality proof,
 checks the inherited fields through JSON and tests ordering and hashing.
+`make bootstrap-tactics` adds `Lean.Elab.Parallel` and seven tactic
+modules. The [example](test/data/front/LeanTactics.lean) proves how
+the count and cost of two batches combine. In `MetaM.par'` two jobs
+assign different values to the same initially open metavariable and
+another throws an exception. Both frontends must collect results in
+input order and leave the original metavariable unassigned. Stock
+Lean [imports the result](test/data/front/LeanTactics.use.lean) and
+reruns the computation.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

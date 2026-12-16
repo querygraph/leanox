@@ -32,7 +32,8 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_DECLARATION = bootstrap-declaration bootstrap-deriving
+WITH_DERIVING = bootstrap-deriving bootstrap-tactics
+WITH_DECLARATION = bootstrap-declaration $(WITH_DERIVING)
 WITH_OMEGA = bootstrap-omega $(WITH_DECLARATION)
 WITH_SIMP = bootstrap-simp $(WITH_OMEGA)
 WITH_FRONTEND = bootstrap-frontend $(WITH_SIMP)
@@ -74,9 +75,14 @@ $(WITH_OMEGA): SOURCE_EXAMPLES += LeanOmega
 $(WITH_DECLARATION): EXTRA_ROOTS += Lean.Elab.Declaration
 $(WITH_DECLARATION): SOURCE_EXAMPLES += LeanDeclaration
 $(WITH_DECLARATION): CLIENTS += LeanDeclaration
-bootstrap-deriving: EXTRA_ROOTS += Lean.Elab.Structure Lean.Elab.Deriving
-bootstrap-deriving: SOURCE_EXAMPLES += LeanDeriving
-bootstrap-deriving: CLIENTS += LeanDeriving
+$(WITH_DERIVING): EXTRA_ROOTS += Lean.Elab.Structure Lean.Elab.Deriving
+$(WITH_DERIVING): SOURCE_EXAMPLES += LeanDeriving
+$(WITH_DERIVING): CLIENTS += LeanDeriving
+bootstrap-tactics: EXTRA_ROOTS += Lean.Elab.Parallel Lean.Elab.Tactic.Induction \
+  Lean.Elab.Tactic.SimpArith Lean.Elab.Tactic.RCases Lean.Elab.Tactic.Ext \
+  Lean.Elab.Tactic.Calc Lean.Elab.Tactic.Decide Lean.Elab.Tactic.Simpa
+bootstrap-tactics: SOURCE_EXAMPLES += LeanTactics
+bootstrap-tactics: CLIENTS += LeanTactics
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
