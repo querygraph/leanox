@@ -18,6 +18,7 @@ type checker = {
   mutable list_prefix : (int * Term.t Dynarray.t * Term.t ref) option;
   mutable rules_visible : bool;
   mutable fuel : int;
+  mutable depth_left : int;
   mutable speculation_limit : int;
   (* Executable code for opaque constants. Only the #eval renderer sets
      this. Declaration and proof checking must leave it empty. *)
@@ -26,6 +27,20 @@ type checker = {
 
 let fail fmt = Printf.ksprintf failwith fmt
 exception Defer
+exception Recursion_limit
+
+(* Unlike fuel, recursive calls borrow their level. Restore it even
+   on a speculative comparison that unwinds and tries another path. *)
+let[@inline always] descend c f =
+  let left = c.depth_left in
+  if left = max_int then f () else begin
+    if left = 0 then raise Recursion_limit;
+    c.depth_left <- left - 1;
+    match f () with
+    | result -> c.depth_left <- left; result
+    | exception exn -> c.depth_left <- left; raise exn
+  end
+
 let tick c =
   c.fuel <- c.fuel - 1;
   if c.fuel < 0 then fail "kernel step budget exhausted";
@@ -128,6 +143,11 @@ let nested_scope e = match e.node with
   | Lam _ | Pi _ | Let _ | App (_, {node=(Lam _|Pi _|Let _);_}) -> true
   | _ -> false
 
+(* Lean checks a run of binders of one kind as a single telescope. *)
+let same_telescope outer inner = match outer.node,inner.node with
+  | Lam _,Lam _ | Pi _,Pi _ | Let _,Let _ -> true
+  | _ -> false
+
 (* Cache a small domain per bound for one decision. The proof of i < n
    starts at i+1 ≤ i+1 and steps up to n. The caller bounds the quadratic
    proof construction and falls back to Lean for larger domains. *)
@@ -142,11 +162,11 @@ let finite_domain c n =
     done;
     apps c.a (const c "Fin.mk") [num n;num i;!proof])
 
-let rec whnf c e =
+let rec whnf c e = descend c (fun () ->
   match e.node with
   | Pi _ | Lam _ | Sort _ | Nat _ | Str _ | Bound _ -> e
   | Local _ when c.local_defs=None -> e
-  | _ -> memo_id c.reduced e.id (fun () -> reduce_head c e (whnf c))
+  | _ -> memo_id c.reduced e.id (fun () -> reduce_head c e (whnf c)))
 
 (* Recognize iteration by function squaring. A fresh variable lets us
    verify that the base function reduces to successors of its argument,
@@ -461,7 +481,9 @@ and pi c ty =
   | Pi (d,b) -> d,b
   | _ -> fail "expected a function type, found %s" (show ty)
 
-and infer c check e =
+and infer c check e = descend c (fun () -> infer_here c check e)
+
+and infer_here c check e =
   memo_id (if check then c.checked else c.types) e.id (fun () ->
     tick c;
     let visit = infer c check in
@@ -521,16 +543,16 @@ and infer c check e =
         inst c.a b x
     | Pi (d,b) ->
         let u = sort c (visit d) in
-        let v = sort c (infer_body c check (fresh c.a d) b) in
+        let v = sort c (infer_body c check e (fresh c.a d) b) in
         mk c (Sort (Level.imax u v))
     | Lam (d,b) ->
         if check then ignore (sort c (visit d));
         let x = fresh c.a d in
-        let result = infer_body c check x b in
+        let result = infer_body c check e x b in
         rebind c.a e (Pi (d,abstract c.a x result))
     | Let (d,v,b) ->
         if check then (ignore (sort c (visit d)); expect c v d);
-        infer_body c check v b
+        infer_body c check e v b
     | Proj (s,i,x) ->
         let ty = whnf c (visit x) in
         let h,args = spine ty in
@@ -568,22 +590,25 @@ and infer c check e =
    constructing that operand with all enclosing substitutions applied.
    Each cache belongs to exactly one scope, even for sibling binders at
    the same depth. Neither open syntax nor its ids enter c.checked. *)
-and infer_body c check x body =
-  if body.loose=0 || not (nested_scope body) then infer c check (inst c.a body x)
+and infer_body c check binder x body =
+  let closed binder body =
+    if same_telescope binder body then infer_here c check body else infer c check body in
+  if body.loose=0 || not (nested_scope body) then closed binder (inst c.a body x)
   else
   let stack = ref (Array.make 8 x) in
-  let rec scope depth value body =
+  let rec scope depth binder value body =
     if depth = Array.length !stack then stack := Array.append !stack !stack;
     (!stack).(depth) <- value;
     let n = depth+1 in
     let cache = Ids.create 8 in
     let close e = instantiate_prefix c.a !stack 0 n e in
     let rec visit e =
-      if e.loose=0 then infer c check e else
+      if e.loose=0 then infer c check e else descend c (fun () -> visit_open e)
+    and visit_open e =
       memo_id cache e.id (fun () ->
         tick c;
         match e.node with
-        | Bound i when i<n -> infer c check (!stack).(n-1-i)
+        | Bound i when i<n -> infer_here c check (!stack).(n-1-i)
         | App (f,arg) ->
             let dom,b = pi c (visit f) in
             if b.loose<>0 then begin
@@ -604,12 +629,12 @@ and infer_body c check x body =
             let d = close d in
             if check then ignore (sort c (infer c true d));
             let local = fresh c.a d in
-            let result = scope n local b in
+            let result = scope n e local b in
             rebind c.a e (Pi (d,abstract c.a local result))
         | Pi (d,b) ->
             let d = close d in
             let u = sort c (infer c check d) in
-            let v = sort c (scope n (fresh c.a d) b) in
+            let v = sort c (scope n e (fresh c.a d) b) in
             mk c (Sort (Level.imax u v))
         | Let (d,v,b) ->
             let v = close v in
@@ -617,14 +642,15 @@ and infer_body c check x body =
               let d = close d in
               ignore (sort c (infer c true d)); expect c v d
             end;
-            scope n v b
-        | _ -> infer c check (close e))
+            scope n e v b
+        | _ -> infer_here c check (close e))
     in
     (* Once the binder chain ends, close the remaining term once. This
        restores sharing with the rest of the declaration, including
        proof types that refer back to a previously visited program. *)
-    if nested_scope body then visit body else infer c check (close body)
-  in scope 0 x body
+    if body.loose=0 || not (nested_scope body) then closed binder (close body)
+    else if same_telescope binder body then visit_open body else visit body
+  in scope 0 binder x body
 
 and mismatch c e target =
   let actual = infer c true e in
@@ -644,7 +670,9 @@ and is_prop c ty =
   | Sort u -> Level.equal u Zero
   | _ -> false
 
-and defeq c a b =
+and defeq c a b = descend c (fun () -> defeq_here c a b)
+
+and defeq_here c a b =
   a == b ||
   memo_pair c.equalities (a.id,b.id) (fun () ->
     tick c;
@@ -713,7 +741,7 @@ and defeq c a b =
                  | Const (s,_) -> List.exists (fun rule -> rule.ctor = s) r.rules
                  | _ -> false in
                if ready || name = "Bool.rec" then
-                 let result = reduce_head c t Fun.id in
+                 let result = descend c (fun () -> reduce_head c t Fun.id) in
                  if result == t then None else Some (max_int,fun () -> result)
                else None
            | _ -> None)
@@ -859,7 +887,8 @@ and defeq c a b =
              | _ -> false)
         | _ -> false)
 
-let checker ~fuel env decl =
-  { env; decl; list_prefix=None; local_defs=None; local_binders=[]; a = arena ~shared:false; fuel; rules_visible = false; speculation_limit = -1; ir = None;
+let checker ?(depth=max_int) ~fuel env decl =
+  { env; decl; list_prefix=None; local_defs=None; local_binders=[]; a = arena ~shared:false;
+    fuel; depth_left=depth; rules_visible = false; speculation_limit = -1; ir = None;
     types = Ids.create 32; checked = Ids.create 32; reduced = Ids.create 32;
     specialized = Ids.create 8; equalities = Pairs.create 32 }

@@ -2310,3 +2310,24 @@ and packing the export now take 63% of the median total time.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 4df2dbe | 5.498 / 5.539 | 3.351 | 2.237 | 113.54 | 1805 |
 | With kernel numeral limits | 2.961 / 3.014 | 1.905 | 1.111 | 88.13 | 1355 |
+
+### Kernel recursion limits from the slean review
+
+slean f8e4e82e5 supplied the test. With 8,000 nested applications,
+Lean rejects depth 256 and accepts 100,000. LeanOx had discarded
+both limits. The two environment APIs now pass the limit to the
+substitution checker. Testing with stock Lean also located the exact
+boundary at 15 nested arguments for a limit of one.
+
+Eight independent calls added 96,028 definitions in all. Alternated
+the 21fa522 runner and the change after warming each. Run time excludes
+linking. Instructions and peak RSS cover the whole process. The finite
+limit added about 0.4% in instructions and 1.6–1.7% in median run time.
+The unlimited path's median fell slightly. The separate frozen-store
+evaluator does not perform this accounting.
+
+| Domains | Limit | Pairs | Before min / median s | After min / median s | Median instructions, B | Median peak MB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 1024 | 7 | .403 / .406 | .405 / .413 | 35.10 → 35.22 | 943 → 942 |
+| 8 | 0 | 5 | .430 / .434 | .394 / .429 | 35.02 → 35.10 | 940 → 943 |
+| 1 | 1024 | 5 | 2.141 / 2.160 | 2.154 / 2.194 | 34.26 → 34.40 | 849 → 850 |

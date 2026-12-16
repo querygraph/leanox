@@ -867,6 +867,16 @@ All signatures and bodies in a mutual block share that allowance.
 The compiled front end gets `Kernel.Exception.deterministicTimeout`
 on exhaustion. The standalone proof checker keeps its own fuel.
 
+The same bridge passes both checked entry points' `maxRecDepth` to
+the substitution checker. Lean 4.36 scales a nonzero argument by 16
+in machine-word arithmetic. A call to inference, weak-head reduction
+or conversion borrows a level and returns it on success or exception.
+Consecutive binders of the same kind share a level. The counter belongs
+to the checker, so siblings and other tasks retain their allowance.
+[Probe.Depth](test/data/ir/Probe/Depth.lean) checks the boundary,
+an unlimited call and the scaling wraparound. Optimized reductions can
+take a different number of levels from Lean.
+
 Each top-level IR call and submitted task starts at zero. A suspended
 fiber saves its count and restores it on resumption, as exercised by
 the [task test](test/task_budget_test.ml). The units are local to

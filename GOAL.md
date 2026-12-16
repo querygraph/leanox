@@ -266,12 +266,14 @@ seen in the first combined build.
    uses LeanOx steps and fresh scratch terms, so
    exact cutoffs can differ. General allocation heartbeats, standalone
    query limits, cancellation during inference and more precise errors
-   in inductive declarations remain open. The slean depth, diagnostics
-   and exception_env fixtures expose mismatches in recursion limits,
-   unfolding reports and errors in constructor types respectively.
+   in inductive declarations remain open. Both checked entry points
+   now honor maxRecDepth. The slean depth case and the 15/16 nested
+   application boundary agree. Optimized reductions may use different
+   depths. The diagnostics and exception_env fixtures still diverge
+   on unfolding reports and errors in constructor types.
    Kernel numeral limits now use Lean's byte accounting and preflight
-   checks for powers and shifts. All eighteen selected slean f4c93788d
-   fixtures matched, including seven expected failures and nat_size
+   checks for powers and shifts. All nineteen selected slean f4c93788d
+   fixtures matched, including eight expected failures and nat_size
    under `LEAN_NAT_MAX_SIZE=16`. The separate LeanOx allocation
    budget remains in force.
    Anonymous runtime constants now round-trip separately from names

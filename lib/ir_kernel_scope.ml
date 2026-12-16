@@ -7,19 +7,22 @@ module Error = Ir_kernel_error
 type t =
   | Unchecked
   | Unlimited
-  | Checked of { limit : int; cancelled : value option }
+  | Checked of { limit : int; depth : int; cancelled : value option }
 
-let checked limit token =
-  if limit == unit && is_num token then Unlimited else
-  let n = to_uint64 limit in
-  let limit =
-    if n = 0L || Int64.unsigned_compare n (Int64.of_int max_int) > 0
-    then max_int else Int64.to_int n in
+let bound n =
+  if Int64.unsigned_compare n (Int64.of_int max_int) > 0 then max_int else Int64.to_int n
+
+let checked limit depth token =
+  if limit == unit && depth == unit && is_num token then Unlimited else
+  let limit = if limit == unit then max_int else bound (to_uint64 limit) in
+  (* Lean 4.36 tests for zero before scaling maxRecDepth by 16 in
+     USize arithmetic. In particular 2^60 requests a budget of zero. *)
+  let depth = if depth == unit then max_int else bound (Int64.shift_left (to_uint64 depth) 4) in
   (* Init.System.CancelToken sets its Boolean reference after resolving
      the promise. Structural errors precede the cancellation check. *)
   let cancelled =
     if is_num token then None else Some (field_of (field_of token 0) 1) in
-  Checked {limit; cancelled}
+  Checked {limit; depth; cancelled}
 
 let check_interrupt = function
   | Checked {cancelled=Some flag; _} when to_bool (ref_get flag) -> Error.interrupted ()
@@ -37,7 +40,8 @@ let[@inline always] with_checker scope env d f =
   let fuel = match scope with
     | Checked {limit; _} when limit < max_int -> max 0 (limit - past)
     | _ -> max_int in
-  let c = Type_checker.checker ~fuel env d in
+  let depth = match scope with Checked {depth; _} -> depth | _ -> max_int in
+  let c = Type_checker.checker ~depth ~fuel env d in
   let finish () =
     let steps = if c.fuel < 0 then add_ticks fuel 1 else fuel - c.fuel in
     let used = max steps (-c.a.next) in

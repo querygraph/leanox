@@ -26,4 +26,4 @@ let except f =
   try obj 1 [|f ()|] with
   | Rejected e -> obj 0 [|e|]
   | Failure msg | Invalid_argument msg -> obj 0 [|other msg|]
-  | Stack_overflow -> obj 0 [|of_int 15|]
+  | Type_checker.Recursion_limit | Stack_overflow -> obj 0 [|of_int 15|]

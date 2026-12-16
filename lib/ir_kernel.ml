@@ -152,7 +152,8 @@ let elab_add (ctx:context) env decl ~check =
 
 let resolve name : (context -> value list -> value option) option =
   let checked add = Some (fun ctx -> function
-    | [env;limit;_;decl;token] -> Some (add ctx env decl ~check:(Ir_kernel_scope.checked limit token))
+    | [env;limit;depth;decl;token] ->
+        Some (add ctx env decl ~check:(Ir_kernel_scope.checked limit depth token))
     | _ -> None) in
   let unchecked add = Some (fun ctx -> function
     | [env;decl] -> Some (add ctx env decl ~check:Ir_kernel_scope.Unchecked)

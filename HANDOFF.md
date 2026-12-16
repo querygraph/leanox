@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Honor both checked entry points' recursion limits
+
+The 8,000-application test from slean f8e4e82e5 used to pass at both
+limits. LeanOx now agrees with Lean on the rejection at 256 and
+success at 100,000. Both checked entry points also match the focused
+probe at depths zero, one, two and the USize wraparound. The counter
+belongs to one substitution checker. A telescope uses one level and
+unwinding restores that level. Exact cutoffs can still differ when
+the two kernels take different paths.
+
+Release @runtest and @oracle passed. FASTER.md records the paired
+binder runs against 21fa522, including the small cost of a finite
+limit. The direct checker over a frozen store is independent of this
+change. The next slean discrepancy is exception_env.
+
 ## 2026-12-15 · Extend the joint source comparison through Std.Data
 
 Recomputed the import closure from Lean's headers. Checked the 825
