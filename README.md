@@ -126,6 +126,10 @@ compiler has a separate search path.
 and `LeanExport`. It requires the source graph to match all 2,591 installed
 module names in Lean 4.36.0. A stock Lean client imports the generated
 LeanChecker and replays the declarations of the LeanRoot example.
+The isolated build extended the 2,419-module Lean closure by 172 modules.
+It matched all 224,237 library declarations including proofs, matched
+288 declarations from ten examples and passed 21 stock clients and
+50 uncached root checks.
 Omit `EXTEND` to build from scratch.
 
 To extend a previous full-source comparison, run

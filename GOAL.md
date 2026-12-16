@@ -407,7 +407,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 657 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 697 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
@@ -427,7 +427,9 @@ The isolated extension in `_build/bootstrap-toolchain-isolated-3d7121d`
 verified and reused the 2,419-module library. It matched the other
 172 modules with the new queue on two workers. The full comparison
 matched all 224,237 declarations, and all 288 example declarations
-matched. The 21 stock clients passed. The uncached checks are running.
+matched. All 21 stock clients and 50 distinct uncached root checks
+passed. Its manifest matches the full installed inventory. This is an
+extension of the isolated first stage. The second stage is separate.
 
 Rebuilt slean at b5a345d3d and Gruszka at bdaa3bd. The latest review
 covered slean's recursion and heartbeat errors and Gruszka's cache

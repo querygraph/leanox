@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Isolated first stage through the full toolchain
+
+`_build/bootstrap-toolchain-isolated-3d7121d/run.sh` exited successfully.
+It reused the 2,419 verified modules from d6c6830 and built another
+172 with two workers in 1,678 seconds including pauses. Its manifest
+matches the 2,591 installed module names. All 224,237 declarations and
+proofs matched. The rebuilt compiler matched the ten examples (288
+declarations). All 21 clients and 50 distinct uncached checks passed.
+The run used 3d7121d binaries with the new queue. Preserve the frozen
+snapshot and comparison manifest. The separate Lean second stage had
+697 matches when its queue paused at 02:26:33 for the tail-call test.
+
 ## 2026-12-16 · Unix event polling options
 
 Ir_poll enables cumulative idle measurement and SIGPROF masking for
