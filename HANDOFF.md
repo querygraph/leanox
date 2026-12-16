@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Rebuild and exercise the LeanOx shell
+
+Run `make bootstrap-shell STAGE1=_build/bootstrap-clean-d6c6830 JOBS=8`
+to compile Run.lean with the verified compiler IR, then compile
+LeanRoot directly with that shell. The 74 and 2 declarations matched
+stock Lean. Both clients agreed. Uncached checks covered 161,051
+and 212,554 declarations with zero errors. This gate leaves the
+compiler tree unchanged. The frozen second stage passed 2,393 matches
+and continues independently.
+
+The shell shares option spellings and parses grouped short flags.
+Plugin loading goes through Lean's option handler and the existing
+explicit IR bindings. Release @runtest, ir_main.py and ir_plugin.py
+passed, including the partially consumed -r group, nested loading,
+an initializer error and an absent binding. See FASTER.md for timing.
+
 ## 2026-12-16 · Closure calls in the interpreter
 
 Resolved saturated closures fill the frame directly from the captured

@@ -1212,7 +1212,13 @@ initialization does for the program's own modules.
 
 The [source runner](tools/Run.lean) tokenizes frontend arguments and
 passes each option to Lean's `ShellOptions.process` for validation,
-early exit and changes to compiler options. `LeanOx.run` prepends
+early exit and changes to compiler options. A single alias table supplies
+both long and short spellings. A parameter ends a short group and takes
+the rest of the group or the next argument. A partially consumed group
+at `-r` remains in the file list, matching the upstream option scanner.
+The shell passes plugin paths and explicit symbols to Lean unchanged.
+Only the runner's `--plugin-ir` bindings can select an IR initializer.
+`LeanOx.run` prepends
 `--run` to the same `LeanOx.shell` entry so postponed compilation is
 disabled and program arguments remain untouched. Only options backed
 by the interpreter are exposed. The `runMain` extern uses the same
@@ -1432,6 +1438,15 @@ the pinned toolchain's IR for the frontend. After the library has
 passed declaration comparison, `init_build.py` switches the interpreter's
 library search root to the rebuilt tree for the examples. Only the small
 `Front.compile` entry module still comes from the stock build.
+
+[bootstrap-shell](test/bootstrap_shell.py) reuses a verified Lean
+compiler tree. The stock-built Front entry invokes the rebuilt
+frontend on Run.lean. The resulting shell compiles LeanRoot.lean
+through `LeanOx.shell` without Front. Each compiler reads imports
+from its own stage. Stock clients import both products and LeanOx
+checks each generated root with caching off. The shell is a module
+with a separate Run.ir, so its outputs stay outside the compiler tree.
+This keeps the compiler's exact IR membership check intact.
 
 `--compiler-stage` selects the compiler separately from the module
 search path. The driver verifies the exact Lean import closure against

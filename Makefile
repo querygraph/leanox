@@ -36,6 +36,11 @@ slean-kernel:
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
 STAGE1 ?= _build/bootstrap-lean
+.PHONY: bootstrap-shell
+bootstrap-shell:
+	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
+	python3 -B test/bootstrap_shell.py "$(STAGE1)" $(JOBS)
+
 WITH_LAKE = bootstrap-lake bootstrap-toolchain
 WITH_LEAN = bootstrap-lean bootstrap-lean-stage2 $(WITH_LAKE)
 WITH_META = bootstrap-meta $(WITH_LEAN)

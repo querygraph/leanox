@@ -46,7 +46,14 @@ with TemporaryDirectory() as tmp:
     shell = [*command[:-1], 'LeanOx.shell']
     (root / args[0]).write_text(
         'def main (xs : List String) : IO UInt32 := do IO.println xs; return 23\n')
+    # The upstream option scanner keeps a partially consumed run cluster.
+    shutil.copy(root / args[0], root / '-qrV')
     for options, status in [
+        (['--features'], 0),
+        (['-qadPV'], 0),
+        (['-qDpp.universes=true', '-qr', *args, '--features'], 23),
+        (['-qrV', '--flag'], 23),
+        (['-qD', 'pp.universes=true', '-V'], 0),
         (['--short-version'], 0),
         (['--version'], 0),
         (['--trust=bad'], 1),

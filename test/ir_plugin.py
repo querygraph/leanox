@@ -64,3 +64,31 @@ with TemporaryDirectory() as tmp:
         bad = invoke(*cmd, *invalid, 'pluginProbe', '0', check=False)
         assert bad.returncode and message in bad.stdout + bad.stderr, bad
     assert not events.exists()
+
+    # The shell delegates path and initializer parsing to Lean. Loading a
+    # library alone must not run its plugin, even with bindings available.
+    shutil.copy(test.parent / 'tools/Run.lean', root)
+    invoke('lean', '-o', 'Run.olean', 'Run.lean')
+    shell = [*cmd, *bindings, '--init', 'Lean', '--entry', 'LeanOx.shell']
+
+    def run_shell(program, options):
+        events.unlink(missing_ok=True)
+        p = invoke(*program, *options, '--short-version', check=False)
+        trace = events.read_text() if events.exists() else ''
+        return p.returncode, p.stdout, p.stderr, trace
+
+    for options, status, log in [
+        (['--load-dynlib', library], 0, ''),
+        (['--plugin=' + str(library)], 0, 'inner\nouter 1\n'),
+        (['-qp' + str(library) + '=initialize_Inner'], 0, 'inner\n'),
+        (['--plugin', str(library) + '=initialize_Broken'], 1, 'broken\n'),
+    ]:
+        oracle = run_shell(['lean'], options)
+        assert oracle[0] == status and oracle[3] == log, oracle
+        actual = run_shell(shell, options)
+        assert actual == oracle, (actual, oracle)
+
+    # Tokenizing --plugin never grants the missing initializer binding.
+    unbound = [*cmd, *bindings[:4], '--init', 'Lean', '--entry', 'LeanOx.shell']
+    status, _, error, trace = run_shell(unbound, ['--plugin', library])
+    assert status and 'no IR plugin binding' in error and not trace, (status, error, trace)

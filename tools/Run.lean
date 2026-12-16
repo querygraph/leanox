@@ -6,29 +6,61 @@ namespace LeanOx
 
 -- Only tokenize here. Lean's option processor owns validation, diagnostics,
 -- early exits and option effects, including disabling postponed IR for --run.
-private def flags : List (String × Char) :=
-  [("help", 'h'), ("version", 'v'), ("short-version", 'V'), ("githash", 'g'),
-   ("run", 'r'), ("stdin", 'I'), ("quiet", 'q'), ("deps", 'd'),
-   ("src-deps", 'O'), ("deps-json", 'N'), ("json", 'J'), ("stats", 'a'),
-   ("profile", 'P')]
+private inductive Switch where
+  | flag (code : Char)
+  | param (code : Char)
 
-private def parameters : List (String × Char) :=
-  [("o", 'o'), ("i", 'i'), ("c", 'c'), ("root", 'R'), ("trust", 't'),
-   ("setup", 'u'), ("error", 'E')]
+private def aliases : List (String × Switch) :=
+  [("help", .flag 'h'), ("version", .flag 'v'), ("short-version", .flag 'V'),
+   ("githash", .flag 'g'), ("run", .flag 'r'), ("quiet", .flag 'q'),
+   ("deps", .flag 'd'), ("stats", .flag 'a'), ("profile", .flag 'P'),
+   ("o", .param 'o'), ("i", .param 'i'), ("c", .param 'c'), ("root", .param 'R'),
+   ("trust", .param 't'), ("error", .param 'E'), ("plugin", .param 'p')]
 
-private def option (token : String) : Char × Bool × Option String := Id.run do
-  if token.startsWith "--" then
-    let body := (token.drop 2).copy
-    let key := (body.takeWhile (· != '=')).copy
-    if let some code := parameters.lookup key then
-      return (code, true, if key == body then none else some (body.drop (key.length + 1)).copy)
-    return ((flags.lookup body).getD '?', false, none)
-  let code := token.toList[1]?.getD '?'
-  if "oicRtED".toList.contains code then
-    return (code, true, if token.length == 2 then none else some (token.drop 2).copy)
-  if token.length == 2 && "hvVgq".toList.contains code then
-    return (code, false, none)
-  return ('?', false, none)
+-- Some internal codes accepted by ShellOptions.process have no short spelling.
+private def longOptions := aliases ++
+  [("features", .flag 'f'), ("stdin", .flag 'I'), ("src-deps", .flag 'O'),
+   ("deps-json", .flag 'N'), ("json", .flag 'J'), ("setup", .param 'u'),
+   ("load-dynlib", .param 'l')]
+
+private def shortOptions : List (Char × Switch) :=
+  ('D', .param 'D') :: aliases.map fun (_, sw) =>
+    match sw with
+    | .flag c | .param c => (c, sw)
+
+private inductive Next where
+  | more
+  | argument (code : Char)
+  | file
+
+private abbrev Parsed := EIO UInt32 (Lean.ShellOptions × Next)
+
+private def parameter (opts : Lean.ShellOptions) (code : Char) (arg : Option String) :
+    Parsed := do
+  match arg with
+  | some value => return (← opts.process code (some value), .more)
+  | none => return (opts, .argument code)
+
+private def longOption (opts : Lean.ShellOptions) (body : String) : Parsed := do
+  let key := (body.takeWhile (· != '=')).copy
+  match longOptions.lookup key with
+  | some (.param code) =>
+    parameter opts code (if key == body then none else some (body.drop (key.length + 1)).copy)
+  | some (.flag code) =>
+    return (← opts.process (if key == body then code else '?') none, .more)
+  | none => return (← opts.process '?' none, .more)
+
+private def shortCluster (opts : Lean.ShellOptions) : List Char → Parsed
+  | [] => pure (opts, .more)
+  | c :: cs => do
+    match shortOptions.lookup c with
+    | some (.param code) => parameter opts code (if cs.isEmpty then none else some (.ofList cs))
+    | some (.flag code) =>
+      let next ← opts.process code none
+      -- getopt leaves a partly consumed cluster at the head of argv.
+      if next.run then return (next, if cs.isEmpty then .more else .file)
+      shortCluster next cs
+    | none => return (← opts.process '?' none, .more)
 
 private def parse (opts : Lean.ShellOptions) (args : List String) :
     EIO UInt32 (Lean.ShellOptions × List String) := do
@@ -37,14 +69,18 @@ private def parse (opts : Lean.ShellOptions) (args : List String) :
   | "--" :: rest => return (opts, rest)
   | token :: rest =>
     if token == "-" || !token.startsWith "-" then return (opts, args)
-    let (code, needsArg, inlineArg) := option token
-    if needsArg && inlineArg.isNone then
+    let (next, pending) ← if token.startsWith "--" then
+        longOption opts (token.drop 2).copy
+      else shortCluster opts token.toList.tail
+    match pending with
+    | .file => return (next, args)
+    | .argument code =>
       match rest with
-      | value :: more => return ← parse (← opts.process code (some value)) more
-      | [] => return (← opts.process code none, [])
-    let next ← opts.process code inlineArg
-    if next.run then return (next, rest)
-    parse next rest
+      | value :: more => parse (← next.process code (some value)) more
+      | [] => return (← next.process code none, [])
+    | .more =>
+      if next.run then return (next, rest)
+      parse next rest
 
 /-- Process frontend options before the source file. --run ends option parsing. -/
 public unsafe def shell (args : List String) : IO UInt32 := do

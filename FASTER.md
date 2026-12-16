@@ -3806,3 +3806,28 @@ Forcing the compiler to inline the direct transfer gave a paired
 eight-domain direct time ratio of 1.070 in 12 pairs. Five HashMap
 pairs gave 7.97 / 8.64 → 7.89 / 9.08 s wall time (paired .969).
 There was no consistent gain to justify forcing inlining.
+
+## Shell tokenization (2026-12-16)
+
+Compared the Run.lean from e984c5a and the shared option table with
+the same release IR runner. One warmup and six alternating pairs
+during the second bootstrap. With `-q -Dpp.universes=true --root=.
+--short-version` all outputs matched the pinned compiler. Minimum /
+median wall time was 1.66 / 1.72 → 1.64 / 1.805 s on one domain
+(paired 1.006) and 1.15 / 1.285 → 1.21 / 1.385 on eight (1.053).
+These times include linking and executing all Lean startup actions.
+
+To isolate parsing, a scratch entry repeated the same first three
+options followed by `--run Test.lean λ`, checking the run bit and
+remaining arguments each iteration. Run time excludes startup.
+Instructions and RSS cover the process. Ratios are paired new/old.
+
+| Domains | Parses per call | Before min / median s | After min / median s | Time | Instructions | RSS |
+| ---: | ---: | --- | --- | ---: | ---: | ---: |
+| 1 | 25,000 | 1.394 / 1.400 | 1.360 / 1.380 | .983 | .986 | 1.000 |
+| 8 | 5,000 | .637 / .806 | .478 / .578 | .720 | .805 | .999 |
+
+One-domain allocation fell from 346.52 to 344.26 million words.
+Interpreter steps per parse fell from about 3,450 to 3,318 on both
+workloads. Concurrent timings vary too much to infer a command-line
+speedup from these measurements.

@@ -399,7 +399,7 @@
 
 (rule
  (alias oracle)
- (deps ir_plugin.py (glob_files data/plugin/*.lean) ../lean-toolchain)
+ (deps ir_plugin.py (glob_files data/plugin/*.lean) ../tools/Run.lean ../lean-toolchain)
  (action (run python3 ir_plugin.py %{exe:../tools/ir_run.exe})))
 
 (rule

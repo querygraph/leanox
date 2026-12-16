@@ -266,7 +266,10 @@ higher-kinded parameters remain open at this boundary.
 - The [shell entry](tools/Run.lean) executes trusted Lean source through
   `Lean.shellMain`. The runtime loads `main` from the resulting environment.
   `LeanOx.shell` uses Lean's option processor for frontend flags,
-  output files, dependency queries, configuration and `--run`.
+  output files, dependency queries, configuration and `--run`. Grouped
+  short options, `--features`, `--load-dynlib` and `--plugin` now work.
+  Stock comparisons include explicit and nested plugin initialization,
+  error propagation and rejection of missing IR bindings on LeanOx.
   Process limits, server options and full CLI parity remain open.
 - Twenty-three synchronous Unix operations in `Std.Internal.UV.System` cover
   process identity and priority, time, resource usage, working directories,
@@ -419,9 +422,16 @@ took 8,353 seconds including pauses for other measurements. The rebuilt
 compiler matched all ten examples (288 declarations). The 19 stock clients
 and all 43 uncached root checks passed on eight domains.
 
+`make bootstrap-shell JOBS=8 STAGE1=_build/bootstrap-clean-d6c6830`
+rebuilt Run.lean on the first stage. All 74 declarations matched.
+The new shell compiled LeanRoot.lean directly. Both declarations
+matched, both stock clients agreed and the two uncached checks passed
+on eight domains. The Front entry used to compile Run.lean still comes
+from stock Lean. The generated shell lives outside the compiler tree.
+
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 2,266 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 2,393 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.

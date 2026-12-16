@@ -107,6 +107,13 @@ generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.
 These tests require Python 3.9 or later.
 
+Run `make bootstrap-shell JOBS=8` after `bootstrap-lean` to rebuild
+the source shell from [Run.lean](tools/Run.lean) with the compared
+frontend. The rebuilt shell then compiles a Lean module directly.
+Both outputs undergo declaration comparison, stock client tests and
+uncached kernel replay. Set `STAGE1=DIR` to select a different verified
+Lean tree. The test uses a temporary directory.
+
 Run `make bootstrap-lean-stage2 JOBS=8` after `bootstrap-lean` to
 recompile every library module using the compared compiler IR. To
 select a different complete first stage, pass `STAGE1=DIR`. The driver
@@ -186,8 +193,11 @@ with the same runner, imports and environment, replace the last line with
 
 Without `--run`, the shell checks the file. Use `-o Example.olean` to
 write an importable module or `--deps-json` to inspect its header.
-Options end at `--`, the first file or `--run`. The supported flags
-and parameters are listed in [Run.lean](tools/Run.lean). Lean's help
+Options end at `--`, the first file or `--run` (`-r`). Short options can
+be grouped. For example, `-qDpp.universes=true` sets quiet mode and
+passes the rest of the token to `-D`. Use `--features` to print the
+features reported by the pinned Lean shell. The supported flags and
+parameters are listed in [Run.lean](tools/Run.lean). Lean's help
 describes the full upstream CLI. This entry rejects unsupported flags,
 including process limits. Set interpreter parallelism before `--entry`.
 
@@ -199,6 +209,18 @@ and pair each initializer with its module. For example, a host function
 _build/default/tools/ir_run.exe -I build -I "$(lean --print-libdir)" \
   --plugin-ir build/libExample.so initialize_Example Example runHost
 ```
+
+To load the same plugin before elaborating a source file, give the
+binding to the runner and the plugin option to Lean's shell.
+
+```sh
+LEAN_PATH="build:$lib" _build/default/tools/ir_run.exe -I _build/shell -I build -I "$lib" \
+  --plugin-ir build/libExample.so initialize_Example Example \
+  --init Lean --entry LeanOx.shell --plugin=build/libExample.so ExampleUse.lean
+```
+
+Use `--plugin=PATH=SYMBOL` or `-p PATH=SYMBOL` for an explicit initializer.
+`--load-dynlib=PATH` loads the library without calling the Lean initializer.
 
 The native symbol must exist. LeanOx runs the corresponding module's
 IR initializer in the same program as the host, so both see the same
