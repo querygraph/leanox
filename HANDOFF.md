@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:06 PST
+## Resume here · 2026-12-16 13:07 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -26,7 +26,8 @@ Session 14076 passed release @runtest including private and exposure
 edits on 1/4 domains. EqVis passed stock replay (vis4) and all four
 signatures. Current full suite 97170 runs replay/bin/eq4.exe --full
 --jobs 4 --workers 2 --batch-size 12 in eq4-full. Verify 165 passes.
-Update GOAL and ARCHITECTURE on success. No speed work. Mathlib live.
+eq3-full finished. ARCHITECTURE drafted. Refresh GOAL after results.
+Snapshot audit 58113 passed. Main expansion still live.
 
 ### Coverage runs
 
@@ -34,9 +35,9 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 945 additional pairs logged as same.
-  Last audited snapshot auditwide7.log has 1,588 matches, 133,132 logical
-  and 148,122 IR declarations, 38 maximal roots, and 307,467 declarations
+  modules to 2,107. 953 additional pairs logged as same.
+  Last audited snapshot auditwide8.log has 1,911 matches, 167,527 logical
+  and 162,450 IR declarations, 41 maximal roots, and 342,416 declarations
   checked uncached on eight domains. Let the driver finish its final
   audit. Keep wide/ours and wide/theirs intact. Never enable IR in proof checking.
 - Finished session 61807, probe.py, probe.log. 94 failed. The frozen 2c19f54 binary
@@ -57,6 +58,14 @@ handles before restarting anything. Check the logs even if handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · 1,911 Mathlib pairs
+
+4b6c79d records auditwide8.log, session 58113. All 167,527 logical
+and 162,450 IR declarations matched in this snapshot. The independent
+uncached checker traversed 41 roots on eight domains, accepting 342,416
+declarations with four axioms. This is the paired frontend run, separate
+from the native installed-source suite. Expansion continues toward 2,107.
 
 ## 2026-12-16 · Ordering instances and 163 installed modules
 
