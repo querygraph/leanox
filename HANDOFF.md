@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Generate verified OxCaml libraries with Dune
+
+Run `make verified-modules` for the policy and scheduler clients.
+`--verified-module` requires named theorem statements to cover the
+exports through their definitions. The proof and executable dependency
+walk rejects unlisted axioms. The scheduler explicitly accepts propext
+and Quot.sound. `--int-bound` checks a universal Nat.le bound against
+one input before offering OCaml ints. Review the actual properties.
+The translation and host remain trusted.
+
+The generated .mli shares its signature with the sealed implementation.
+Nonrecursive records and sum types work across the boundary. Access
+round-trips a request and a 100-bit ticket. Quota covers max_int and
+negative rejection. A changed implementation, unrelated statement,
+missing proof, axiom and partial bound failed without altering the
+previous pair. One and eight domains emitted identical files.
+The previous and new scheduler plans had identical raw text sections
+under ocamlopt (otool -t), with 7,015 bytes of __TEXT and 3,208 of
+__DATA each. The release runtest and oracle suites passed. The earlier
+conversion checkpoint also passed all 20 slean fixtures.
+
 ## 2026-12-15 · Unfold wrappers before forcing closed Nat operations
 
 Adapted slean 6459bbbda at aae365118. Store classifies successor and

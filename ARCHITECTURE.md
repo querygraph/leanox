@@ -663,6 +663,19 @@ one traversal. Each [codec](runtime/bindings.ml) has a single OCaml type
 for both directions. A sealed signature keeps the runtime representation
 private. Both targets use the same lowered functions and optimizer.
 
+[Module_contract](lib/module_contract.ml) checks named theorems after
+the kernel pass and before lowering. It follows definitions from the
+statements for coverage, then audits dependencies including proof
+bodies for axioms. The scheduler explicitly trusts `propext` and
+`Quot.sound`. The policy library requires no axioms. An integer bound
+must apply the entry to every Nat binder in order and compare the
+result to one binder with `Nat.le`. It changes only the boundary codec.
+[Boundary_types](lib/boundary_types.ml) emits record and variant
+declarations in dependency order, sharing one codec per Lean type.
+The same signature seals the runtime and supplies the public .mli.
+Both files are staged before publication. Individual renames are
+atomic, so use the Dune rule to coordinate readers of the pair.
+
 The [scheduler example](examples/verified_scheduler/dune) generates
 the partition functions from [their proofs' source](proofs/Scheduler.lean).
 The host enforces positive grain and schedules the resulting intervals.

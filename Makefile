@@ -13,7 +13,10 @@ test:
 oracle:
 	LEANOX_DEMO=1 $(DUNE) build --profile release @oracle
 
-.PHONY: verified-scheduler
+.PHONY: verified-modules verified-scheduler
+verified-modules:
+	LEANOX_DEMO=1 $(DUNE) build --profile release @examples/verified_access/runtest @examples/verified_access/oracle @examples/verified_scheduler/oracle
+
 verified-scheduler:
 	LEANOX_DEMO=1 $(DUNE) exec --profile release examples/verified_scheduler/demo.exe
 

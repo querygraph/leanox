@@ -153,6 +153,9 @@ The evaluations return `625`, `15511210043330985984000000` and `3542248481792619
 | `eval FILE DECL [NAT ...]` | Check, then reduce. Use `--native` for the native source path |
 | `compile -o OUTPUT FILE DECL ...` | Check, lower and compile named functions from native source with `--native`, reference source, a binary module or an export |
 | `--emit-ml` | Write generated OxCaml source at the specified output path |
+| `--verified-module THEOREM` | Require a theorem and generate a native .ml/.mli pair |
+| `--int-bound THEOREM` | Use an input bound to expose a Nat function on machine integers |
+| `--allow-axiom NAME` | Trust this named assumption in a verified module |
 | `--emit-module` | Write an OxCaml module with typed bindings for the selected Lean definitions |
 | `--oracle` | Replay terms with Lean. For `build`, replay the generated modules directly. On native source, also check the original project with Lean |
 | `-R DIR` | Root of local native source modules. Defaults to the directory containing the entry file |
@@ -291,6 +294,67 @@ On the first request the server checks the four files and 1,227 declarations. Wi
 
 A failed build returns `"ok":false` and an error message. The previous successful snapshot stays available for reuse once the source is fixed. The server never substitutes an old result for an invalid edit. `--oracle` runs the reference source check and export replay on every successful native check, including cache hits. Use only trusted sources with this option. The cache lives for one process and covers one project. Files are read separately, so finish saving a multi-file edit before requesting a check. See [incremental builds](ARCHITECTURE.md#incremental-builds) for the trust assumptions.
 
+### Verified OCaml libraries
+
+Run `make verified-modules` to build and test two libraries of Lean
+definitions with OxCaml clients. The [policy example](examples/verified_access)
+needs only the built-in prelude to generate its code. The Make target also
+checks the sources with stock Lean and runs the parallel scheduler below.
+
+Write a policy and its theorems in [Access.lean](examples/verified_access/Access.lean).
+List the required theorems and public definitions in [Dune](examples/verified_access/dune).
+LeanOx checks the source and generates both files in one invocation.
+For example, the quota rule is
+
+```lisp
+(rule
+ (targets quota.ml quota.mli)
+ (deps Quota.lean)
+ (action
+  (run %{bin:leanox} compile --no-axioms --int-bound bounded
+   -o quota.ml Quota.lean grant)))
+```
+
+The generated files belong to the `policies` library. Its [client](examples/verified_access/client.ml)
+imports the modules directly. Neither module starts Lean at runtime.
+
+```ocaml
+open Policies
+open Access
+
+let request = {lean_role=Editor; lean_locked=false}
+let decision = lean_review request (Z.of_int 17)
+let approved = Quota.lean_grant 12 8
+```
+
+The public result type is `Denied | Granted of lean_request * Z.t`.
+The quota function has type `int -> int -> int`. Edit either Lean
+source and Dune checks its proofs before rebuilding the client.
+
+- Repeat `--verified-module THEOREM` to require named proofs. Every
+  export must occur in a required statement, directly or through a
+  definition. This catches stale or missing connections. Review the
+  statements themselves to decide whether they specify enough.
+- By default the proof and export dependencies must be free of axioms.
+  `--allow-axiom NAME` explicitly trusts a declaration by name in the
+  chosen inputs. Review its type and source. `--no-axioms` rejects
+  axioms anywhere in the checked environment.
+- `--int-bound THEOREM` requires a theorem of the form
+  `∀ x y : Nat, Nat.le (f x y) y`. Any arity and any one of the
+  arguments as bound work. All arguments must occur in order, with
+  no additional assumptions. [Quota.lean](examples/verified_access/Quota.lean)
+  proves the grant never exceeds the limit. Negative OCaml integers
+  are rejected, intermediate arithmetic retains Lean's Nat semantics
+  and the conversion back to `int` is checked.
+- Plain monomorphic Lean structures and nonrecursive inductives become
+  OCaml records and variants. Fields and constructor arguments can
+  themselves use supported types. Indexed types, inherited records
+  and recursive user types need a wrapper.
+
+The proof applies to the Lean definitions. The translation, runtime,
+data conversions and OCaml client remain trusted. Use Dune to manage
+both outputs together. A failed proof writes neither output.
+
 ### Call a proved partition rule from OxCaml
 
 Run `make verified-scheduler` with the pinned Lean toolchain installed.
@@ -301,8 +365,8 @@ Keep the rule and the proof together in [Scheduler.lean](proofs/Scheduler.lean).
 For a positive chunk size, `covered`, `owner` and `disjoint` show that
 every valid index belongs to exactly one range and every index in a
 range is valid. The [Dune rules](examples/verified_scheduler/dune)
-check that file with LeanOx and stock Lean, then use `--emit-module`
-to generate `plan.ml` in the build directory. The OCaml caller sees
+check that file with LeanOx and stock Lean, then use `--verified-module`
+to generate `plan.ml` and `plan.mli` in the build directory. The OCaml caller sees
 two ordinary functions.
 
 ```ocaml

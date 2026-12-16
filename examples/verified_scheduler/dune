@@ -6,12 +6,14 @@
  (action (with-stdout-to %{target} (run sh ../../tools/scheduler.sh))))
 
 (rule
- (target plan.ml)
+ (targets plan.ml plan.mli)
  (enabled_if (= %{env:LEANOX_DEMO=0} 1))
  (deps ../../proofs/Scheduler.lean scheduler.ndjson)
  (action
-  (run %{bin:leanox} compile --native --oracle --emit-module --prelude scheduler.ndjson
-   -o %{target} ../../proofs/Scheduler.lean Leanox.chunks Leanox.bounds)))
+  (run %{bin:leanox} compile --oracle --prelude scheduler.ndjson
+   --verified-module Leanox.covered --verified-module Leanox.owner --verified-module Leanox.disjoint
+   --allow-axiom propext --allow-axiom Quot.sound
+   -o plan.ml ../../proofs/Scheduler.lean Leanox.chunks Leanox.bounds)))
 
 (executable
  (name demo)

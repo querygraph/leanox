@@ -11,6 +11,7 @@ module Kernel = Kernel
 module Lexer = Lexer
 module Lower = Lower
 module Matcher = Matcher
+module Module_contract = Module_contract
 module Native = Native
 module Natural = Natural
 module Olean = Olean

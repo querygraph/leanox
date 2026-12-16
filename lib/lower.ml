@@ -415,6 +415,8 @@ let program ~jobs ~fuel env roots =
 
 type input = Natural | Boolean | StringArg | CharArg | NameArg | ListArg of input | ArrayArg of input | Pair of input * input
            | Enum of string list
+           | VariantArg of string * (string * input list) list
+           | RecordArg of string * string * (string * input) list
 
 (* Programs can print arbitrary constructors. A typed OCaml function
    also needs a first-order result type. *)
@@ -424,6 +426,7 @@ let entry (type a) (target : a target) ~fuel env name =
   let d = lookup_decl env name in
   if d.params <> [] then fail "entry %s needs a monomorphic wrapper" name;
   let c = checker ~fuel env {d with line=max_int} in
+  let library = match target with Library -> true | Program -> false in
   let rec schema role ty =
     let input = schema role in
     let h,args = spine (whnf c ty) in
@@ -440,7 +443,20 @@ let entry (type a) (target : a target) ~fuel env name =
         let nullary ctor = match (lookup c ctor).kind with
           | Constructor {fields=0;_} -> true | _ -> false in
         (match (lookup c id).kind with
-         | Inductive {indices=0;ctors;_} when ctors<>[] && List.for_all nullary ctors ->
+         | Inductive {params=0; indices=0; ctors; recursive=false; all=[_]; _}
+           when library && args=[] && ctors<>[] ->
+             let fields ctor =
+               let xs,_ = Recursor.binders c ~reduce:true (lookup c ctor).ty in
+               List.map (fun x -> input (local_type x)) xs in
+             (match record_info env id,ctors with
+              | Some {fields=labels;parents=[]},[ctor] when labels<>[] ->
+                  let types = fields ctor in
+                  if List.length types <> List.length labels then
+                    fail "inconsistent fields for %s" id;
+                  RecordArg (id,ctor,List.combine labels types)
+              | None,_ -> VariantArg (id,List.map (fun ctor -> ctor,fields ctor) ctors)
+              | _ -> fail "unsupported structure %s" id)
+         | Inductive {indices=0;ctors;_} when not library && ctors<>[] && List.for_all nullary ctors ->
              Enum ctors
          | _ -> fail "unsupported %s of %s: %s" role name (show ty))
     | _ -> fail "unsupported %s of %s: %s" role name (show ty)

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Rejected changes must leave both files of the last good build usable.
+set -eu
+tool=$1
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+src=$dir/Rules.lean
+out=$dir/rules.ml
+cat > "$src" <<'LEAN'
+def first (x y : Nat) := x
+theorem bound (x y : Nat) : Nat.le (first x y) x := Nat.le_refl x
+theorem partialBound (x : Nat) : Nat.le (first x x) x := Nat.le_refl x
+theorem unrelated (x : Nat) : x = x := by rfl
+axiom assumptionOnly : first 0 0 = 1
+theorem untrusted : first 0 0 = 1 := assumptionOnly
+LEAN
+
+compile() {
+  "$tool" compile "$@" -o "$out" "$src" first
+}
+compile -j 1 --int-bound bound
+grep -Fx 'val lean_first : int -> int -> int' "${out}i"
+cp "$out" "$dir/previous"
+cp "${out}i" "$dir/interface"
+unchanged() {
+  cmp "$dir/previous" "$out"
+  cmp "$dir/interface" "${out}i"
+}
+compile -j 8 --int-bound bound
+unchanged
+reject() {
+  expected=$1
+  shift
+  if compile "$@" 2>"$dir/log"; then
+    echo "unexpected success for $*" >&2
+    exit 1
+  fi
+  grep -F "$expected" "$dir/log" || { cat "$dir/log" >&2; exit 1; }
+  unchanged
+}
+reject 'unknown compiled declaration missing' --verified-module missing
+reject 'expected a theorem' --verified-module first
+reject 'no required theorem mentions first' --verified-module unrelated
+reject 'depends on axiom assumptionOnly' --verified-module untrusted
+reject 'expected a universal Nat.le bound' --int-bound partialBound
+sed 's/:= x$/:= y/' "$src" > "$dir/changed"
+mv "$dir/changed" "$src"
+reject 'bound' --int-bound bound

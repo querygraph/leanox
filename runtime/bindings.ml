@@ -46,3 +46,10 @@ let array a = {
     let xs = match v with A xs -> xs | _ -> list_array (field 0 v) in
     Array.init xs.length (fun i -> a.out xs.data.(i)));
 }
+
+(* Keep the checked narrowing even with a proof. Intermediate arithmetic
+   still uses the usual unbounded Nat operations. *)
+let machine_nat = {
+  into = (fun i -> natural.into (Z.of_int i));
+  out = (fun v -> Z.to_int (natural.out v));
+}

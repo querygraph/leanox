@@ -24,6 +24,8 @@ let main () =
   let includes = ref [] and prelude_roots = ref [] in
   let ir = ref [] in
   let no_axioms = ref false in
+  let bounds = ref [] in
+  let proofs = ref [] and allowed = ref [] in
   let output = ref None and format = ref `Executable in
   let emit kind () =
     if !format <> `Executable && !format <> kind then
@@ -40,6 +42,12 @@ let main () =
     "--native",Arg.Set native,"use the native source parser for eval or compile";
     "-o",Arg.String (fun s -> output := Some s),"PATH executable path or module output directory";
     "--emit-ml",Arg.Unit (emit `Source),"write OxCaml source instead of an executable";
+    "--allow-axiom",Arg.String (fun name -> allowed := name :: !allowed),
+      "NAME explicitly trust a named axiom for --verified-module (repeatable)";
+    "--int-bound",Arg.String (fun name -> emit `Module (); bounds := name :: !bounds),
+      "THEOREM prove a Nat result fits a machine input and expose int (repeatable)";
+    "--verified-module",Arg.String (fun name -> emit `Module (); proofs := name :: !proofs),
+      "THEOREM require a checked theorem and emit a native .ml/.mli pair (repeatable)";
     "--emit-module",Arg.Unit (emit `Module),"write a typed OxCaml module for use in another program";
     "-I",Arg.String (fun path -> includes := path :: !includes),"DIR search path for imported .olean modules (repeatable)";
     "-R",Arg.String (fun path -> root := Some path),"DIR native module root (default entry file directory)";
@@ -49,6 +57,13 @@ let main () =
     "--fuel",Arg.Set_int fuel,"N kernel steps per declaration";
   ] in
   Arg.parse args positional usage;
+  let contract =
+    if !proofs=[] && !bounds=[] then None
+    else Some Module_contract.{proofs= !proofs; bounds= !bounds; allowed= !allowed} in
+  let verified = Option.is_some contract in
+  if !allowed <> [] && (not verified || !no_axioms) then
+    failwith "--allow-axiom requires --verified-module and conflicts with --no-axioms";
+  if verified then native := true;
   if !jobs < 1 || !fuel < 1 then failwith "jobs and fuel must be positive";
   let includes = List.rev !includes and prelude_roots = List.rev !prelude_roots in
   let jobs = min !jobs Parallel.capacity and fuel = !fuel in
@@ -205,13 +220,21 @@ let main () =
   | "compile"::file::(_::_ as names) ->
       let output = match !output with
         | Some path -> path | None -> failwith "compile requires -o OUTPUT" in
+      if verified then begin
+        if not (Filename.check_suffix output ".ml" && Filename.check_suffix file ".lean") then
+          failwith "--verified-module requires a .lean source and -o NAME.ml";
+        List.iter (fun path ->
+          if Sys.file_exists path && (Sys.is_directory path ||
+              Option.fold ~none:false ~some:(fun p -> Unix.realpath path = Unix.realpath p) !prelude)
+          then failwith ("invalid module output " ^ path)) [output;output ^ "i"]
+      end;
       if Sys.file_exists output &&
          (Unix.realpath output = Unix.realpath file ||
           Option.fold ~none:false ~some:(fun p -> Unix.realpath output = Unix.realpath p) !prelude)
       then failwith "refusing to overwrite an input file";
       load file names (fun env ->
         let start = Unix.gettimeofday () in
-        let prepare target = Codegen.prepare target ~jobs ~fuel env names in
+        let prepare target = Codegen.prepare ?contract target ~jobs ~fuel env names in
         let unit_ = match !format with
           | `Module -> prepare Library
           | `Source | `Executable -> prepare Program in
