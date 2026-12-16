@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 14:42 PST
+## Resume here · 2026-12-16 14:52 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -11,12 +11,15 @@ The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-Uncommitted Field_tactic and dependency fix (prio20). No live jobs.
-$B/prio20-{Int,UInt,BitVec}-package fail at public checking of
-instLawfulOrderLT, SInt exhausts fuel. prio19 replayed the prototype
-$B/auto19/src/WithDefaults.lean importing $B/auto19/imports/Defaults.lean.
-Inspect proof abstraction for hidden instance arguments and preserve
-the public interface check. Keep syntax decoding fail-closed.
+Field tactics still uncommitted. prio26 passes Int and UInt packages (66 signatures,
+6 instance entries each view). Full 177 running in session 62630,
+release and test/olean.sh passed. Check $B/prio26-{full,tests,olean}.
+The union of $B/full177 and $B/facades225 is 402 paths. Confirm
+before counting. $B/auto26 fixture replays three declarations.
+Term.Let carries nondep. Preserve it in arena equality, serialization
+and rewrites. Kernel comparison still ignores it. Sparse proof positions
+use Imports.max_fields. SInt exhausted default fuel in prio21 (replayed
+with --fuel 3000000 in prio23), BitVec stops at no_index. No git staging.
 Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
@@ -79,6 +82,16 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Preserving nondep
+
+b801037 separates the mechanical Term.Let change from the automatic field
+work. Tested together in prio26. @runtest and test/olean.sh passed,
+including a dedicated assertion on interning and kernel equality in
+primitive_test.ml ($B/let-test). This restores the have annotation in
+the imported type of Int.instLinearOrderPackage._proof_6. The packed
+kernel checker still erases this metadata. Counts unchanged.
+
 
 ## 2026-12-16 · Imported inherited record literals
 
