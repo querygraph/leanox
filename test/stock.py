@@ -23,6 +23,12 @@ def members(owner, fields):
     return tuple(owner + "." + name for name in fields.split())
 
 
+def size_bodies(owner, ctors):
+    yield from members(owner, "_sizeOf_1 _sizeOf_inst")
+    for ctor in members(owner, ctors):
+        yield ctor + ".sizeOf_spec"
+
+
 def eliminators(owner, ctors, with_fields):
     yield from members(owner, "recOn casesOn ctorIdx ctorIdx._impl ctorElimType ctorElim noConfusionType noConfusion")
     for ctor in members(owner, ctors):
@@ -65,6 +71,7 @@ def modifier_checks():
             yield from members(owner, "recOn casesOn padding mk._flat_ctor")
         else:
             yield from eliminators(owner, ctors, fields)
+        yield from size_bodies(owner, ctors)
         yield from members("Std.Time", f"instRepr{name} instInhabited{name}.default instInhabited{name}")
 
 
@@ -198,18 +205,21 @@ files = [
               "instReprHead instEncodeV11Head instEmptyCollectionHead"),
      "--signatures", "Std.Http.Protocol.H1.Direction", "Std.Http.Protocol.H1.Message.Head.getSize",
      *members("Std.Http.Protocol.H1.Direction", "receiving sending rec"), "--bodies",
+     *size_bodies("Std.Http.Protocol.H1.Direction", "receiving sending"),
      *eliminators("Std.Http.Protocol.H1.Direction", "receiving sending", ""),
      "Std.Http.Protocol.H1.instBEqDirection"),
     ("Std/Http/Data/Body/Length", "--cases", "Std.Http.Body.Length",
      *members("Std.Http.Body.Length", "isChunked isFixed"),
      "Std.Http.Body.instReprLength.repr", "Std.Http.Body.instBEqLength.beq",
      "--signatures", "Std.Http.Body.Length", *members("Std.Http.Body.Length", "chunked fixed rec"), "--bodies",
+     *size_bodies("Std.Http.Body.Length", "chunked fixed"),
      *eliminators("Std.Http.Body.Length", "chunked fixed", "fixed"),
      "Std.Http.Body.instReprLength", "Std.Http.Body.instBEqLength"),
     ("Std/Http/Data/Version", "--cases", "Std.Http.Version", "Std.Http.Version.toNumber",
      *members("Std.Http", "instReprVersion.repr instBEqVersion.beq instDecidableEqVersion"),
      "--signatures", "Std.Http.Version",
      *members("Std.Http.Version", "v10 v11 v20 v30 rec ofNumber? ofString? ofString! instToString"), "--bodies",
+     *size_bodies("Std.Http.Version", "v10 v11 v20 v30"),
      *eliminators("Std.Http.Version", "v10 v11 v20 v30", ""),
      *members("Std.Http", "instReprVersion instInhabitedVersion.default instInhabitedVersion instBEqVersion")),
     ("Std/Tactic/BVDecide/LRAT/Actions", "--names", "Std.Tactic.BVDecide.LRAT.Action",
@@ -218,6 +228,7 @@ files = [
      *members("Std.Tactic.BVDecide.LRAT", "instBEqAction.beq instReprAction.repr"), "--levels",
      *members("Std.Tactic.BVDecide.LRAT", "Action.addRat.noConfusion instInhabitedAction "
               "instBEqAction instReprAction instToStringAction"), "--bodies",
+     *size_bodies("Std.Tactic.BVDecide.LRAT.Action", "addEmpty addRup addRat del"),
      *members("Std.Tactic.BVDecide.LRAT.Action", "recOn casesOn ctorIdx ctorIdx._impl addEmpty.elim addRup.elim del.elim "
               "addEmpty.noConfusion addRup.noConfusion del.noConfusion"),
      *members("Std.Tactic.BVDecide.LRAT", "instInhabitedAction.default IntAction")),
@@ -458,6 +469,7 @@ files = [
     ("Init/Data/String/Stream", "instStreamRawChar"),
     ("Lean/Data/LBool", "--names", "Lean.LBool", "Lean.instBEqLBool.beq", "Lean.LBool.neg",
      "Lean.LBool.and", "Lean.LBool.toString", "Lean.Bool.toLBool", "--bodies",
+     *size_bodies("Lean.LBool", "false true undef"),
      "Lean.instBEqLBool", "Lean.LBool.instToString", "Lean.toLBoolM",
      *("Lean.LBool." + s for s in ("ctorIdx", "ctorIdx._impl", "ctorElimType", "ctorElim",
                                   "false.elim", "true.elim", "undef.elim",

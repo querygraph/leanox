@@ -70,6 +70,33 @@ if "$checker" check -I "$lib" "$tmp/out/Tags.olean" TagChoice.ctorIdx._impl > "$
 fi
 grep -F 'unsafe declaration' "$tmp/tag-error"
 
+# The next command must already see the generated size instance, and
+# clients must receive it through the binary instance extension.
+cat > "$tmp/src/Choices.lean" <<'EOF'
+module
+prelude
+public import Init.SizeOf
+public inductive ChoiceSize (α : Type) where
+  | empty
+  | single (x : α)
+  | pair (x y : α)
+public theorem emptySize : sizeOf (@ChoiceSize.empty Nat) = 1 := rfl
+public theorem pairSize (x y : Nat) :
+    sizeOf (ChoiceSize.pair x y) = 1 + sizeOf x + sizeOf y := rfl
+EOF
+cat > "$tmp/src/Client.lean" <<'EOF'
+module
+prelude
+public import Choices
+public theorem singleSize (x : Nat) :
+    sizeOf (ChoiceSize.single x) = 1 + sizeOf x := ChoiceSize.single.sizeOf_spec x
+EOF
+for jobs in 1 8; do
+  out="$tmp/choices-$jobs"
+  "$checker" build --oracle -j "$jobs" -R "$tmp/src" -I "$lib" -o "$out" "$tmp/src/Choices.lean"
+  LEAN_PATH="$out" lean "$tmp/src/Client.lean"
+done
+
 # A name is data even if the corresponding constant has no checked term.
 cat > "$tmp/src/Quoted.lean" <<'EOF'
 module

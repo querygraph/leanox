@@ -72,9 +72,10 @@ let capture ?(public=false) ~(env:Env.t) ~aliases src cmds added =
           let partial = Structural_helpers.runtime (Lazy.force arena) cmd.name d in
           add_runtime (if partial.kind=Axiom then Olean_decode.Unsafe else Partial) partial
         end) ds;
+      if cmd.inductives<>[] then
+        Option.iter (fun d -> instances := d :: !instances) (Constructor_helpers.instance cmd.name ds);
       match cmd.kind with
       | "structure" | "class" ->
-          Option.iter (fun d -> instances := d :: !instances) (Record_helpers.instance cmd.name ds);
           let k = List.hd cmd.inductives in
           structures := (cmd.name,k.projections,cmd.kind="class",k.arity)::!structures
       | kind when Parser.instance_command kind ->

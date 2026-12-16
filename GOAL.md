@@ -256,10 +256,17 @@ Init.Data.Float.Model.Unpacked.Operations.OfNat.
 
 The module writer exports unsafe constructor tag implementations without
 exposing them to proof checking. Seventeen bodies in the main suite match
-stock Lean exactly. Std.Http.Data.Method now matches both protected name
-lists and all 103 signatures emitted, but lacks 47 of 150 declarations.
-Next generalize record SizeOf generation to enumerations, which accounts
-for 42 of the missing declarations. Keep the whole-interface check.
+stock Lean exactly.
+
+Nonrecursive, nonindexed inductives now share SizeOf generation with
+records. Std.Http.Data.Method matches 145 of 150 signatures, including
+exact bodies for both size definitions and all 40 size theorems. Stock
+Lean imports and uses the generated parameterized instance on a fixture
+built with one and eight domains. Next replace quadratic constructor
+comparisons in derived enum DecidableEq with Lean's tag comparison and
+checked inverse. This should supply four missing declarations. The
+remaining one is the generated ToString matcher. Keep the full manifest
+check before adding Method to the count.
 
 A separate native suite rebuilt 225 import modules (89 Init, 74 Std,
 62 Lean) and checked both import lists, empty constant tables and name

@@ -1175,7 +1175,15 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
     | _ -> assert false) types in
   let block = types @ ctors @ Array.to_list recs @ List.rev !extras in
   let line = !cursor in
-  if first.projections = [] then block else
+  let helpers ~line get_env = match types with
+    | [({kind=Inductive {indices=0;recursive=false;_};_} as owner)]
+      when cmd.scope.owner<>None ->
+        Constructor_helpers.generate ~fuel ~line ~record:(first.projections<>[])
+          a (get_env ()) owner ctors
+    | _ -> [] in
+  if first.projections = [] then
+    block @ helpers ~line:(line+1) (fun () -> extend env block)
+  else
   let env = extend env block in
   let owner = List.hd types in
   let levels = List.map (fun p -> Level.Param p) params in
@@ -1239,9 +1247,7 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
   let block = block @ projections @ [flat] in
   let defaults = Structure_fields.helpers ~fuel ~line:(line+1)
     ~elab:(fun c ctx ty -> elab cmd.scope c ctx (Some ty)) a (extend env (projections @ [flat])) first ctor in
-  let helpers = if cmd.scope.owner=None || recursive then [] else
-      Record_helpers.generate ~fuel ~line:(line+1+List.length defaults)
-        a !prior owner ctor in
+  let helpers = helpers ~line:(line+1+List.length defaults) (fun () -> !prior) in
   block @ defaults @ helpers
 
 (* A syntactic dependency is conservative if a local shadows a constant.
@@ -1339,8 +1345,8 @@ let layers base cmds =
     if !reads_simp then simp_readers := max !simp_readers (k+1);
     if cmd.simp_attr<>None then simp_writers := k+1;
     if cmd.kind = "variable" then contexts.(i) <- k+1;
-    let record = cmd.kind="structure" || cmd.kind="class" in
-    if Parser.instance_command cmd.kind || (cmd.scope.owner<>None && record) then
+    let family = cmd.scope.owner<>None && List.length cmd.inductives=1 in
+    if Parser.instance_command cmd.kind || family then
       instances := max !instances (k+1);
     if k = Dynarray.length buckets then Dynarray.add_last buckets [];
     Dynarray.set buckets k (i :: Dynarray.get buckets k);
@@ -1364,12 +1370,14 @@ let layers base cmds =
         if t.projections <> [] then begin
           register (t.type_name ^ ".mk._flat_ctor");
           if cmd.scope.owner<>None then List.iter (fun suffix -> register (t.type_name ^ suffix))
-            [".mk.inj";".mk.injEq";"._sizeOf_1";"._sizeOf_inst";".mk.sizeOf_spec"]
+            [".mk.inj";".mk.injEq"]
         end;
+        if family then List.iter (fun suffix -> register (t.type_name ^ suffix)) ["._sizeOf_1";"._sizeOf_inst"];
         List.iter (fun field -> register (t.type_name ^ "." ^ field)) t.projections;
         List.iter (fun (field,_) -> register (Structure_fields.default_name t.type_name field)) t.defaults;
         List.iter (fun (name,_) ->
           register name;
+          if family then register (name ^ ".sizeOf_spec");
           List.iter (fun id -> register (name ^ "." ^ id)) (Parser.constructor_helpers cmd.scope)) t.constructors) ts) cmds;
   buckets
 
@@ -1389,6 +1397,10 @@ let publish env (cmd:Parser.command) ds last =
     | Some priority ->
         let d,kind = Simp_index.source env ~theorem:(cmd.kind="theorem") priority cmd.name ds in
         Simp_index.publish env d kind in
+  let env = if cmd.inductives=[] then env else
+    match Constructor_helpers.instance cmd.name ds with
+    | Some d -> Application.register env 1000 d
+    | None -> env in
   match cmd.kind with
   | kind when Parser.instance_command kind ->
       Application.register env 1000 (List.find (fun d -> d.name=cmd.name) ds)
@@ -1397,10 +1409,7 @@ let publish env (cmd:Parser.command) ds last =
       let records = Names.add cmd.name {fields;parents=[]} env.records in
       let classes = if cmd.kind = "class" then Names.add cmd.name () env.classes
         else env.classes in
-      let env = {env with classes;records} in
-      (match Record_helpers.instance cmd.name ds with
-       | Some d -> Application.register env 1000 d
-       | None -> env)
+      {env with classes;records}
   | _ -> env
 
 let publish_exports env aliases =
@@ -1708,7 +1717,11 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
                when the source disables constructor indexes. *)
             position := !position + List.length (Parser.inductive_helpers Scope.empty) +
               List.length (Parser.constructor_helpers Scope.empty) * List.length d.constructors;
-            if d.projections <> [] then position := !position + 4 + List.length d.projections + List.length d.defaults) cmd.inductives
+            (* The size function and instance precede one theorem per
+               constructor. Records also have a flat constructor and
+               two injectivity theorems in addition to their fields. *)
+            position := !position + 2 + List.length d.constructors;
+            if d.projections <> [] then position := !position + 3 + List.length d.projections + List.length d.defaults) cmd.inductives
       | _ -> ()) src.items;
     ends.(i) <- !position;
     start,Iarray.init (Dynarray.length lines) (Dynarray.get lines)) sources in

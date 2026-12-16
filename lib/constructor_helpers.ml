@@ -1,12 +1,12 @@
-(* Constructor laws for nonrecursive records. A single opened telescope
-   supplies the projections, the constructor and the size recursor. *)
+(* Nonrecursive, nonindexed families share one parameter telescope.
+   Each constructor contributes a recursor branch and its size theorem. *)
 open Env
 open Term
 open Type_checker
 
-type record = {
-  c : checker; owner : decl; ctor : decl; us : Level.t list;
-  ps : Term.t list; xs : Term.t list; ty : Term.t; u : Level.t;
+type family = {
+  c : checker; owner : decl; us : Level.t list;
+  ps : Term.t list; ty : Term.t; u : Level.t;
 }
 
 let one = Level.Succ Zero
@@ -23,7 +23,7 @@ let helper r offset name binders args result kind =
 (* Projection congruence eliminates constructor equality. The reverse
    implication changes one field at a time, using proof irrelevance for
    proposition-valued fields. *)
-let injectivity ({c;ctor;us;ps;xs;ty;u;_} as r) =
+let injectivity ({c;us;ps;ty;u;_} as r) ctor xs =
   let a = c.a and app = Recursor.app c in
   let lam = close a ~lambda:true in
   let ys = List.map (fun x -> fresh a (local_type x)) xs in
@@ -37,7 +37,7 @@ let injectivity ({c;ctor;us;ps;xs;ty;u;_} as r) =
         let rest = fields (i+1) (y::rev) xs ys in
         let t = local_type x in
         if is_prop c t then rest else
-        let v = sort c (infer c true t) in
+        let v = Level.normalize (sort c (infer c true t)) in
         let p = app "Eq" [v] [t;x;y] in
         let proj = lam [z] (mk c (Proj (r.owner.name,i,z))) in
         let proof = app "congrArg" [u;v] [ty;t;lhs;rhs;proj;h] in
@@ -69,7 +69,7 @@ let injectivity ({c;ctor;us;ps;xs;ty;u;_} as r) =
 
 (* Lean.Meta.SizeOf counts one constructor and the size of each data
    field. Type parameters get local dictionaries before field synthesis. *)
-let sizes ({c;owner;ctor;us;ps;xs;ty;u} as r) =
+let sizes ({c;owner;us;ps;ty;u} as r) constructors =
   let a = c.a and app = Recursor.app c in
   let lam = close a ~lambda:true in
   let size u t = app "SizeOf" [u] [t] in
@@ -92,15 +92,18 @@ let sizes ({c;owner;ctor;us;ps;xs;ty;u} as r) =
     | Pi ({node=Const ("Unit",_);_},b) when b.loose=0 -> ignored b
     | Pi _ -> true
     | _ -> false in
-  let sum = List.fold_left (fun acc x ->
+  let field_size acc x =
     let t = local_type x in
     if ignored t then acc else
-        let v = sort c (infer c true t) in
-        let inst = Application.instance c ctx (size v t) in
-        let field = app "SizeOf.sizeOf" [v] [t;inst;x] in
-        app "HAdd.hAdd" [Zero;Zero;Zero] [nat;nat;nat;add;acc;field]) start xs in
+    let v = Level.normalize (sort c (infer c true t)) in
+    let inst = Application.instance c ctx (size v t) in
+    let field = app "SizeOf.sizeOf" [v] [t;inst;x] in
+    app "HAdd.hAdd" [Zero;Zero;Zero] [nat;nat;nat;add;acc;field] in
+  let cases = List.map (fun (ctor,xs) ->
+    ctor,xs,List.fold_left field_size start xs) constructors in
+  let minors = List.map (fun (_,xs,sum) -> lam xs sum) cases in
   let z = fresh a ty in
-  let body = app (owner.name ^ ".rec") (one::us) (ps @ [lam [z] nat;lam xs sum;z]) in
+  let body = app (owner.name ^ ".rec") (one::us) (ps @ [lam [z] nat] @ minors @ [z]) in
   let fn = helper r 0 (owner.name ^ "._sizeOf_1") implicit (args @ [z]) nat
       (Definition (1,lam (args @ [z]) body)) in
   let method_ = lam [z] (app fn.name us (args @ [z])) in
@@ -110,22 +113,27 @@ let sizes ({c;owner;ctor;us;ps;xs;ty;u} as r) =
   let inst = helper r 1 (instance_name owner.name) (binders params) args
       (size u ty) (Definition (max_int,value)) in
   let inst = {inst with synth_order=Class_info.order c.env inst} in
-  let lhs = app "SizeOf.sizeOf" [u] [ty;app inst.name us args;app ctor.name us (ps @ xs)] in
-  let spec = helper r 2 (ctor.name ^ ".sizeOf_spec") implicit (args @ xs)
+  let spec i (ctor,xs,sum) =
+    let lhs = app "SizeOf.sizeOf" [u] [ty;app inst.name us args;app ctor.name us (ps @ xs)] in
+    helper r (2+i) (ctor.name ^ ".sizeOf_spec") implicit (args @ xs)
       (app "Eq" [one] [nat;lhs;sum])
       (Theorem (lam (args @ xs) (app "Eq.refl" [one] [nat;sum]))) in
-  [fn;inst;spec]
+  fn :: inst :: List.mapi spec cases
 
-let generate ~fuel ~line a env owner ctor =
-  let c = {(checker ~fuel env {ctor with line;kind=Axiom}) with a} in
+let generate ~fuel ~line ~record a env owner ctors =
+  let c = {(checker ~fuel env {owner with line;kind=Axiom}) with a} in
   let us = List.map (fun p -> Level.Param p) owner.params in
   let ps,_ = Recursor.binders c ~reduce:false owner.ty in
   let ty = Recursor.app c owner.name us ps in
   let u = sort c (infer c true ty) in
   if Level.zero u then [] else
-  let xs,_ = Recursor.binders c ~reduce:false (Recursor.specialize_params c ctor us ps) in
-  let r = {c;owner;ctor;us;ps;xs;ty;u} in
-  let independent x = not (List.exists (fun y -> Matcher.occurs y (local_type x)) xs) in
-  let inj = if List.for_all independent xs && Env.find env "propext"<>None
-    then injectivity r else [] in
-  if Env.find env "SizeOf"=None then inj else inj @ sizes r
+  let r = {c;owner;us;ps;ty;u} in
+  let constructors = List.map (fun ctor ->
+    let xs,_ = Recursor.binders c ~reduce:false (Recursor.specialize_params c ctor us ps) in
+    ctor,xs) ctors in
+  let inj = match constructors with
+    | [ctor,xs] when record && Env.find env "propext"<>None ->
+        let independent x = not (List.exists (fun y -> Matcher.occurs y (local_type x)) xs) in
+        if List.for_all independent xs then injectivity r ctor xs else []
+    | _ -> [] in
+  if Env.find env "SizeOf"=None then inj else inj @ sizes r constructors
