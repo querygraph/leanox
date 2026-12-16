@@ -122,6 +122,12 @@ the pinned Lean definitions. The new `crossWidths` oracle agrees with
 stock Lean on one and eight domains, including a natural divisor wider
 than its dividend. All twenty kernel fixtures still match. Gruszka
 remains at 3e395ad.
+The next five commits through 4586985d4 prompted two more checks.
+The IR oracle exercises the computed hashes of all ten BVExpr
+constructors. The source comparison checks an `omega` proof that
+uses the same large literal repeatedly and a client that consumes
+the proof. This checks terms and behavior. Binary sharing and file
+layout may differ between implementations.
 
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
@@ -331,7 +337,7 @@ Extend it through `Lean.Elab.Tactic`, which adds 164 modules
 to the current 2,014. The full `Lean` root adds 405. Compare
 proofs, run stock Lean clients against each build and check the
 generated roots independently.
-The regular frontend suite compares proof terms for all nine fixtures.
+The regular frontend suite compares proof terms for all eleven fixtures.
 The bootstrap now checks the planned dependencies against the emitted
 headers. Planning the full Lean tree took .882 s median, down from
 94.380 s on the development Mac during a source build.
@@ -533,6 +539,10 @@ recurs.
    uncached kernel checks on eight domains. The new example tests
    quantified rules, congruence, integer constraints and polynomial
    normalization. Rebuild with `make bootstrap-grind JOBS=8`.
+   With the new linker at 213c20f, recompiled all six examples
+   against those trees including the larger arithmetic fixture.
+   All 265 declarations and 15 stock clients agreed. Uncached
+   eight-domain checks passed again on all 33 generated roots.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

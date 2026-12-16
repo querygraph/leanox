@@ -69,7 +69,9 @@ diagnostics and declaration visibility across incremental edits.
 names and `simp only` on a goal and a hypothesis.
 `make bootstrap-omega JOBS=8` reaches 1,595 modules. It also runs
 `omega` with both frontends and compares the generated proofs of
-chunk bounds, integer inequalities and modular arithmetic.
+chunk bounds, integer inequalities and modular arithmetic. A stock
+Lean client uses an imported bound to split a 128-bit value into two
+checked 64-bit halves.
 `make bootstrap-declaration JOBS=8` reaches 1,696 modules. Both
 frontends compile a mutually recursive leaf counter. Stock Lean
 imports both results and uses the theorem about counting a pair.

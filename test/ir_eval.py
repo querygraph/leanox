@@ -17,7 +17,7 @@ runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
 pure = ('sumTo ranges digits arrays repeatedAppend lists big strings chars words scramble mapBench hashing json '
         'options names structures thunks frameCalls primitiveCalls integerObjects signedWords wordEdges crossWidths floats '
-        'runtimeMisc identities expressions wideRoundTrip '
+        'runtimeMisc identities expressions wideRoundTrip bvHashes '
         'printed metavariables').split()
 actions = ('refs files tasks processes timers sockets initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '

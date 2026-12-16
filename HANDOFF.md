@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Verify bit-vector hashes and large-literal proofs
+
+Pulled slean from 46b98a4fb to 4586985d4 and rebuilt slean-kcheck
+with the lockfile. Gruszka stayed at 3e395ad. The computed field
+ports in 820b48927 and the library build switch in bb2ec838c
+suggested two tests. LeanOx uses the existing Lean definitions.
+The hash probe covers all BVExpr constructors and both operator
+families on one and eight domains. The omega example proves bounds
+for a 128-bit offset split at 2^64. Stock Lean imports the proof
+and uses it to construct two finite values. We compare proof terms
+and results, without requiring the bignums to share storage identically.
+
+Recompiled the six examples with 213c20f against both staged Grind
+trees. All 265 declarations and 15 stock clients agreed. Replayed
+the 27 library roots and six examples uncached on eight domains with
+zero errors. The release test and oracle suites passed, including
+eleven frontend comparisons. All twenty slean source fixtures matched.
+
 ## 2026-12-15 · One IR index for ownership and decoding
 
 Ir_decl contains the immutable syntax and decoder. Ir loads companions,

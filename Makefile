@@ -74,6 +74,7 @@ $(WITH_SIMP): EXTRA_ROOTS += Lean.Elab.BuiltinCommand Lean.Elab.Tactic.Simp
 $(WITH_SIMP): CLIENTS += LeanSimp
 $(WITH_OMEGA): EXTRA_ROOTS += Lean.Elab.Tactic.Omega
 $(WITH_OMEGA): SOURCE_EXAMPLES += LeanOmega
+$(WITH_OMEGA): CLIENTS += LeanOmega
 $(WITH_DECLARATION): EXTRA_ROOTS += Lean.Elab.Declaration
 $(WITH_DECLARATION): SOURCE_EXAMPLES += LeanDeclaration
 $(WITH_DECLARATION): CLIENTS += LeanDeclaration

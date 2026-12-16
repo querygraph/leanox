@@ -1,4 +1,5 @@
 module
+public import Probe.Bitvectors
 public import Probe.Cadical
 public import Probe.Calls
 public import Probe.Declarations

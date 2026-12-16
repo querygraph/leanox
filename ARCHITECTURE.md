@@ -1116,6 +1116,11 @@ The [query fixture](test/data/front/Queries.lean) distinguishes
 locals by their free variable ids even when their user names agree.
 The [SAT fixture](test/data/front/Sat.lean) checks DIMACS output for
 large atoms separately from the solver and the bit-vector proof.
+The [bit-vector probe](test/data/ir/Probe/Bitvectors.lean) compares
+the computed hash fields of nested expressions with stock Lean.
+It exercises all ten constructors, every unary and binary operator
+and a 130-bit constant. The ordinary frontend suite also checks the
+`omega` and `grind` examples below against installed dependencies.
 The [declaration fixture](test/data/front/LeanDeclaration.lean) defines
 two mutually inductive types and a pair of mutually recursive functions.
 Its [client](test/data/front/LeanDeclaration.use.lean) checks the
@@ -1194,6 +1199,10 @@ integer inequalities and remainders. The bootstrap driver's
 trees and also compiles the client with each frontend. The module
 comparison then checks the generated proofs. The Make target checks
 the resulting LeanOx module with the store cache disabled.
+The [importing client](test/data/front/LeanOmega.use.lean) uses the
+proof of both word bounds to build a pair of `Fin (2^64)` values from
+a `Fin (2^128)`. It evaluates inputs on either side of the first
+carry and at the largest possible input.
 `make bootstrap-declaration` adds `Lean.Elab.Declaration` and the
 mutual recursion example. The driver builds all examples before
 running the `--client` files, so the declaration client can import
