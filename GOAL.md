@@ -182,6 +182,12 @@ the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
 source builds and Lean replays its 12 declarations, including
 `Iter.ensureTermination` with dot notation in its documentation.
 
+**Linking checked definitions into OxCaml.** `compile --emit-module`
+derives a typed OCaml interface from selected Lean definitions.
+`make verified-scheduler` checks the partition proofs, generates the
+functions from the same file and links them into a parallel array sum.
+The proof covers range membership. Translation and execution are trusted.
+
 **Coverage: the main gap.**
 - With the pinned toolchain, 812 runtime externs are implemented natively
   or by family and 66 by exported Lean code. Of 151 still open, Lean's own

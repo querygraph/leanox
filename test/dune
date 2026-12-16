@@ -19,6 +19,18 @@
  (modules reader_test)
  (libraries leanox_core))
 
+(rule
+ (target policy.ml)
+ (deps data/Bindings.lean)
+ (action
+  (run %{bin:leanox} compile --native --no-axioms --emit-module -o %{target}
+   data/Bindings.lean Policy.fee Policy.check Policy.members Policy.letters Policy.answer)))
+
+(test
+ (name bindings_test)
+ (modules bindings_test policy)
+ (libraries zarith))
+
 (test
  (name test)
  (modules test)
@@ -99,7 +111,7 @@
 
 (rule
  (alias runtest)
- (deps ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../proofs/Inlining.lean ../proofs/Visibility.lean ../proofs/ArgumentOrder.lean (source_tree ../examples/Modules) ../examples/Conditions.lean ../proofs/Ownership.lean ../proofs/Instances.lean ../lib/primitives.ndjson ../examples/Equations.lean ../examples/Inductive.lean ../examples/Classes.lean data/functions.ndjson)
+ (deps data/Bindings.lean ../examples/Anonymous.lean ../examples/BooleanEquality.lean ../examples/Actions.lean ../examples/Outputs.lean ../examples/Arguments.lean ../examples/Inline.lean ../examples/Defaults.lean ../proofs/Inlining.lean ../proofs/Visibility.lean ../proofs/ArgumentOrder.lean (source_tree ../examples/Modules) ../examples/Conditions.lean ../proofs/Ownership.lean ../proofs/Instances.lean ../lib/primitives.ndjson ../examples/Equations.lean ../examples/Inductive.lean ../examples/Classes.lean data/functions.ndjson)
  (action (run %{exe:compiled_test.exe} %{bin:leanox} native)))
 
 (rule

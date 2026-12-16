@@ -11,7 +11,11 @@ test:
 	$(DUNE) runtest --profile release
 
 oracle:
-	$(DUNE) build --profile release @oracle
+	LEANOX_DEMO=1 $(DUNE) build --profile release @oracle
+
+.PHONY: verified-scheduler
+verified-scheduler:
+	LEANOX_DEMO=1 $(DUNE) exec --profile release examples/verified_scheduler/demo.exe
 
 SLEAN ?= $(HOME)/src/lean/slean
 .PHONY: slean-kernel

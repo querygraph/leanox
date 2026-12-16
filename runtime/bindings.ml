@@ -1,0 +1,48 @@
+(* The generated signature hides the Lean representation. Each boundary
+   type supplies both directions, including conversion under products. *)
+type 'a codec = { into : 'a -> value; out : value -> 'a }
+
+let natural = {
+  into = (fun z ->
+    if Z.sign z < 0 then invalid_arg "expected a natural number";
+    N (Natural.bounded z));
+  out = nat;
+}
+
+let boolean = {
+  into = bool;
+  out = (function
+    | C ("Bool.true",_) -> true
+    | C ("Bool.false",_) -> false
+    | _ -> failwith "expected Bool");
+}
+
+let text = { into=lean_string; out=string_value }
+let character = {
+  into = (fun c -> char_of_nat (N (Z.of_int (Uchar.to_int c))));
+  out = (fun x -> Uchar.of_int (Z.to_int (nat (char_to_nat x))));
+}
+
+let pair a b = {
+  into = (fun (x,y) -> C ("Prod.mk",[: a.into x; b.into y :]));
+  out = (function
+    | C ("Prod.mk",[:x;y:]) -> a.out x, b.out y
+    | _ -> failwith "expected Prod");
+}
+
+let list a =
+  let rec read acc = function
+    | C ("List.nil",_) -> List.rev acc
+    | C ("List.cons",[:x;tail:]) -> read (a.out x :: acc) tail
+    | _ -> failwith "expected List" in
+  { into = (fun xs ->
+      List.fold_left (fun tail x -> C ("List.cons",[: a.into x; tail :]))
+        (C ("List.nil",[: :])) (List.rev xs));
+    out = read [] }
+
+let array a = {
+  into = (fun xs -> A (vector (Array.map a.into xs)));
+  out = (fun v ->
+    let xs = match v with A xs -> xs | _ -> list_array (field 0 v) in
+    Array.init xs.length (fun i -> a.out xs.data.(i)));
+}

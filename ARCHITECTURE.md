@@ -20,7 +20,7 @@ The design follows slean's separate term store, checker, build scheduling and re
 | slean-build | `lib/parallel.ml`, `lib/project.ml`, `lib/native.ml`, `lib/reads.ml`, `lib/incremental.ml` | Source import graph, parallel declaration layers and in-process incremental checking |
 | slean-compiler, slean-compiler-ir | `lib/lower.ml`, `lib/specialize.ml`, `lib/codegen.ml`, `bin/compiler.ml` | Erasure, direct applications, recursor specialization and parallel OxCaml object compilation |
 | slean-ir | `lib/lean_ir.ml`, `lib/lean_abi.ml`, `lib/lean_layout.ml`, `lib/lean_ir_encode.ml` | Generate interpreter code, read boxed function signatures and encode Lean compiler metadata |
-| slean-rt | `runtime/runtime.ml`, `runtime/pretty.ml`, `lib/hash64.ml` | Immutable data, closures, numeric operations, formatting, hashing, JSON arguments and parallel batch execution |
+| slean-rt | `runtime/runtime.ml`, `runtime/pretty.ml`, `lib/hash64.ml`, `runtime/driver.ml`, `runtime/bindings.ml` | Shared data, closures, arithmetic, formatting and hashing with a JSON driver or typed OCaml bindings |
 | slean-oracle | `test/dune`, `proofs/` | Reference source checking and independent replay |
 
 ## Parallelism
@@ -632,7 +632,22 @@ The shared lowering pass projects known methods from closed dictionaries and com
 
 ## Executable code
 
-Generated programs accept `Lean.Name` as an array of strings and natural numbers and `Char` as a string containing a single Unicode scalar. [NameParts.lean](proofs/NameParts.lean) models the conversion between components and names after parsing. It leaves JSON validation and the runtime representation outside the proof.
+[Lower](lib/lower.ml) uses the output target to type each entry.
+Programs only need schemas for arguments. The [JSON driver](lib/driver_codegen.ml)
+can print arbitrary constructed results. Libraries also require a schema
+for the result. [Binding_codegen](lib/binding_codegen.ml) derives the
+public signature and the corresponding input and output conversions in
+one traversal. Each [codec](runtime/bindings.ml) has a single OCaml type
+for both directions. A sealed signature keeps the runtime representation
+private. Both targets use the same lowered functions and optimizer.
+
+The [scheduler example](examples/verified_scheduler/dune) generates
+the partition functions from [their proofs' source](proofs/Scheduler.lean).
+The host enforces positive grain and schedules the resulting intervals.
+The kernel checks the Lean definitions and proofs. Correct translation,
+conversion and execution still depend on the compiler and runtime.
+
+The JSON driver accepts `Lean.Name` as an array of strings and natural numbers and `Char` as a string containing a single Unicode scalar. [NameParts.lean](proofs/NameParts.lean) models the conversion between components and names after parsing. It leaves JSON validation and the runtime representation outside the proof.
 
 The CLI checks the whole input before compiling the requested roots. Each worker lowers a reachable declaration into a pure expression language using fresh local ids. Proof and type arguments retain their positions as erased values. Only dependencies that remain in the lowered program need executable implementations. Successive batches discover outgoing dependencies, including mutual recursor references. The linker orders definitions by original declaration group. Native closure calls use OxCaml functions. A saturated global call statically names its destination. Partial applications become closures. Natural operations use Zarith.
 

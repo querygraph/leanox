@@ -416,11 +416,16 @@ let program ~jobs ~fuel env roots =
 type input = Natural | Boolean | StringArg | CharArg | NameArg | ListArg of input | ArrayArg of input | Pair of input * input
            | Enum of string list
 
-let entry ~fuel env name =
+(* Programs can print arbitrary constructors. A typed OCaml function
+   also needs a first-order result type. *)
+type _ target = Program : unit target | Library : input target
+
+let entry (type a) (target : a target) ~fuel env name =
   let d = lookup_decl env name in
   if d.params <> [] then fail "entry %s needs a monomorphic wrapper" name;
   let c = checker ~fuel env {d with line=max_int} in
-  let rec input ty =
+  let rec schema role ty =
+    let input = schema role in
     let h,args = spine (whnf c ty) in
     match h.node,args with
     | Const ("Nat",[]),[] -> Natural
@@ -437,10 +442,12 @@ let entry ~fuel env name =
         (match (lookup c id).kind with
          | Inductive {indices=0;ctors;_} when ctors<>[] && List.for_all nullary ctors ->
              Enum ctors
-         | _ -> fail "unsupported argument of %s: %s" name (show ty))
-    | _ -> fail "unsupported argument of %s: %s" name (show ty)
+         | _ -> fail "unsupported %s of %s: %s" role name (show ty))
+    | _ -> fail "unsupported %s of %s: %s" role name (show ty)
   in
   let xs,ty = Recursor.binders c ~reduce:true d.ty in
   if is_prop c ty || (match ty.node with Sort _ -> true | _ -> false)
   then fail "%s returns a proof or type" name;
-  name,List.map (fun x -> input (local_type x)) xs
+  let args = List.map (fun x -> schema "argument" (local_type x)) xs in
+  let result : a = match target with Program -> () | Library -> schema "result" ty in
+  name,args,result

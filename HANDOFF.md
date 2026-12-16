@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Link proved partition functions into OxCaml
+
+`make verified-scheduler` builds a typed `Plan` module from
+`proofs/Scheduler.lean`. The caller checks the positive grain condition
+and sums three ranges in parallel. It prints `10 26 19 => 55`.
+`compile --emit-module` derives both sides of a sealed OCaml signature
+from Lean entry types. The proof covers the partition. Compiler, runtime,
+parallel dispatch and client arithmetic remain trusted.
+
+The release test and oracle suites passed, including 10,642 comparisons
+of the production scheduler with the proved model. Both generated modules
+compiled with Dune's development warning policy. Adding one to the stop
+index in a scratch copy broke the proof in LeanOx and Lean. LeanOx left
+the previous output intact.
+
+Compared with 04a14bc, the standalone source for fib, sumDown and zipSum
+changed only in two comments. In 16 interleaved pairs, minimum/median
+generation time in ms was 0.4/0.5 on one domain for both versions and
+1.3/1.6 then 1.3/1.5 on eight. Median peak RSS in MB was 36.6 then 36.6
+and 69.5 then 69.2 respectively. No material change.
+
 ## 2026-12-15 · Compare generated Lean.Elab.Frontend and incremental edits
 
 Verified the 1,515 preceding module pairs against the installed sources

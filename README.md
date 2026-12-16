@@ -118,6 +118,7 @@ The evaluations return `625`, `15511210043330985984000000` and `3542248481792619
 | `eval FILE DECL [NAT ...]` | Check, then reduce. Use `--native` for the native source path |
 | `compile -o OUTPUT FILE DECL ...` | Check, lower and compile named functions from native source with `--native`, reference source, a binary module or an export |
 | `--emit-ml` | Write generated OxCaml source at the specified output path |
+| `--emit-module` | Write an OxCaml module with typed bindings for the selected Lean definitions |
 | `--oracle` | Replay terms with Lean. For `build`, replay the generated modules directly. On native source, also check the original project with Lean |
 | `-R DIR` | Root of local native source modules. Defaults to the directory containing the entry file |
 | `--no-axioms` | Fail if the checked environment contains any axiom, even one unused by the final declaration |
@@ -254,6 +255,43 @@ On the first request the server checks the four files and 1,227 declarations. Wi
 | `{"op":"reset"}` | Drop the in-memory snapshot so the next request starts fresh |
 
 A failed build returns `"ok":false` and an error message. The previous successful snapshot stays available for reuse once the source is fixed. The server never substitutes an old result for an invalid edit. `--oracle` runs the reference source check and export replay on every successful native check, including cache hits. Use only trusted sources with this option. The cache lives for one process and covers one project. Files are read separately, so finish saving a multi-file edit before requesting a check. See [incremental builds](ARCHITECTURE.md#incremental-builds) for the trust assumptions.
+
+### Call a proved partition rule from OxCaml
+
+Run `make verified-scheduler` with the pinned Lean toolchain installed.
+The [demo](examples/verified_scheduler/demo.ml) sums the integers 1 to 10
+on three workers and prints `10 26 19 => 55`.
+
+Keep the rule and the proof together in [Scheduler.lean](proofs/Scheduler.lean).
+For a positive chunk size, `covered`, `owner` and `disjoint` show that
+every valid index belongs to exactly one range and every index in a
+range is valid. The [Dune rules](examples/verified_scheduler/dune)
+check that file with LeanOx and stock Lean, then use `--emit-module`
+to generate `plan.ml` in the build directory. The OCaml caller sees
+two ordinary functions.
+
+```ocaml
+val lean_chunks : Z.t -> Z.t -> Z.t
+val lean_bounds : Z.t -> Z.t -> Z.t -> Z.t * Z.t
+```
+
+For example, the last chunk starts at 8 and stops just before 10.
+
+```ocaml
+let first, stop = Plan.lean_bounds (Z.of_int 10) (Z.of_int 4) (Z.of_int 2)
+```
+
+The host checks the positive chunk size and dispatches the work. The
+proof covers the range arithmetic. The compiler, runtime, worker
+execution and sum remain trusted. The module links directly with Zarith
+and needs no Lean process at runtime.
+
+To use your own definitions, export monomorphic functions with distinct
+final names made of ASCII letters, digits, underscores or apostrophes.
+`A.f` becomes `lean_f`. The interface maps `Nat` to nonnegative `Z.t`,
+`Bool` to `bool`, `String` to UTF-8 `string` and `Char` to `Uchar.t`.
+Pairs, lists and arrays can nest. Arrays are copied across the boundary.
+For other types, write a Lean wrapper using those types.
 
 ### Compile and run
 

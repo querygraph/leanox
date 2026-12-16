@@ -24,7 +24,11 @@ let main () =
   let includes = ref [] and prelude_roots = ref [] in
   let ir = ref [] in
   let no_axioms = ref false in
-  let output = ref None and source = ref false in
+  let output = ref None and format = ref `Executable in
+  let emit kind () =
+    if !format <> `Executable && !format <> kind then
+      failwith "choose either --emit-ml or --emit-module";
+    format := kind in
   let oracle = ref false and native = ref false and prelude = ref None and root = ref None in
   let positional s = files := s :: !files in
   let args = [
@@ -35,7 +39,8 @@ let main () =
     "--oracle",Arg.Set oracle,"also run the standard Lean checker";
     "--native",Arg.Set native,"use the native source parser for eval or compile";
     "-o",Arg.String (fun s -> output := Some s),"PATH executable path or module output directory";
-    "--emit-ml",Arg.Set source,"write OxCaml source instead of an executable";
+    "--emit-ml",Arg.Unit (emit `Source),"write OxCaml source instead of an executable";
+    "--emit-module",Arg.Unit (emit `Module),"write a typed OxCaml module for use in another program";
     "-I",Arg.String (fun path -> includes := path :: !includes),"DIR search path for imported .olean modules (repeatable)";
     "-R",Arg.String (fun path -> root := Some path),"DIR native module root (default entry file directory)";
     "--prelude-root",Arg.String (fun s -> prelude_roots := s :: !prelude_roots),"DECL include this .olean prelude dependency closure (repeatable)";
@@ -177,7 +182,7 @@ let main () =
   | ["build";file] ->
       let output = match !output with
         | Some path when path <> "" -> path | _ -> failwith "build requires -o DIR" in
-      if !prelude <> None || prelude_roots <> [] || !source then
+      if !prelude <> None || prelude_roots <> [] || !format <> `Executable then
         failwith "build uses source imports and the standard prelude";
       let project = Project.load ~jobs ?root:!root ~includes file in
       let inputs = ref [] in
@@ -206,12 +211,16 @@ let main () =
       then failwith "refusing to overwrite an input file";
       load file names (fun env ->
         let start = Unix.gettimeofday () in
-        let unit_ = Codegen.prepare ~jobs ~fuel env names in
+        let prepare target = Codegen.prepare target ~jobs ~fuel env names in
+        let unit_ = match !format with
+          | `Module -> prepare Library
+          | `Source | `Executable -> prepare Program in
         let lowered = Unix.gettimeofday () in
-        Compiler.write ~jobs ~source:!source ~output unit_;
+        Compiler.write ~jobs ~source:(!format <> `Executable) ~output unit_;
         Printf.eprintf "code generation %.4fs  build %.4fs  wrote %s\n%!"
           (lowered -. start) (Unix.gettimeofday () -. lowered) output)
-  | _ when !output <> None || !source -> failwith "-o requires build or compile and --emit-ml requires compile"
+  | _ when !output <> None || !format <> `Executable ->
+      failwith "-o requires build or compile and --emit-ml or --emit-module requires compile"
   | ["check";file] when binary file && not !oracle && Sys.getenv_opt "LEANOX_KERNEL" <> Some "subst" ->
       (* Decode straight into the flat store and check from there. *)
       (* -j is the number of domains that check, as in slean, whose
