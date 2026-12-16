@@ -6,6 +6,7 @@ the IR companions of the probe and of the installed library, on one
 domain and on several, and must print the same bytes."""
 from difflib import unified_diff
 from pathlib import Path
+from struct import pack
 from subprocess import run
 import os
 import shutil
@@ -20,7 +21,8 @@ pure = ('sumTo ranges digits arrays lists big strings chars words scramble mapBe
         'printed metavariables').split()
 actions = ('refs files tasks processes timers sockets initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '
-           'kernelDiagnostics kernelInductives kernelCancellation kernelBudget inductiveAdds regionSave').split()
+           'kernelDiagnostics kernelInductives kernelCancellation kernelBudget kernelAnonymous '
+           'inductiveAdds regionSave').split()
 arguments = (0, 7, 64, 41, 168, 300)
 
 with TemporaryDirectory() as tmp:
@@ -71,6 +73,17 @@ with TemporaryDirectory() as tmp:
                  text=True, capture_output=True, check=True, timeout=60)
     assert result.stdout == values * 2, result.stdout
     assert exchange('readInts', 'ox.region') == values
+
+    # Increase both GMP counts by whole 64 KiB pages. The short size
+    # still agrees, but the claimed limbs extend beyond the region.
+    data = (package / 'ox.region').read_bytes()
+    counts = pack('<ii', 8189, 8189)
+    assert data.count(counts) == 1
+    too_many = 8189 + 8 * 8192
+    (package / 'invalid.region').write_bytes(data.replace(counts, pack('<ii', too_many, too_many)))
+    result = run([runner, '-I', built, '-I', installed, 'readInts', "'invalid.region"],
+                 cwd=package, text=True, capture_output=True, timeout=60)
+    assert result.returncode == 1 and 'invalid GMP bignum' in result.stdout, result.stdout
 
     # A step budget bounds each call, and a failure names the call's problem.
     result = run([runner, '-I', built, '-I', installed, '--fuel', '50', 'hashing', '64'],

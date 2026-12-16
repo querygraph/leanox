@@ -214,9 +214,11 @@ module Make (O : OBJECTS) = struct
   let identity ?key d cv =
     let s = d.names in
     let id = name s (ident cv) in
+    (* Runtime declarations can have Name.anonymous. File entries
+       still require a nonempty key matching the declaration. *)
     (match key with
      | Some key when id <> key || id = "" -> fail "invalid constant key %s for %s" key id
-     | _ -> if id = "" then fail "anonymous constant");
+     | _ -> ());
     #(id,list s.ctx (name s) (O.field cv 1))
 
   (* Report the first parameter that occurs again, in source order. *)

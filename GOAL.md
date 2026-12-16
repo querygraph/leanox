@@ -83,16 +83,20 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx took 2.275 s
-median and slean 5143adf36 took 3.179 s. The tools report different
-declaration totals. An earlier LeanOx build (79985fc) took 1.470 s
-with its mapped store. On the same Init export, slean took .739 s on
-NDJSON and Gruszka 3e395ad took .538 s on packed Susz, excluding
-packing. Overlapping parsing and ordered resolution cut LeanOx's
-NDJSON time from 6.62 to 5.55 s, with 3.37 s still in the loader.
-The subsequent review through slean f639ef078 verified pending
+the installed Lean modules with proofs deferred, LeanOx took 2.410 s
+median and slean 77ec0492d took 3.380 s. They reported 212,552 and
+204,450 declarations respectively. An earlier LeanOx build (79985fc)
+took 1.470 s with its mapped store. On the Init export LeanOx took
+4.010 s and slean .710 s on NDJSON. Gruszka 3e395ad took .500 s on
+packed Susz, excluding packing. These are launch-to-exit wall times.
+The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
-Direct packing, typed binder records and paged id tables brought
+The 77ec0492d review found divergences in heartbeat limits, anonymous
+constant lookup and compacted integers larger than 64 KiB. Gruszka
+remained at 3e395ad. See the kernel coverage notes below.
+Overlapping parsing and ordered resolution first cut the export
+time from 6.62 to 5.55 s. Direct packing, typed binder records and
+paged id tables then brought
 the Init export from 5.58 to 4.05 s median at eight domains and
 12.33 to 9.12 s at one. At eight domains, peak memory fell from
 1,801 to 1,391 MB. Reading still takes 2.91 s of the 4.05 s.
@@ -240,11 +244,17 @@ separate build of the two sets on installed `Init` has passed.
    lines on one and eight domains. The review through slean 77ec0492d
    added task-local declaration budgets. The bridge now reports the
    deterministic timeout on the large Fibonacci fixture and keeps the
-   original type error on the small one. All eleven kernel fixtures
-   matched. The meter uses LeanOx steps and fresh scratch terms, so
+   original type error on the small one. All sixteen selected slean
+   fixtures matched, including six expected failures. The meter
+   uses LeanOx steps and fresh scratch terms, so
    exact cutoffs can differ. General allocation heartbeats, standalone
    query limits, cancellation during inference and more precise errors
    in inductive declarations remain open.
+   Anonymous runtime constants now round-trip separately from names
+   with an empty or NUL-containing string component. The signed GMP
+   region tests exchange integers through 2,097,153 bits with Lean
+   in both directions, including three wrapped size fields. An
+   invalid limb count extending past the region is rejected.
    LeanOx still rejects replacement of an existing constant via
    `addDeclWithoutChecking`, which the pinned kernel permits.
 2. ~~Lean's `importModules` on the runtime.~~ Done.

@@ -13,16 +13,21 @@ print(f'slean {revision}', flush=True)
 
 # A broken import on both sides cannot stand in for a kernel rejection.
 accepted = ('queries', 'other_imports', 'unsafe_blocks', 'word_literals',
-            'quot', 'unchecked_inductives')
-rejected = ('add_decl', 'exceptions', 'mutual_block', 'big_name_number', 'heartbeats')
+            'quot', 'unchecked_inductives', 'lazy', 'lazy_values', 'own_terms',
+            'big_numeral')
+rejected = dict.fromkeys(('add_decl', 'exceptions', 'mutual_block', 'big_name_number'),
+                         ': error: (kernel)')
+rejected['heartbeats'] = ': error: (kernel) deterministic timeout'
+# After a parser error Lean recovers a declaration under Name.anonymous.
+# The remaining checks, including references to that name, must succeed.
+rejected['anonymous_name'] = ': error: unexpected token'
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
     frontend = Frontend(runner, root / 'front')
-    for case in accepted + rejected:
+    for case in (*accepted, *rejected):
         name = 'fast_kernel_' + case
         outputs = Outputs(root / case)
-        error = ': error: (kernel)' if case in rejected else None
         lean, ox = outputs.check(frontend, name, source=data / (name + '.lean'),
-                                 expect_error=error, timeout=600)
+                                 expect_error=rejected.get(case), timeout=600)
         print(f'{case} lean {lean:.1f}s leanox {ox:.1f}s same', flush=True)

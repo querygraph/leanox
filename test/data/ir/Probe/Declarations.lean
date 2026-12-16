@@ -32,6 +32,24 @@ private def describe (e : Kernel.Exception) : String :=
 private def definition (name : Name) (safety : DefinitionSafety) (body : Expr) : DefinitionVal :=
   { name, safety, type := .sort 1, value := body, hints := .abbrev, levelParams := [] }
 
+/-- A name with no components can be declared and used, even next to
+names with a single empty or NUL-containing component. -/
+public def kernelAnonymous (n : Nat) : IO String := do
+  let mut k := (← mkEmptyEnvironment).toKernelEnv
+  let a := definition .anonymous .safe (.sort 0)
+  let empty := Name.str .anonymous ""
+  let nul := Name.str .anonymous "\x00anonymous"
+  let use := definition (.num `use n) .safe (.const .anonymous [])
+  let mut out := #[]
+  for d in [Declaration.defnDecl a,
+            .axiomDecl { name := empty, levelParams := [], type := .sort 0, isUnsafe := false },
+            .axiomDecl { name := nul, levelParams := [], type := .sort 0, isUnsafe := false },
+            .defnDecl use, .defnDecl a] do
+    match k.addDeclCore 0 0 d none with
+    | .ok k' => k := k'; out := out.push "ok"
+    | .error e => out := out.push (describe e)
+  return String.intercalate " " out.toList
+
 /-- The first axiom spends the task's one heartbeat. Check the same
 limit again, then try unlimited, unchecked and larger limits. -/
 public def kernelBudget (n : Nat) : IO String := do

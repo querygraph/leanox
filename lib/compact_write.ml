@@ -82,9 +82,10 @@ let string h s =
    have a magnitude small enough to be a scalar when used as a Nat. *)
 let bignum h z =
   let limbs = Z.to_bits (Z.abs z) in
-  let bytes = round (String.length limbs) in
-  let addr = header h (24+bytes) 0 250 in
-  let n = Int32.of_int (bytes / 8) in
+  let count = round (String.length limbs) / 8 in
+  if count > Int32.to_int Int32.max_int then fail "GMP limb count out of range";
+  let addr = header h (Compact.gmp_header_size count) 0 250 in
+  let n = Int32.of_int count in
   Buffer.add_int32_le h.data n;
   Buffer.add_int32_le h.data (if Z.sign z < 0 then Int32.neg n else n);
   field h (Int64.add addr 24L);

@@ -175,6 +175,11 @@ let small o i =
   if p land 1 = 0 || p lsr 1 > 0xffffffff then fail "expected small Nat at 0x%x" (address o);
   p lsr 1
 
+(* The compact GMP object has a 24-byte header and 64-bit limbs.
+   Lean writes only the low 16 bits of the total size to m_cs_sz.
+   Always bound the full limb count against the region first. *)
+let gmp_header_size limbs = (24 + 8 * limbs) land 0xffff
+
 (* Scalar Nat can occupy all 63 payload bits, including those above
    max_int. Read that field before converting pointer words to int. *)
 let rec literal_nat img lit =
@@ -190,15 +195,19 @@ let rec literal_nat img lit =
 and bignum img ptr =
   let o = locate img ptr in
   let p = o.region in
-  if o.tag <> 250 || o.size < 24 || o.size > p.limit-o.pos then fail "invalid bignum at 0x%x" ptr;
+  let available = p.limit - o.pos in
+  if o.tag <> 250 || available < 24 then fail "invalid bignum at 0x%x" ptr;
   let off,len,negative = if p.gmp then begin
+      let capacity = Int32.to_int (i32 p.data (o.pos+8)) in
       let n = Int32.to_int (i32 p.data (o.pos+12)) in
-      if n = 0 || abs n > (o.size-24)/8 || word p.data (o.pos+16) <> ptr+24 then
+      if n = 0 || abs n > capacity || capacity > (available-24)/8
+         || o.size <> gmp_header_size capacity || word p.data (o.pos+16) <> ptr+24 then
         fail "invalid GMP bignum at 0x%x" ptr;
       24,8*abs n,n < 0
     end else begin
+      if o.size < 32 || o.size > available then fail "invalid bignum at 0x%x" ptr;
       let sign = u8 p.data (o.pos+8) in
-      if o.size < 32 || (sign <> 0 && sign <> 1) then fail "invalid bignum at 0x%x" ptr;
+      if sign <> 0 && sign <> 1 then fail "invalid bignum at 0x%x" ptr;
       let n = word p.data (o.pos+16) in
       if n > (o.size-32)/4 then fail "bignum overflow at 0x%x" ptr;
       32,4*n,sign = 1

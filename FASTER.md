@@ -1980,3 +1980,66 @@ columns compare the original and retained inlined builds.
 The unlimited control is effectively level in elapsed time. The
 one-domain median instruction count increased about 1.1%. Inlining
 both higher-order functions added 17 KB to the release executable.
+
+### Wide integers and anonymous constants
+
+The slean writer in `slean-olean/src/writer.rs` reserves the full
+GMP object and writes its byte count as a u16. The previous LeanOx
+reader treated that count as a bound on the limbs. Its writer stopped
+at 65,535 bytes. A stock Lean module with seven integer sizes through
+2,097,153 bits reproduced the read error. The slean big_numeral
+fixture reproduced the write error. The new reader checks both full
+counts, the data pointer and the low 16 bits of the allocated size.
+It accepted all 212,561 declarations in the generated module's
+closure. Increasing the two counts past the end of a region while
+preserving the short size still produces an error.
+
+The anonymous_name fixture previously reported an extra unknown
+constant after the parser error. The two runtimes now agree about
+both declaring and using this constant, even in an environment with
+a separate empty string component and a component containing a NUL.
+The test compares the complete output on ten accepted files and six
+expected diagnostics at 77ec0492d. It excludes slean's unsafe cast of
+a negative Int to Nat. That fixture relies on behavior outside the
+kernel's representation of natural numbers.
+
+The following control uses the installed modules with the cache
+disabled. The baseline includes task budgets before final inlining.
+The second build includes both inlining and the two compatibility
+fixes. Total seconds are LeanOx's minimum / median in alternating
+pairs, with a warm-up for each executable.
+
+| Library | Domains | Pairs | Before | After | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Init | 1 | 3 | 4.974 / 5.058 | 4.889 / 4.893 | 42.09 → 42.09 | 308 → 308 |
+| Lean | 8 | 7 | 2.206 / 2.301 | 2.208 / 2.346 | 105.28 → 105.61 | 1216 → 1214 |
+| Lean, reversed run order | 8 | 11 | 2.186 / 2.253 | 2.187 / 2.242 | 105.67 → 105.38 | 1207 → 1212 |
+
+The first series showed a 1.9% increase in median Lean time. Reversing
+which build ran first and extending the series reversed the small
+difference in both elapsed time and instructions. Neither series
+establishes a speed change for installed modules.
+
+### Eight-worker comparison after the compatibility fixes
+
+M1 Max, release builds, Lean 4.36.0. One warm-up per command.
+The timer here is wall time from launch to exit with `/usr/bin/time -l`.
+The installed root used seven alternating pairs with deferred
+proofs, eight loading jobs for LeanOx and its store cache off.
+LeanOx counted 212,552 declarations and slean 204,450. The different
+counts limit what the installed comparison establishes.
+
+| Input | Checker | Minimum / median s | Median peak MB | Median instructions, B |
+| --- | --- | ---: | ---: | ---: |
+| Installed Lean | LeanOx | 2.270 / 2.410 | 1200 | 105.59 |
+| Installed Lean | slean 77ec0492d | 3.140 / 3.380 | 1944 | 96.94 |
+| Init NDJSON | LeanOx | 4.000 / 4.010 | 1380 | 88.68 |
+| Init NDJSON | slean 77ec0492d | .710 / .710 | 731 | 21.67 |
+| Init Susz | Gruszka 3e395ad | .480 / .500 | 327 | 22.31 |
+
+Six rounds rotated the order of the three export checkers. The same
+Arena b26c629 Init input and its Susz 0.7.1 packing shared kernel
+digest 22a9511d01032ff70e5ccb247e3ed22a3e2689bee058a8482b3c6fab13f22787
+over 58,547 source declarations. LeanOx reports 59,979 including
+constructors and recursors. Conversion to Susz was outside the timer.
+The export gap remains substantial, especially in the reader.

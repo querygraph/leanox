@@ -44,6 +44,9 @@ let decode_constant ci =
 let lean_name (ctx:context) name_value name =
   match name_value name with
   | Some n -> n
+  (* Name.anonymous has no components. A single empty component
+     would have been quoted by Env.name_part. *)
+  | None when name = "" -> unit
   | None ->
       List.fold_left (fun n s -> ctx.call "Lean.Name.mkStr" [n;of_string s])
         unit (String.split_on_char '.' name)

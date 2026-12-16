@@ -304,6 +304,15 @@ Default kernel roots exclude internal and unsafe names. Native imports also sele
 
 ## Binary module output
 
+In Lean's GMP format a compacted integer has a 24-byte header and
+64-bit limbs. The header's size field holds the low 16 bits of the
+total byte count. [Compact](lib/compact.ml) bounds the full capacity
+against the mapped region, checks the signed count of used limbs and
+verifies the pointer before reading any limbs. [Compact_write](lib/compact_write.ml)
+uses the same size calculation. The ordinary constructor size check
+is unchanged. The [region test](test/data/ir/Probe/Region.lean)
+exchanges wide signed values with stock Lean in both directions.
+
 [Olean_write](lib/olean_write.ml) collects local declarations in source order, including generated eliminators, projections and flat constructors. Module names are relative to the source root. Each file retains its direct imports. Each declaration carries the leading binder names available during elaboration, including generalized section parameters and remaining parameters of partial applications. The writer uses the same metadata as callers in other source files. Renaming a binder invalidates cached callers even if the nameless kernel term is unchanged.
 
 A work queue spans all local modules, with a fixed grain of 32 declarations. Each worker encodes objects in child-first order with private caches for names, levels, terms and constructor records. [Olean_encode](lib/olean_encode.ml) reconstructs Lean's cached hashes, depths, universe flags and loose variable ranges. [Compact_write](lib/compact_write.ml) records the locations of pointer fields separately from tagged scalar and raw payload words. A prefix sum assigns each chunk an origin after the 96-byte file header. Workers add that origin to pointer fields in disjoint buffers. The final per-file task writes the chunks in order followed by the name and constant arrays, imports and persistent extensions. This process targets little-endian v2 regions with GMP naturals.
@@ -768,8 +777,12 @@ environment by their original `Name`. Each domain owns the decoder,
 its arena, the reverse map to Lean names and the cache keyed by
 `ConstantInfo` identity. Only Lean values move between domains.
 Decoded terms never leave their arena, so each arena can number them
-consecutively. Lookups first consult the supplied environment, even
-when a worker has already decoded a constant with that name. The
+consecutively. The internal name with no components decodes back to
+`Name.anonymous`. A single empty component is quoted by `Env.name_part`
+and stays distinct. Runtime declarations can use both. File entries
+still require a nonempty key matching the declaration. Lookups first
+consult the supplied environment, even when a worker has already
+decoded a constant with that name. The
 decoder shares the logical fields of a constant between
 the kernel and elaborator. The kernel keeps the outer binders for
 recursor generation. Only the elaborator collects argument names,
@@ -923,8 +936,9 @@ exclusions. Each compiler then consumes its own generated `Init`.
 The optional [slean comparison](test/slean_kernel.py) uses source
 fixtures from a local checkout. Lean 4.36.0 supplies the expected
 messages. A negative case must fail compilation on both frontends
-and report a kernel error. The comparison checks the entire message
-stream, including source positions.
+with the expected diagnostic. One fixture exercises parser recovery
+followed by kernel lookups of the anonymous constant. The comparison
+checks the entire message stream, including source positions.
 
 Module initialization runs as a compiled program's does before `main`
 (`Ir_eval.initialize`): for the module of the called function, its

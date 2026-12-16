@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Exchange wide integers and resolve anonymous constants
+
+The slean 77ec0492d review supplied two more failing inputs. Compacted
+GMP integers now share one calculation for the short header field.
+The reader validates the full limb counts and rejects an overrun even
+when the short size agrees. Stock Lean and LeanOx exchanged signed
+integers through 2,097,153 bits. Runtime Name.anonymous is distinct
+from an empty string component. The file key check is unchanged.
+
+All sixteen selected slean fixtures matched Lean 4.36.0. The release
+tests and oracle passed with the inlined budget code. The independent
+checker accepted the generated wide module and both set roots. The
+installed Lean control changed direction on repetition. See FASTER.md
+for both series and the comparison with slean 77ec0492d and Gruszka
+3e395ad. The eight-domain Init NDJSON wall time is still 4.01 s
+against slean's .71 s. Measure splitting lines on worker domains next.
+
+The full source build of Init and both set roots is still running on
+4df2dbe in _build/bootstrap-sets. It includes pauses for measurement.
+
 ## 2026-12-15 · Track kernel declaration budgets by task
 
 Updated slean through 77ec0492d and rebuilt slean-kcheck. Gruszka

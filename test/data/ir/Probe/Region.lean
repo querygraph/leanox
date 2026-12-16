@@ -4,15 +4,28 @@ public import Lean.CompactedRegion
 private def signedValues (n : Nat) : Array Int :=
   #[-1 - n, 2^32 - 1 - n, -2^31 - n, 2^31 + n, -2^130 - n, 2^130 + n]
 
+/-- The 16-bit size field wraps to 0, 8 and 16 before the fourth
+number crosses it four times. Compare exact values without formatting
+hundreds of thousands of decimal digits. -/
+private def wideValues : Array Int :=
+  #[524032, 524096, 524160, 2097152].map fun n =>
+    let x := Int.ofNat ((1 <<< n) + 7)
+    if n == 524096 then -x else x
+
+private def describeInts (xs : Array Int) : IO String := do
+  let small := signedValues 0 ++ signedValues 7
+  unless xs == small ++ wideValues do throw <| IO.userError "compacted integer mismatch"
+  return toString (xs.extract 0 small.size)
+
 /- Each runtime reads a file written by the other. -/
 public unsafe def writeInts (path : String) : IO String := do
-  let xs := signedValues 0 ++ signedValues 7
+  let xs := signedValues 0 ++ signedValues 7 ++ wideValues
   let _ ← Lean.CompactedRegion.save path `Probe.Ints xs #[] none
-  return toString xs
+  describeInts xs
 
 public unsafe def readInts (path : String) : IO String := do
   let (xs, _) ← Lean.CompactedRegion.read (α := Array Int) path #[]
-  return toString xs
+  describeInts xs
 
 structure Saved where
   name : Lean.Name
