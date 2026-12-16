@@ -1,4 +1,20 @@
 # LeanOx development handoff
+## 2026-12-16 · Full-interface comparison and 158 installed modules
+
+16ef8ac adds --all to Stock.lean. The 148-module chain-stock
+run passed. all-148 through all-158 then compared Ord.Vector and
+ten additions independently. All 64 public signatures matched and
+the 12 OfNat bodies agreed exactly. A mismatched Init.Syntax reference
+rejected the extra Vector exports. The initial 113-file probe continues
+with the frozen checker from the preceding checkpoint.
+
+auditwide7.log records 1,588 matching modules through 38 roots with
+307,467 declarations checked uncached at eight domains. wide.log
+continues. The diag experiment expands DecidableLT and indexes
+class abbreviations under their base. It gets four Ord modules
+through TransOrd but still fails on LawfulEqOrd, so it remains
+outside the worktree. The main tree is the validated baseline.
+
 ## 2026-12-16 · Replay the complete installed Ord.Vector
 
 2c19f54 passes @runtest. The reduced equality chain failed before
