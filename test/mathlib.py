@@ -101,8 +101,11 @@ def main():
         cmd.extend(['--client', client])
         if 'Mathlib.Init' in args.roots:
             cmd.extend(['--client', DATA / 'MathlibInit.use.lean'])
-        if 'Mathlib.Data.Int.Basic' in args.roots:
-            cmd.extend(['--example', DATA / 'MathlibInt.lean'])
+        examples = {'Mathlib.Data.Int.Basic': 'MathlibInt.lean',
+                    'Mathlib.Basic.Complex.Basic': 'MathlibComplex.lean'}
+        for module, source in examples.items():
+            if module in args.roots:
+                cmd.extend(['--example', DATA / source])
         return run(cmd).returncode
 
 

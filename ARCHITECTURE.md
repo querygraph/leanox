@@ -1753,7 +1753,10 @@ tree from the checkout and its Lake packages. The bootstrap queue
 retains external Lean imports and builds the selected source closure
 in two separate trees. The driver scopes compiler options by library
 and exposes the widget sources that `include_str` reads. Header comparison
-checks all flags independently of the compiler builds.
+checks all flags independently of the compiler builds. Selecting
+`Mathlib.Basic.Complex.Basic` also compiles the MathlibComplex client
+against each tree and compares the generated proofs, including a
+`ring` proof about the real coordinates of a complex product.
 
 If a Mathlib branch fails, the queue still compares declarations and
 IR for every successful module. With `--audit-partial`, the driver also
