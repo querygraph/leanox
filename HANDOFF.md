@@ -1,5 +1,28 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Wake an IR caller on a worker exception
+
+The negative_literal source fixture from slean 77ec0492d used to
+leave the frontend sleeping on a promise after the worker failed.
+The caller now reports the invalid word conversion and exits with
+status 1. This deliberate rejection is separate from the sixteen
+ordinary comparisons. All sixteen matched again. The release and
+oracle suites passed. The IR oracle checks that one failure between
+two valid calls leaves both results intact on one and eight callers.
+
+Ir_task_call keeps the first host exception for each invocation.
+Lean IO errors remain values. A worker ends the wait before signaling
+so the collector does not mistake a wakeup for a dropped promise.
+Any worker can take a fresh job, so the pool signals one sleeper.
+A fiber still resumes on its own worker. Forty repeated suspension
+tests passed. See FASTER.md for the prototypes and timing variation.
+
+The combined source build remains on 4df2dbe. The archived runner
+stalled on Init.Data.Array.FinRange. Its caller and all workers were
+asleep. Retrying that module separately with both the new runner and
+the original one matched Lean. The cause of this stall is unknown.
+Use only successful comparisons when resuming the dependency graph.
+
 ## 2026-12-15 · Reject negative Nat fields on every module path
 
 Changed the sign of the GMP numeral in a fresh Imported.olean.private.

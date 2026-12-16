@@ -74,7 +74,8 @@ let main () =
     | None,(_::_ as call) -> [call]
     | _ -> failwith "expected one function or --calls FILE" in
   let lines = Iarray.of_list lines in
-  (try init_program lines with Failure msg -> print_endline ("error: " ^ msg); exit 1);
+  (try Ir_task_call.run (fun () -> init_program lines)
+   with Failure msg -> print_endline ("error: " ^ msg); exit 1);
   let initialized = Unix.gettimeofday () in
   if Sys.getenv_opt "LEANOX_INIT_COUNT" <> None then
     Printf.eprintf "initialized %d modules, %d values\n%!" (Hashtbl.length program.Ir_eval.started)
@@ -82,7 +83,9 @@ let main () =
   let results = Parallel.init ~jobs:!jobs ~grain:1 (Iarray.length lines) (fun i ->
     match Iarray.get lines i with
     | fn::args ->
-        (try let text,steps = invoke ~fuel:!fuel program fn args in Ok text,steps
+        (try
+           let text,steps = Ir_task_call.run (fun () -> invoke ~fuel:!fuel program fn args) in
+           Ok text,steps
          with Failure msg -> Error msg,0
             | Stack_overflow -> Error "stack overflow",0)
     | [] -> Error "empty call",0) in

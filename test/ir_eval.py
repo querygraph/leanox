@@ -99,3 +99,12 @@ with TemporaryDirectory() as tmp:
     result = run([runner, '-I', built, '-I', installed, '--calls', listing],
                  text=True, capture_output=True, timeout=60)
     assert result.returncode == 1 and result.stdout.count('CaDiCaL') == 5, result
+
+    # A host exception can strand the caller on a different promise.
+    # Later calls on the same domain and concurrent calls must survive.
+    listing.write_text('sumTo 7\ntaskGuard 0\nsumTo 8\n')
+    for jobs in ('1', '8'):
+        result = run([runner, '-j', jobs, '-I', built, '-I', installed, '--calls', listing],
+                     text=True, capture_output=True, timeout=60)
+        assert result.returncode == 1, result
+        assert result.stdout.splitlines() == ['21', 'error: invalid CaDiCaL literal 0', '28'], result

@@ -96,7 +96,7 @@ let[@inline] of_int (n : int) : value = L.repr n
 let of_bool b = if b then of_int 1 else unit
 let[@inline] is_num v = L.is_int v || L.block_tag v = Obj.custom_tag
 let[@inline] to_z v : Z.t =
-  if is_num v then L.obj v else fail "expected a number, found a %s" (kind v)
+  if is_num v then L.obj v else fail "expected a Nat or machine word, found %s" (kind v)
 let[@inline] to_int v = if L.is_int v then (L.obj v : int) else Z.to_int (to_z v)
 
 (* Lean boxes a small Int as its unsigned 32-bit pattern. A scalar

@@ -1002,6 +1002,22 @@ fiber of its domain from waiting for that lock. Outside the pool (the
 main domain) a wait blocks. Every priority shares the pool. An unresolved
 promise that the collector reclaims resolves its result to `none`, as
 Lean's does when its last reference goes, at the next safe point.
+The pool distinguishes fresh work from a fiber resumption. A fresh
+job signals one sleeper because every worker can take it. A resumption
+goes into the originating worker's private queue and broadcasts on
+the shared condition so that worker cannot miss its wakeup.
+
+[Ir_task_call](lib/ir_task_call.mli) gives each top-level IR call
+one condition variable for its blocking caller. A cell captures the
+call that created it. This includes both stages of a bind, even if
+another domain later resolves the dependency. The caller wakes on
+completion or on the first OxCaml exception in its workers. A worker
+can raise before resolving a promise that the caller is waiting on.
+The filler stops counting the waiter before waking it. If an exception
+wins the race, the caller stops counting itself. Only one of them can
+decrement the count. Other calls in the batch keep their own results.
+Lean IO errors remain values, and dropping an ordinary promise keeps
+Lean's `result?` and `result!` behavior.
 
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with

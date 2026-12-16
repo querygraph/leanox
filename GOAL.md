@@ -163,6 +163,13 @@ source builds and Lean replays its 12 declarations, including
 - Timer callbacks now check the active alarm key before changing a
   promise or scheduling another tick. A deterministic test covers
   callbacks queued before reset, cancellation and stop.
+- Each IR call now wakes its blocking caller on the first worker
+  exception, including when it waits on a different promise. The
+  slean unsafe negative-literal fixture exposed this hang. LeanOx
+  reports an invalid conversion and exits. This is a deliberate
+  difference from the upstream reference behavior. Ordinary Lean IO
+  errors remain values. The IR oracle checks failure isolation on
+  one and eight domains.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,

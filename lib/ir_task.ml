@@ -25,7 +25,7 @@ type outcome = Pending | Done of value | Failed of exn
 type cell = {
   outcome : outcome Atomic.t;
   lock : Mutex.t;
-  finished : Condition.t;
+  call : Ir_task_call.t;
   (* Run once the cell is filled, in the order registered. *)
   mutable continuations : (unit -> unit) list;
   canceled : bool Atomic.t;
@@ -41,8 +41,17 @@ let the_promise v = match to_foreign v with
   | Promise p -> p
   | _ -> fail "expected a promise, found a %s" (kind v)
 
-let cell () = {outcome=Atomic.make Pending;lock=Mutex.create ();finished=Condition.create ();
-               continuations=[];canceled=Atomic.make false;state=Atomic.make 0}
+(* A job inherits the call that created it, even if its dependency is
+   later filled on a different domain. A fiber restores [current] on resume. *)
+let current : cell option Domain.DLS.key = Domain.DLS.new_key (fun () -> None)
+
+let call () = match Domain.DLS.get current with
+  | Some c -> c.call
+  | None -> Ir_task_call.caller ()
+
+let cell () =
+  {outcome=Atomic.make Pending;lock=Mutex.create ();call=call ();
+   continuations=[];canceled=Atomic.make false;state=Atomic.make 0}
 
 let pending c = match Atomic.get c.outcome with Pending -> true | _ -> false
 
@@ -51,7 +60,6 @@ let fill c outcome =
   let first = pending c in
   let run = if first then begin
       Atomic.set c.outcome outcome; Atomic.set c.state 2;
-      Condition.broadcast c.finished;
       let k = List.rev c.continuations in c.continuations <- []; k
     end else [] in
   Mutex.unlock c.lock;
@@ -142,9 +150,8 @@ let fresh : (unit -> unit) Queue.t = Queue.create ()
 let resumes = Array.init workers (fun _ -> Queue.create ())
 let started = Atomic.make false
 
-(* Which worker this domain is, and the task it is running. *)
+(* Which worker this domain is. *)
 let worker : int option Domain.DLS.key = Domain.DLS.new_key (fun () -> None)
-let current : cell option Domain.DLS.key = Domain.DLS.new_key (fun () -> None)
 
 (* Kernel heartbeats belong to this job. Restore its count when
    resuming a fiber, even if other jobs ran on this domain meanwhile. *)
@@ -152,8 +159,16 @@ let ticks = Domain.DLS.new_key (fun () -> 0)
 let kernel_ticks () = Domain.DLS.get ticks
 let set_kernel_ticks n = Domain.DLS.set ticks n
 
-let push queue job =
-  Mutex.lock lock; Atomic.incr queued; Queue.push job queue; Condition.broadcast work; Mutex.unlock lock
+(* Any sleeper can take a fresh job. Only the original worker can
+   resume a fiber, so a signal to an arbitrary worker would lose it. *)
+type destination = Fresh | Resume of int
+
+let push destination job =
+  Mutex.protect lock (fun () ->
+    Atomic.incr queued;
+    match destination with
+    | Fresh -> Queue.push job fresh; Condition.signal work
+    | Resume i -> Queue.push job resumes.(i); Condition.broadcast work)
 
 let take queue = Atomic.incr busy; Atomic.decr queued; Queue.pop queue
 
@@ -173,7 +188,7 @@ let fiber i job =
           let task = Domain.DLS.get current and used = kernel_ticks () in
           Atomic.incr waiting;
           on_fill c (fun () ->
-            push resumes.(i) (fun () ->
+            push (Resume i) (fun () ->
               Domain.DLS.set current task;
               set_kernel_ticks used;
               Effect.Deep.continue k ());
@@ -208,28 +223,36 @@ let submit c body =
     let outcome = match body () with
       | v -> Done v
       | exception e ->
-          Printf.eprintf "LeanOx: a task failed: %s\n%s%!" (Printexc.to_string e)
-            (Printexc.get_backtrace ());
+          if Ir_task_call.failed c.call e then
+            Printf.eprintf "LeanOx: a task failed: %s\n%s%!" (Printexc.to_string e)
+              (Printexc.get_backtrace ());
           Failed e in
     Domain.DLS.set current None;
     fill c outcome in
-  start (); push fresh job
+  start (); push Fresh job
+
+(* End the wait while the filler still counts as busy. Otherwise the
+   collector sees an idle pool between a signal and the caller waking.
+   A host failure can also end this wait, even if c never fills. *)
+let block owner c =
+  let counted = Atomic.make true in
+  let finish () = if Atomic.exchange counted false then Atomic.decr waiting in
+  Atomic.incr waiting;
+  on_fill c (fun () -> finish (); Ir_task_call.wake owner);
+  request_collection ();
+  try Ir_task_call.wait owner (fun () -> pending c)
+  with e -> finish (); raise e
 
 let rec get c =
   match Atomic.get c.outcome with
   | Done v -> v
   | Failed e -> raise e
   | Pending ->
-      if Domain.DLS.get worker <> None then Effect.perform (Await c)
-      else begin
-        (* The filler ends the wait, while it still counts as busy. *)
-        Atomic.incr waiting;
-        on_fill c (fun () -> Atomic.decr waiting);
-        request_collection ();
-        Mutex.lock c.lock;
-        while pending c do Condition.wait c.finished c.lock done;
-        Mutex.unlock c.lock
-      end;
+      let owner = call () in
+      if Domain.DLS.get worker <> None then begin
+        Ir_task_call.check owner;
+        Effect.perform (Await c)
+      end else block owner c;
       get c
 
 let task v =
@@ -247,9 +270,8 @@ let after (ctx:context) t f =
 
 (* A cell filled as the task that f returns for t's value is. *)
 let chain (ctx:context) t f =
-  let c = cell () in
+  let c = cell () and step = cell () in
   on_fill t (fun () ->
-    let step = cell () in
     submit step (fun () -> f (ctx.local ()) (get t));
     on_fill step (fun () ->
       match Atomic.get step.outcome with

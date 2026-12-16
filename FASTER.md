@@ -2138,3 +2138,61 @@ still report different declaration totals. Gruszka reads packed data.
 | Init NDJSON | LeanOx | 2.970 / 3.045 | 1365 | 88.32 |
 | Init NDJSON | slean 77ec0492d | .700 / .715 | 733 | 21.65 |
 | Init Susz | Gruszka 3e395ad | .480 / .495 | 323 | 22.31 |
+
+## Host exceptions in IR tasks, 2026-12-15
+
+slean's negative_literal fixture casts a negative Int to Nat. The
+OxCaml worker raised in a conversion to a machine word before the
+declaration reached the kernel. The frontend waited on a promise the
+worker could no longer resolve. Sampling the original process showed
+the caller sleeping in Ir_task.get and all workers idle. The revised
+runner exits with the conversion diagnostic. This test is separate
+from the sixteen source comparisons. Matching acceptance of the
+malformed value is outside the supported input contract.
+
+`Ir_task_call` shares one condition among the tasks of a top-level
+call. Host exceptions wake that call's blocking waiter. Lean errors
+still travel as values. A regression in the IR oracle trips a runtime
+guard in a worker between two independent successful calls and checks
+the complete output at one and eight callers.
+
+The first version decremented the global count of waiters on return
+from a blocking wait. This left a window after the signal in which
+an idle pool appeared to have a dropped promise. The eight-caller
+median on 80 calls to the `tasks` probe rose from .104 to .153 s. The revised
+filler decrements the count before signaling, with a shared flag
+so that failure can retire the same wait exactly once. With 400
+probes, nine alternating pairs at eight callers took .415 / .433 s
+before and .406 / .432 s after the change. Neither version needed
+a collection for dropped promises in those nine pairs. The probe
+covers nested waits, IO errors, cancellation, locks and map and
+bind chains. Each probe uses the same worker pool, regardless of
+the number of concurrent top-level callers.
+
+The first short pure-call control was noisy. Allocating the condition
+lazily and sharing one condition across a domain's calls both added
+complexity without a consistent time saving. In a longer rotation on
+eight callers, 12,000 sumTo calls took .332 / .378 s originally and
+.329 / .371 s with one condition per invocation. On 1,200 calls to
+tasks the corresponding times were 1.235 / 1.262 and 1.232 / 1.295 s.
+The other designs reached medians of 1.352 and 1.297 s for tasks in
+their respective comparisons. Kept one condition per invocation.
+
+The pool was waking every worker even when enqueueing one new job.
+The destination type now records whether any worker can take a job
+or a particular worker must resume a fiber. Only the latter requires
+a broadcast. Repeated the comparison in rotating order with the
+original f32f1b4 runner, the supervised runner before changing the
+wakeup and the retained version. All three produced identical output.
+Run time excludes linking and initialization. The last two columns
+are process medians for the original and retained runners.
+
+| Callers | Probes | Rounds | Original min / median s | Supervised | With targeted wakeups | Instructions, B | Peak MB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 1200 | 9 | 1.241 / 1.318 | 1.274 / 1.310 | 1.257 / 1.303 | 29.88 → 29.87 | 984 → 1010 |
+| 1 | 48 | 6 | .457 / .470 | .439 / .504 | .392 / .450 | 46.87 → 49.53 | 699 → 699 |
+
+The eight-caller elapsed difference is within run-to-run variation.
+Peak RSS rose 26 MB at eight callers. One-caller instruction counts
+vary with the garbage collector and increased in this comparison.
+The data do not establish a general task speedup.

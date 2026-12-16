@@ -74,3 +74,10 @@ public def cadicalInvalid (n : Nat) : IO String := do
   | 3 => discard s.solve; s.add 1; discard s.solve
   | _ => discard (s.val 1)
   return "invalid call accepted"
+
+/-- LeanOx-only probe. A worker hits a runtime guard before it can
+resolve the promise that the caller is waiting on. -/
+public def taskGuard (n : Nat) : IO String := do
+  let p ← IO.Promise.new
+  let _ ← IO.asTask do p.resolve (← cadicalInvalid n)
+  return p.result!.get
