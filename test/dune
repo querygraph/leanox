@@ -429,3 +429,13 @@
  (name timer_test)
  (modules timer_test)
  (libraries leanox))
+
+(test
+ (name monitor_test)
+ (modules monitor_test)
+ (libraries leanox))
+
+(test
+ (name task_cell_test)
+ (modules task_cell_test)
+ (libraries leanox leanox_core))

@@ -2946,3 +2946,43 @@ Also tried representing frame operands as `int or_null` directly.
 Eight-caller timings changed direction between runs during the Grind
 build. Single-caller instruction counts were flat on both mapBench
 and frameCalls. Dropped that change.
+
+## 2026-12-15 · Publish task results once and combine lock retries
+
+On 200 calls to `contended 8` with eight callers the old monitor woke
+64,026 sleepers. Of those, 48,044 woke behind another waiter on the
+same release. Selecting just one on *each* unlock still queued work
+faster than workers could resume. In six alternating pairs on the
+larger contention workload that version took 1.317 / 1.373 s against
+1.229 / 1.267 s before. Dropped it.
+
+The exclusive lock now keeps a retry pending until a waiter retests
+under the guard. This alone helped contention, but on the mixed task
+test it took 1.277 s median against 1.244 s. Ten longer pairs with
+1,550 calls gave 1.986 against 1.954 s. The final version also replaces
+the mutex, callback list, status and outcome of each task cell with
+one atomic state. A callback receives the published result directly.
+
+Compared release 2597df1 with the combined change. Used
+`LEANOX_MAX_DOMAINS=8` (seven pool workers), `OCAMLRUNPARAM=v=0x1000`,
+the same compiled probes and library, one warmup and six alternating
+pairs per row. Repeated the eight-caller mixed row with eight pairs
+because a Dune build overlapped its first run. The table uses the
+quiet repeat. All outputs matched. The caller count is `ir_run -j`.
+Run time excludes linking and initialization. Wall, retired instructions,
+peak resident memory and sampled GC allocation include them.
+
+| Calls | Callers | Run min / median s | Median wall s | Billion instructions | Peak MB | Million allocated words |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,080 contended | 8 | 1.283 / 1.308 → .561 / .572 | 1.765 → 1.035 | 29.14 → 22.87 | 844 → 795 | 171.5 → 149.9 |
+| 360 contended | 1 | .841 / .947 → .487 / .501 | 2.015 → 1.590 | 17.27 → 13.32 | 707 → 693 | 138.4 → 121.9 |
+| 1,000 mixed | 8 | 1.259 / 1.377 → 1.134 / 1.177 | 1.845 → 1.665 | 25.26 → 23.91 | 945 → 944 | 153.0 → 152.6 |
+| 360 mixed | 1 | 1.296 / 1.311 → 1.120 / 1.188 | 2.410 → 2.260 | 34.77 → 33.08 | 719 → 717 | 148.1 → 147.7 |
+| 21 nested | 8 | .701 / .748 → .704 / .755 | 1.230 → 1.210 | 15.17 → 15.00 | 855 → 839 | 86.5 → 88.3 |
+
+For `--calls`, repeat `contended 8` (96 tasks adding their index eight
+times, total 36,480), cycle through `tasks 0` to `tasks 47`, or repeat
+`nestedSum 8`. The contention and mixed rows improved in every pair.
+The nested case split three pairs each way, with a median paired
+before/after ratio of 1.0005. Its allocation samples overlap. These
+measure the IR runtime. They say nothing about kernel throughput.

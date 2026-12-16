@@ -255,6 +255,13 @@ The proof covers range membership. Translation and execution are trusted.
   together. The task test checks domain identity and the kernel
   budget through sixteen barriers. The IR oracle evaluates a batch of
   21 task trees of depth eight with eight callers.
+- An atomic task cell publishes the result and takes its callbacks
+  in one operation. An exclusive lock needs only one pending retry
+  until a waiter retests it. With eight callers and seven pool workers,
+  median execution fell from 1.308 to .572 s for repeated contention
+  and from 1.377 to 1.177 s for mixed tasks. The paired nested tree
+  timings were even. See [FASTER.md](FASTER.md) for allocation,
+  memory and the slower designs we dropped.
 - The IR linker reads the public module once and shares one index
   for ownership and lazy decoding across machines. Eight-domain
   linking fell from .543 to .411 s median, one-domain linking from

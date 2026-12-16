@@ -19,7 +19,7 @@ pure = ('sumTo ranges digits arrays repeatedAppend lists big strings chars words
         'options names structures thunks frameCalls primitiveCalls integerObjects signedWords wordEdges crossWidths floats '
         'runtimeMisc identities expressions wideRoundTrip bvHashes '
         'printed metavariables').split()
-actions = ('refs files tasks channels processes timers sockets initialized oleans '
+actions = ('refs files tasks channels lockKinds processes timers sockets initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '
            'kernelDiagnostics kernelInductives kernelInductiveErrors kernelCancellation '
            'kernelBudget kernelDepth kernelAnonymous inductiveAdds regionSave').split()
@@ -59,6 +59,7 @@ with TemporaryDirectory() as tmp:
     calls = [(f, n) for f in pure + actions for n in arguments]
     calls.append(('repeatedAppend', 8192))
     calls.append(('cadicalCancel', 14))
+    calls.append(('contended', 8))
     script = Path(tmp) / 'Run.lean'
     script.write_text('import Probe\nimport Probe.Wide\n' + ''.join(
         f'#eval IO.println ({f} {n})\n' if f in pure else f'#eval do IO.println (← {f} {n})\n'

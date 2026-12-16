@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Share each lock retry and publish task outcomes atomically
+
+Ir_task_cell unifies a waiting or running task's callbacks with its
+final outcome in one atomic state. The first publication wins. The
+race test passed 24 rounds of 4,096 cells with eight observers per
+cell, competing publishers and concurrent startup. Ir_sync now owns
+the Lean synchronization primitives. Ir_monitor accepts a cell
+implementation so tests can suspend and resume callers explicitly.
+
+An exclusive release needs only one pending retry, even if another
+caller acquires and releases the lock before the selected waiter
+resumes. An abandoned retry wakes its peers. The deterministic tests
+also cover losing the lock race and notifications before suspension.
+The IR oracle matched 351 calls with Lean on one and eight domains.
+
+FASTER.md records the failed one-wakeup-per-unlock experiment,
+the mixed workload that prompted the atomic cell and the final
+alternating runs. Eight-caller medians improved from 1.308 to .572 s
+under repeated contention and 1.377 to 1.177 s on mixed tasks. The
+nested tree benchmark was flat. These are task execution times.
+
 ## 2026-12-15 · Compare the Lean.Elab.Tactic umbrella
 
 The new bootstrap-all-tactics target builds from source by default.

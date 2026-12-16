@@ -1321,20 +1321,35 @@ are spaced to take at most a tenth of the time; one put off runs later on
 a collector domain, so a stuck program always gets one. This relies on
 frames clearing dead variables at `dec`, above.
 
-[Ir_task](lib/ir_task.ml) runs Lean's tasks on OxCaml domains. A task is a
-cell filled once: a spawned task fills it by a job on the pool, a promise
-when it is resolved, `map` and `bind` by continuations on the cells they
-wait for. Pool workers run each job as a fiber; a job that waits for an
-unfinished task suspends with an effect, the worker takes other work, and
-the fiber resumes on its own domain, whose machine it uses, once the task
-finishes. Waiting never holds a domain, so a tree of tasks that wait for
-their children runs on a fixed pool without extra threads. Mutexes,
-recursive and shared mutexes and condition variables wait on cells the
-same way, so a fiber that holds a lock while it waits never stops another
-fiber of its domain from waiting for that lock. Outside the pool (the
-main domain) a wait blocks. Every priority shares the pool. An unresolved
-promise that the collector reclaims resolves its result to `none`, as
-Lean's does when its last reference goes, at the next safe point.
+[Ir_task](lib/ir_task.ml) runs Lean tasks on OxCaml domains. A pool job,
+a promise resolution or a continuation from `map` or `bind` fills a
+[task cell](lib/ir_task_cell.mli) once. The cell holds one atomic value.
+While waiting or running it contains registered callbacks. Once finished
+it contains the result. The first successful publication takes the
+callback list and runs it in registration order. A registration racing
+with publication either joins that list or reads the finished result.
+The same state answers `IO.getTaskState`.
+
+A worker suspends a waiting fiber with an effect and takes other work.
+The fiber resumes on its original domain, whose machine it uses. This
+lets a tree of tasks wait for their children on a fixed pool. Outside
+the pool a wait blocks. Every priority shares the pool.
+
+[Ir_sync](lib/ir_sync.ml) implements mutexes and condition variables
+using a [monitor](lib/ir_monitor.ml) over the same cells. A guard
+protects the lock state and FIFO of waiters. An exclusive unlock
+selects one waiter to retry. Further releases can share that wakeup
+until the selected caller retests the lock under the guard. If the
+caller fails while waiting, its peers all retry. A recursive owner is
+the running task or, outside the pool, its domain. Only the outermost
+unlock wakes a waiter.
+
+The last shared reader wakes one writer. A writer wakes the full queue
+since several readers can proceed together. Each `notifyOne` selects
+one waiter, even when an earlier notification is still in flight.
+Registering a condition wait before unlocking lets the cell remember
+a notification that arrives before suspension. The [monitor test](test/monitor_test.ml)
+controls these interleavings explicitly.
 
 [Ir_task_pool](lib/ir_task_pool.ml) has a shared queue for new jobs
 and a queue per worker for suspended computations. A fresh job starts
@@ -1421,7 +1436,7 @@ _build/default/tools/ir_run.exe -I "$(lean --print-libdir)" Nat.toSuperscriptStr
 `ir_run` links the given directories and runs one function, or with
 `--calls FILE` one call per line on separate domains. Arguments are natural
 numbers or strings with a leading quote. [The oracle test](test/ir_eval.py)
-builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares 344 calls
+builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares 351 calls
 with standard Lean byte for byte on one and on eight domains. The probe
 covers loops and ranges, lists, arrays and sorting, Unicode strings,
 machine words and hashing, `Std.HashMap` and `Std.TreeMap`, JSON printing
@@ -1433,6 +1448,8 @@ receivers with `none`. A full buffer rejects the pending send and
 retains its earlier values. A zero-capacity channel can still deliver
 the pending value. The cancellation test checks a waiting descendant,
 its sibling branch, the surviving reasons and live token counts.
+The [lock probe](test/data/ir/Probe/Locks.lean) checks recursive and
+shared locks, condition signaling and 96 tasks updating one counter.
 
 In single runs on the Apple Silicon machine, linking the whole library took
 about 1.1s. Three larger calls took 0.5s, 1.6s and 5.0s in the evaluator

@@ -6,6 +6,7 @@ public import Probe.Channels
 public import Probe.Declarations
 public import Probe.Depth
 public import Probe.KernelBench
+public import Probe.Locks
 public import Probe.Primitive
 public import Probe.Region
 public import Probe.Timers
