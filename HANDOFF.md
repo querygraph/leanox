@@ -1,94 +1,67 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 12:41 PST
+## Resume here · 2026-12-16 12:47 PST
 
-**Coverage first.** Keep compilation speed work deferred. The previous
-checkpoint is defa246 on checkpoint/simp-index. Code baseline 16ef8ac
-has 158 installed modules in the native suite. The 148-file run passed,
-then ten additional files passed individually. The native parser reads
-487/2,419 files, 260 with declarations. The separate IR frontend and the
-native source frontend have different coverage. Leave .claude/ alone.
+**Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
+Leave .claude/ alone. Do not clean _build. The paths below use
+`B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
+The previous committed native baseline 16ef8ac covered 158 installed
+files. The parser reads 487/2,419 sources, 260 with declarations.
+The IR compiler coverage is tracked separately.
 
-### Next action · integrate four ordering modules
+### Ordering integration under test
 
-The earlier LawfulEqOrd failure below is superseded. Scratch LeanOx now
-builds unmodified Init.Data.Ord.{String,BitVec,UInt,SInt}. Stock Lean
-replayed 2, 2, 15 and 15 declarations respectively. All 34 public
-signatures and the name checks passed. These four are **outside** the
-158-file baseline until the experiment is reviewed and integrated.
+The working tree now includes the revised ordering implementation,
+fixture and 163-module plan. Do not apply the saved prototype.
+@runtest passed, along with SectionUniverses replay of 1,419
+declarations with zero axioms at one and eight domains. The first
+draft lost to a generic instance in priority.lean. The new dispatch
+key uses expanded alias arguments and passes that test.
 
-From the repo root on the development Mac, preserve this directory.
-It contains the active runs and the scratch build. A backup of the patch and fixture is in
-`$(git rev-parse --git-path leanox-handoff)/ordering-16ef8ac` on this Mac.
-Do not run dune clean.
+- Current full suite 51619 uses replay/bin/priority.exe with 12 per
+  batch in priority-stock. Session 39381 runs just the five additions
+  in five-check. Session 48807 compares Lean/Meta/Match/Value on
+  priority and chain in match/*.log. Check this before committing.
+- Older 162-file build session 15216 writes ordering-stock. Match.Value
+  exhausted the kernel budget in this older build. Look for the first
+  leanox error before each group of FAILED entries. Do not increase fuel.
+- Of the nine new probe passes only BuiltinSimprocs/Util passed strict
+  checking and was added to test/stock.py. Finished pass-check and
+  levels-check expose missing auxiliary declarations in seven files,
+  including TreeMap.Raw.toList.eq_1 and List.values._f even after
+  universe normalization. Std/Http/Data/Method differs in private name
+  registrations. Preserve the strict tests. See passes.py and levels.py.
 
-```sh
-B="$PWD/_build/mathlib436/real-6539a94"
-git status --short
-git apply --check "$B/ord-save/ordering.patch"
-cat "$B/ord-save/ordering.patch"
-diff -u proofs/SectionUniverses.lean "$B/ord-save/order.lean"
-```
+Next verify regression tests, update GOAL.md and ARCHITECTURE.md,
+then commit code and add a separate handoff entry.
 
-The patch applies cleanly to the baseline. After review, apply with
-`git apply "$B/ord-save/ordering.patch"`. Merge the fixture additions
-from order.lean. The baseline fails getForward. The scratch checker
-passed stock replay with 1,403 declarations and zero axioms. The saved
-sources are also in ord-save. The scratch build is diag/_build/default/bin/main.exe
-under B. Inspect extra/{String,BitVec,UInt,SInt}.{log,cmp} under B.
+### Coverage runs
 
-- application.ml follows abbreviation heads and registers alias instances
-  under the underlying class too. Clean up the draft indentation, reuse
-  the specificity key, and review candidate priority and imported aliases.
-- synth_instance.ml opens abbreviated results for matching and extends
-  decision-family synthesis to DecidableLT and DecidableLE. Keep the
-  separate DecidableEq fallback to avoid a search cycle.
-- native.ml delays .mp/.mpr on applied equivalences until their remaining
-  arguments are available. Construct the implication from the open Iff
-  sides before closing the telescope. Inferring it early rejected the
-  theorem's own universe as undefined.
+Verify with `ps -p 66984 -o pid,etime,command` or the session
+handles before restarting anything. Check the logs even if handles expire.
 
-Add the four sources to test/stock.py with --names and --all. Rebuild
-and run the regression suite on the integrated tree. The scratch runner
-has not passed that full gate yet.
+- 21801, PID 66984, expand.py, wide.log. Six workers extending 964
+  modules to 2,107. 716 additional pairs logged as same.
+  Last audited snapshot auditwide7.log has 1,588 matches, 133,132 logical
+  and 148,122 IR declarations, 38 maximal roots, and 307,467 declarations
+  checked uncached on eight domains. Let the driver finish its final
+  audit. Keep wide/ours and wide/theirs intact. Never enable IR in proof checking.
+- Finished session 61807, probe.py, probe.log. 94 failed. The frozen 2c19f54 binary
+  probes 113 files from the former 148-file plan. 113 results,
+  19 passes, first ten included in 16ef8ac. Probe output
+  lives in probe-2c19f54. A new code revision needs a fresh output
+  directory. Passes after those first ten require signature checks
+  unless explicitly recorded above.
 
-```sh
-opam exec --switch=5.4.0+ox -- dune build --profile release -j3 @runtest bin/main.exe tools/check_headers.exe test/compare_extensions.exe
-for j in 1 8; do
-  _build/default/bin/main.exe native --oracle --no-axioms -j "$j" proofs/SectionUniverses.lean
-done
-python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2 --batch-size 8 > "$B/ordering-stock" 2>&1
-```
-
-### Running work · verify before restarting
-
-- Session 21801, PID 66984, expand.py, wide.log. Six workers extending
-  964 modules to 2,107. At least 666 additional pairs logged as same.
-  The last **audited** snapshot is auditwide7.log, 1,588 modules,
-  133,132 logical and 148,122 IR declarations, 38 maximal roots, and
-  307,467 declarations checked uncached on eight domains with zero errors.
-  Let the driver finish its final audit. Investigate failures separately
-  from the live wide/ours and wide/theirs trees. Never enable IR in proof checking.
-- Session 61807, PID 45278, probe.py, probe.log. This frozen 2c19f54
-  runner probes the 113 remaining nonempty sources from the previous
-  148-file plan. At 80 results, ten passes were already added in 16ef8ac.
-  Newly replayed, pending signature checks
   - Lean/Meta/Tactic/Grind/Order/OrderM
   - Lean/Meta/Tactic/Grind/Order/Util
-
-  Compare any further passes against installed signatures before counting
-  them. The probe-2c19f54 directory stores one result per module. The
-  driver skips existing results, so use a fresh output directory for new code.
-
-```sh
-ps -p 66984,45278 -o pid,etime,command
-tail -4 "$B/wide.log"
-grep -E 'FAILED|DIFFERENT' "$B/wide.log" | head
-awk 'NR>1 {n[$2]++} END {for (s in n) print s,n[s]}' "$B/probe.log"
-grep ' pass ' "$B/probe.log" | cut -d' ' -f1
-```
-
-The handoff refresh rule is committed in AGENTS.md at e7aefb4.
+  - Lean/Meta/Tactic/Simp/BuiltinSimprocs/Util
+  - Std/Data/DHashMap/RawDef
+  - Std/Data/DTreeMap/Raw/Iterator
+  - Std/Data/Internal/List/Defs
+  - Std/Data/Iterators/Lemmas/Consumers/Monadic/Set
+  - Std/Data/TreeMap/Raw/Iterator
+  - Std/Http/Data/Method
 
 ### Checkpoint history
 
