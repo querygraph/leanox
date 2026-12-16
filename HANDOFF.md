@@ -1,11 +1,11 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 14:06 PST
+## Resume here · 2026-12-16 14:14 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 395 distinct installed files with stock dependencies.
+Native tests cover 396 distinct installed files with stock dependencies.
 The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
@@ -15,16 +15,20 @@ No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-2104694 passed the main 170 ($B/full170), with 27 complete public
+a7b3d91 passed the main 171 ($B/full171), with 28 complete public
 manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,024 remaining files,
-1,932 fail parsing and 91 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,023 remaining files,
+1,932 fail parsing and 90 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-For Grind/Order/Util inspect Lean/Meta/WrapInstance.lean for inferInstanceAs.
-The missing instDecidableLEWeight._proof_1 proves Bool.Reflects.
+Next implement instance priorities. Init/Data/Format/Instances and
+Init/Data/LawfulHashable currently treat (priority := low) as a binder.
+Read Init/Notation.lean lines 134–145 and Lean/Parser/Command.lean.
+Carry priority through Parser.command, Native.publish and Olean_write
+including readback. Test priority order in a local module and a client
+of the serialized file. Reprobe both installed files with --names --all.
 
 ### Mathlib comparison complete for this closure
 
@@ -65,6 +69,17 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Decidable instance wrapping
+
+a7b3d91 passed @runtest, test/olean.sh and all 171 stock modules on
+Capitola ($B/wrap2-tests, $B/wrap2-olean and $B/wrap2-full, frozen
+wrap2.exe). Lean.Meta.Tactic.Grind.Order.Util now matches 15 signatures
+and both decision bodies plus the reflection proof. WrongDecision
+rejects mismatched propositions. Typed auxiliary slots share the parser
+site with elaboration, avoiding a second walk to recover proof numbers.
+Scope is one-step Decidable constructor wrapping. Full instance
+transparency and parent reuse remain open. Facades last ran at 363d6f3.
 
 ## 2026-12-16 · Checked enum equality and dense field matchers
 
