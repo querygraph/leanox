@@ -228,19 +228,23 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 487 of 2,419 modules.
-The installed build suite now includes 166 modules across Init (54),
-Std (44) and Lean (68). Both raw tree map iterator modules and
+The installed build suite now includes 167 modules across Init (54),
+Std (45) and Lean (68). Both raw tree map iterator modules and
 Std.Data.Iterators.Lemmas.Consumers.Monadic.Set match stock Lean on
 27 signatures, including two after universe normalization. All eleven
 generated simple equation proofs match the reference bodies exactly.
-Recursive equation families and their auxiliary declarations remain open.
+Direct folds over non-indexed families now generate below steps,
+one-step unfolding and a separate partial runtime function. All 35
+signatures across Std.Data.Internal.List.Defs and the AC and linear
+arithmetic ToExpr modules matched, including 15 after universe
+normalization. Indexed families and general recursive equation
+theorems remain open.
 
-LeanOx builds the
-unmodified Init.Data.Ord.Vector source and stock Lean replays all 22
+LeanOx builds the unmodified Init.Data.Ord.Vector source and stock Lean replays all 22
 declarations. All signatures and ten name registrations agree on one
 and eight domains. This covers comparison instances, append, map
 and flatMap proofs. The parser counts 23 commands, including the
-section variable command. Nineteen modules compare their entire public interfaces
+section variable command. Twenty-two modules compare their entire public interfaces
 against stock Lean, including 12 exact conversion bodies in
 Init.Data.Float.Model.Unpacked.Operations.OfNat.
 

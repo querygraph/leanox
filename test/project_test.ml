@@ -111,4 +111,15 @@ theorem imported : 2 + 3 = 6 := rfl|};
     ignore (checked 4 path);
     write path "import Forward";
     ignore (checked 4 path);
+    write path {|module
+public def depth : Nat → Nat
+  | 0 => 0
+  | .succ n => Nat.succ (depth n)
+public def viaStep (n : Nat) := Nat.brecOn (motive := fun _ => Nat) n depth._f|};
+    let env = checked 4 path in
+    require (not (Env.Names.mem "depth._unsafe_rec" env.names))
+      "runtime recursion leaked into the logical environment";
+    List.iter (fun name ->
+      require (Kernel.evaluate ~fuel env name ["5"] = "5") ("recursive helper " ^ name))
+      ["depth";"depth._sunfold";"viaStep"];
     print_endline "Native project tests passed")

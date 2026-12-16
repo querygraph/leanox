@@ -7,6 +7,7 @@ open Olean_encode
 type unit_ = {
   src : Project.source;
   decls : decl iarray;
+  runtime : decl Names.t;
   structures : (string * string list * bool * int) list;
   instances : decl list;
   simp_rules : (string * simp_kind) list;
@@ -22,6 +23,7 @@ type unit_ = {
 }
 
 let capture ?(public=false) ~env ~aliases src cmds added =
+  let runtime = ref Names.empty and arena = lazy (Term.arena ~shared:false) in
   let sparse = ref [] and protected = ref [] and confusion = ref [] in
   let simp_rules = ref [] and match_patterns = ref [] in
   let inlining = ref [] and abbrevs = ref [] in
@@ -55,6 +57,13 @@ let capture ?(public=false) ~env ~aliases src cmds added =
       if cmd.abbrev then abbrevs := cmd.name :: !abbrevs;
       if cmd.noncomputable then noncomputable := cmd.name :: !noncomputable;
       List.iter (Dynarray.add_last decls) ds;
+      if cmd.kind="def" then List.iter (fun d ->
+        if d.name=cmd.name ^ "._sunfold" then begin
+          let partial = Structural_helpers.runtime (Lazy.force arena) cmd.name d in
+          if Names.mem partial.name env.names then fail "duplicate declaration %s" partial.name;
+          runtime := Names.add partial.name partial !runtime;
+          Dynarray.add_last decls partial
+        end) ds;
       match cmd.kind with
       | "structure" | "class" ->
           let k = List.hd cmd.inductives in
@@ -63,7 +72,7 @@ let capture ?(public=false) ~env ~aliases src cmds added =
           instances := List.find (fun d -> d.name=cmd.name) ds::!instances
       | _ -> ()
     end) added;
-  {src;aliases;match_patterns= !match_patterns;sparse= !sparse;confusion= !confusion;protected= !protected;simp_rules=List.rev !simp_rules;abbrevs= !abbrevs;inlining= !inlining;auxiliary= !auxiliary;noncomputable= !noncomputable;decls=Iarray.init (Dynarray.length decls) (Dynarray.get decls);
+  {src;runtime= !runtime;aliases;match_patterns= !match_patterns;sparse= !sparse;confusion= !confusion;protected= !protected;simp_rules=List.rev !simp_rules;abbrevs= !abbrevs;inlining= !inlining;auxiliary= !auxiliary;noncomputable= !noncomputable;decls=Iarray.init (Dynarray.length decls) (Dynarray.get decls);
    structures=List.rev !structures;instances=List.rev !instances}
 
 (* Lean binary-searches several extension arrays by Name.quickLt. *)
@@ -192,6 +201,10 @@ let entries ~declarations ~ir ~program e m =
   ] in
   arr (List.filter_map (function _,[] -> None | s,items -> Some (obj 0 [n s;arr items])) entries)
 
+let safety m d =
+  if not (Names.mem d.name m.runtime) then Olean_decode.Safe
+  else if d.kind=Axiom then Unsafe else Partial
+
 let grain = 32
 type chunk = { segment : segment; constants : (int64 * int64) iarray;
                ir : (string * int64 * int64 * int64) list }
@@ -203,7 +216,7 @@ let encode (program:Lean_ir.program) m start =
     let d = Iarray.get m.decls (start+i) in
     Option.iter (List.iter (fun fn -> ir := Lean_ir_encode.encode e fn :: !ir))
       (Names.find_opt d.name program.functions);
-    declaration e d) in
+    declaration ~safety:(safety m d) e d) in
   {segment=finish h;constants;ir= !ir}
 
 let next_base end_ = Int64.logand (Int64.add end_ 65535L) (-65536L)
@@ -314,7 +327,7 @@ let verify_chunk (src:Olean_decode.source) m start =
     let expected = Iarray.get m.decls i in
     let h = Olean_decode.header src ptr in
     let d = (Olean_decode.constant decoder key h).decl in
-    if h.safety <> Olean_decode.Safe || d.name <> expected.name ||
+    if h.safety <> safety m expected || d.name <> expected.name ||
        d.params <> expected.params || d.binders <> expected.binders || d.labels <> expected.labels ||
        not (Term.same d.ty expected.ty && same_kind d.kind expected.kind) then
       fail "module declaration mismatch in %s for %s" src.path expected.name
@@ -334,11 +347,15 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
   else
     let locals = Iarray.fold_left (fun locals m ->
       Iarray.fold_left (fun acc d -> match d.kind with
-        | Definition _ | Opaque _ -> Names.add d.name (List.mem d.name m.noncomputable) acc
+        | Definition _ | Opaque _ when not (Names.mem d.name m.runtime) -> Names.add d.name (List.mem d.name m.noncomputable) acc
         | _ -> acc) locals m.decls) Names.empty units in
     let candidates = Names.fold (fun name _ acc -> Names.add name () acc) env.records types in
     let records = Lean_layout.collect ~jobs env candidates in
     Lean_ir.compile ~jobs ~fuel ~abi env ~locals ~types ~records roots in
+  (* Runtime recursion is absent from the logical environment. Include
+     it only for extension metadata computed from the serialized image. *)
+  let declarations = Iarray.fold_left (fun acc m ->
+    Names.fold Names.add m.runtime acc) declarations units in
   (* Schedule both sets of declaration chunks together. The smaller
      public headers determine the aligned bases of the private parts. *)
   let files = Dynarray.create () in

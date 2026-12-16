@@ -47,7 +47,8 @@ private def compareSignature (out original : Interface) (name : String) (levels 
     (conversion : Option Environment := none) (specialize : Expr → Expr := id) : IO Unit := do
   let x ← signature out name.toName
   let y ← signature original name.toName
-  unless out.imports == original.imports && ConstantKind.ofConstantInfo x == ConstantKind.ofConstantInfo y && x.levelParams.length == y.levelParams.length do
+  unless out.imports == original.imports && ConstantKind.ofConstantInfo x == ConstantKind.ofConstantInfo y &&
+      x.isUnsafe == y.isUnsafe && x.isPartial == y.isPartial && x.levelParams.length == y.levelParams.length do
     throw (IO.userError s!"module header or declaration kind differs for {name}")
   let ty := y.type.instantiateLevelParams y.levelParams (x.levelParams.map mkLevelParam)
   let note ← if x.type == ty then pure ""
@@ -293,6 +294,17 @@ def main (args : List String) : IO Unit := do
     for id in names do
       unless id.toString.toName == id do
         throw (IO.userError s!"cannot represent {id} as a command-line name")
+    -- The public signature of a hidden partial definition is unsafe.
+    -- Check the original safety classification in the full region too.
+    if names.any (fun id => id.toString.endsWith "._unsafe_rec") then
+      let actual := indexConstants (← full out)
+      let expected := indexConstants (← full original)
+      for id in names do
+        if id.toString.endsWith "._unsafe_rec" then
+          let some x := actual.find? id | throw (IO.userError s!"missing private {id}")
+          let some y := expected.find? id | throw (IO.userError s!"missing reference {id}")
+          unless x.isPartial == y.isPartial && x.isUnsafe == y.isUnsafe do
+            throw (IO.userError s!"runtime safety differs for {id}")
     let names := names.map toString
     let equations := names.filter (·.endsWith ".eq_1")
     if args.contains "--equations" && equations.isEmpty then

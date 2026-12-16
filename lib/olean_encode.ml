@@ -118,7 +118,7 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
       if cache then Ids.add e.terms t.id result;
       result
 
-let declaration e (d:Env.decl) =
+let declaration ~safety e (d:Env.decl) =
   let obj = ctor e.heap in
   let n = name e d.name in
   let term t = fst (expr e t) in
@@ -129,7 +129,7 @@ let declaration e (d:Env.decl) =
     let v = obj ~extra:(flags bytes) 0 (cv::fields) in
     obj tag [v] in
   let ci = match d.kind with
-    | Axiom -> value ~bytes:[0] 0 []
+    | Axiom -> value ~bytes:[Bool.to_int (safety=Olean_decode.Unsafe)] 0 []
     | Definition (rank,v) ->
         let hint = if rank = 0 then 1L else if rank = max_int then 3L
           else if rank < 0 || rank > 0xffffffff then fail "invalid definition height"
@@ -142,7 +142,7 @@ let declaration e (d:Env.decl) =
                     let k,ks = next_binder ks in k :: prefix ks b
                 | _ -> kinds in
               fst (expr e ~domains:d.domains ~binders:(prefix d.binders v) ~labels:d.labels v) in
-        value ~bytes:[1] 1 [body;hint;all ()]
+        value ~bytes:[if safety=Olean_decode.Partial then 2 else 1] 1 [body;hint;all ()]
     | Theorem v -> value 2 [annotated v;all ()]
     | Opaque v -> value ~bytes:[0] 3 [annotated v;all ()]
     | Quotient ->

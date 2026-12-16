@@ -1085,7 +1085,7 @@ let declaration ~requested ~origin ~fuel ~old_type a env line vs (cmd : Parser.c
   let rules = if theorem && cmd.simp_attr<>None then Simp_index.auxiliary c d else [] in
   if theorem && cmd.scope.public && cmd.scope.owner<>None then
     requested := List.rev_map (fun (d:decl) -> d.name) c.equation_defs;
-  ds @ (d::rules)
+  ds @ (d::(Structural_helpers.for_definition c cmd d @ rules))
 
 let extend env ds =
   let names = List.fold_left (fun names d ->
@@ -1690,7 +1690,7 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
           incr count;
           position := !position + 1 + List.length cmd.auxiliaries;
           Dynarray.add_last lines !position;
-          if cmd.kind="theorem" && cmd.simp_attr<>None then incr position;
+          if cmd.kind="def" || (cmd.kind="theorem" && cmd.simp_attr<>None) then incr position;
           List.iter (fun (d:Parser.inductive) ->
             (* Scope settings are resolved later. Reserve the maximum even
                when the source disables constructor indexes. *)
