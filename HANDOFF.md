@@ -1,36 +1,34 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 14:52 PST
+## Resume here · 2026-12-16 14:53 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 400 distinct installed files with stock dependencies.
+Native tests cover 402 distinct installed files with stock dependencies.
 The parser reads 489/2,419 sources, 262 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-Field tactics still uncommitted. prio26 passes Int and UInt packages (66 signatures,
-6 instance entries each view). Full 177 running in session 62630,
-release and test/olean.sh passed. Check $B/prio26-{full,tests,olean}.
-The union of $B/full177 and $B/facades225 is 402 paths. Confirm
-before counting. $B/auto26 fixture replays three declarations.
-Term.Let carries nondep. Preserve it in arena equality, serialization
-and rewrites. Kernel comparison still ignores it. Sparse proof positions
-use Imports.max_fields. SInt exhausted default fuel in prio21 (replayed
-with --fuel 3000000 in prio23), BitVec stops at no_index. No git staging.
-Capitola ran both suites. Morrobay was at 58f7c42 with
+No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-7543ffb passed the main 175 ($B/prio18-full), with 30 complete public
+77ba6f5 passed the main 177 ($B/prio26-full), with 32 complete public
 manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,019 remaining files,
-1,930 fail parsing and 88 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,017 remaining files,
+1,930 fail parsing and 86 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
+
+Next try private instance proof abstraction. Init/Data/SInt/Package
+exhausted normal fuel in prio21 and replayed at --fuel 3000000 in
+prio23. Stock exports zero public constants and 55 private declarations
+including proof helpers. Compare both views. BitVec/Package moved
+to no_index. Reuse $B/private-names.lean and $B/firstdiff.lean.
+The primary Int and UInt instance bodies differ from stock.
 
 The quantified dictionary fix advances
 Init/System/FilePath to line 213 (some 0 on String.Pos.Raw) and
@@ -83,6 +81,19 @@ Check the logs even if session handles expire.
 
 ### Checkpoint history
 
+## 2026-12-16 · Automatic fields in imported structures
+
+77ba6f5 passed @runtest, test/olean.sh and all 177 stock modules
+($B/prio26-{tests,olean,full}). Int and UInt packages match all
+66 public signatures and six instance entries in each view. No claim
+of body equivalence. $B/prio26-coverage.tsv equals prio8. The union
+of $B/full177 and $B/facades225 has 402 distinct paths.
+Six uncached interleaved 1200-record pairs on Capitola (prio13 to
+prio26) took 128 to 127 ms median on six domains and 178 to 176 ms
+on one. Median peak RSS was 90.8 to 90.6 and 55.0 to 54.6 MiB.
+See $B/records-ab. This is a synthetic record workload only.
+
+
 ## 2026-12-16 · Preserving nondep
 
 b801037 separates the mechanical Term.Let change from the automatic field
@@ -122,7 +133,7 @@ coverage in $B/prio8-coverage.tsv. LawfulHashable and EPostSlot match
 26 signatures, four after universe normalization. Zero matches four
 instance bodies and eight recursive signatures. All three match both
 registration views. Zero still lacks two matcher wrappers. The union
-of $B/full174 and $B/facades225 has 400 distinct paths.
+of $B/full174 and $B/facades225 has 402 distinct paths.
 
 
 ## 2026-12-16 · Decidable instance wrapping
