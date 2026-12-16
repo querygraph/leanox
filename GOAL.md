@@ -445,6 +445,8 @@ matched all 185 modules (96 Mathlib and 89 dependencies), including
 9,510 logical and 37,950 IR declarations. This required handling unsafe
 recursion below a type parameter in Batteries.Data.MLList.Basic. A stock
 client imported both Nat and Int roots and proved integer commutativity.
+The MathlibInt example also matched both proof terms on the interpreter
+and checked compiler, including an axiom-free proof about casting a sum.
 Uncached eight-domain checks accepted 145,445 and 148,029 declarations
 respectively. Next expand to the 814-module Mathlib.Data.Real.Basic
 closure, including Aesop and ProofWidgets. Full Mathlib remains open.

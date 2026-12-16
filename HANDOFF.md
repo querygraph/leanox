@@ -1,4 +1,19 @@
 # LeanOx development handoff
+## 2026-12-16 · Check downstream arithmetic proofs
+
+Selecting Mathlib.Data.Int.Basic as a bootstrap-mathlib root now exercises
+MathlibInt.lean as both a stock client and a compiled example. On the
+staged nat/ trees both execution engines matched both proof terms. The
+uncached four-domain checker accepted 148,031 declarations including the
+example. The integer reassociation uses propext and the natural number
+cast proof has no axiom dependencies.
+
+In the separate real-6539a94 run, importing the 30 maximal roots of
+the first 166 completed modules tested all those modules together.
+Stock Lean loaded both trees. The uncached kernel checked 142,539
+declarations, and the module comparison matched 7,906 declarations
+and 31,356 IR entries. This snapshot excludes the unfinished branches.
+
 ## 2026-12-16 · Compare completed branches after a source failure
 
 With --compare, init_build.py now compares declarations and IR for

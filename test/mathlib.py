@@ -92,6 +92,8 @@ def main():
         cmd.extend(['--client', client])
         if 'Mathlib.Init' in args.roots:
             cmd.extend(['--client', DATA / 'MathlibInit.use.lean'])
+        if 'Mathlib.Data.Int.Basic' in args.roots:
+            cmd.extend(['--example', DATA / 'MathlibInt.lean'])
         return run(cmd).returncode
 
 
