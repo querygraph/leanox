@@ -106,6 +106,27 @@ let proof state scope c ctx id ty p =
   let header = {c.decl with name;ty;labels=[];binders=[]} in
   register state scope c ctx header p
 
+(* Lean.Meta.abstractProof reduces lets in an inferred private type.
+   Open binders first so every substitution argument is closed. *)
+let zeta c ty =
+  let cache = Ids.create 16 in
+  let rec go t = memo_id cache t.id (fun () ->
+    tick c;
+    let binder ctor d b =
+      let d = go d in
+      let x = fresh c.a d in
+      mk c (ctor d (abstract c.a x (go (inst c.a b x)))) in
+    match t.node with
+    | Let (_,v,b,_) -> go (inst c.a b v)
+    | Pi (d,b) -> binder (fun d b -> Pi (d,b)) d b
+    | Lam (d,b) -> binder (fun d b -> Lam (d,b)) d b
+    | App _ ->
+        let fn,args = spine t in
+        beta c.a (go fn) (List.map go args)
+    | Proj _ -> mk c (map_children go t.node)
+    | _ -> t) in
+  go ty
+
 (* A single literal may be visited repeatedly while inferring arguments.
    Reuse each field's name and let add check that its proof is stable. *)
 let field_proof state scope c ctx site field ty value =

@@ -63,10 +63,11 @@ let valid (env:Env.t) position reads =
    sharing when a definition was rebuilt through a different path. *)
 type allocation = { start : int; stride : int; last : int }
 
+let owns range id =
+    id > range.start && id <= range.last && (id-range.start) mod range.stride = 0
+
 let same_output old_range new_range a b =
   let open Term in
-  let owns range id =
-    id > range.start && id <= range.last && (id-range.start) mod range.stride = 0 in
   let forward = Ids.create 16 and backward = Ids.create 16 in
   let rec same x y =
     x == y ||

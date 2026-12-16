@@ -104,7 +104,10 @@ theorem explicitRule (x : Nat) : bump x = x + 1 := by simp only [rule]
   rules "@[simp] "; check ();
   rules ""; invalid ();
   rules "@[simp] "; check ~elaborated:0 ~checked:0 ();
-  rules "@[simp 900] "; check ~elaborated:2 ();
+  (* A second edit must retain the original statement's allocation
+     range even though the proof now belongs to a later command. *)
+  List.iter (fun attr -> rules attr; check ~elaborated:2 ())
+    ["@[simp 900] "; "@[simp 800] "];
   leaf "3";
   (* Quoted references are resolved at elaboration. Their resulting
      kernel terms contain strings instead of the source declarations. *)

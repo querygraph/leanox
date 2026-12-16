@@ -677,6 +677,7 @@ files = [
      "instToFormatOfToString", "instToFormatList", "instToFormatOption", "instToFormatRaw"),
     ("Init/Data/Int/Package", "--names-instances", "--all"),
     ("Init/Data/UInt/Package", "--names-instances", "--all"),
+    ("Init/Data/SInt/Package", "--names-instances", "--private-only"),
 ]
 
 def report(path):

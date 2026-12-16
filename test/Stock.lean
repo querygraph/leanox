@@ -43,10 +43,10 @@ private def specializeNatAdd (env : Environment) : Expr → Expr := Id.run do
   unless Kernel.isDefEqGuarded env {} add direct do return id
   return fun (e : Expr) => e.replace fun t => if t == add then some direct else none
 
-private def compareSignature (out original : Interface) (name : String) (levels := false)
+private def compareSignature (out original : Interface) (name : Name) (levels := false)
     (conversion : Option Environment := none) (specialize : Expr → Expr := id) : IO Unit := do
-  let x ← signature out name.toName
-  let y ← signature original name.toName
+  let x ← signature out name
+  let y ← signature original name
   unless out.imports == original.imports && ConstantKind.ofConstantInfo x == ConstantKind.ofConstantInfo y &&
       x.isUnsafe == y.isUnsafe && x.isPartial == y.isPartial && x.levelParams.length == y.levelParams.length do
     throw (IO.userError s!"module header or declaration kind differs for {name}")
@@ -285,15 +285,23 @@ def main (args : List String) : IO Unit := do
   if args.isEmpty then throw (IO.userError "expected declaration names")
   let left ← readInterface out
   let right ← readInterface original
-  if args == ["--facade"] then
+  if args == ["--facade"] || args == ["--private-only"] then
     unless left.imports == right.imports && !right.imports.isEmpty do
       throw (IO.userError "expected matching nonempty public import lists")
     let actual ← full out
     let expected ← full original
     unless actual.imports == expected.imports do
       throw (IO.userError "private imports differ")
-    unless left.constants.isEmpty && right.constants.isEmpty &&
-        actual.constants.isEmpty && expected.constants.isEmpty do
+    unless left.constants.isEmpty && right.constants.isEmpty do
+      throw (IO.userError "unexpected public declarations")
+    if args == ["--private-only"] then
+      let a := { left with constants := indexConstants actual }
+      let b := { right with constants := indexConstants expected }
+      if b.constants.isEmpty then throw (IO.userError "empty private interface")
+      for (id, _) in a.constants.toList do discard <| signature b id
+      for (id, _) in b.constants.toList do compareSignature a b id
+      return
+    unless actual.constants.isEmpty && expected.constants.isEmpty do
       throw (IO.userError "unexpected declarations in import module")
     IO.println s!"{original} matches both import lists and has no declarations"
     return
@@ -336,7 +344,7 @@ def main (args : List String) : IO Unit := do
       -- Only use shared dependencies. Neither side may resolve a local
       -- declaration to its counterpart in the other module.
       let env ← importModules left.imports {}
-      for name in names do compareSignature left right name false (some env)
+      for name in names do compareSignature left right name.toName false (some env)
       let "--signatures" :: tail := rest.drop names.length
         | throw (IO.userError "expected --signatures after --convert")
       pure tail
@@ -356,7 +364,7 @@ def main (args : List String) : IO Unit := do
         else pure (none, rest)
         let names := rest.takeWhile (fun s => !s.startsWith "--")
         if names.isEmpty then throw (IO.userError "expected declaration names")
-        for name in names do compareSignature left right name localFamily
+        for name in names do compareSignature left right name.toName localFamily
         if localFamily then
           let env ← compareDefEq out original mod names (family := family)
           specialize := specializeNatAdd env
@@ -374,8 +382,8 @@ def main (args : List String) : IO Unit := do
   let normalized := signatures.drop (strict.length + 1)
   if signatures.contains "--levels" && normalized.isEmpty then
     throw (IO.userError "expected signatures after --levels")
-  for name in strict ++ bodies do compareSignature left right name localFamily (specialize := specialize)
-  for name in normalized do compareSignature left right name true
+  for name in strict ++ bodies do compareSignature left right name.toName localFamily (specialize := specialize)
+  for name in normalized do compareSignature left right name.toName true
   unless bodies.isEmpty do
     let x := indexConstants (← full out)
     let y := indexConstants (← full original)

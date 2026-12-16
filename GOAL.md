@@ -228,7 +228,7 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 489 of 2,419 modules.
-The main installed build suite includes 177 modules across Init (59),
+The main installed build suite includes 178 modules across Init (60),
 Std (48) and Lean (70). Record injectivity and SizeOf generation bring
 in Std.Data.DHashMap.RawDef and Lean.Meta.Tactic.Grind.Order.OrderM.
 Together with Lean.Elab.MatchAltView, all 79 public signatures matched
@@ -289,8 +289,10 @@ fixture with nine matching signatures, a matching constructor body and
 a rejected conflicting assignment. This does not yet parse source
 `extends`. Int and UInt order packages now pass all 66 public
 signatures and all six instance registrations in both views. Main instance
-bodies still differ. SInt needs private proof abstraction and BitVec
-stops at no_index. General tactic defaults remain open.
+bodies still differ. SInt replays all 55 private declarations at the standard fuel
+budget. Both import lists, all private signatures, five private instance
+registrations and the empty public interface agree. BitVec stops at
+`no_index`. General tactic defaults remain open.
 
 A focused build of eight 40-constructor enums deriving DecidableEq on
 Capitola took 0.35 s median on eight domains, down from 1.00 s at
@@ -302,10 +304,10 @@ A separate native suite rebuilt 225 import modules (89 Init, 74 Std,
 62 Lean) and checked both import lists, empty constant tables and name
 registrations against stock Lean. Run it with
 `make check-facades JOBS=6 STOCK_WORKERS=3 STOCK_BATCH=20`.
-Together the suites cover 402 distinct files using installed dependencies.
+Together the suites cover 403 distinct files using installed dependencies.
 This adds no declaration elaboration coverage.
 
-Of the 2,017 remaining files, 1,930 fail parsing and 86 parse with
+Of the 2,016 remaining files, 1,930 fail parsing and 85 parse with
 declarations. Lean.Elab.ConfigEval.MetaInstances parses with zero
 declarations because the parser absorbs a custom command into an open
 directive. It fails during namespace resolution.

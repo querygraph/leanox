@@ -399,7 +399,15 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
           | Some state when state.Local_rec.abstract_proofs && state.root=c.decl.name && is_prop c ty ->
               Local_rec.field_proof state scope c ctx syntax name ty value
           | _ -> value in
-        Structure_literal.build c ctx ~field_proof ~check ~global:(fun ty -> global ty)
+        let field_proof,finish = match lift with
+          | Some state when not scope.public && state.Local_rec.abstract_proofs ->
+              let finish name v =
+                let ty = infer c true v in
+                if is_prop c ty then field_proof name (Local_rec.zeta c ty) v else v in
+              (fun _ _ v -> v),Some finish
+          | _ -> field_proof,None in
+        Structure_literal.build ?finish c ctx ~field_proof
+          ~check:(fun ctx ty -> elab ?call c ctx (Some ty)) ~global:(fun ty -> global ty)
           expected base fields in
       (match collection with
        | None -> literal ()
@@ -919,7 +927,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
        | Some (_,x) -> x
        | None -> fail "no matching assumption")
 
-let declaration ~requested ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
+let declaration ~requested ~origin ~fuel a env line vs (cmd : Parser.command) =
   let declared = cmd.scope.universes in
   let cmd,vs,equations = Auto_bound.parameters a env line cmd vs in
   let name = cmd.name and params = cmd.params @ cmd.scope.universes in
@@ -946,11 +954,6 @@ let declaration ~requested ~origin ~fuel ~old_type a env line vs (cmd : Parser.c
     with Failure _ when c.fuel>0 -> vs) vs equations in
   let ctx = Section.context vs in
   let ty = Option.map (elab cmd.scope c ctx None) cmd.ty in
-  (* A proof-only edit with the same closed statement may retain the
-     exact type node. Consumers of the theorem never look at its proof. *)
-  let ty = match old_type,ty with
-    | Some old,Some ty when Term.same old ty -> Some old
-    | _ -> ty in
   let header,c = if Parser.anonymous cmd then
       let ty = match ty with Some t -> t | None -> fail "anonymous instance needs a type" in
       let name = Decl_name_gen.generate ~origin c cmd.scope ty in
@@ -966,8 +969,8 @@ let declaration ~requested ~origin ~fuel ~old_type a env line vs (cmd : Parser.c
   let residual = if ty=None then Some (ref ([],[])) else None in
   let lift =
     if cmd.auxiliaries=[] && cmd.record_sites=0 then None else
-    let abstract_proofs = cmd.scope.owner<>None && cmd.scope.public &&
-      (cmd.kind="instance" || cmd.scope.expose) && not theorem &&
+    let abstract_proofs = cmd.scope.owner<>None &&
+      (cmd.kind="instance" || (cmd.scope.public && cmd.scope.expose)) && not theorem &&
       not (Option.fold ~none:false ~some:(is_prop c) ty) in
     if not abstract_proofs && cmd.auxiliaries=[] then None else
     Some (Local_rec.create ~abstract_proofs {cmd with name=header.name} vs) in
@@ -1461,6 +1464,7 @@ type entry = {
   locals : Section.t;
   reads : Reads.t;
   output : output;
+  statement : Reads.allocation;
 }
 
 type table = (string * string * int,entry) Hashtbl.t
@@ -1546,8 +1550,10 @@ let section_structure a env line fuel vs (cmd:Parser.command) =
       {cmd with inductives=[t]}
   | _ -> cmd
 
-let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs index line old_type =
-  let a = { (arena ~shared:true) with next=base+index;step=count } in
+let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs index line prior =
+  (* Retrying a variable group reuses local numbers for new types. *)
+  let a = command_arena ~intern:(cmd.kind<>"variable") ~next:(base+index) ~step:count in
+  Option.iter (fun (range,ty) -> Term.seed a (Reads.owns range) ty) prior;
   (match vs with (_,_,x)::_ -> a.locals <- x.top | [] -> ());
   let cmd = Auto_bound.fields env line {cmd with scope=Auto_bound.levels vs cmd} in
   let cmd = section_structure a env line fuel vs cmd in
@@ -1579,7 +1585,7 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
         [],bind header fuel
     | [] ->
         let rec elaborate fuel vs (cmd:Parser.command) =
-          try declaration ~requested ~origin ~fuel ~old_type a env line vs cmd with
+          try declaration ~requested ~origin ~fuel a env line vs cmd with
           | Constraints.Fix_levels (params,us,remaining) ->
               let universes = Section.remaining_levels params us cmd.scope.universes in
               let cmd = {cmd with scope={cmd.scope with universes}} in
@@ -1624,7 +1630,7 @@ let cached_command ~support cache path j env (cmd:Parser.command) vs line run =
         | Some old when syntax.kind = "theorem" && vs = [] &&
                         {syntax with value=None;simp_attr=None} =
                         {old.syntax with value=None;simp_attr=None} && matches old ->
-            Some (List.find (fun (d:decl) -> d.name=cmd.name) old.output.declarations).ty
+            Some (old.statement,(List.find (fun (d:decl) -> d.name=cmd.name) old.output.declarations).ty)
         | _ -> None in
       let output,reads = Reads.record env line (fun env -> run env old_type) in
       let output = match prior,output.declarations with
@@ -1632,7 +1638,10 @@ let cached_command ~support cache path j env (cmd:Parser.command) vs line run =
           when Reads.same_output previous.allocation output.allocation d fresh ->
             {output with declarations=[{d with line}]}
         | _ -> output in
-      output,Some (key,{syntax;support;locals=vs;reads;output},false)
+      let statement = match old_type with
+        | Some (range,ty) when List.exists (fun (d:decl) -> d.ty == ty) output.declarations -> range
+        | _ -> output.allocation in
+      output,Some (key,{syntax;support;locals=vs;reads;output;statement},false)
 
 let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (project:Project.t) =
   let sources = project.sources in

@@ -12,7 +12,7 @@ let default env ~inherited owner name =
   | None when inherited -> Env.find env (owner ^ "." ^ name ^ "._inherited_default")
   | result -> result
 
-let fill ?flat ?proof c owner us params names ~given ~missing =
+let fill ?flat ?proof ?finish c owner us params names ~given ~missing =
   let ctor = match flat with Some d -> d | None -> lookup c (owner ^ ".mk") in
   let ty = Recursor.specialize_params c ctor us params in
   let fields,_ = Inductive.bind c (List.length names) ty in
@@ -62,7 +62,11 @@ let fill ?flat ?proof c owner us params names ~given ~missing =
      A dependency can still force a later field through get. *)
   if flat<>None then List.iter2 (fun name x ->
     if Constraints.head_name (local_type x)=Some "autoParam" then ignore (get name)) names fields;
-  let args = params @ List.map get names in
+  let values = List.map get names in
+  let values = match finish with
+    | None -> values
+    | Some f -> List.map2 f names values in
+  let args = params @ values in
   match flat,ctor.kind with
   | Some _,Definition (_,v) -> beta c.a (apply_levels c ctor us v) args
   | _ -> Recursor.app c ctor.name us args

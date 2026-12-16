@@ -60,30 +60,34 @@ let run c ctx ~check id goal =
     | ("Lean.Parser.Tactic.tacticSeq"|"Lean.Parser.Tactic.tacticSeq1Indented"),[xs] -> sequence xs
     | "null",ts -> List.filter (fun t -> node t <> ("null",[])) ts
     | _ -> unsupported () in
-  let rec extract continue t = match t.node with
-    | Let (dom,v,b,nondep) -> mk c (Let (dom,v,extract continue (inst c.a b v),nondep))
-    | _ -> continue t in
-  let rec solve goal = function
+  let rec extract continue ctx t = match t.node with
+    | Let (dom,v,b,nondep) ->
+        let ctx = match spine dom with
+          | {node=Const (cls,_);_},_ when Env.is_class c.env cls -> ("$instance",v)::ctx
+          | _ -> ctx in
+        mk c (Let (dom,v,extract continue ctx (inst c.a b v),nondep))
+    | _ -> continue ctx t in
+  let rec solve ctx goal = function
     | [] -> unsupported ()
     | t::ts ->
         tick c;
         match node t,ts with
-        | ("Lean.Parser.Tactic.extractLets",_),_ -> extract (fun ty -> solve ty ts) goal
+        | ("Lean.Parser.Tactic.extractLets",_),_ -> extract (fun ctx ty -> solve ctx ty ts) ctx goal
         | ("Lean.Parser.Tactic.tacticInfer_instance",[_]),[] ->
             Recursor.app c "inferInstance" [sort c (infer c true goal)]
               [goal;Application.instance c ctx goal]
-        | ("Lean.Parser.Tactic.exact",[_;v]),[] -> check goal (term v)
+        | ("Lean.Parser.Tactic.exact",[_;v]),[] -> check ctx goal (term v)
         | ("Lean.Parser.Tactic.first",[_;alts]),[] ->
             let rec first = function
               | [] -> unsupported ()
               | group::rest ->
                   match node group with
                   | "group",[_;seq] ->
-                      (try solve goal (sequence seq) with Failure _ when rest<>[] && c.fuel>0 -> first rest)
+                      (try solve ctx goal (sequence seq) with Failure _ when rest<>[] && c.fuel>0 -> first rest)
                   | _ -> unsupported () in
             first (snd (node alts))
         | _ -> unsupported () in
   match (lookup c id).kind with
-  | Definition (_,syntax) -> solve goal (sequence syntax)
+  | Definition (_,syntax) -> solve ctx goal (sequence syntax)
   | _ -> unsupported ()
   with Unsupported -> fail "unsupported automatic field tactic %s" id

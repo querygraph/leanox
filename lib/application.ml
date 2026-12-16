@@ -593,6 +593,27 @@ let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?
     | _ -> ()) slots;
   if need () then outputs ();
   let us = levels ~arguments:!cached s in
+  (* Before elaborating later arguments, a synthesized law can determine
+     the implicit operation it governs. For a bare projection the expected
+     type already fixes the operation.
+     Prefer the instance conclusion over a definitionally equal hint
+     from the expected result. Recheck both arguments at their domains. *)
+  let refine dom body v rest = match body.node,rest with
+    | Pi (law,_),(y,_,Dictionary)::tail
+      when tail<>[] && class_type c.env dom && Unify.find s.values y=None ->
+        let head,args = spine law in
+        (match List.find_index (fun t -> match t.node with Bound 0 -> true | _ -> false) args with
+         | None -> v,rest
+         | Some i ->
+             let dict = Synth_instance.require (Lazy.force search) (inst c.a law v) in
+             let actual,params = spine (infer c true dict) in
+             let v = if same head actual && List.length args=List.length params then
+               let candidate = List.nth params i in
+               if defeq c candidate v then (expect c candidate dom; candidate) else v
+               else v in
+             s.values <- (y,dict)::s.values;
+             v,rest)
+    | _ -> v,rest in
   let rec build gaps fn ty slots = match slots with
     | [] -> close c.a ~lambda:true (List.rev gaps) (apply c ctx check fn extra)
     | (x,_,arg)::rest ->
@@ -614,6 +635,7 @@ let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?
                | _ -> default c dom)
           | Syntax t ->
               (match Unify.find !cached x with Some v -> v | None -> check_arg x (Recursor.domain dom) t) in
+        let v,rest = if arg=Hidden then refine dom b v rest else v,rest in
         let fn = mk c (App (fn,v)) in
         let fn = if arg = Dictionary then specialize_method c d.name fn else fn in
         let gaps = if arg=Abstract then v::gaps else gaps in

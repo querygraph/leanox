@@ -63,6 +63,11 @@ let arena ~shared =
     slots = Array.make (if shared then 1 else small_table) vacant; used = 0;
     syntax = None }
 
+(* Workers publish positive ids in disjoint strides. The interning table
+   stays local to a command and requires unique local binder numbers. *)
+let command_arena ~intern ~next ~step =
+  { (arena ~shared:(not intern)) with next; step }
+
 (* Forget every scratch term. Ids restart, so nothing built before the
    call may be used after it. A table that grew large is dropped. *)
 let recycle a =
@@ -108,8 +113,8 @@ let grow a =
     end) old;
   a.slots <- slots
 
-let make a node =
-  if a.step > 0 then allocate a node else begin
+let[@inline] intern allocate a node =
+  if Array.length a.slots=1 then allocate a node else begin
     let slots = a.slots in
     let mask = Array.length slots - 1 in
     let i = ref (spread (Node_key.hash node) land mask) and found = ref vacant in
@@ -127,6 +132,8 @@ let make a node =
       t
     end
   end
+
+let make a node = intern allocate a node
 
 (* Two binders with identical kernel children may have different names or
    implicit arguments. Keep those identities distinct when exporting syntax. *)
@@ -317,3 +324,16 @@ let map_children f = function
   | Lam (d,b) -> Lam (f d,f b)
   | Let (d,v,b,nondep) -> Let (f d,f v,f b,nondep)
   | Proj (s,i,t) -> Proj (s,i,f t)
+
+(* Preserve sharing between a theorem statement and its edited proof.
+   Imported terms never belonged to this command's interning table. *)
+let seed a owns root =
+  let seen = Ids.create 16 in
+  let rec visit t =
+    if owns t.id && not (Ids.mem seen t.id) then begin
+      Ids.add seen t.id ();
+      ignore (intern (fun _ _ -> t) a t.node);
+      ignore (map_children visit t.node)
+    end;
+    t in
+  ignore (visit root)
