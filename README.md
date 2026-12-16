@@ -501,20 +501,11 @@ checks the sources with stock Lean and runs the parallel scheduler below.
 It tests that a broken proof, an unrelated theorem or an undeclared
 assumption stops generation and leaves both previous files unchanged.
 
-Write a policy and its theorems in [Access.lean](examples/verified_access/Access.lean).
-List the required theorems and public definitions in [Dune](examples/verified_access/dune).
-LeanOx checks the source and generates both files in one invocation.
-For example, the quota rule is
-
-```lisp
-(rule
- (targets quota.ml quota.mli)
- (deps Quota.lean)
- (action
-  (run %{bin:leanox} compile --no-axioms --int-bound bounded
-   --verified-module withinLimit --verified-module overLimit
-   -o quota.ml Quota.lean grant)))
-```
+The [Vermod design](vermod/DESIGN.md) and [requests](vermod/requests)
+are pinned in [vermod.lock](vermod.lock). The [Dune rules](examples/verified_access/dune)
+use the [LeanOx adapter](tools/vermod_leanox.py) to pass the shared
+proof requirements and exports to the compiler. For example, see the
+[quota request](vermod/requests/Quota.json) and [its source](examples/verified_access/Quota.lean).
 
 The generated files belong to the `policies` library. Its [client](examples/verified_access/client.ml)
 imports the modules directly. Neither module starts Lean at runtime.

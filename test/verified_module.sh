@@ -6,20 +6,7 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 src=$dir/Rules.lean
 out=$dir/rules.ml
-cat > "$src" <<'LEAN'
-def first (x y : Nat) := x
-theorem bound (x y : Nat) : Nat.le (first x y) x := Nat.le_refl x
-theorem partialBound (x : Nat) : Nat.le (first x x) x := Nat.le_refl x
-theorem swappedBound (x y : Nat) : Nat.le (first y x) y := Nat.le_refl y
-theorem assumedBound (x y : Nat) (h : Nat.le (first x y) y) : Nat.le (first x y) y := h
-def choosesFirst (x y : Nat) : Prop := first x y = x
-theorem viaPredicate (x y : Nat) : choosesFirst x y := by rfl
-theorem unrelated (x : Nat) : x = x := by rfl
-theorem proofOnly (x y : Nat) : x = x := Eq.refl (first x y)
-axiom assumptionOnly : first 0 0 = 1
-theorem intermediate : first 0 0 = 1 := assumptionOnly
-theorem untrusted : first 0 0 = 1 := intermediate
-LEAN
+cp ../vermod/rejections/Rules.lean "$src"
 
 entry=first
 compile() {
@@ -61,44 +48,21 @@ mv "$dir/changed" "$src"
 reject 'bound' --int-bound bound
 
 # A valid outer type cannot hide an indexed sibling from the boundary.
-cat > "$src" <<'LEAN'
-mutual
-  inductive Root where
-    | root (child : Layer 0)
-  inductive Layer : Nat → Type where
-    | endHere : Layer 0
-    | next (tree : Root) : Layer 0
-end
-
-def keepTree (r : Root) := r
-theorem keepTree_eq (r : Root) : keepTree r = r := by rfl
-LEAN
+cp ../vermod/rejections/Indexed.lean "$src"
 entry=keepTree
 reject 'unsupported argument of keepTree' --verified-module keepTree_eq
 
 # Erasing a value parameter would let different Lean types share a codec.
-cat > "$src" <<'LEAN'
-inductive Sized (n : Nat) where
-  | mk (value : Nat)
-def keepSized (x : Sized 5) := x
-theorem keepSized_eq (x : Sized 5) : keepSized x = x := by rfl
-LEAN
+cp ../vermod/rejections/Sized.lean "$src"
 entry=keepSized
 reject 'expected type parameters for Sized' --verified-module keepSized_eq
 
 # A quantified proposition cannot use the opaque data converter.
-cat > "$src" <<'LEAN'
-def withProof {p : Prop} (_ : p) (x : Nat) := x
-theorem withProof_eq {p : Prop} (h : p) (x : Nat) : withProof h x = x := by rfl
-LEAN
+cp ../vermod/rejections/Proof.lean "$src"
 entry=withProof
 reject 'unsupported argument of withProof' --verified-module withProof_eq
 
 # Even a reducible family must not smuggle a loose binder into a codec.
-cat > "$src" <<'LEAN'
-def Payload (_ : Bool) : Type := Nat
-def invoke (f : (b : Bool) → Payload b) := f true
-theorem invoke_eq (f : (b : Bool) → Payload b) : invoke f = f true := by rfl
-LEAN
+cp ../vermod/rejections/Dependent.lean "$src"
 entry=invoke
 reject 'unsupported argument of invoke' --verified-module invoke_eq

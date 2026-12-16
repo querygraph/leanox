@@ -1,17 +1,9 @@
 (rule
  (targets access.ml access.mli)
- (deps Access.lean)
+ (deps Access.lean ../../lean-toolchain ../../vermod/request.py)
  (action
-  (run %{bin:leanox} compile --no-axioms
-   --verified-module Access.readerDenied --verified-module Access.editorPolicy
-   --verified-module Access.readerReviewDenied
-   --verified-module Access.lockedDenied --verified-module Access.grantedTicket
-   --verified-module Access.readerNoTicket --verified-module Access.lockedNoTicket
-   --verified-module Access.editorTicket
-   --verified-module Access.singlePolicy --verified-module Access.bothPolicy
-   --verified-module Access.requiredEditor
-   -o access.ml Access.lean Access.canEdit Access.review Access.approvedTicket
-   Access.permits Access.requireEditor)))
+  (run python3 -B %{dep:../../tools/vermod_leanox.py} %{bin:leanox}
+   %{dep:../../vermod/requests/Access.json} access.ml)))
 
 (library
  (name policies)
@@ -25,11 +17,10 @@
 
 (rule
  (targets quota.ml quota.mli)
- (deps Quota.lean)
+ (deps Quota.lean ../../lean-toolchain ../../vermod/request.py)
  (action
-  (run %{bin:leanox} compile --no-axioms --int-bound bounded
-   --verified-module withinLimit --verified-module overLimit
-   -o quota.ml Quota.lean grant)))
+  (run python3 -B %{dep:../../tools/vermod_leanox.py} %{bin:leanox}
+   %{dep:../../vermod/requests/Quota.json} quota.ml)))
 
 (rule
  (alias oracle)
@@ -40,4 +31,4 @@
  (name parity)
  (modules parity)
  (libraries policies yojson zarith)
- (action (with-stdin-from %{dep:parity.jsonl} (run %{test}))))
+ (action (run python3 -B %{dep:../../vermod/compare.py} %{dep:parity.jsonl} %{exe:parity.exe})))

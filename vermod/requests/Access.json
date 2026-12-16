@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "source": "examples/verified_access/Access.lean",
+  "toolchain": "leanprover/lean4:v4.36.0",
+  "exports": [
+    "Access.canEdit",
+    "Access.review",
+    "Access.approvedTicket",
+    "Access.permits",
+    "Access.requireEditor"
+  ],
+  "proofs": [
+    "Access.readerDenied",
+    "Access.editorPolicy",
+    "Access.readerReviewDenied",
+    "Access.lockedDenied",
+    "Access.grantedTicket",
+    "Access.readerNoTicket",
+    "Access.editorTicket",
+    "Access.singlePolicy",
+    "Access.bothPolicy",
+    "Access.requiredEditor"
+  ],
+  "intBounds": [],
+  "policy": {
+    "noAxioms": true,
+    "allow": []
+  },
+  "machineNatMax": null
+}

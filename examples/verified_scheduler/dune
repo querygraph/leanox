@@ -8,12 +8,10 @@
 (rule
  (targets plan.ml plan.mli)
  (enabled_if (= %{env:LEANOX_DEMO=0} 1))
- (deps ../../proofs/Scheduler.lean scheduler.ndjson)
+ (deps ../../proofs/Scheduler.lean ../../lean-toolchain ../../vermod/request.py)
  (action
-  (run %{bin:leanox} compile --oracle --prelude scheduler.ndjson
-   --verified-module Leanox.covered --verified-module Leanox.owner --verified-module Leanox.disjoint
-   --allow-axiom propext --allow-axiom Quot.sound
-   -o plan.ml ../../proofs/Scheduler.lean Leanox.chunks Leanox.bounds)))
+  (run python3 -B %{dep:../../tools/vermod_leanox.py} %{bin:leanox}
+   %{dep:../../vermod/requests/Scheduler.json} plan.ml %{dep:scheduler.ndjson})))
 
 (executable
  (name demo)

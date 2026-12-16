@@ -23,6 +23,8 @@ ir-frontend:
 
 .PHONY: verified-modules verified-scheduler
 verified-modules:
+	python3 -B vermod/sync.py
+	python3 -B -m unittest discover -s vermod
 	LEANOX_DEMO=1 $(DUNE) build --profile release @test/verified-modules @examples/verified_access/runtest @examples/verified_access/oracle @examples/verified_scheduler/oracle
 
 verified-scheduler:

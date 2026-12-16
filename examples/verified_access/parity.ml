@@ -18,11 +18,6 @@ let request = function
       {lean_role; lean_locked}
   | _ -> invalid "Request"
 
-let decision = function
-  | `List [`String "denied"] -> Denied
-  | `List [`String "granted"; r; n] -> Granted (request r, nat n)
-  | _ -> invalid "Decision"
-
 let ticket = function
   | `List [`String "none"] -> None
   | `List [`String "some"; n] -> Some (nat n)
@@ -33,28 +28,40 @@ let rec rule = function
   | `List [`String "both"; a; b] -> Both (rule a, rule b)
   | _ -> invalid "Rule"
 
-let agrees (row : Yojson.Safe.t) =
-  let int n = Z.to_int (nat n) in
+let number n = `String (Z.to_string n)
+let record {lean_role; lean_locked} =
+  let name = match lean_role with Reader -> "reader" | Editor -> "editor" in
+  `List [`String name; `Bool lean_locked]
+
+let decision = function
+  | Denied -> `List [`String "denied"]
+  | Granted (r,n) -> `List [`String "granted"; record r; number n]
+
+let rec tree = function
+  | Single r -> `List [`String "single"; record r]
+  | Both (a,b) -> `List [`String "both"; tree a; tree b]
+
+let call (row : Yojson.Safe.t) : Yojson.Safe.t =
   match row with
-  | `List [`String "grant"; `List [n;limit]; out] ->
-      Quota.lean_grant (int n) (int limit) = int out
-  | `List [`String "Access.canEdit"; `List [r]; `Bool out] ->
-      lean_canEdit (request r) = out
-  | `List [`String "Access.review"; `List [r;n]; out] ->
-      lean_review (request r) (nat n) = decision out
-  | `List [`String "Access.approvedTicket"; `List [r;n]; out] ->
-      lean_approvedTicket (request r) (ticket n) = ticket out
-  | `List [`String "Access.permits"; `List [tree]; `Bool out] ->
-      lean_permits (rule tree) = out
-  | `List [`String "Access.requireEditor"; `List [tree;r]; out] ->
-      lean_requireEditor (rule tree) (request r) = rule out
-  | _ -> invalid "a known export, its arguments and its result"
+  | `List [`String "grant"; `List [n;limit]] ->
+      let int v = Z.to_int (nat v) in
+      `String (string_of_int (Quota.lean_grant (int n) (int limit)))
+  | `List [`String "Access.canEdit"; `List [r]] ->
+      `Bool (lean_canEdit (request r))
+  | `List [`String "Access.review"; `List [r;n]] ->
+      decision (lean_review (request r) (nat n))
+  | `List [`String "Access.approvedTicket"; `List [r;n]] ->
+      (match lean_approvedTicket (request r) (ticket n) with
+       | None -> `List [`String "none"]
+       | Some n -> `List [`String "some"; number n])
+  | `List [`String "Access.permits"; `List [t]] ->
+      `Bool (lean_permits (rule t))
+  | `List [`String "Access.requireEditor"; `List [t;r]] ->
+      tree (lean_requireEditor (rule t) (request r))
+  | _ -> invalid "a known export and its arguments"
 
 let () =
-  let rows = In_channel.input_lines stdin in
-  if rows = [] then failwith "empty verified module fixture";
-  List.iteri (fun i line ->
-    match agrees (Yojson.Safe.from_string line) with
-    | true -> ()
-    | false -> failwith (Printf.sprintf "wrong result on line %d: %s" (i+1) line)
-    | exception exn -> failwith (Printf.sprintf "line %d: %s" (i+1) (Printexc.to_string exn))) rows
+  In_channel.input_lines stdin |> List.iteri (fun i line ->
+    match call (Yojson.Safe.from_string line) with
+    | result -> print_endline (Yojson.Safe.to_string result)
+    | exception exn -> failwith (Printf.sprintf "line %d: %s" (i+1) (Printexc.to_string exn)))

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "source": "examples/verified_access/Quota.lean",
+  "toolchain": "leanprover/lean4:v4.36.0",
+  "exports": [
+    "grant"
+  ],
+  "proofs": [
+    "withinLimit",
+    "overLimit"
+  ],
+  "intBounds": [
+    "bounded"
+  ],
+  "policy": {
+    "noAxioms": true,
+    "allow": []
+  },
+  "machineNatMax": "4611686018427387903"
+}

@@ -37,8 +37,9 @@ with TemporaryDirectory() as tmp:
     for module in ('Quota', 'Access'):
         run(['lean', '-o', directory / f'{module}.olean', f'{module}.lean'], check=True)
     rows = Path('parity.jsonl').read_text().splitlines()
-    if not rows:
-        raise ValueError('empty verified module fixture')
+    missing = entries - {json.loads(row)[0] for row in rows}
+    if missing:
+        raise ValueError(f'missing cases for {sorted(missing)}')
     source = directory / 'Check.lean'
     source.write_text('import Access\nimport Quota\n' + '\n'.join(map(equation, rows)) + '\n')
     run(['lean', source], env={**os.environ, 'LEAN_PATH': str(directory)}, check=True)
