@@ -483,10 +483,15 @@ On eight domains the median for two 250-element lists fell from
 5.570 to 5.304 s and HashMap.Basic from 3.977 to 3.781 s.
 The full two 1,500-element statements matched stock Lean.
 
-Next separate frontend parsing, elaboration and serialization.
-Lean.profileit currently runs its action without timing it. Check
-the stock profiler's threshold, nested timings and output first.
-Measure the default path before enabling the option in LeanOx.
+Lean.profileit now measures nested actions and displays cumulative
+times. The two 1,500-element theorems took 26.794 s on eight domains.
+Typeclass inference accounted for 13 s of worker time and elaboration
+12 s. Parsing took 280 ms and serialization 201 ms. Worker times can
+overlap. Both theorem bodies matched stock Lean.
+
+Next group typeclass inference by the head constant already supplied
+to profileit. Measure repeated goals and cache hits before changing
+the interpreter. Keep this instrumentation out of the default path.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

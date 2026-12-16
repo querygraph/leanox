@@ -15,7 +15,7 @@ open Ir_value
 
 external lean_io_error : Unix.error -> int * int * string = "leanox_io_error"
 external stat : string -> bool -> int * int * int * int * int * int * int = "leanox_stat"
-external mono_nanos : unit -> int = "leanox_mono_nanos"
+let mono_nanos = Ir_profile.mono_nanos
 external realtime : unit -> int * int = "leanox_realtime"
 external flock : Unix.file_descr -> int -> bool -> bool = "leanox_flock"
 external host_target : unit -> string = "leanox_target"
@@ -374,9 +374,11 @@ let ipv6_to_string w =
 let words what v = Array.map (small what) (to_array v)
 let address ws = some (of_array (Array.map of_int ws))
 
-(* How long a computation took, as Lean's profiler prints it. *)
-let elapsed seconds =
-  if seconds < 1. then Printf.sprintf "%.3gms" (seconds *. 1000.) else Printf.sprintf "%.3gs" seconds
+(* Individual timings follow Lean's current stderr stream. *)
+let report ctx message =
+  let stderr = (Domain.DLS.get streams).(2) in
+  if is_ctor stderr then
+    ignore (ctx.apply (field stderr 4) [of_string message; unit])
 
 (* Resolve once at startup. A build may replace the runner, and a Lean
    action may change directory before looking up a sibling executable. *)
@@ -547,14 +549,11 @@ let resolve name : (context -> value list -> value option) option =
           let start = mono_nanos () in
           let r = ctx.apply f [unit] in
           let seconds = float_of_int (mono_nanos () - start) /. 1e9 in
-          (* The stream's putStr. *)
-          let stderr = (Domain.DLS.get streams).(2) in
-          if is_ctor stderr then
-            ignore (ctx.apply (field stderr 4) [of_string (msg ^ " " ^ elapsed seconds ^ "\n"); unit]);
+          report ctx (msg ^ " " ^ Ir_profile.elapsed seconds ^ "\n");
           ok r
       | _ -> None)
   | "allocprof" -> then_call (fun ctx -> function [_;f] -> ctx.apply f [unit] | _ -> fail "allocprof")
-  | "Lean.displayCumulativeProfilingTimes" -> constant unit
+  | "Lean.displayCumulativeProfilingTimes" -> Some (fun _ _ -> Ir_profile.display (); ok unit)
   (* Debugging and profiling run the computation they wrap. *)
   | "dbgTrace" -> then_call (fun ctx -> function
       | [msg;f] -> prerr_endline (to_string msg); ctx.apply f [unit] | _ -> fail "dbgTrace")
@@ -563,7 +562,6 @@ let resolve name : (context -> value list -> value option) option =
       | _ -> fail "dbgSleep")
   | "dbgStackTrace" -> then_call (fun ctx -> function [f] -> ctx.apply f [unit] | _ -> fail "dbgStackTrace")
   | "dbgTraceIfShared" -> then_call (fun _ -> function [_;a] -> a | _ -> fail "dbgTraceIfShared")
-  | "Lean.profileit" -> then_call (fun ctx -> function
-      | [_;_;f;_] -> ctx.apply f [unit] | _ -> fail "profileit")
+  | "Lean.profileit" -> then_call (Ir_profile.run report)
   | "Runtime.hold" -> constant unit
   | _ -> None

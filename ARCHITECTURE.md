@@ -1029,6 +1029,16 @@ An integer converted to `Float` rounds directly to double. For `Float32`
 the conversion preserves a guard bit and whether any lower bit was set,
 so a double rounding cannot turn a near miss into a tie.
 
+[Ir_profile](lib/ir_profile.ml) reads Lean's profiler options through
+the compiled getters. Each machine remembers the last immutable options
+object and its setting. Each action charges its full duration to its
+parent as child time and records only its own time. A suspended fiber
+takes the current frame with it so unrelated work on that domain
+cannot become a child. Individual reports go to the current Lean
+error stream. A mutex protects the process-wide category totals.
+Display takes an immutable snapshot and writes it to process stderr
+after releasing the lock. Simultaneous workers can overlap in time.
+
 [Ir_os](lib/ir_os.ml) is the operating system as Lean's `IO` sees it:
 handles and the standard streams, paths, directories and metadata, the
 environment, clocks, the platform and the build constants. `IO.appPath`

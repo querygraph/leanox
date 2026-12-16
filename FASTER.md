@@ -4161,3 +4161,44 @@ bodies matched stock Lean each time. The full 1,500-element case
 also matched, taking 25.903 s in one new run with 4458.58 million
 words allocated. The optimization reduces work per frame, leaving
 the number and lifetime of frames unchanged.
+
+## 2026-12-16 · Where the long list proofs spend time
+
+Using the two 1,500-element theorems from slean c6dc5e614
+(fast_kernel_own_terms), enable Lean.profiler in the Front.compile
+options and display the totals after runFrontend. On eight domains
+the first instrumented build ran in 26.794 s. Both bodies matched
+stock Lean. The totals are exclusive of nested actions in one fiber.
+They can overlap across workers and include time waiting for tasks.
+
+| Category | Worker seconds |
+| --- | ---: |
+| Typeclass inference | 13.0 |
+| Elaboration | 12.0 |
+| Attribute application | 3.56 |
+| Import | 1.19 |
+| Parsing | .280 |
+| .olean serialization | .201 |
+| Type checking | .044 |
+
+A loop summing 0 through 99,999 with each term wrapped in disabled
+profileitIO used 4,300,020 interpreter steps with the old stub at
+8a108d0, 5,600,020 with an option lookup per call, and 4,300,033
+with one lookup per distinct run of identical options. The three
+processes allocated 85.54, 88.85 and 85.55 million words. In a
+one-domain frontend run on two lists of 100, allocations varied
+from 588.62 to 591.95 million words on the same baseline. The
+cached version allocated 592.02 million.
+
+With profiling disabled, the two 250-element lists on eight domains
+gave 5.243/5.647 s before and 5.291/5.436 s after (minimum/median,
+four interleaved pairs after warmup). Median peak RSS was 1102/1100
+MB and instructions 75.65/75.41 billion. Other tests were running
+during the first two pairs. Both proofs matched every time. The
+timings do not establish a speedup.
+
+With the other tests finished, Std.Data.HashMap.Basic on eight
+domains took 3.768/3.811 s before and 3.759/3.803 s after (three
+interleaved pairs after warmup). Median instructions were 66.79/66.87
+billion and peak RSS 1116/1118 MB. All 94 declarations matched stock
+Lean on every run. Differences were within run-to-run variation.

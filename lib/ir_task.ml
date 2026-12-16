@@ -85,11 +85,13 @@ let fiber worker job =
     effc = fun (type a) (e : a Effect.t) -> match e with
       | Await c -> Some (fun (k : (a,unit) Effect.Deep.continuation) ->
           let task = current_task () and used = kernel_ticks () in
+          let restore_profile = Ir_profile.suspend () in
           Dropped.begin_wait ();
           on_fill c (fun _ ->
             Ir_task_pool.resume worker (fun () ->
               Domain.DLS.set current task;
               set_kernel_ticks used;
+              restore_profile ();
               Effect.Deep.continue k ());
             Dropped.end_wait ()))
       | _ -> None }

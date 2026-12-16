@@ -373,6 +373,17 @@ let find (ctx:context) ~ext p e =
 let replace_with (ctx:context) f e =
   replace ctx (fun m _ -> to_option (ctx.apply f [m])) e
 
+(* The kernel and profiler print raw name components, including
+   explicit empty components and numerical suffixes. *)
+let print_name (add @ local) n =
+  let rec components n =
+    let p = field n 0 in
+    if not (is_num p) then (components p; add ".");
+    let c = field n 1 in
+    if is_num c then add (Z.to_string (to_z c))
+    else if is_string c then add (match Ir_value.to_string c with "" -> "«»" | s -> s) in
+  if is_num n then add "[anonymous]" else components n [@nontail]
+
 (* Expr.dbgToString: the kernel's printer (Lean 4.36 print.cpp). Bound
    variables of binders are opened as free variables named after the
    binder, made unique against the names used in the body. *)
@@ -384,12 +395,7 @@ let to_string (ctx:context) e =
   let atomic_name n = anonymous n || anonymous (prefix n) in
   let numeral n = not (anonymous n) && tag n = 2 in
   let nat v = if is_num v then Z.to_string (to_z v) else "?" in
-  let rec name_core n =
-    if not (anonymous (prefix n)) then (name_core (prefix n); add ".");
-    let c = field n 1 in
-    if is_num c then add (nat c)
-    else if is_string c then add (match Ir_value.to_string c with "" -> "«»" | s -> s) in
-  let name n = if anonymous n then add "[anonymous]" else name_core n in
+  let name n = print_name add n in
   let escaped s =
     let s = match String.index_opt s '\000' with Some i -> String.sub s 0 i | None -> s in
     for i = 0 to String.length s - 1 do

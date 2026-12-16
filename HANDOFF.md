@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Measure Lean frontend phases across fibers
+
+Ir_profile implements Lean.profileit and displayCumulativeProfilingTimes.
+The per-machine option cache skips repeated getter calls. Each worker
+detaches its current frame at Await. The ir-profile oracle checks
+nested timings, output order, redirection, thresholds and worker totals
+against stock Lean on one and eight domains. The separate shell-only
+blocked Task.get counter in slean c6dc5e614 remains outside this change.
+
+The 1,500-element list proofs matched stock Lean. Typeclass inference
+took 13 worker seconds. Next measure which class heads dominate and
+how often the same goal recurs. See FASTER.md for the disabled path.
+
 ## 2026-12-16 · Gather resolved arguments into fresh frames
 
 Ir_frame keeps arity checks and closure binding. A small C allocator
