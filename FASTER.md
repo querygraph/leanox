@@ -2715,3 +2715,15 @@ The three NDJSON runs read the very same file. The last row starts
 from the output of `susz pack` 0.7.1. Packing alone cannot explain
 the remaining export gap. LeanOx retires about 2.5 times as many
 instructions as Gruszka even with packing included.
+
+## 2026-12-15 · Interpreter sample during the declaration build
+
+Sampled the release IR runner compiling `Lean.Meta.WrapInstance` in
+the staged source build with macOS `sample` for 12 s at 2 ms intervals.
+The collapsed top-of-stack counts were 845 in `Ir_eval.body`, 614
+in `Ir_eval.expr` and 126 in `Ir_frame.transfer`. Array creation
+accounted for another 225 across *all* call sites. These are samples
+from one busy part of a build with concurrent compilers, so they
+cannot predict an end-to-end speedup. They support keeping the current
+direct argument transfer and profiling dispatch across more modules
+before changing the frame layout again.

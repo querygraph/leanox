@@ -297,10 +297,13 @@ Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
 The joint source comparison reached `Lean.Elab.Tactic.Omega`.
 The next 101 modules reach `Lean.Elab.Declaration`.
-Compare generated declarations, run stock Lean
-clients against each build and check the generated roots independently.
-Profile IR evaluation and argument handling on the longer modules. Investigate the intermittent frontend stall
-seen in the first combined build if it recurs.
+Compare generated declarations, run stock Lean clients against each
+build and check the generated roots independently. The installed
+dependency test already matches all 62 declarations of the new mutual
+recursion fixture. The regular frontend suite compares proof terms for
+all seven fixtures. The WrapInstance profile still points to interpreter
+dispatch ahead of argument transfer. See FASTER.md. Investigate the
+intermittent frontend stall seen in the first combined build if it recurs.
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
    (nested too), casesOn, evalConst, quotients and read-only kernel queries.

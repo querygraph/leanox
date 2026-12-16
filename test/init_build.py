@@ -13,7 +13,6 @@ from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
 from graphlib import TopologicalSorter
 from pathlib import Path
-from subprocess import run
 import sys
 import time
 
@@ -90,14 +89,8 @@ print(f'{len(done)} of {len(graph)} modules matched Lean compiler output, {len(f
 if len(done) != len(graph):
     sys.exit(1)
 
-
-def compare_modules(names):
-    if args.compare and names:
-        run([args.compare, str(args.jobs), outputs.theirs, outputs.ours],
-            input=''.join(m + '\n' for m in sorted(names)), text=True, check=True)
-
-
-compare_modules(done)
+if args.compare:
+    outputs.compare_modules(args.compare, args.jobs, done)
 for client in args.client:
     print(outputs.client(client), end='')
 
@@ -106,4 +99,5 @@ for client in args.client:
 for module, source in examples.items():
     print(outputs.client(source), end='')
     outputs.check(frontend, module, source=source)
-compare_modules(examples)
+if args.compare and examples:
+    outputs.compare_modules(args.compare, args.jobs, examples)

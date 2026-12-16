@@ -105,6 +105,11 @@ class Outputs:
         compare(expected, actual)
         return lean_s, ox_s
 
+    def compare_modules(self, comparator, jobs, names):
+        """Check public and full declarations, including proof terms."""
+        run([comparator, str(jobs), self.theirs, self.ours],
+            input=''.join(m + '\n' for m in sorted(names)), text=True, check=True)
+
     def client(self, source):
         def use(directory):
             shutil.copy(source, directory / 'Use.lean')

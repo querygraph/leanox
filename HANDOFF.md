@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compare declarations in every frontend fixture
+
+The regular oracle and the bootstrap now share one comparison of
+public and full declarations, including proofs. All 2,652 declarations
+across seven fixtures agreed. The new `LeanDeclaration` example
+uses mutual induction and recursion. Its 62 declarations matched with
+installed dependencies. The uncached checker accepted 128,582
+declarations including dependencies, and stock Lean used both outputs.
+
+Release tests and oracle passed. A staged bootstrap smoke test rebuilt
+`Init.Prelude`, ran the simp client and compared the six declarations of
+`LeanOmega` against the Omega trees. FASTER.md records the interpreter
+sample from compiling `Lean.Meta.WrapInstance`.
+
 ## 2026-12-15 · Time Gruszka on raw NDJSON alongside LeanOx and slean
 
 Pulled slean 56015c282 and Gruszka 3e395ad and rebuilt both release

@@ -1,4 +1,4 @@
-"""Compare the two frontends' messages and use both outputs in Lean."""
+"""Compare frontend messages and declarations, then use both outputs in Lean."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -8,7 +8,7 @@ from frontend_oracle import DATA, Frontend, Outputs
 # Dependencies here are supplied by Lean on both sides. For chains
 # built against the preceding LeanOx outputs see init_build.py.
 fixtures = [('Basics', []), ('InitUse', ['Inits']), ('Quot', []),
-            ('Queries', []), ('Sat', []), ('Init.Prelude', [])]
+            ('Queries', []), ('Sat', []), ('Init.Prelude', []), ('LeanDeclaration', [])]
 
 with TemporaryDirectory() as tmp:
     tmp = Path(tmp)
@@ -20,5 +20,6 @@ with TemporaryDirectory() as tmp:
                 frontend.compile(d, dep, leanox=False, source=DATA / f'{dep}.lean')
         source = DATA / f'{name}.lean'
         outputs.check(frontend, name, source=source if source.exists() else None, timeout=900)
+        outputs.compare_modules(sys.argv[2], 1, [name])
         used = outputs.client(DATA / f'{name}.use.lean')
         assert used.count('\n') > 5, used

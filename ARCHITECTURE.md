@@ -1059,14 +1059,21 @@ module wrote, so `.server` and `.private` parts point into them. Lean
 imports the `.olean` files Lean's front end writes on LeanOx.
 [The front-end test](test/front_end.py) runs Lean's front end on LeanOx
 over [fixtures](test/data/front) through [Front.lean](test/data/front/Front.lean),
-compares the messages with `lean -o` byte for byte, and has Lean import
-both `.olean` files and print the same. A fixture may import modules
+compares the messages with `lean -o` byte for byte and compares the
+public and full declaration views with the same comparator as the
+bootstrap. Stock Lean then imports both `.olean` files and checks the
+output of each client. A fixture may import modules
 Lean compiles first (`InitUse` imports `Inits`, whose initializers run
 through `runInit`).
 The [query fixture](test/data/front/Queries.lean) distinguishes
 locals by their free variable ids even when their user names agree.
 The [SAT fixture](test/data/front/Sat.lean) checks DIMACS output for
 large atoms separately from the solver and the bit-vector proof.
+The [declaration fixture](test/data/front/LeanDeclaration.lean) defines
+two mutually inductive types and a pair of mutually recursive functions.
+Its [client](test/data/front/LeanDeclaration.use.lean) checks the
+generated recursors, rewrites with the imported theorem and reduces
+a concrete tree.
 
 [The library build](test/init_build.py) uses the same
 [front-end comparison](test/frontend_oracle.py). The pinned Lean
