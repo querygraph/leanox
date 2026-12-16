@@ -97,14 +97,17 @@ type unit_code = {
   interface : string option;
 }
 
-let prepare ?contract (type a) (target : a target) ~jobs ~fuel env names =
+type reporter = Module_contract.evidence ->
+  (string * Entry_schema.input list * Entry_schema.input) list -> unit
+
+let prepare ?contract ?(report : reporter option) (type a) (target : a target) ~jobs ~fuel env names =
   if names = [] then failwith "compile requires at least one entry";
   if List.length (List.sort_uniq String.compare names) <> List.length names then
     failwith "duplicate entry";
-  let bounded = match contract,target with
-    | None,_ -> []
+  let audit = match contract,target with
+    | None,_ -> None
     | Some _,Program -> failwith "proof contracts require a library"
-    | Some spec,Library -> Module_contract.check spec env names in
+    | Some spec,Library -> Some (Module_contract.check spec env names) in
   let entries = Entry_schema.entries target ~fuel env names in
   let functions = program ~jobs ~fuel env names in
   let plans = Hashtbl.create 16 in
@@ -254,6 +257,11 @@ let prepare ?contract (type a) (target : a target) ~jobs ~fuel env names =
   let runtime,driver,interface = match target with
     | Program -> Driver_source.source, Driver_codegen.emit global functions entries,None
     | Library ->
+        let bounded = match audit with
+          | None -> []
+          | Some evidence ->
+              Option.iter (fun send -> send evidence entries) report;
+              List.map (fun b -> b.Module_contract.entry) evidence.bounds in
         let driver,signature = Binding_codegen.emit ~bounded global entries in
         Bindings_source.source,driver,Option.map (fun _ -> signature) contract in
   let b = Buffer.create 32768 in

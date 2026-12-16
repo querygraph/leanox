@@ -1,5 +1,5 @@
 (rule
- (targets access.ml access.mli)
+ (targets access.ml access.mli access.report.json)
  (deps Access.lean ../../lean-toolchain ../../vermod/request.py)
  (action
   (run python3 -B %{dep:../../tools/vermod_leanox.py} %{bin:leanox}
@@ -16,7 +16,7 @@
  (libraries policies zarith))
 
 (rule
- (targets quota.ml quota.mli)
+ (targets quota.ml quota.mli quota.report.json)
  (deps Quota.lean ../../lean-toolchain ../../vermod/request.py)
  (action
   (run python3 -B %{dep:../../tools/vermod_leanox.py} %{bin:leanox}

@@ -36,6 +36,7 @@ reject() {
   unchanged
 }
 reject 'unknown compiled declaration missing' --verified-module missing
+reject 'duplicate bound for first' --int-bound bound --int-bound bound
 reject 'expected a theorem' --verified-module first
 reject 'no required theorem mentions first' --verified-module unrelated
 reject 'no required theorem mentions first' --verified-module proofOnly

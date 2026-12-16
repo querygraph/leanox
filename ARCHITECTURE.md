@@ -293,7 +293,11 @@ The shared lowering pass projects known methods from closed dictionaries and com
 [Vermod](vermod/DESIGN.md) specifies the contract audit, boundary
 schemas, shared Lean inputs and cross-language conformance tests.
 The [LeanOx adapter](VERIFIED-MODULES.md) translates versioned requests
-at build time. The generated libraries have no dependency on Python
+at build time. [Module_report](bin/module_report.ml) reads the checked
+environment and contract audit. [Module_schema](bin/module_schema.ml)
+serializes the same types used to generate the OCaml interface. Only
+reporting builds stream the environment to the adapter for hashing.
+The generated libraries have no dependency on Python
 or Vermod at runtime. The host test driver receives only calls and
 the shared comparator checks its output against stock Lean examples.
 

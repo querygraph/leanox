@@ -267,11 +267,16 @@ bench-loops: build
 preview:
 	opam exec --switch=$(SWITCH) -- python3 -B tools/preview.py $(JOBS)
 
-.PHONY: verified-modules verified-scheduler
+VERMOD ?= ../vermod
+.PHONY: verified-modules verified-scheduler compare-vermod
 verified-modules:
 	python3 -B vermod/sync.py
 	python3 -B -m unittest discover -s vermod
 	LEANOX_DEMO=1 $(DUNE) build --profile release @test/verified-modules @examples/verified_access/runtest @examples/verified_access/oracle @examples/verified_scheduler/oracle
+	python3 -B test/verified_report.py
+
+compare-vermod: verified-modules
+	python3 -B test/vermod_compare.py "$(VERMOD)"
 
 verified-scheduler:
 	LEANOX_DEMO=1 $(DUNE) exec --profile release examples/verified_scheduler/demo.exe
