@@ -486,12 +486,15 @@ uncached. The MathlibComplex client exercised complex multiplication
 and real polynomial normalization with ring. Both proofs matched and
 the uncached checker accepted its 239,037 declarations including imports.
 
-Next compare the 2,107-module closure adding category theory, primes,
-topology, finite types, determinants, polynomials and complex analysis.
-This run reuses the 964 modules and builds 1,143 more on both sides.
-The latest audited subset has 1,911 matches with 167,527 logical and
-162,450 IR declarations. Uncached checking through 41 maximal roots
-accepted 342,416 declarations on eight domains with four axioms.
+The expanded closure adds category theory, primes, topology, finite
+types, determinants, polynomials and complex analysis. All 2,107 modules
+(1,703 Mathlib and 404 dependencies) matched on 187,255 logical and
+172,827 IR declarations. The final run verified the 2,100 previously
+compared pairs before building seven more. Uncached kernel checking
+through nine maximal roots accepted 362,121 declarations on eight
+domains with four axioms. This uses the Lean frontend running on
+LeanOx and is separate from native source elaboration.
+
 The expansion hit an intermittent CamlinternalLazy.Undefined in
 Mathlib.Data.Fin.Tuple.NatAntidiagonal. A four-domain test reproduced
 the exception when several tasks forced one thunk. The synchronized
