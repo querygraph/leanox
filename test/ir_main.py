@@ -48,6 +48,17 @@ with TemporaryDirectory() as tmp:
     print('Lean --run agrees on both arities, all result types, IO errors and missing main')
 
     shell = [*command[:-1], 'LeanOx.shell']
+    # Lean derives its installation prefix from the executable, even
+    # when the imported library comes from a different installation.
+    for flags, relative in [
+        (['--print-prefix'], Path('.')),
+        (['--print-libdir'], Path('lib/lean')),
+        (['--print-libdir', '--print-prefix'], Path('.')),
+    ]:
+        for entry, prefix in [(['lean'], Path(lib).parent.parent), (shell, runner.parent.parent)]:
+            result = invoke(*entry, *flags)
+            assert result.returncode == 0 and not result.stderr, result
+            assert result.stdout == str(prefix / relative) + '\n', result
     (root / args[0]).write_text(
         'def main (xs : List String) : IO UInt32 := do IO.println xs; return 23\n')
     # The upstream option scanner keeps a partially consumed run cluster.

@@ -21,6 +21,7 @@ private def aliases : List (String × Switch) :=
 private def longOptions := aliases ++
   [("features", .flag 'f'), ("stdin", .flag 'I'), ("src-deps", .flag 'O'),
    ("deps-json", .flag 'N'), ("json", .flag 'J'), ("setup", .param 'u'),
+   ("print-prefix", .flag 'x'), ("print-libdir", .flag 'L'),
    ("load-dynlib", .param 'l')]
 
 private def shortOptions : List (Char × Switch) :=

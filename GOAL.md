@@ -281,7 +281,8 @@ higher-kinded parameters remain open at this boundary.
   `Lean.shellMain`. The runtime loads `main` from the resulting environment.
   `LeanOx.shell` uses Lean's option processor for frontend flags,
   output files, dependency queries, configuration and `--run`. Grouped
-  short options, `--features`, `--load-dynlib` and `--plugin` now work.
+  short options, `--features`, `--print-prefix`, `--print-libdir`,
+  `--load-dynlib` and `--plugin` now work.
   Stock comparisons include explicit and nested plugin initialization,
   error propagation and rejection of missing IR bindings on LeanOx.
   Process limits, server options and full CLI parity remain open.
@@ -448,13 +449,16 @@ client imported both Nat and Int roots and proved integer commutativity.
 The MathlibInt example also matched both proof terms on the interpreter
 and checked compiler, including an axiom-free proof about casting a sum.
 Uncached eight-domain checks accepted 145,445 and 148,029 declarations
-respectively. In the 814-module Mathlib.Data.Real.Basic
-comparison, 628 completed modules matched 38,145 declarations and
-100,939 IR entries, including Aesop and Batteries.Data.Char. Stock Lean
-imported all 39 maximal roots on each side. Uncached checking accepted
-212,542 declarations. All five failures in the original 545-module
-subset now pass. Continue comparing the remaining 186 modules and
-audit the enlarged subset after the run. Full Mathlib remains open.
+respectively.
+
+The 814-module Mathlib.Data.Real.Basic closure and all 404 external
+dependencies of Mathlib together cover 933 distinct modules. The
+combined audit includes 699 modules from the Real closure and 12
+additional Batteries modules. All 711 matched 51,481 declarations
+and 105,685 IR entries. Stock Lean imported 42 maximal roots on each
+side. Uncached checking on eight domains accepted 225,877 declarations.
+All five initial failures now pass. Continue both comparisons and
+audit the union of successful modules. Full Mathlib remains open.
 
 Lake startup now reads public attributes directly. Linking LakeMain
 allocates 54.83 million words on one domain, down from 71.09 million.

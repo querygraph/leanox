@@ -1473,7 +1473,11 @@ module. The initializer never runs a second time.
 The [source runner](tools/Run.lean) tokenizes frontend arguments and
 passes each option to Lean's `ShellOptions.process` for validation,
 early exit and changes to compiler options. A single alias table supplies
-both long and short spellings. The scanner accumulates file operands
+both long and short spellings. Long-only options keep their internal
+codes private. For `--print-prefix` and `--print-libdir`, Lean's
+`shellMain` derives the installation paths from the running executable
+via `IO.appPath`, independently of the search path for imports.
+The scanner accumulates file operands
 while processing options, so Lake can give the source path first and
 `--setup` last. At `--` it appends the untouched arguments. At `--run`
 it passes the remaining arguments directly. A parameter ends a short group and takes
