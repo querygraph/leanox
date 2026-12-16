@@ -767,10 +767,15 @@ let () =
         "native export replay";
       Iarray.iter (fun d ->
         let d' = Names.find d.name replay.names in
-        require (d.binders = d'.binders) ("changed binder information of " ^ d.name);
+        require (d.binders = d'.binders && d.domains = d'.domains) ("changed binder information of " ^ d.name);
         require (Term.same d.ty d'.ty) ("changed type of " ^ d.name)) env.decls;
       In_channel.with_open_bin path In_channel.input_all)
   in
+  with_input {|
+def nestedCallback (k : ({α : Type} → α → α) → Nat) : Nat :=
+  k fun x => x
+|} (fun source ->
+    require (emit 1 source = emit 8 source) "nested callback binder export");
   let universes = "../examples/Universes.lean" in
   require (emit 1 universes = emit 8 universes) "parallel universe inference";
   let source = "../examples/Inductive.lean" in

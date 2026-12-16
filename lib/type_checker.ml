@@ -10,7 +10,7 @@ type checker = {
   a : arena;
   mutable equation_defs : decl list;
   mutable local_defs : Term.t Ids.t option;
-  mutable local_binders : (int * (string list * binder list)) list;
+  mutable local_binders : (int * (string list * Env.calling)) list;
   types : Term.t Ids.t;
   checked : Term.t Ids.t;
   reduced : Term.t Ids.t;

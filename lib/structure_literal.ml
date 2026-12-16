@@ -34,7 +34,7 @@ let inherited c ~check expected base seen =
   visit [] false expected base
 
 let build ?finish c ctx ~field_proof ~check:check_in ~global expected base fields =
-  let check = check_in ctx in
+  let check = check_in ctx [] in
   let d,us,params = Inductive.ind_head c expected in
   let info = metadata c d.name in
   let seen = Hashtbl.create 8 in
@@ -73,9 +73,9 @@ let build ?finish c ctx ~field_proof ~check:check_in ~global expected base field
   (* A method implementation with bare parameters lists only its
      explicit arguments. Recover the other binders from its projection. *)
   let method_body name v = match v with
-    | Parser.Lambda (false,_,None,_) | Parser.Apply _ ->
+    | Parser.Lambda (false,_,None,_) | Parser.Apply _ | Parser.Ref _ ->
         let rec insert kinds (v:Parser.term) : Parser.term = match kinds,v with
-          | (Implicit|Strict)::ks,Apply _ ->
+          | (Implicit|Strict)::ks,(Apply _|Ref _) ->
               Lambda (false,"$implicit",None,insert ks v)
           | (Implicit|Strict|Instance as k)::ks,Lambda (false,_,None,_) ->
               Lambda (k=Instance,"$implicit",None,insert ks v)
@@ -84,11 +84,14 @@ let build ?finish c ctx ~field_proof ~check:check_in ~global expected base field
           | _ -> v in
         let projection,arity,_ = field name in
         (match Env.find c.env projection with
-         | Some proj -> insert (List.drop (arity+1) proj.binders) v
-         | None -> v)
-    | _ -> v in
+         | Some proj ->
+             List.drop (arity+1) proj.domains,insert (List.drop (arity+1) proj.binders) v
+         | None -> [],v)
+    | _ -> [],v in
   let given _ name dom = match Hashtbl.find_opt seen name with
-    | Some v -> Some (check dom (method_body name v))
+    | Some v ->
+        let domains,body = method_body name v in
+        Some (check_in ctx domains dom body)
     | None -> let _,_,prior = field name in prior in
   let ctor = Option.value ~default:ctor flat in
   let kinds = List.drop (List.length params) ctor.binders in
@@ -98,7 +101,7 @@ let build ?finish c ctx ~field_proof ~check:check_in ~global expected base field
     if kind i = Instance then Application.instance c ctx dom
     else match Term.spine dom with
       | {node=Const ("autoParam",_);_},[ty;{node=Const (id,_);_}] ->
-          field_proof name ty (Field_tactic.run c ctx ~check:check_in id ty)
+          field_proof name ty (Field_tactic.run c ctx ~check:(fun ctx -> check_in ctx []) id ty)
       | _ -> fail "missing field %s of %s" name d.name in
   (* Resolve omitted implicit fields together with later dependent
      arguments, as for anonymous constructors. Updates and defaults
@@ -112,7 +115,7 @@ let build ?finish c ctx ~field_proof ~check:check_in ~global expected base field
              && infer_fields (hidden || k=Implicit || k=Strict) ks rest in
   if flat=None && base=None && List.length fields < List.length names && infer_fields false kinds names then
     let args = List.filter_map (fun name ->
-      Option.map (fun v -> Parser.Named (name,method_body name v))
+      Option.map (fun v -> Parser.Named (name,snd (method_body name v)))
         (Hashtbl.find_opt seen name)) names in
     global (Some expected) ctor.name us args
   else Structure_fields.fill ?finish ?flat ?proof:(Option.map (fun _ -> field_proof) flat) c d.name us params names ~given ~missing

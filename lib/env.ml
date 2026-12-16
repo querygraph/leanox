@@ -36,15 +36,26 @@ let body_binders binders = function
 
 (* Nested binder kinds on function arguments. Omit the all-explicit
    suffix, as for the declaration's own binder list. *)
-let domain_cons ks rest = match ks,rest with [],[] -> [] | _ -> ks::rest
+type calling = { kinds : binder list; arguments : calling list }
+let explicit = {kinds=[];arguments=[]}
+let domain_cons arg rest = if arg=explicit && rest=[] then [] else arg::rest
+let next_domain = function [] -> explicit,[] | arg::rest -> arg,rest
 
-let rec domains binders ty = match ty.Term.node with
-  | Term.Pi (dom,b) -> domain_cons (binders dom) (domains binders b)
-  | _ -> []
+(* Both readers visit a Pi's children first. Share their metadata
+   instead of walking the same nested callback type at every use. *)
+let calling table t =
+  Option.value ~default:explicit (Term.Ids.find_opt table t.Term.id)
+
+let remember_pi table term kind dom body =
+  let result = calling table body in
+  let kinds = cons kind result.kinds in
+  let arg = match dom.Term.node with Term.Pi _ -> calling table dom | _ -> explicit in
+  let arguments = domain_cons arg result.arguments in
+  if kinds<>[] || arguments<>[] then Term.Ids.add table term.Term.id {kinds;arguments}
 
 type 'a declaration = {
   name : string; params : string list; binders : binder list; labels : string list;
-  domains : binder list list; body_binders : binder list; synth_order : int list; ty : 'a; kind : 'a declaration_kind; line : int;
+  domains : calling list; body_binders : binder list; synth_order : int list; ty : 'a; kind : 'a declaration_kind; line : int;
 }
 type decl = Term.t declaration
 (* A checker can start from the signature alone. No body is visible. *)

@@ -18,9 +18,17 @@ let rec pi_kinds = function
   | Parser.Forall (k,_,_,b) -> Env.cons k (pi_kinds b)
   | _ -> []
 
-let remember_binders c x = function
+let rec nested = function
+  | Parser.Forall (_,_,dom,b) | Lambda (_,_,Some dom,b) ->
+      Env.domain_cons (calling_of dom) (nested b)
+  | Lambda (_,_,None,b) -> Env.domain_cons Env.explicit (nested b)
+  | _ -> []
+and calling_of t = {kinds=pi_kinds t;arguments=nested t}
+
+let remember_binders ?(fallback=Env.explicit) c x = function
   | Some (Parser.Forall _ as t) ->
-      c.local_binders <- (x.id,(Parser.labels t,pi_kinds t)) :: c.local_binders
+      c.local_binders <- (x.id,(Parser.labels t,calling_of t)) :: c.local_binders
+  | _ when fallback<>Env.explicit -> c.local_binders <- (x.id,([],fallback))::c.local_binders
   | _ -> ()
 
 let rec unapply args = function
@@ -51,13 +59,13 @@ let name_expr c id =
           Recursor.app c "Lean.Name.num" [] [p;v])
       (const c "Lean.Name.anonymous") parts
 
-let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root ?call ?(hints=[]) scope c ctx expected syntax =
+let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?(domains=[]) ?monad ?(macro=false) ?residual ?pending ?root ?call ?(hints=[]) scope c ctx expected syntax =
   let probe hints = elab ~hints scope c ctx in
   let elaborate ?(fixed=fixed) = elab ?lift ~macro ~fixed in
   let recursive_call ?receiver c info check args =
     if macro then fail "macro_inline does not support recursive definitions";
     Matcher.recursive_call ?receiver c info check args in
-  let elab ?fixed ?binders ?monad ?root ?call ?hints ?residual = elaborate ?fixed ?binders ?monad ?residual ?pending ?root ?call ?hints scope in
+  let elab ?fixed ?binders ?domains ?monad ?root ?call ?hints ?residual = elaborate ?fixed ?binders ?domains ?monad ?residual ?pending ?root ?call ?hints scope in
   let exists n = match Env.find c.env n with
     | Some d -> d.line <= c.decl.line
     | None -> false in
@@ -145,8 +153,8 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
      their type to solve explicit underscores from subsequent arguments. *)
   let local_apply ?(explicit=false) ~complete v args =
     let ty = match v.node with Local _ -> local_type v | _ -> infer c true v in
-    let labels,local_kinds = match List.assoc_opt v.id c.local_binders with
-      | Some info -> info | None -> [],[] in
+    let labels,local_info = match List.assoc_opt v.id c.local_binders with
+      | Some info -> info | None -> [],Env.explicit in
     let ty,binders = match spine ty with
       | {node=Const (name,us);_},params ->
           (match Env.find c.env name with
@@ -154,11 +162,11 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
                let t = beta c.a (apply_levels c d us body) params in
                (match t.node with Pi _ -> t,kinds | _ -> ty,[])
            | _ -> ty,[])
-      | _ -> ty,local_kinds in
-    if binders=[] && not complete &&
+      | _ -> ty,local_info.kinds in
+    if binders=[] && local_info.arguments=[] && not complete &&
        not (List.exists (function Parser.Ref ("_",[]) | Named _ -> true | _ -> false) args)
     then Application.apply c ctx check v args else
-    let d = {c.decl with name="$apply";params=[];binders;labels;domains=[];body_binders=[];synth_order=[];ty} in
+    let d = {c.decl with name="$apply";params=[];binders;labels;domains=local_info.arguments;body_binders=[];synth_order=[];ty} in
     let synth hints = elab ?call ~hints c ctx None in
     Application.elaborate c ctx ~synth ~check ~expected ~head:v ~complete ~explicit d [] args in
   let rec fields v parts args = match parts with
@@ -408,7 +416,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
               (fun _ _ v -> v),Some finish
           | _ -> field_proof,None in
         Structure_literal.build ?finish c ctx ~field_proof
-          ~check:(fun ctx ty -> elab ?call c ctx (Some ty)) ~global:(fun ty -> global ty)
+          ~check:(fun ctx domains ty -> elab ?call ~domains c ctx (Some ty)) ~global:(fun ty -> global ty)
           expected base fields in
       (match collection with
        | None -> literal ()
@@ -629,10 +637,11 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
         | Some BinderType,None -> infer_binder s body
         | Some t,_ -> as_type (synth t)
         | None,Some (d,_) -> d
-        | _ -> (match hints with t::_ -> t | [] -> fail "missing type for %s" s)
+        | _ -> (match hints with t::_ -> t | [] -> infer_binder s body)
       in
       let x = fresh c.a (Recursor.domain dom) in
-      remember_binders c x ty;
+      let fallback,domains = Env.next_domain domains in
+      remember_binders ~fallback c x ty;
       let want = Option.map (fun (_,b) -> inst c.a b x) goal in
       (* The telescope also exists when the result type is inferred
          and no structural recursion root is available. *)
@@ -642,7 +651,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
       let root = Option.map (fun (xs,t) -> x::xs,t) root in
       let ctx = add_instance c ctx is_instance dom x in
       let fixed = if is_instance then x::fixed else fixed in
-      let body = elab ~fixed ~binders ?root ?call ?residual ~hints:(List.drop 1 hints) c ((s,x)::ctx) want body in
+      let body = elab ~fixed ~binders ~domains ?root ?call ?residual ~hints:(List.drop 1 hints) c ((s,x)::ctx) want body in
       mk c (Lam (dom,abstract c.a x body))
   | Forall (kind,s,ty,body) ->
       let is_instance = kind=Instance in
@@ -1034,15 +1043,10 @@ let declaration ~requested ~origin ~fuel a env line vs (cmd : Parser.command) =
   let body_binders = match kind,cmd.value with
     | Definition _,Some syntax -> result_kinds syntax
     | _ -> [] in
-  let rec nested = function
-    | Parser.Forall (_,_,dom,b) | Lambda (_,_,Some dom,b) ->
-        Env.domain_cons (pi_kinds dom) (nested b)
-    | Lambda (_,_,None,b) -> Env.domain_cons [] (nested b)
-    | _ -> [] in
   let domains = match cmd.ty,cmd.value with
     | Some t,_ | None,Some t -> nested t
     | _ -> [] in
-  let domains = List.fold_left (fun ds _ -> Env.domain_cons [] ds) domains vs in
+  let domains = List.fold_left (fun ds _ -> Env.domain_cons Env.explicit ds) domains vs in
   let d = {header with kind;ty;binders;params;labels;body_binders;domains} in
   let rules = if theorem && cmd.simp_attr<>None then Simp_index.auxiliary c d else [] in
   if theorem && cmd.scope.public && cmd.scope.owner<>None then

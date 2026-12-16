@@ -531,10 +531,10 @@ let elaborate ?(hint=false) ?with_family ?check_hint ?ascribe c ctx ~synth ~chec
           mk c (Lam (dom,abstract c.a v body))
       | _ -> check ty arg in
     let rec find ds xs = match ds,xs with
-      | ks::ds,(y,_,_)::xs -> if x==y then ks else find ds xs
+      | ks::ds,(y,_,_)::xs -> if x==y then ks.kinds else find ds xs
       | _ -> [] in
     match arg with
-    | Parser.Ref _ when d.domains<>[] -> open_domain (find d.domains slots) target
+    | (Parser.Ref _ | Parser.Lambda (false,_,None,_)) when d.domains<>[] -> open_domain (find d.domains slots) target
     | _ ->
         match check target arg with
         | v -> v

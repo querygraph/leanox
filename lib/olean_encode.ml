@@ -91,8 +91,8 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
             let tag = match t.node with Lam _ -> 6 | _ -> 7 in
             let k,rest = next_binder binders in
             let label,labels = match labels with [] -> "_",[] | s::ss -> s,ss in
-            let kinds,domains = match domains with [] -> [],[] | ks::ds -> ks,ds in
-            let p,d = expr e ~binders:kinds ty in
+            let arg,domains = next_domain domains in
+            let p,d = expr e ~binders:arg.kinds ~domains:arg.arguments ty in
             let q,g = expr e ~domains ~binders:rest ~labels b in
             let dep = 1+max (depth d) (depth g) in
             build ~suffix:(flags [info k]) tag [name e label;p;q]

@@ -273,6 +273,7 @@ let parameters a env line (cmd:Parser.command) vs =
                                      | Some {ty={node=Pi ({node=Sort u;_},{node=Sort v;_});_};_}
                                          when Level.equal u v -> join (level q) (level p)
                                      | _ -> ())
+                                | Parser.Apply _ -> scan ctx AnySort arg
                                 | _ -> ())
                            | Pi ({node=Bound i;_},{node=Sort (Succ (Param q));_}) ->
                                (match List.nth_opt !earlier i,arg with

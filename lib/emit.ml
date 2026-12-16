@@ -71,7 +71,7 @@ let batch ~stride ~slot groups =
         | Max (u,v) -> "max",array level [u;v]
         | Imax (u,v) -> "imax",array level [u;v])
   in
-  let rec expr ?(binders=[]) t = terms (t.id,binders) (fun () ->
+  let rec expr ?(binders=[]) ?(domains=[]) t = terms (t.id,binders,domains) (fun () ->
     let binder ty body extras = obj (["name",num 0;"type",expr ty;"body",expr body] @ extras) in
     match t.node with
     | Bound i -> "bvar",num i
@@ -82,11 +82,13 @@ let batch ~stride ~slot groups =
     | Str s -> "strVal",str s
     | App (f,x) -> "app",obj ["arg",expr x;"fn",expr f]
     | Pi (d,b) ->
-        let info,rest = match binders with [] -> Explicit,[] | k::ks -> k,ks in
+        let info,rest = next_binder binders in
+        let arg,domains = next_domain domains in
         let tag = match info with
           | Explicit -> "default" | Implicit -> "implicit"
           | Strict -> "strictImplicit" | Instance -> "instImplicit" in
-        "forallE",obj ["name",num 0;"type",expr d;"body",expr ~binders:rest b;
+        "forallE",obj ["name",num 0;"type",expr ~binders:arg.kinds ~domains:arg.arguments d;
+                       "body",expr ~domains ~binders:rest b;
                        "binderInfo",str tag]
     | Lam (d,b) -> "lam",binder d b ["binderInfo",str "default"]
     | Let (d,v,b,nondep) -> "letE",binder d b ["value",expr v;"nondep",bool nondep]
@@ -95,7 +97,7 @@ let batch ~stride ~slot groups =
   let safe = "isUnsafe",bool false in
   let rule (r:rule) = obj ["ctor",name r.ctor;"nfields",num r.fields;"rhs",expr r.rhs] in
   let declaration d =
-    let common = ["name",name d.name;"levelParams",array name d.params;"type",expr ~binders:d.binders d.ty] in
+    let common = ["name",name d.name;"levelParams",array name d.params;"type",expr ~binders:d.binders ~domains:d.domains d.ty] in
     let info tag fields = tag,obj (common @ fields) in
     let body v = ["all",array name [d.name];"value",expr v] in
     match d.kind with

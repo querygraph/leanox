@@ -169,19 +169,18 @@ let[@inline always] decode ~jobs ~layout ~make ~abstraction ~declare fill =
 let load ~jobs fill =
   let a = arena ~shared:true in
   let hidden = Ids.create 128 in
-  let binders t = Option.value ~default:[] (Ids.find_opt hidden t.id) in
+  let binders t = (Env.calling hidden t).kinds in
   let abstraction kind ty body =
     match kind with
     | Record.Lambda -> make a (Lam (ty,body))
     | Forall info ->
         let term = make a (Pi (ty,body)) in
-        let args = Env.cons info (binders body) in
-        if args <> [] then Ids.add hidden term.id args;
+        Env.remember_pi hidden term info ty body;
         term
   in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind; binders=binders ty;
-      domains=Env.domains binders ty; body_binders=Env.body_binders binders kind } in
+      domains=(Env.calling hidden ty).arguments; body_binders=Env.body_binders binders kind } in
   let ds = decode ~jobs ~layout:Values ~make:(make a) ~abstraction ~declare fill in
   Env.of_list ~last_id:a.next ds
 

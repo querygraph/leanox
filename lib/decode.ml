@@ -87,7 +87,7 @@ module Make (O : OBJECTS) = struct
     arena : arena;
     levels : Level.t Ids.t;
     exprs : Term.t Ids.t;
-    hidden : binder list Ids.t;
+    hidden : Env.calling Ids.t;
     (* Open expressions are legal only for a query with its own local
        context. Imported constants use a separate, closed decoder. *)
     local : (decoder -> O.ptr -> Term.t) option;
@@ -116,7 +116,7 @@ module Make (O : OBJECTS) = struct
           | _ -> fail "invalid level at %s" (O.describe p) in
         Ids.add d.levels k l; l
 
-  let binders d t = Option.value ~default:[] (Ids.find_opt d.hidden t.id)
+  let binders d t = (Env.calling d.hidden t).kinds
 
   let binder_kind o = match O.byte o 8 with
     | 0 -> Explicit | 1 -> Implicit | 2 -> Strict | 3 -> Instance
@@ -149,8 +149,7 @@ module Make (O : OBJECTS) = struct
               let dom = child 1 and body = child 2 in
               if O.tag o = 6 then binder (Lam (dom,body)) else
               let t = binder (Pi (dom,body)) in
-              let bs = Env.cons kind (binders d body) in
-              if bs <> [] then Ids.add d.hidden t.id bs;
+              Env.remember_pi d.hidden t kind dom body;
               t
           | 8,4 -> binder (Let (child 1,child 2,child 3,bool o 8))
           | 9,1 ->
@@ -295,6 +294,6 @@ module Make (O : OBJECTS) = struct
       else [] in
     let labels = if h.tag = 1 && String.ends_with ~suffix:"._default" id
       then labels 6 (value_expr h) else labels 7 source in
-    {decl={name=id;params;binders=binders d ty;labels;domains=Env.domains (binders d) ty;
+    {decl={name=id;params;binders=binders d ty;labels;domains=(Env.calling d.hidden ty).arguments;
            body_binders=Env.body_binders (binders d) kind;synth_order=[];ty;kind;line=0};all}
 end

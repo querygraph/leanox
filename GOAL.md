@@ -228,7 +228,7 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 489 of 2,419 modules.
-The main installed build suite includes 180 modules across Init (61),
+The main installed build suite includes 181 modules across Init (62),
 Std (48) and Lean (71). Lean.Elab.Tactic.Grind.Anchor now replays and
 matches its complete public signature. Dot notation recognizes receivers
 behind abbreviations such as Syntax.HexNum. The Anchor body still differs
@@ -239,6 +239,12 @@ ten definition bodies and four name registrations in each view. The
 receiver can supply the input family to a nested application before
 the element type is known. Eligible propositions now eliminate opaque
 proofs via projections, as in Lean's `casesOn`.
+
+Init.Control.Reader replays seven source declarations. Three signatures
+match directly and four after universe normalization. ReaderT.orElse,
+ReaderT.failure and ReaderM match the reference bodies. Six name
+registrations match in each view. The generated match_1 and _proof_1
+helpers for instMonadAttachReaderTOfMonad remain missing.
 
 Record injectivity and SizeOf generation bring
 in Std.Data.DHashMap.RawDef and Lean.Meta.Tactic.Grind.Order.OrderM.
@@ -315,10 +321,10 @@ A separate native suite rebuilt 225 import modules (89 Init, 74 Std,
 62 Lean) and checked both import lists, empty constant tables and name
 registrations against stock Lean. Run it with
 `make check-facades JOBS=6 STOCK_WORKERS=3 STOCK_BATCH=20`.
-Together the suites cover 405 distinct files using installed dependencies.
+Together the suites cover 406 distinct files using installed dependencies.
 This adds no declaration elaboration coverage.
 
-Of the 2,014 remaining files, 1,930 fail parsing and 83 parse with
+Of the 2,013 remaining files, 1,930 fail parsing and 82 parse with
 declarations. Lean.Elab.ConfigEval.MetaInstances parses with zero
 declarations because the parser absorbs a custom command into an open
 directive. It fails during namespace resolution.

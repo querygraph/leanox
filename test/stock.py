@@ -682,6 +682,10 @@ files = [
     ("Init/Control/Lawful/MonadLift/Basic", "--names-instances", "--all", "--bodies",
      *(name for owner in ("LawfulMonadLift", "LawfulMonadLiftT")
        for name in members(owner, "casesOn recOn mk._flat_ctor monadLift_pure monadLift_bind"))),
+    ("Init/Control/Reader", "--names-instances", "ReaderT.orElse", "ReaderT.failure", "ReaderM",
+     "--levels", "ReaderT.instAlternativeOfMonad", "instMonadControlReaderT",
+     "ReaderT.tryFinally", "instMonadAttachReaderTOfMonad",
+     "--bodies", "ReaderT.orElse", "ReaderT.failure", "ReaderM"),
 ]
 
 def report(path):

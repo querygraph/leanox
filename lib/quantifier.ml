@@ -66,6 +66,7 @@ let domain c ctx ~resolve ~elab id expression =
                  | _ -> fail "ambiguous anonymous constructor")
             | _ -> independent x; elab [] (Some ty) x in
           independent head;
+          let apply_head () = ignore (Application.apply c ctx check (synth [] head) args) in
           match head with
           | (Ref (name,us) | Explicit (name,us)) when not (List.mem_assoc name ctx) ->
               (match resolve name with
@@ -73,8 +74,8 @@ let domain c ctx ~resolve ~elab id expression =
                    let explicit = match head with Explicit _ -> true | _ -> false in
                    ignore (Application.elaborate c ctx ~synth ~check ~expected
                      ~explicit (lookup c n) us args)
-               | None -> ())
-          | _ -> ignore (Application.apply c ctx check (synth [] head) args));
+               | None -> apply_head ())
+          | _ -> apply_head ());
         visit blocked head; List.iter (visit blocked) args
     | Named (_,x) | Field (x,_) -> visit blocked x
     | Cons (x,y) -> visit blocked x; visit blocked y

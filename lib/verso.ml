@@ -52,7 +52,7 @@ let context (c : Type_checker.checker) vs =
         let domains = match domains with
           | [] -> []
           | ks::more ->
-              if ks <> [] then c.local_binders <- (x.id,([],ks)) :: c.local_binders;
+              if ks <> Env.explicit then c.local_binders <- (x.id,([],ks)) :: c.local_binders;
               more in
         let ctx = if name = "_" || name = "" then ctx else (name,x)::ctx in
         let ctx = if kind = Env.Instance || Application.class_type c.env dom
