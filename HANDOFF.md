@@ -1,18 +1,18 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 15:22 PST
+## Resume here · 2026-12-16 15:29 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 405 distinct installed files with stock dependencies.
+Native tests cover 406 distinct installed files with stock dependencies.
 The parser reads 489/2,419 sources, 262 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-a0f130b passed the main 180 (61 Init, 48 Std, 71 Lean).
-See $B/prio45-{full,tests,olean}. dc896c1 passed the 225 import
+370c2d2 passed the main 181 (62 Init, 48 Std, 71 Lean).
+See $B/prio49-full and $B/prio50-{tests,olean,Reader}. dc896c1 passed the 225 import
 modules ($B/prio39-facades). 34 main modules check full public
 manifests and SInt checks the full private manifest with an empty
 public view. Stock dependencies remain.
@@ -21,18 +21,16 @@ no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,014 remaining files,
-1,930 fail parsing and 83 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,013 remaining files,
+1,930 fail parsing and 82 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next try Init/Control/Reader. At line 34, ReaderT ρ m supplies
-a type constructor to Alternative. Auto_bound currently skips the
-partial application and misses ρ. The one-line $B/reader46.patch
-(reverted after the probe) gets to ReaderT.failure at the same line
-($B/prio46-Reader). Investigate implicit lambda insertion on the
-polymorphic field before widening the scan. Other leads in
-$B/prio43-{Empty,Conjunctive,Monad}-extras.
+Next try Std/Data/Iterators/Lemmas/Producers/Monadic/Empty.
+The implicit binder f at line 40 needs a type. Reprobe after the
+Auto_bound change. Also see $B/prio43-{Empty,Conjunctive,Monad}-extras.
+Reader's two missing helpers are instMonadAttachReaderTOfMonad.match_1
+and ._proof_1. Compare with $B/list49.lean and $B/diffdefs.lean.
 $B/prio39-Operations-package has Int vs Nat in ofScientific.
 At Init/Data/BitVec/Package.lean line 32, no_index is an annotation
 (Lean/Elab/BuiltinNotation.lean:551). Preserve its effect on simp
@@ -90,6 +88,25 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Nested callback binders in Reader
+
+370c2d2 passed 181 installed modules ($B/prio49-full), then added
+nested NDJSON emission and a round-trip check. Final prio50 passed
+@runtest, test/olean.sh and Reader replay. Reader matches seven source
+signatures (four after universe normalization), three bodies and six
+registrations per view. Two generated helpers are absent. Rank.lean
+in $B/rank-src also matches stock on its signature and body. The
+union of full181 and facades225 has 406 distinct paths.
+
+On Capitola six alternating uncached pairs (prio45 to prio50) of
+1,200 method calls took 135/135 to 132/135 ms minimum/median on six
+domains and 196/198 to 196/198 ms on one. Four pairs checking the
+35,433 declarations of Init/Data/SInt/Package took 466/471 to 461/465 ms
+and 1765/1885 to 1778/1838 ms respectively. Median peak RSS changed
+from 378.6 to 372.3 MiB and 299.9 to 302.6 MiB. Minor words after
+load rounded to 4M more often than 3M ($B/large-check*). No clear
+elapsed regression. Keep an eye on metadata allocations.
 
 ## 2026-12-16 · Lawful monad lifts and proof projections
 
