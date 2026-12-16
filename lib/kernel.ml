@@ -168,8 +168,13 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
            (* All the recursors of a block are checked at its first. *)
            let first = Array.length r.all = 0 || store.decls.(r.all.(0)).name ^ ".rec" = d.name in
            if first then begin
-             if Store_recursor.needs_syntax store r.all then
-               check_decl ~rules:false ~required ~fuel (bridge ()).env (term_decl c)
+             (* Unsafe families can mention themselves below an abstract
+                type constructor. Reconstruct their hypotheses using the
+                same classifier as the source declaration checker. *)
+             let positive = d.safety <> Store.unsafe || Array.length r.all = 0 ||
+               store.decls.(r.all.(0)).safety <> Store.unsafe in
+             if not positive || Store_recursor.needs_syntax store r.all then
+               check_decl ~rules:false ~positive ~required ~fuel (bridge ()).env (term_decl c)
              else nbe Store_recursor.check c
            end;
            nbe Nbe.check_recursor c

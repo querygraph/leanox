@@ -1285,6 +1285,14 @@ All members are visible to the bodies. Only a successful check
 returns the extension. An open body can never be decoded as a closed
 one, even through a reference from an earlier member.
 
+For unsafe inductives a field such as `Unit → m (Stream m)` mentions
+the family but returns an application of a local type constructor.
+That occurrence affects the recursive and reflexive flags. It supplies
+no induction hypothesis. Direct recursive fields still supply hypotheses.
+The source checker and binary replay both use `Recursor.analyze` for
+these unsafe families. Replay checks the rules independently in Nbe.
+Safe families retain the positivity check and reject this pattern.
+
 [Ir_kernel_env](lib/ir_kernel_env.ml) looks up constants in Lean's kernel
 environment by their original `Name`. Each domain owns the decoder,
 its arena, the reverse map to Lean names and the cache keyed by

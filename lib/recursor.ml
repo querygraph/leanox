@@ -130,8 +130,7 @@ let analyze ~positive c all =
            | _ -> ())
     end
   in
-  let resolve t =
-    let h,args = spine t in
+  let resolve t (h,args) =
     let name,levels = match h.node with
       | Const (s,us) -> s,us
       | _ -> fail "invalid recursive occurrence %s" (show t)
@@ -171,8 +170,15 @@ let analyze ~positive c all =
       if positive && List.exists (fun x -> occurs (local_type x)) binders then
         fail "negative occurrence in %s" (show ty);
       if not (occurs result) then None else
-      let target,indices = resolve result in
-      Some {field;binders;target;indices}
+      (* In an unsafe family, a parameter may hide an occurrence, as
+         in Unit → m (Stream m). The field contributes to the recursive
+         flag, but its result is not a family application and supplies
+         no induction hypothesis. Safe declarations still require one. *)
+      match spine result with
+      | {node=Local _;_},_ when not positive -> None
+      | application ->
+          let target,indices = resolve result application in
+          Some {field;binders;target;indices}
     end
   in
   let cases = Dynarray.create () in
@@ -195,7 +201,7 @@ let analyze ~positive c all =
             fail "field universe %s exceeds %s in %s" (Level.show u) (Level.show universe) ctor;
           classify x) fields in
         uniform result;
-        let target,result_indices = resolve result in
+        let target,result_indices = resolve result (spine result) in
         if target <> i then fail "bad result for %s" ctor;
         Dynarray.add_last cases {family=i;ctor;fields;result_indices;recursive}) f.ctors;
       process (i+1)

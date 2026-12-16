@@ -1,4 +1,20 @@
 # LeanOx development handoff
+## 2026-12-16 · Unsafe higher-order fields in Batteries and Mathlib arithmetic
+
+Both compilers reject the safe variant of the Hidden fixture. Their
+diagnostics differ. The unsafe variant matched 22 declarations and passed
+uncached checks on one and eight domains. Run `dune build @test/ir-family`.
+The checked emitter also passed the ImportGraph.Widget.GoToModule stock
+import test after the boxed scalar change.
+
+The staged nat/ build in _build/mathlib436 first reached 179 of 185
+modules. Retried Batteries.Data.MLList.Basic, the five dependent modules
+and three widgets. The complete comparison matched 9,510 logical and
+37,950 IR declarations, then a stock client imported both roots.
+These figures combine runner revisions. To repeat from scratch use
+`make bootstrap-mathlib MATHLIB=_build/mathlib436/src MATHLIB_PACKAGES=_build/mathlib436 MATHLIB_ROOTS=Mathlib.Data.Int.Basic AOT=1 JOBS=8`.
+Keep the checkout outside _build for long-term use. Dune clean removes it.
+
 ## 2026-12-16 · Preserve boxed scalars across compiled module boundaries
 
 Lean's widget registry persists pairs keyed by UInt64. Compiling the

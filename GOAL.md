@@ -440,9 +440,14 @@ modules. All 52,497 import edges matched at one and eight workers. A fresh
 Mathlib.Init build with package options matched 3,798 declarations and
 18,417 IR declarations across 93 modules. Stock Lean imported the
 rebuilt widget registry and checked a client using a tactic analysis
-option, `lemma` and `Type*`. A wider source run
-reached an unsafe recursive inductive in Batteries.Data.MLList.Basic.
-Keep stock imports and the independent kernel check in the coverage gate.
+option, `lemma` and `Type*`. The staged comparison through Mathlib.Data.Int.Basic
+matched all 185 modules (96 Mathlib and 89 dependencies), including
+9,510 logical and 37,950 IR declarations. This required handling unsafe
+recursion below a type parameter in Batteries.Data.MLList.Basic. A stock
+client imported both Nat and Int roots and proved integer commutativity.
+Uncached eight-domain checks accepted 145,445 and 148,029 declarations
+respectively. Next expand to the 814-module Mathlib.Data.Real.Basic
+closure, including Aesop and ProofWidgets. Full Mathlib remains open.
 
 Lake startup now reads public attributes directly. Linking LakeMain
 allocates 54.83 million words on one domain, down from 71.09 million.

@@ -632,3 +632,12 @@
 (alias
  (name oracle)
  (deps (alias ir-options)))
+
+(rule
+ (alias ir-family)
+ (deps ir_family.py frontend_oracle.py ../lean-toolchain)
+ (action (run python3 -B ir_family.py %{exe:../tools/ir_run.exe} %{exe:../tools/compare_modules.exe} %{bin:leanox})))
+
+(alias
+ (name oracle)
+ (deps (alias ir-family)))
