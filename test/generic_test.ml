@@ -14,3 +14,19 @@ let () =
   match lean_combine (Fork (right, Leaf Z.minus_one)) left with
   | exception Invalid_argument _ -> ()
   | _ -> failwith "negative Nat in a tree"
+
+(* Abstract payloads can be OCaml values with no concrete Lean codec.
+   Check identity under duplication and independence between callers. *)
+let () =
+  assert ((lean_absent () : int option) = None);
+  assert ((lean_absent () : string option) = None);
+  let results = Leanox_core.Parallel.init ~jobs:8 ~grain:1 256 (fun n ->
+    let cell = ref n in
+    let f,other = lean_exchange cell (fun x -> x + n) in
+    assert (other == cell && f 1 = n + 1);
+    let marked = lean_mark true other in
+    assert (marked.lean_tag && marked.lean_value == cell);
+    match lean_duplicate (Leaf cell) with
+    | Fork (Leaf a, Leaf b) -> incr a; assert (a == cell && a == b); !b
+    | _ -> failwith "bad tree duplication") in
+  Iarray.iteri (fun i n -> assert (n = i + 1)) results

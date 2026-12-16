@@ -88,18 +88,20 @@ let variant ~prefix ctors =
     let tag = String.capitalize_ascii (prefix ^ leaf c) in
     if tag.[0] < 'A' || tag.[0] > 'Z' then failwith ("invalid constructor " ^ c);
     tag in
-  let tags = List.map (fun (c,_) -> tag c) ctors in
+  let ctors = List.map (fun (c,fields) -> c,tag c,fields) ctors in
+  let tags = List.map (fun (_,name,_) -> name) ctors in
   if List.length (List.sort_uniq String.compare tags) <> List.length tags then
     failwith "duplicate OCaml constructor";
-  let shape (c,fields) = match fields with
-    | [] -> tag c
-    | _ -> tag c ^ " of " ^ join " * " fst fields in
-  let cases (c,fields) =
+  let shape (_,name,fields) = match fields with
+    | [] -> name
+    | _ -> name ^ " of " ^ join " * " fst fields in
+  let cases (c,name,fields) =
     let vars = List.mapi (fun i _ -> sprintf "x%d" i) fields in
     let public = function
-      | [] -> tag c
-      | xs -> sprintf "%s (%s)" (tag c) (String.concat ", " xs) in
-    let internal xs = sprintf "C (%S,[: %s :])" c (String.concat "; " xs) in
+      | [] -> name
+      | xs -> sprintf "%s (%s)" name (String.concat ", " xs) in
+    let ctor = sprintf "C (%S,[: " c in
+    let internal xs = ctor ^ String.concat "; " xs ^ " :])" in
     let convert dir = List.map2 (fun (_,f) x -> sprintf "%s.%s %s" f dir x) fields vars in
     sprintf "| %s -> %s" (public vars) (internal (convert "into")),
     sprintf "| %s -> %s" (internal vars) (public (convert "out")) in
@@ -107,11 +109,10 @@ let variant ~prefix ctors =
   join " | " shape ctors, "function " ^ String.concat " " write, String.concat " " read
 
 let record ctor fields =
-  let label name = "lean_" ^ leaf name in
-  let field (name,(ty,_)) = sprintf "%s : %s" (label name) ty in
-  let write (name,(_,codec)) = sprintf "%s.into x.%s" codec (label name) in
-  let read (name,(_,codec)) = sprintf "%s = %s.out %s" (label name) codec (label name) in
+  let fields = List.map (fun (name,ty) -> "lean_" ^ leaf name,ty) fields in
+  let field (label,(ty,_)) = sprintf "%s : %s" label ty in
+  let write (label,(_,codec)) = sprintf "%s.into x.%s" codec label in
+  let read (label,(_,codec)) = sprintf "%s = %s.out %s" label codec label in
   sprintf "{ %s }" (join "; " field fields),
   sprintf "fun x -> C (%S,[: %s :])" ctor (join "; " write fields),
-  sprintf "| C (%S,[: %s :]) -> { %s }" ctor
-    (join "; " (fun (name,_) -> label name) fields) (join "; " read fields)
+  sprintf "| C (%S,[: %s :]) -> { %s }" ctor (join "; " fst fields) (join "; " read fields)

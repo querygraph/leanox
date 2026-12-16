@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Polymorphic verified exports
+
+Lean type binders become OCaml type variables. Local extensible variant
+constructors carry opaque values through generated code. The generic
+client tests an exchange across two universes, a reference shared by
+two leaves, an erased slot between data arguments and a polymorphic
+constant. Quantified propositions are rejected. The JSON driver keeps
+its concrete entry restriction.
+
+Release @runtest and make verified-modules passed. Generic checked
+1,267 declarations with zero axioms. Both generated files matched
+across one and eight domains. Relative to the first prototype,
+sharing converters within each call reduced the duplicate probe
+from 568 to 440 bytes. Access stayed at 272 bytes per ticket.
+See FASTER.md for the compiler and client measurements.
+
+Pulled slean to 8d06f4ea0 and rebuilt slean-kcheck. Gruszka remained
+at bdaa3bd. The frozen second stage continues past 1,874 matches.
+It uses the original runner, independently of these binding tests.
+
 ## 2026-12-16 · Type parameters in verified OCaml modules
 
 Entry_schema distinguishes declaration parameters, applications and

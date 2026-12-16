@@ -241,8 +241,10 @@ of types and codecs. The alternating step example proves the effect of
 two steps and runs through depth 100 in OCaml. Type parameters now
 work for records, variants and uniform mutual families at concrete
 entry types. Shared conversions are created at module initialization.
-Indexed families, value parameters, higher-kinded parameters and
-polymorphic public functions remain open at this boundary.
+Public functions can quantify over data types. Per-call tags preserve
+the types and identities of opaque OCaml payloads. Indexed families,
+value parameters, higher-kinded parameters and callbacks invoked by
+Lean remain open at this boundary.
 
 **Coverage: the main gap.**
 - With the pinned toolchain, 864 runtime externs are implemented natively
@@ -417,7 +419,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 1,696 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 1,874 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
@@ -441,7 +443,12 @@ matched. All 21 stock clients and 50 distinct uncached root checks
 passed. Its manifest matches the full installed inventory. This is an
 extension of the isolated first stage. The second stage is separate.
 
-Rebuilt slean-kcheck at 3f8e6b57c. Gruszka stayed at bdaa3bd.
+Rebuilt slean-kcheck at 8d06f4ea0. Gruszka stayed at bdaa3bd.
+The 891f5ee26 change generates Rust initializers for 52 Init modules
+with computed constants. LeanOx already executes these from compiler
+IR. For native compilation, measure the initializer dependency closure
+including the functions captured by constants before generating code.
+Previously reviewed slean through 3f8e6b57c.
 The five new slean commits cover Lake and syntax bootstrapping.
 The setup-file change in a8ad876e6 preserves a header read from stdin
 across delegation. Our shell passes stdin straight to Lean. The prior review

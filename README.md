@@ -474,7 +474,7 @@ source and Dune checks its proofs before rebuilding the client.
   higher-kinded parameters and inherited records need a wrapper.
 
 [Generic.lean](test/data/Generic.lean) uses one binary tree at two
-element types. Exported functions still have concrete signatures.
+element types. Some exports have concrete signatures.
 The [OCaml client](test/generic_test.ml) uses these declarations
 
 ```ocaml
@@ -486,9 +486,26 @@ val lean_swap : (bool lean_tree, Z.t) lean_tagged -> (Z.t, bool lean_tree) lean_
 ```
 
 The required proofs specify the tree constructor, the two record fields,
-and how swapping the fields changes their order. The generated module
-builds conversions for concrete types once, so repeated calls and
-concurrent callers share them.
+and how swapping the fields changes their order. Closed conversions
+are built once and shared across calls and domains.
+
+The same module also exports functions quantified over data types.
+Lean's type arguments become OCaml type variables. For example, the
+theorem `exchange_eq` proves that `exchange x y` returns `(y, x)`.
+The conversion preserves the identity of opaque OCaml payloads.
+
+```ocaml
+(* lean_exchange : 'a -> 'b -> 'b * 'a *)
+let cell = ref 3
+let f, same_cell = lean_exchange cell (fun x -> x + 1)
+let () = assert (f 41 = 42 && same_cell == cell)
+```
+
+A function with only type arguments takes `unit` in OCaml, as in
+`lean_absent () : string option`. A function or reference may travel
+as opaque data. Lean cannot invoke an arbitrary OCaml callback through
+this interface. Quantified propositions and higher-kinded parameters
+are unsupported. The standalone JSON driver needs concrete entries.
 
 [Inductive.lean](examples/Inductive.lean) defines even and odd step
 counts together. Both have a constructor called `more`. LeanOx prefixes

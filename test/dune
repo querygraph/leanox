@@ -503,12 +503,15 @@
   (run %{bin:leanox} compile --no-axioms
    --verified-module Generic.combine_eq --verified-module Generic.annotate_eq
    --verified-module Generic.swap_eq --verified-module Generic.wrap_eq
-   -o generic.ml data/Generic.lean Generic.combine Generic.annotate Generic.swap Generic.wrap)))
+   --verified-module Generic.exchange_eq --verified-module Generic.duplicate_eq
+   --verified-module Generic.absent_eq --verified-module Generic.mark_eq
+   -o generic.ml data/Generic.lean Generic.combine Generic.annotate Generic.swap Generic.wrap
+   Generic.exchange Generic.duplicate Generic.absent Generic.mark)))
 
 (executable
  (name generic_test)
  (modules generic_test generic)
- (libraries zarith))
+ (libraries leanox_core zarith))
 
 (rule
  (alias verified-modules)

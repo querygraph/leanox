@@ -37,4 +37,26 @@ def wrap (xs : Items Nat) : Item Nat := .group xs
 
 theorem wrap_eq (xs : Items Nat) : wrap xs = Item.group xs := by rfl
 
+universe u v
+
+def exchange {α : Type u} {β : Type v} (x : α) (y : β) : β × α := (y, x)
+
+theorem exchange_eq {α : Type u} {β : Type v} (x : α) (y : β) :
+    exchange x y = (y, x) := by rfl
+
+def duplicate {α : Type} (x : Tree α) : Tree α := .fork x x
+
+theorem duplicate_eq {α : Type} (x : Tree α) :
+    duplicate x = Tree.fork x x := by rfl
+
+def absent (α : Type) : Option α := none
+
+theorem absent_eq (α : Type) : absent α = none := by rfl
+
+def mark (flag : Bool) {α : Type} (value : α) : Tagged α Bool :=
+  Tagged.mk value flag
+
+theorem mark_eq (flag : Bool) {α : Type} (value : α) :
+    mark flag value = Tagged.mk value flag := by rfl
+
 end Generic

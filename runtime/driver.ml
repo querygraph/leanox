@@ -63,6 +63,7 @@ let rec encode : value -> Yojson.Safe.t = function
       `Assoc ["ctor",`String ctor;"fields",`List (List.map encode (Iarray.to_list args))]
   | E -> `Null
   | F _ -> failwith "function-valued output"
+  | Abstract _ -> failwith "abstract output requires a typed module"
 
 let main entries =
   let invoke jobs name args =

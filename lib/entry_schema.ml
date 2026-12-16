@@ -13,6 +13,7 @@ type input =
   | ListArg of input | ArrayArg of input | OptionArg of input
   | Pair of input * input
   | Enum of string list
+  | TypeBinder
   | Parameter of int
   | Applied of input * input list
   | FamilyRef of string * int
@@ -27,11 +28,13 @@ type _ target = Program : unit target | Library : input target
 
 let describe known (type a) (target : a target) c (d:Env.decl) =
   let env = c.env and name = d.name in
-  if d.params <> [] then fail "entry %s needs a monomorphic wrapper" name;
   let library = match target with Library -> true | Program -> false in
+  if not library && d.params <> [] then fail "entry %s needs a monomorphic wrapper" name;
   let rec schema family params role ty =
+    head family params role (whnf c ty)
+  and head family params role ty =
     let input = schema family params role in
-    let h,args = spine (whnf c ty) in
+    let h,args = spine ty in
     match h.node,args with
     | Local _,[] ->
         (match List.find_index (Term.same h) params with
@@ -108,8 +111,14 @@ let describe known (type a) (target : a target) c (d:Env.decl) =
   let xs,ty = Recursor.binders c ~reduce:true d.ty in
   if is_prop c ty || (match ty.node with Sort _ -> true | _ -> false)
   then fail "%s returns a proof or type" name;
-  let args = List.map (fun x -> schema [] [] "argument" (local_type x)) xs in
-  let result : a = match target with Program -> () | Library -> schema [] [] "result" ty in
+  (* Type binders have an erased slot in the compiled function, but
+     appear only as type variables in the OCaml signature. *)
+  let params,args = List.fold_left_map (fun params x ->
+    let ty = whnf c (local_type x) in
+    match ty.node with
+    | Sort u when library && Level.positive u -> params @ [x],TypeBinder
+    | _ -> params,head [] params "argument" ty) [] xs in
+  let result : a = match target with Program -> () | Library -> schema [] params "result" ty in
   name,args,result
 
 (* Public entries are closed and see the same checked environment.

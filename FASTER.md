@@ -3605,3 +3605,41 @@ on eight over 24 alternating pairs. Paired wall ratios were 1.000 on
 both. Paired instruction ratios were 1.000 and .957, RSS ratios .996
 and 1.022. The existing interface matched on every comparison. No
 end-to-end compiler speedup is established.
+
+## 2026-12-16 · Polymorphic exports
+
+The first prototype built an input and an output converter for the
+same open tree. The final emitter builds one per invocation, in the
+scope of that call's abstract type tags. An OxCaml -O3 client duplicated
+a leaf containing a reference and checked physical identity on both
+children. The existing Access ticket client compares 367303a to the
+new runtime. The bootstrap remained active throughout. Each row gives
+minimum / median seconds over 12 alternating pairs after warmup.
+Ratios are paired medians. Instructions and peak RSS include startup.
+
+| Client | Domains | Calls per domain | Before | After | Time ratio | Instruction ratio | RSS ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Duplicate | 1 | 400,000 | .02675 / .02801 | .02027 / .02087 | .741 | .754 | .9966 |
+| Duplicate | 8 | 80,000 | .01897 / .02693 | .01872 / .02457 | .906 | .663 | .9983 |
+| Access | 1 | 2,500,000 | .09189 / .09299 | .09197 / .09351 | 1.011 | 1.000 | 1.000 |
+| Access | 8 | 500,000 | .08333 / .15851 | .06337 / .16222 | .938 | .981 | 1.000 |
+
+Allocation per duplicate fell from 568 to 440 bytes. Access remained
+at 272 bytes per call with the same interface. These short runs
+establish no clear change for Access. The previous release had no
+polymorphic exports, so the first two rows compare prototypes.
+
+The isolated Access binding probe initially allocated 97,112 bytes
+against 93,864 before. Processing argument types once and reusing
+constructor and record names brought it to 91,568 bytes. Over 16
+alternating pairs of 750 generations per task, one task took
+.02089 / .02244 → .01942 / .02032 seconds (paired ratio .907).
+Eight took .11750 / .14214 → .12164 / .13633 (.983).
+
+The initial 24 full compiler pairs had equal median wall times.
+After generator cleanup, 40 pairs in reverse starting order gave
+40 / 45 → 40 / 50 ms on one domain and 40 / 65 → 40 / 70 ms on
+eight. The paired wall ratios were both 1.000. Instruction ratios
+were 1.001 and .911 and RSS ratios 1.002 and .996. The Access output
+was identical across cleanup. Wall time at this resolution is too
+noisy for a compiler speedup claim.

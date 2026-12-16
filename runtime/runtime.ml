@@ -1,5 +1,7 @@
 (* Shared by generated programs and OCaml modules.
    Constructor tags retain their fully qualified Lean names. *)
+type payload = ..
+
 type value =
   | E
   | N of Z.t
@@ -7,6 +9,7 @@ type value =
   | C of string * value iarray
   | A of vector
   | F of (value -> value)
+  | Abstract of payload
 
 (* Only the prefix [0,length) belongs to a value. Those slots are
    immutable after publication. See array_push for extension ownership. *)

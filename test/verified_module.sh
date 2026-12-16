@@ -85,3 +85,11 @@ theorem keepSized_eq (x : Sized 5) : keepSized x = x := by rfl
 LEAN
 entry=keepSized
 reject 'expected type parameters for Sized' --verified-module keepSized_eq
+
+# A quantified proposition cannot use the opaque data converter.
+cat > "$src" <<'LEAN'
+def withProof {p : Prop} (_ : p) (x : Nat) := x
+theorem withProof_eq {p : Prop} (h : p) (x : Nat) : withProof h x = x := by rfl
+LEAN
+entry=withProof
+reject 'unsupported argument of withProof' --verified-module withProof_eq

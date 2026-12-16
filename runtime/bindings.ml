@@ -2,6 +2,15 @@
    type supplies both directions, including conversion under products. *)
 type 'a codec = { into : 'a -> value; out : value -> 'a }
 
+(* A fresh extension constructor witnesses the type of one parameter
+   for one invocation. Only the matching decoder can recover its value. *)
+let abstract_codec (type a) () : a codec =
+  let module Tag = struct type payload += Pack of a end in
+  { into = (fun x -> Abstract (Tag.Pack x));
+    out = (function
+      | Abstract (Tag.Pack x) -> x
+      | _ -> failwith "wrong abstract type in generated binding") }
+
 let natural = {
   into = (fun z ->
     if Z.sign z < 0 then invalid_arg "expected a natural number";

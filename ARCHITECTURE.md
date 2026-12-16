@@ -687,8 +687,17 @@ Constructor payloads omit the parameters, matching the erasure in Lower.
 A codec factory accepts one converter per type argument and constructs
 the recursive conversion records together. Child conversions use the
 local records directly. Binding_codegen names closed codec applications
-at module scope in dependency order. Only the factory can see parameter
-converters, so expressions in generic fields stay in that scope.
+at module scope in dependency order. Generic field conversions stay in the scope of their factory parameters.
+
+A public function can also quantify over data types. Entry_schema
+records their erased positions while discovering the argument types.
+The OCaml call supplies E in those slots. Each call uses a fresh
+extensible variant constructor per type variable, local to
+`abstract_codec` in [bindings.ml](runtime/bindings.ml). Packing and
+pattern matching on that constructor preserve the OCaml type without
+a cast. An unexpected tag fails to decode. Conversions depending on
+those tags are shared within the call and never published globally.
+A type-only function takes unit so the result generalizes in OCaml.
 
 The emitter reserves a whole family before visiting external dependencies.
 Lean declaration order determines the OCaml `type … and` group and its
