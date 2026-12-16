@@ -1,5 +1,27 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Native I/O promises and socket cancellation
+
+The TCP control for c580a85 exposed a full collection during a wait
+that only the event loop could satisfy. Ir_task now registers a weak
+reference once both conditions hold. Lean has requested the result
+task and the native owner has let go. The order is immaterial.
+Ir_dropped owns the weak table and the idle-pool collection policy.
+Watching every cancelled timer initially cost 111 ms versus 83 ms
+for 4096 timers. The final version skips unobserved cancellations.
+
+Ir_async.Read shares a ticketed read slot between TCP and UDP.
+Reviewed slean 38b02f38d uv/tcp.rs and checked overlap, cancellation
+and reuse against Lean 4.36.0. In particular, a caller retaining the
+promise after cancelRecv still sees it pending. The old TCP adapter
+filled it immediately. A detached callback cannot consume a later read.
+
+Release @runtest, make verified-modules and test/ir_eval.py passed.
+Repeated timer and TCP cancellation on one and eight domains passed.
+FASTER.md records 21 pairs for the mixed timer batch and nine for TCP.
+Ordinary dropped promises still depend on GC timing, and a watched
+promise elsewhere can still trigger collection during a native wait.
+
 ## 2026-12-16 · Ordered alarms and repeating timers
 
 72f0a3f raised Z.Overflow on a live UInt64 timeout and rebuilt the

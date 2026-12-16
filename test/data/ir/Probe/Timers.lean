@@ -89,3 +89,33 @@ public def timerResume (n : Nat) : IO String := do
   let third ← waitTick
   t.stop
   return s!"{first} {second} {third}"
+
+private def released (stop : Bool) : IO (Task (Option Unit)) := do
+  let t ← Timer.mk 600000 false
+  let p ← t.next
+  if stop then
+    let task := p.result?
+    t.stop
+    return task
+  t.cancel
+  return p.result?
+
+public def timerDrop (n : Nat) : IO String := do
+  let t ← Timer.mk 600000 false
+  let p ← t.next
+  t.cancel
+  let retained ← p.isResolved
+  let task ← released (n % 2 == 0)
+  let dropped := (← IO.wait task).isNone
+  p.resolve ()
+  let later := (← IO.wait p.result?).isSome
+  return s!"{retained} {dropped} {later}"
+
+public def timerOwned (n : Nat) : IO String := do
+  let unused ← Timer.mk 600000 false
+  discard unused.next
+  unused.stop
+  let t ← Timer.mk (n % 5 + 5).toUInt64 false
+  let p ← t.next
+  let r ← IO.wait p.result?
+  return s!"{r.isSome}"

@@ -61,13 +61,13 @@ end = struct
 
   let next t = Mutex.protect t.lock (fun () ->
     let start deadline =
-      let p = Ir_task.promise () in arm t deadline p; p in
+      let p = Ir_task.owned_promise () in arm t deadline p; p in
     match t.phase with
     | Initial -> start (if t.repeating then Clock.now () else later t)
     | Idle first -> start (next_tick t first)
     | Armed (key,p) when t.repeating && not (Ir_task.pending p.result) ->
         (* The caller resolved the promise before the timer fired. *)
-        let fresh = Ir_task.promise () in t.phase <- Armed (key,fresh); fresh
+        let fresh = Ir_task.owned_promise () in t.phase <- Armed (key,fresh); fresh
     | Armed (_,p) | Finished (Some p) -> p
     | Finished None -> Ir_task.promise ())
 
@@ -79,15 +79,16 @@ end = struct
 
   let stop t = Mutex.protect t.lock (fun () ->
     match t.phase with
-    | Armed (key,_) -> Clock.disarm key; t.phase <- Finished None
+    | Armed (key,p) -> Clock.disarm key; t.phase <- Finished None; Ir_task.release p
     | Idle _ -> t.phase <- Finished None
     | Initial | Finished _ -> ())
 
   let cancel t = Mutex.protect t.lock (fun () ->
     match t.phase with
-    | Armed (key,_) ->
+    | Armed (key,p) ->
         Clock.disarm key;
-        t.phase <- (if t.repeating then Idle (Clock.deadline key) else Initial)
+        t.phase <- (if t.repeating then Idle (Clock.deadline key) else Initial);
+        Ir_task.release p
     | Initial | Idle _ | Finished _ -> ())
 end
 

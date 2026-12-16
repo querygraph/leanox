@@ -29,7 +29,8 @@ type cell = {
   canceled : bool Atomic.t;
 }
 
-type promise = { result : cell }
+type ownership = Owned | Observed | Released | Watched
+type promise = { result : cell; ownership : ownership Atomic.t }
 
 type foreign += Task of cell | Promise of promise
 
@@ -61,65 +62,13 @@ let task_state c = match Cell.read c.state with
 type _ Effect.t += Await : cell -> unit Effect.t
 let workers = Ir_task_pool.size
 
-(* Dropped promises. Lean resolves a promise to none when its last
-   reference goes; here the collector tells. Unresolved promises are held
-   weakly. When everything that runs is waiting (some wait is on an
-   unfilled cell and no worker has a job), a dropped promise may be what
-   they wait for, so a full collection runs and every promise it
-   reclaimed resolves to none. Collections are spaced so they take at most
-   a tenth of the time; one put off runs later on the collector's domain,
-   so a program that is stuck always gets one. *)
-let waiting = Atomic.make 0
-let promises : (promise Weak.t * cell) list ref = ref []
-(* Resolved entries leave at each collection, and whenever the table has
-   doubled since it was last pruned. *)
-let pruned = ref 0 and entries = ref 0
-let promises_lock = Mutex.create ()
-
-let stuck () = Ir_task_pool.idle () && Atomic.get waiting > 0
-
-(* Resolve the promises the collector reclaimed; say whether there were any. *)
-let sweep () =
-  let dropped = Mutex.protect promises_lock (fun () ->
-    let live,dropped = List.partition (fun (w,c) -> Weak.check w 0)
-        (List.filter (fun (_,c) -> pending c) !promises) in
-    promises := live; entries := List.length live; pruned := !entries; dropped) in
-  List.iter (fun (_,c) -> fill c (Done unit)) dropped;
-  dropped <> []
-
-let minors = Atomic.make 0 and majors = Atomic.make 0
-
-(* A dropped promise is usually young, so a minor collection comes first. *)
-let collect ~full =
-  Gc.minor (); Atomic.incr minors;
-  if not (sweep ()) && full then (Gc.full_major (); Atomic.incr majors; ignore (sweep ()))
-
-let requested = ref false and earliest = ref 0.
-let collector_lock = Mutex.create () and collector_wake = Condition.create ()
-(* Started by the first request, from whichever domain makes it. *)
-let collector_started = Atomic.make false
-let collector () = (Domain.spawn [@alert "-do_not_spawn_domains"]) (fun () ->
-  while true do
-    Mutex.lock collector_lock;
-    while not !requested do Condition.wait collector_wake collector_lock done;
-    requested := false;
-    Mutex.unlock collector_lock;
-    if stuck () then collect ~full:false;
-    let pause = !earliest -. Unix.gettimeofday () in
-    if pause > 0. then Unix.sleepf pause;
-    if stuck () then begin
-      let t = Unix.gettimeofday () in
-      collect ~full:true;
-      let now = Unix.gettimeofday () in
-      earliest := now +. 9. *. (now -. t)
-    end
-  done)
-
-let request_collection () =
-  if stuck () then begin
-    if not (Atomic.exchange collector_started true) then ignore (collector ());
-    Mutex.protect collector_lock (fun () -> requested := true; Condition.signal collector_wake)
-  end
+module Dropped = Ir_dropped.Make (struct
+  type t = promise
+  type nonrec cell = cell
+  let cell p = p.result
+  let pending = pending
+  let dropped c = fill c (Done unit)
+end)
 
 (* Kernel heartbeats belong to this job. Restore its count when
    resuming a fiber, even if other jobs ran on this domain meanwhile. *)
@@ -136,13 +85,13 @@ let fiber worker job =
     effc = fun (type a) (e : a Effect.t) -> match e with
       | Await c -> Some (fun (k : (a,unit) Effect.Deep.continuation) ->
           let task = current_task () and used = kernel_ticks () in
-          Atomic.incr waiting;
+          Dropped.begin_wait ();
           on_fill c (fun _ ->
             Ir_task_pool.resume worker (fun () ->
               Domain.DLS.set current task;
               set_kernel_ticks used;
               Effect.Deep.continue k ());
-            Atomic.decr waiting))
+            Dropped.end_wait ()))
       | _ -> None }
 
 (* Run body as the job that fills c. Every priority shares the pool, so a
@@ -163,7 +112,7 @@ let submit c body =
           Failed e in
     Domain.DLS.set current None;
     fill c outcome in
-  Ir_task_pool.start ~fiber ~on_idle:request_collection;
+  Ir_task_pool.start ~fiber ~on_idle:Dropped.check;
   Ir_task_pool.submit job
 
 (* End the wait while the filler still counts as busy. Otherwise the
@@ -171,10 +120,10 @@ let submit c body =
    A host failure can also end this wait, even if c never fills. *)
 let block owner c =
   let counted = Atomic.make true in
-  let finish () = if Atomic.exchange counted false then Atomic.decr waiting in
-  Atomic.incr waiting;
+  let finish () = if Atomic.exchange counted false then Dropped.end_wait () in
+  Dropped.begin_wait ();
   on_fill c (fun _ -> finish (); Ir_task_call.wake owner);
-  request_collection ();
+  Dropped.check ();
   try Ir_task_call.wait owner (fun () -> pending c)
   with e -> finish (); raise e
 
@@ -212,20 +161,30 @@ let chain (ctx:context) t f =
       | Failed _ as error -> fill c error));
   c
 
-(* A promise left unresolved when the collector reclaims it resolves its
-   result to none, as Lean's does when its last reference goes. *)
-let promise () =
-  let p = {result=cell ()} in
-  let w = Weak.create 1 in
-  Weak.set w 0 (Some p);
-  Mutex.protect promises_lock (fun () ->
-    promises := (w,p.result) :: !promises;
-    incr entries;
-    if !entries > 2 * max 64 !pruned then begin
-      promises := List.filter (fun (_,c) -> pending c) !promises;
-      entries := List.length !promises; pruned := !entries
-    end);
-  p
+(* Drop detection matters only once the result task has escaped and
+   no native operation owns the promise. Either event can come first.
+   The domain observing the second event registers exactly once. *)
+let make_promise state = {result=cell (); ownership=Atomic.make state}
+let owned_promise () = make_promise Owned
+let promise () = make_promise Released
+
+let rec transition p event =
+  let state = Atomic.get p.ownership in
+  let next = match state,event with
+    | Owned,`Observe -> Observed
+    | Owned,`Release -> Released
+    | Released,`Observe | Observed,`Release -> Watched
+    | _ -> state in
+  if state <> next then
+    if not (Atomic.compare_and_set p.ownership state next) then transition p event
+    else if next = Watched && pending p.result then begin
+      Dropped.watch p;
+      (* On cancellation a waiter may already be asleep. *)
+      if event = `Release then Dropped.check ()
+    end
+
+let release p = transition p `Release
+let result_task p = transition p `Observe; p.result
 
 let resolve name : (context -> value list -> value option) option =
   let ok = Option.some in
@@ -279,7 +238,7 @@ let resolve name : (context -> value list -> value option) option =
       | [v;p] -> fill (the_promise p).result (Done (of_option (Some v))); ok unit
       | _ -> None)
   | "IO.Promise.result?" -> Some (fun _ -> function
-      | [p] -> ok (of_foreign (Task (the_promise p).result)) | _ -> None)
+      | [p] -> ok (of_foreign (Task (result_task (the_promise p)))) | _ -> None)
   | "_private.Init.System.Promise.0.IO.Option.getOrBlock!" -> Some (fun _ -> function
       | [o] ->
           (match to_option o with
@@ -289,5 +248,3 @@ let resolve name : (context -> value list -> value option) option =
                ok (get (cell ())))
       | _ -> None)
   | _ -> None
-let () = at_exit (fun () -> if Sys.getenv_opt "LEANOX_GC_TRACE" <> None then
-  Printf.eprintf "collections: %d minor, %d full\n%!" (Atomic.get minors) (Atomic.get majors))

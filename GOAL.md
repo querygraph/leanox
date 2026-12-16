@@ -258,6 +258,9 @@ data and general parameterized inductives remain open at this boundary.
   skip unobserved ticks without waking the loop. The event domain splits
   off due alarms in deadline order and leaves future alarms in the tree.
   See FASTER.md for one- and eight-domain measurements.
+- Only observed, pending promises without native owners need drop
+  detection. TCP and UDP share cancellation. Stock Lean probes cover
+  overlapping TCP reads, reuse and retained versus dropped promises.
 - All 15 UDP socket externs resolve. Local IPv4 and IPv6 probes compare
   delivery, packet boundaries, truncation, cancellation, port reuse and
   socket options. IPv4 multicast membership is exercised on loopback.

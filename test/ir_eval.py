@@ -20,8 +20,8 @@ pure = ('sumTo ranges digits arrays repeatedAppend lists big strings chars words
         'options names structures thunks frameCalls primitiveCalls integerObjects signedWords wordEdges crossWidths floats '
         'runtimeMisc identities expressions wideRoundTrip bvHashes '
         'printed metavariables compilerFlags').split()
-actions = ('refs files tasks channels lockKinds processes timers timerQueue timerResume '
-           'sockets datagrams datagrams6 '
+actions = ('refs files tasks channels lockKinds processes timers timerQueue timerResume timerDrop '
+           'sockets tcpCancel datagrams datagrams6 '
            'blockingQueries resourceQueries windowsQueries initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '
            'kernelDiagnostics kernelInductives kernelInductiveErrors kernelCancellation '
@@ -70,7 +70,7 @@ with TemporaryDirectory() as tmp:
         return run(['lean', script], text=True, capture_output=True, check=True, timeout=120,
                    cwd=package, env={**env, 'LEAN_PATH': str(built)}).stdout
 
-    def compare_calls(batch, env):
+    def compare_calls(batch, env, *, owned=False):
         script.write_text('import Probe\nimport Probe.Wide\n' + ''.join(
             f'#eval IO.println ({f} {n})\n' if f in pure else f'#eval do IO.println (← {f} {n})\n'
             for f, n in batch))
@@ -81,11 +81,17 @@ with TemporaryDirectory() as tmp:
             result = run([runner, '-j', jobs, '-I', built, '-I', installed, '--calls', listing],
                          text=True, capture_output=True, timeout=600, env=env)
             assert result.returncode == 0, result.stdout + result.stderr
+            if owned:
+                assert 'collections: 0 minor, 0 full' in result.stderr, result.stderr
             if result.stdout != expected:
                 raise AssertionError(''.join(unified_diff(
                     expected.splitlines(keepends=True), result.stdout.splitlines(keepends=True),
                     fromfile='Lean', tofile=f'LeanOx (-j {jobs})')))
 
+    # In a fresh runner every outstanding promise here has a native
+    # owner. Idle workers alone must not cause drop detection to run.
+    compare_calls([(op, n) for op in ('sockets', 'timerOwned', 'blockingQueries') for n in arguments],
+                  dict(os.environ, LEANOX_GC_TRACE='1'), owned=True)
     compare_calls(calls, os.environ)
     system = [('systemQueries', n) for n in arguments]
     env = dict(os.environ, LEANOX_TEST_VALUE='a=b=c')

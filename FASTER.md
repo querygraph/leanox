@@ -3159,3 +3159,42 @@ gave 80/115 to 80/107 ms over ten pairs. A further 36 alternating
 pairs of 128 calls with LEANOX_GC_TRACE=1 gave 79/119 to 68/120 ms,
 paired ratios .987 and 1.023. Each run triggered one full collection
 for dropped promises. There is no clear TCP timing change.
+
+## 2026-12-16 · Observe a result before monitoring its promise
+
+Release runner against c580a85, cache off, bootstrap submissions paused,
+one warmup per binary then nine alternating pairs unless stated. Both
+runners traced drop detection. TCP uses the sockets probe on loopback.
+Timer waits are 5 to 9 ms. Both workloads run 16 calls per domain and
+compare stdout and IR steps. Times below are minimum/median execution
+milliseconds. Ratios are medians of paired new/old values. RSS is
+median peak decimal MB for the whole process.
+
+| workload | domains | before | after | run ratio | instruction ratio | RSS before → after |
+|---|---:|---:|---:|---:|---:|---:|
+| TCP | 1 | 35/37 | 15/16 | .432 | .739 | 109 → 110 |
+| TCP | 8 | 117/164 | 26/29 | .179 | .225 | 192 → 194 |
+| timer waits | 8 | 143/149 | 124/124 | .844 | .509 | 188 → 192 |
+| 4096 timers plus waits | 8 | 27/87 | 24/28 | .322 | .179 | 148 → 145 |
+| 8192 timers without waits | 8 | 46/49 | 43/48 | .980 | .984 | 149 → 150 |
+| 48 timers plus waits | 8 | 6/68 | 5/9 | .101 | .183 | 149 → 144 |
+| ordinary dropped promises | 8 | 204/707 | 267/454 | .642 | .513 | 192 → 190 |
+
+Each batch arms, resets and stops long timers. The wait variant also
+waits for an immediate timer before stopping each group. The 4096 case
+uses eight groups of 512 and 21 pairs. Watching every cancellation in
+the first version cost 83 → 111 ms median over nine pairs. Requiring
+an observed result removes that work. These timer and TCP workloads
+requested zero collections in the final version. TCP wall time on eight
+domains went from 290 to 140 ms median. In the first comparison against
+the same baseline it was 200 to 140 ms, execution 88 to 28 ms. The
+baseline varies with collection cost.
+
+Ordinary drops remain noisy. One batch with three full collections took
+6.073 s on the new runner. At one domain 16 calls took 9 → 10 ms
+median with unchanged paired instruction count. No speedup claimed.
+Five alternating pairs with Gc.quick_stat at exit on one domain gave
+minimum/median allocated decimal MB (minor plus major minus promoted)
+of 152.047/152.059 → 150.279/150.281 for TCP, 143.139/143.141 →
+141.862/141.862 for timer waits and 145.828/145.839 → 145.842/145.843
+for ordinary drops. These include loading the runner's inputs.

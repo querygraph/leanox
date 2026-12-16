@@ -3,29 +3,69 @@ open Ir_value
 
 let ok = Option.some
 
-(* TCP sockets. A socket gets its descriptor, nonblocking, when it is
-   bound or connected and so knows its address family. Each operation
-   that waits registers a one-shot watcher whose callback resolves the
-   operation's promise with an Except. *)
+let except_error e = obj 0 [|e|]
+let except_ok v = obj 1 [|v|]
+let failure e = except_error (Ir_os.io_error e)
+let settle (p:Ir_task.promise) v = Ir_task.fill p.result (Done (of_option (Some v)))
+let async f = let p = Ir_task.owned_promise () in f p; of_foreign (Ir_task.Promise p)
+let blocked = function Unix.EAGAIN | Unix.EWOULDBLOCK | Unix.EINTR -> true | _ -> false
+
+(* One pending read per descriptor. A callback detached by select can
+   outlive cancellation. It holds the socket but only a ticket for the
+   operation, so it can neither keep a released promise alive nor consume
+   data for a later read. Registration and cancellation hold the slot lock. *)
+module Read = struct
+  type kind = Receive | Accept
+  type request = {
+    kind : kind;
+    ticket : unit ref;
+    fd : Unix.file_descr;
+    promise : Ir_task.promise;
+  }
+  type t = { lock : Mutex.t; mutable current : request option }
+  let create () = {lock=Mutex.create ();current=None}
+  let protect t f = Mutex.protect t.lock f
+
+  let start t ~owner kind fd read =
+    if Option.is_some t.current then raise (Unix.Unix_error (Unix.EALREADY,"",""));
+    let ticket = ref () in
+    let rec ready () =
+      let result = protect t (fun () ->
+        match t.current with
+        | Some r when r.ticket == ticket ->
+            let finish v = t.current <- None; Some (r.promise,v) in
+            (match read fd with
+             | v -> finish (except_ok v)
+             | exception Unix.Unix_error (e,_,_) when blocked e ->
+                 Ir_loop.watch_read fd ready; None
+             | exception Unix.Unix_error (e,_,_) -> finish (failure e))
+        | _ -> None) in
+      ignore (Sys.opaque_identity owner);
+      Option.iter (fun (p,v) -> settle p v) result in
+    async (fun promise ->
+      Ir_loop.watch_read fd ready;
+      t.current <- Some {kind;ticket;fd;promise})
+
+  let cancel t kind =
+    match t.current with
+    | Some r when r.kind = kind ->
+        t.current <- None;
+        Ir_loop.cancel_read r.fd;
+        Ir_task.release r.promise
+    | _ -> ()
+end
+
 external keepalive : Unix.file_descr -> bool -> int -> unit = "leanox_keepalive"
 
 type socket = {
   mutable fd : Unix.file_descr option;
   mutable options : (Unix.file_descr -> unit) list;
-  mutable reading : Ir_task.promise option;
-  mutable accepting : Ir_task.promise option;
+  reading : Read.t;
   mutable shut : bool;
 }
 type foreign += Socket of socket
 
-let socket fd = of_foreign (Socket {fd=Some fd;options=[];reading=None;accepting=None;shut=false})
-let except_error e = obj 0 [|e|]
-let except_ok v = obj 1 [|v|]
-let failure e = except_error (Ir_os.io_error e)
-let settle (p:Ir_task.promise) v = Ir_task.fill p.result (Done (of_option (Some v)))
-let dropped (p:Ir_task.promise) = Ir_task.fill p.result (Done unit)
-let async f = let p = Ir_task.promise () in f p; of_foreign (Ir_task.Promise p)
-let blocked = function Unix.EAGAIN | Unix.EWOULDBLOCK | Unix.EINTR -> true | _ -> false
+let socket fd = of_foreign (Socket {fd;options=[];reading=Read.create ();shut=false})
 
 (* Socket addresses: v4 and v6, each an address and a 16-bit port. *)
 let inet_addr what family addr =
@@ -94,36 +134,24 @@ let send s data =
         | exception Unix.Unix_error (e,_,_) -> settle p (failure e) in
     go 0)
 
-(* Wait until fd is readable, then [f] gives the result or None to wait
-   again. *)
-let when_readable set fd f =
-  async (fun p ->
-    set (Some p);
-    let rec ready () =
-      match f () with
-      | Some v -> set None; settle p v
-      | None -> Ir_loop.watch_read fd ready
-      | exception Unix.Unix_error (e,_,_) when blocked e -> Ir_loop.watch_read fd ready
-      | exception Unix.Unix_error (e,_,_) -> set None; settle p (failure e) in
-    Ir_loop.watch_read fd ready)
+let when_readable s kind f =
+  Read.protect s.reading (fun () -> Read.start s.reading ~owner:s kind (descriptor s) f)
+
+let cancel s kind =
+  Read.protect s.reading (fun () -> Read.cancel s.reading kind);
+  unit
 
 let recv s size =
-  let fd = descriptor s in
-  when_readable (fun p -> s.reading <- p) fd (fun () ->
+  when_readable s Receive (fun fd ->
     let buf = Bytes.create (max 1 (min size (1 lsl 20))) in
     match Unix.read fd buf 0 (Bytes.length buf) with
-    | 0 -> Some (except_ok unit)
-    | k -> Some (except_ok (of_option (Some (of_bytes (Bytes.sub_string buf 0 k))))))
+    | 0 -> unit
+    | k -> of_option (Some (of_bytes (Bytes.sub_string buf 0 k))))
 
 let accept_now fd =
   let c,_ = Unix.accept ~cloexec:true fd in
   Unix.set_nonblock c;
-  socket c
-
-let cancel_wait slot clear fd =
-  match slot with
-  | Some p -> clear (); Ir_loop.cancel_read fd; dropped p
-  | None -> ()
+  socket (Some c)
 
 let socket_op name : (context -> value list -> value option) option =
   let io f = Some (fun _ args -> ok (Ir_os.result (fun () -> f args))) in
@@ -134,19 +162,17 @@ let socket_op name : (context -> value list -> value option) option =
   let prefix = "Std.Internal.UV.TCP.Socket." in
   if not (String.starts_with ~prefix name) then None else
   match String.sub name (String.length prefix) (String.length name - String.length prefix) with
-  | "new" -> io (fun _ -> of_foreign (Socket {fd=None;options=[];reading=None;accepting=None;shut=false}))
+  | "new" -> io (fun _ -> socket None)
   | "connect" -> io (function [s;a] -> connect (sock s) a | _ -> bad ())
   | "send" -> io (function [s;d] -> send (sock s) (to_array d) | _ -> bad ())
   | "recv?" -> io (function
       | [s;n] -> let n = to_z n in recv (sock s) (if Z.fits_int n then Z.to_int n else max_int)
       | _ -> bad ())
   | "waitReadable" -> io (function
-      | [s] -> let s = sock s in
-          when_readable (fun p -> s.reading <- p) (descriptor s) (fun () -> Some (except_ok (of_bool true)))
+      | [s] -> when_readable (sock s) Receive (fun _ -> of_bool true)
       | _ -> bad ())
   | "cancelRecv" -> io (function
-      | [s] -> let s = sock s in
-          Option.iter (fun fd -> cancel_wait s.reading (fun () -> s.reading <- None) fd) s.fd; unit
+      | [s] -> cancel (sock s) Receive
       | _ -> bad ())
   | "bind" -> io (function
       | [s;a] ->
@@ -157,8 +183,7 @@ let socket_op name : (context -> value list -> value option) option =
       | _ -> bad ())
   | "listen" -> io (function [s;n] -> Unix.listen (descriptor (sock s)) (to_int n); unit | _ -> bad ())
   | "accept" -> io (function
-      | [s] -> let s = sock s in let fd = descriptor s in
-          when_readable (fun p -> s.accepting <- p) fd (fun () -> Some (except_ok (accept_now fd)))
+      | [s] -> when_readable (sock s) Accept accept_now
       | _ -> bad ())
   | "tryAccept" -> io (function
       | [s] ->
@@ -168,12 +193,10 @@ let socket_op name : (context -> value list -> value option) option =
            | exception Unix.Unix_error (e,_,_) -> failure e)
       | _ -> bad ())
   | "waitAcceptable" -> io (function
-      | [s] -> let s = sock s in
-          when_readable (fun p -> s.accepting <- p) (descriptor s) (fun () -> Some (except_ok unit))
+      | [s] -> when_readable (sock s) Accept (fun _ -> unit)
       | _ -> bad ())
   | "cancelAccept" -> io (function
-      | [s] -> let s = sock s in
-          Option.iter (fun fd -> cancel_wait s.accepting (fun () -> s.accepting <- None) fd) s.fd; unit
+      | [s] -> cancel (sock s) Accept
       | _ -> bad ())
   | "shutdown" -> io (function
       | [s] -> let s = sock s in

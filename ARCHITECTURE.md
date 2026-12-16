@@ -1425,16 +1425,16 @@ callbacks and missed periods can be tested deterministically. The
 with stock Lean, including a short timer among very distant deadlines.
 
 [Ir_async](lib/ir_async.ml) adapts TCP operations and socket values.
-TCP sockets use nonblocking descriptors. Each waiting operation registers
-a one-shot watcher that resolves its promise.
+TCP and [UDP](lib/ir_udp.ml) share one pending read slot per socket.
+A second concurrent read raises EALREADY. The callback keeps the socket
+alive through select and carries a ticket identifying the request. Under
+the socket lock it checks the ticket before consuming data. Cancellation
+clears the slot and removes the watch. Even a callback already detached
+from the queue cannot consume the next request's data or keep the old
+promise alive. The [TCP probe](test/data/ir/Probe/TcpCancel.lean) checks
+overlap, repeated cancellation and reuse.
 
-[UDP sockets](lib/ir_udp.ml) use the same event loop, address
-conversion and byte-array concatenation as TCP. Each pending read
-owns a promise. Under the socket lock a ready callback checks that
-it still owns the read before consuming a datagram. Cancellation
-removes the watch and releases the promise, so a caller retaining
-the promise can still observe it unresolved. The loop keeps watcher
-snapshots alive through select to prevent premature descriptor closure.
+UDP shares TCP's address conversion and byte-array concatenation.
 [Nonblocking native operations](lib/ir_udp_stubs.c) send a complete
 datagram in one call and inspect MSG_TRUNC on receive. Oversized packets
 yield a resource error and leave the next packet available.
@@ -1452,17 +1452,24 @@ TCP and DNS share IP address conversion. The [probe](test/data/ir/Probe/Blocking
 submits twelve lookups before waiting and compares the resulting
 addresses and errors with stock Lean.
 
-Lean's reference counts resolve a dropped promise to `none` as soon as
-its last holder lets go, and Lean's front end depends on it. Here the
-collector tells: `Ir_task` holds unresolved promises weakly, and when
-everything that runs is waiting (a wait on an unfilled cell, no job
-running or queued: a job counts as running before it leaves its queue,
-and a filler ends a wait, so a gap between jobs never reads as stuck)
-it runs a minor collection, then if nothing was found a full
-one, and resolves every reclaimed promise to `none`. Full collections
-are spaced to take at most a tenth of the time; one put off runs later on
-a collector domain, so a stuck program always gets one. This relies on
-frames clearing dead variables at `dec`, above.
+A pending socket operation, blocking request or armed timer owns its
+promise until completion or cancellation. While that owner exists the
+promise cannot be dropped. A drop is observable only if Lean also
+requested the result task. The promise tracks both events atomically.
+Whichever happens second, cancellation or observation, registers the
+pending promise with the weak monitor. An ordinary Lean promise starts
+in the released state. A caller retaining the promise can still resolve
+it. A caller retaining only its result task eventually observes `none`
+when the last reference disappears.
+
+[Ir_dropped](lib/ir_dropped.ml) pairs weak references with result cells.
+It requests collection only when a waiter exists, the task pool is idle
+and the table has entries. A minor collection and sweep usually find
+young drops. If none were found and work is still stuck, the collector
+domain runs a full collection, spacing these to target a tenth of elapsed
+time. This relies on frames clearing dead variables at `dec`, above.
+The table is global, so an unrelated watched promise can still trigger
+collection during an I/O wait.
 
 [Ir_task](lib/ir_task.ml) runs Lean tasks on OxCaml domains. A pool job,
 a promise resolution or a continuation from `map` or `bind` fills a

@@ -13,15 +13,14 @@ external membership : Unix.file_descr -> Unix.inet_addr -> Unix.inet_addr option
   = "leanox_udp_membership"
 
 type socket = {
-  lock : Mutex.t;
+  reading : Socket_io.Read.t;
   mutable fd : Unix.file_descr option;
   mutable connected : bool;
-  mutable reading : Ir_task.promise option;
 }
 type foreign += Datagram of socket
 
 let create () =
-  let s = {lock=Mutex.create ();fd=None;connected=false;reading=None} in
+  let s = {reading=Socket_io.Read.create ();fd=None;connected=false} in
   Gc.finalise (fun s -> Option.iter (fun fd ->
     try Unix.close fd with Unix.Unix_error _ -> ()) s.fd) s;
   of_foreign (Datagram s)
@@ -65,37 +64,13 @@ let send s data dest =
       | exception Unix.Unix_error (e,_,_) -> Socket_io.settle p (Socket_io.failure e) in
     write ())
 
-let read s f =
-  if Option.is_some s.reading then error Unix.EALREADY;
-  let fd = bound s any in
-  Socket_io.async (fun p ->
-    let rec ready () =
-      let result = Mutex.protect s.lock (fun () ->
-        match s.reading with
-        | Some current when current == p ->
-            let finish v = s.reading <- None; Some v in
-            (match f fd with
-             | v -> finish (Socket_io.except_ok v)
-             | exception Unix.Unix_error (e,_,_) when Socket_io.blocked e ->
-                 Ir_loop.watch_read fd ready; None
-             | exception Unix.Unix_error (e,_,_) -> finish (Socket_io.failure e))
-        | _ -> None) in
-      Option.iter (Socket_io.settle p) result in
-    s.reading <- Some p;
-    Ir_loop.watch_read fd ready)
+let read s f = Socket_io.Read.start s.reading ~owner:s Receive (bound s any) f
 
 let recv size fd =
   (* The UDP length field is 16 bits. MSG_TRUNC reports any discarded suffix. *)
   let buf = Bytes.create (Z.to_int (Z.min (to_z size) (Z.of_int 65535))) in
   let n,src = receive fd buf in
   obj 0 [|of_bytes (Bytes.sub_string buf 0 n); Ir_os.some (Socket_io.of_sockaddr src)|]
-
-let cancel s =
-  if Option.is_some s.reading then begin
-    s.reading <- None;
-    Ir_loop.cancel_read (descriptor s)
-  end;
-  unit
 
 let ipv6 fd = Unix.domain_of_sockaddr (Unix.getsockname fd) = Unix.PF_INET6
 
@@ -117,7 +92,7 @@ let resolve name : (context -> value list -> value option) option =
   let method_ f = Some (fun _ -> function
     | v::args -> (match to_foreign v with
         | Datagram s ->
-            let result = Ir_os.result (fun () -> Mutex.protect s.lock (fun () -> f s args)) in
+            let result = Ir_os.result (fun () -> Socket_io.Read.protect s.reading (fun () -> f s args)) in
             ignore (Sys.opaque_identity s);
             Some result
         | _ -> bad ())
@@ -141,7 +116,7 @@ let resolve name : (context -> value list -> value option) option =
       | _ -> bad ())
   | "recv" -> one (fun s size -> read s (recv size))
   | "waitReadable" -> zero (fun s -> read s (fun _ -> unit))
-  | "cancelRecv" -> zero cancel
+  | "cancelRecv" -> zero (fun s -> Socket_io.Read.cancel s.reading Receive; unit)
   | "setBroadcast" -> one (fun s v -> Unix.setsockopt (descriptor s) Unix.SO_BROADCAST (to_bool v); unit)
   | "setTTL" -> one (fun s v -> set s Ttl (to_int v))
   | "setMulticastTTL" -> one (fun s v -> set s Multicast_ttl (to_int v))
