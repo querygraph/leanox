@@ -16,6 +16,8 @@ type t = {
   kinds : binder Ids.t;
   helpers : (Parser.term * string) list;
   mutable declarations : decl list;
+  proof_offset : int;
+  mutable field_proofs : (Parser.term * string * string) list;
 }
 
 let create ~abstract_proofs (cmd:Parser.command) vs =
@@ -23,7 +25,9 @@ let create ~abstract_proofs (cmd:Parser.command) vs =
   List.iter (fun (_,k,x) -> Ids.add kinds x.id k) vs;
   let helpers = List.filter_map (fun (h:Parser.auxiliary) ->
     Option.map (fun t -> t,h.suffix) h.site) cmd.auxiliaries in
-  {helpers;root=cmd.name;abstract_proofs;parent=Parser.helper_parent cmd;kinds;
+  let proof_offset = List.fold_left (fun n (h:Parser.auxiliary) ->
+    if String.starts_with ~prefix:"_proof_" h.suffix then n+1 else n) 0 cmd.auxiliaries in
+  {helpers;proof_offset;field_proofs=[];root=cmd.name;abstract_proofs;parent=Parser.helper_parent cmd;kinds;
    replacements=Ids.create 4;calls=Ids.create 4;declarations=[]}
 
 let helper state syntax =
@@ -101,6 +105,17 @@ let proof state scope c ctx id ty p =
   let name = state.root ^ "." ^ id in
   let header = {c.decl with name;ty;labels=[];binders=[]} in
   register state scope c ctx header p
+
+(* A single literal may be visited repeatedly while inferring arguments.
+   Reuse each field's name and let add check that its proof is stable. *)
+let field_proof state scope c ctx site field ty value =
+  let id = match List.find_opt (fun (t,n,_) -> t==site && n=field) state.field_proofs with
+    | Some (_,_,id) -> id
+    | None ->
+        let id = "_proof_" ^ string_of_int (state.proof_offset + List.length state.field_proofs + 1) in
+        state.field_proofs <- (site,field,id)::state.field_proofs;
+        id in
+  proof state scope c ctx id ty value
 
 (* Resolve forward references within a block before elaborating its users.
    A single recursive edge is handled by the ordinary structural matcher.

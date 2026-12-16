@@ -149,7 +149,7 @@ type command = {
   noncomputable : bool;
   scope : Scope.t;
   kind : string; name : string; line : int; params : string list;
-  auxiliaries : auxiliary list;
+  auxiliaries : auxiliary list; record_sites : int;
   binders : Env.binder list; ty : term option; value : term option; inductives : inductive list;
 }
 
@@ -1490,7 +1490,7 @@ let inductive st kind =
 
 (* Conservative for shadowed references. Sequence traversal explicitly
    since the level callback discovers universe parameters in source order. *)
-let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f -> f ()) ?(level=ignore) ?(simp=fun () -> ()) reference =
+let reference_rank ?(patterns=false) ?(free=false) ?(record=fun () -> ()) ?argument ?(helper=fun _ f -> f ()) ?(level=ignore) ?(simp=fun () -> ()) reference =
   (* Only the dependency graph inside a local block needs lexical
      shadowing. Module scheduling deliberately overestimates reads. *)
   let bound = ref [] in
@@ -1513,7 +1513,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
         List.fold_left (fun k p -> max k (pattern p)) k ps in
   let rec rank = function
     | Ref (name,us) | Explicit (name,us) -> List.iter level us; lookup name
-    | Record (source,fields) -> List.fold_left (fun n (_,v) -> max n (rank v)) (optional source) fields
+    | Record (source,fields) -> record (); List.fold_left (fun n (_,v) -> max n (rank v)) (optional source) fields
     | Typed (x,t) -> let k = rank x in max k (rank t)
     | Panic (_,_,msg) -> max (reference "_root_.panicWithPosWithDecl") (rank msg)
     | DoAssign (id,_,v,b) -> max (lookup id) (max (rank v) (rank b))
@@ -1652,8 +1652,9 @@ let helper_names value =
     let rank = visit () in
     prefix := saved;
     rank in
-  Option.iter (fun v -> ignore (reference_rank ~helper (fun _ -> 0) v)) value;
-  !names
+  let sites = ref 0 in
+  Option.iter (fun v -> ignore (reference_rank ~record:(fun () -> incr sites) ~helper (fun _ -> 0) v)) value;
+  !names,!sites
 
 (* Lean keeps auxiliaries of non-exposed public declarations private.
    A private parent already carries the module's private prefix. *)
@@ -1678,7 +1679,7 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
            simp_attr<>None || inline_attr<>None then error st "modifier on #eval";
         let value = Some (term st) in
         {scope;visibility=Some false;protected_;match_pattern;documented;expose;
-         simp_attr;instance_priority;auxiliaries=helper_names value;abbrev=false;inline_attr;
+         simp_attr;instance_priority;auxiliaries=fst (helper_names value);record_sites=0;abbrev=false;inline_attr;
          noncomputable=false;kind="#eval";name="$eval" ^ string_of_int st.pos;
          line;params=[];binders=[];ty=None;value;inductives=[]}
     | "structure" | "class" | "inductive" | "mutual" ->
@@ -1690,14 +1691,14 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
           let d = inductive st "inductive" in more (d::acc)
         in
         let inductives = if mutual then more [first] else [first] in
-        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind;name=first.type_name;params=first.universes;
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries=[];record_sites=0;abbrev=false;inline_attr;noncomputable=false;kind;name=first.type_name;params=first.universes;
          binders=[];ty=None;value=None;line;inductives}
     | "variable" ->
         ignore (pop st);
         let kinds = ref [] in
         let bs = binders ~kinds ~omitted:true st false in
         if bs = [] then error st "expected variable binders";
-        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind="variable";name="variable";line;params=[];binders=List.rev !kinds;
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries=[];record_sites=0;abbrev=false;inline_attr;noncomputable=false;kind="variable";name="variable";line;params=[];binders=List.rev !kinds;
          ty=Some (pis bs (Universe Level.Zero));value=None;inductives=[]}
     | _ ->
         let noncomputable = eat st "noncomputable" in
@@ -1731,13 +1732,14 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
           let body = term st in
           Some (wrap bs (where_decls st body))
         end in
-        let auxiliaries = instance_helpers kind value !(st.proofs) @ helper_names value in
+        let helpers,record_sites = helper_names value in
+        let auxiliaries = instance_helpers kind value !(st.proofs) @ helpers in
         (* Reserve one slot per proof block before parallel elaboration.
            The actual number depends on visibility and the inferred type. *)
         let auxiliaries = if kind="def" || kind="instance" || kind="example" then
             List.init !(st.proofs) (fun i -> auxiliary ("_proof_" ^ string_of_int (i+1))) @ auxiliaries
           else auxiliaries in
-        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries;record_sites;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
   in
   if peek st <> "" then error st "unexpected token";
   cmd

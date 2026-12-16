@@ -395,7 +395,11 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
         (match List.find_opt (fun (_,x) -> x==expected) ctx with
          | Some (id,_) -> fail "record literal requires a structure, found type variable %s" id
          | None -> ());
-        Structure_literal.build c ctx ~check ~global:(fun ty -> global ty)
+        let field_proof name ty value = match lift with
+          | Some state when state.Local_rec.abstract_proofs && state.root=c.decl.name && is_prop c ty ->
+              Local_rec.field_proof state scope c ctx syntax name ty value
+          | _ -> value in
+        Structure_literal.build c ctx ~field_proof ~check ~global:(fun ty -> global ty)
           expected base fields in
       (match collection with
        | None -> literal ()
@@ -960,10 +964,12 @@ let declaration ~requested ~origin ~fuel ~old_type a env line vs (cmd : Parser.c
     else vs,ctx in
   let root = Option.map (fun t -> [],t) ty in
   let residual = if ty=None then Some (ref ([],[])) else None in
-  let lift = if cmd.auxiliaries=[] then None else
+  let lift =
+    if cmd.auxiliaries=[] && cmd.record_sites=0 then None else
     let abstract_proofs = cmd.scope.owner<>None && cmd.scope.public &&
       (cmd.kind="instance" || cmd.scope.expose) && not theorem &&
       not (Option.fold ~none:false ~some:(is_prop c) ty) in
+    if not abstract_proofs && cmd.auxiliaries=[] then None else
     Some (Local_rec.create ~abstract_proofs {cmd with name=header.name} vs) in
   let value = Option.map (elab ?lift ~binders:cmd.binders ~macro:(cmd.inline_attr=Some MacroInline) ?residual ?root cmd.scope c ctx ty) cmd.value in
   (* optParam belongs on the declaration type. Infer the result under
@@ -993,7 +999,7 @@ let declaration ~requested ~origin ~fuel ~old_type a env line vs (cmd : Parser.c
     | Some state ->
         let resolve = Local_rec.resolve state a in
         let ds = Local_rec.finish state line in
-        if List.length ds > List.length cmd.auxiliaries then fail "too many auxiliary declarations";
+        if List.length ds > List.length cmd.auxiliaries + List.length state.field_proofs then fail "too many auxiliary declarations";
         ds,resolve ty,Option.map resolve value in
   let vs = if theorem then vs else
     Section.select ~theorem ~included:[] ~omitted:[] vs (ty::Option.to_list value) in
@@ -1671,7 +1677,14 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
           position := !position + List.length (Parser.derived_names kind "" "")) classes
       | Parser.Declaration cmd ->
           incr count;
-          position := !position + 1 + List.length cmd.auxiliaries;
+          (* A field tactic is imported with its declaration. Each
+             literal can request at most one proof per imported field.
+             Positions are sparse order keys, never array indices. *)
+          let available = max_int - !position - 1 - List.length cmd.auxiliaries in
+          if cmd.record_sites>0 && base.max_fields > available / cmd.record_sites
+          then fail "declaration position space exhausted";
+          position := !position + 1 + List.length cmd.auxiliaries +
+            cmd.record_sites * base.max_fields;
           Dynarray.add_last lines !position;
           if cmd.kind="def" || (cmd.kind="theorem" && cmd.simp_attr<>None) then incr position;
           List.iter (fun (d:Parser.inductive) ->

@@ -40,6 +40,16 @@ let same_query a b = match a.exact,b.exact with
       a.cls=b.cls && List.equal (Option.equal Level.equal) a.us b.us &&
       List.equal (Option.equal Term.same) a.args b.args
 
+(* A partially applied alias and a synthesized decision procedure
+   may both expose fun x => f x. Keep the underlying function. *)
+let rec eta c t = match t.node with
+  | Lam (dom,b) ->
+      let x = fresh c.a dom in
+      (match (eta c (inst c.a b x)).node with
+       | App (fn,y) when x==y && not (Matcher.occurs x fn) -> fn
+       | _ -> t)
+  | _ -> t
+
 (* Only unfold an abbreviation when its head obscures a pattern. Full
    whnf would turn ReaderT itself into a lambda and lose the parameters
    needed to identify the next monad. *)
@@ -51,16 +61,7 @@ let unfold c t =
        | Definition (rank,body) when rank=max_int ->
            tick c;
            let t = beta c.a (apply_levels c d us body) args in
-           (* A type alias written with a parameter may expose
-              fun α => T ε α. Recover T ε for first-order matching. *)
-           let rec eta t = match t.node with
-             | Lam (dom,b) ->
-                 let x = fresh c.a dom in
-                 (match (eta (inst c.a b x)).node with
-                  | App (fn,y) when x==y && not (Matcher.occurs x fn) -> fn
-                  | _ -> t)
-             | _ -> t in
-           Some (eta t)
+           Some (eta c t)
        | _ -> None)
   | _ -> None
 
@@ -332,7 +333,7 @@ let create ~candidates c ctx =
          | {node=Pi _;_} as family ->
              let xs,body = Recursor.binders c ~reduce:false family in
              let v = search (q::seen) (known body) Fun.id in
-             let fn = close c.a ~lambda:true xs v in
+             let fn = eta c (close c.a ~lambda:true xs v) in
              expect c fn ty; fn
          | _ -> raise Mismatch)
     | "Decidable",[Some p],Some goal ->

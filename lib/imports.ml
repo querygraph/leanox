@@ -17,6 +17,7 @@ type block = {
 type view = Env.t * Seen.t
 type t = {
   decls : decl iarray;
+  max_fields : int;
   last_id : int;
   initial : block option;
   inline_attrs : inline_attr Names.t;
@@ -80,6 +81,13 @@ let insert base ((env,seen) as view) b =
       Hashtbl.add base.starts b.id start;
       start
 
+(* An imported record can contribute at most one generated proof per
+   constructor field. Flattening may add fields from stored parents. *)
+let field_bound n (d:decl) = match d.kind with
+  | Constructor k -> max n k.fields
+  | _ when String.ends_with ~suffix:"._flat_ctor" d.name -> max n (List.length d.labels)
+  | _ -> n
+
 let simple ?metadata (env:Env.t) =
   let initial = {id=0;imports=[];interface=None;quote_only=[];metadata;own=Iarray.to_list env.decls} in
   let starts = Hashtbl.create 1 in
@@ -91,7 +99,7 @@ let simple ?metadata (env:Env.t) =
     | None -> List.fold_left (fun attrs name ->
         if Names.mem name env.names then Names.add name MacroInline attrs else attrs)
         Names.empty ["andM";"orM"] in
-  {initial=Some initial;inline_attrs;starts;after_initial=None;by_path=Names.empty;module_names=Names.empty;decls=env.decls;last_id=env.last_id}
+  {initial=Some initial;max_fields=Iarray.fold_left field_bound 0 env.decls;inline_attrs;starts;after_initial=None;by_path=Names.empty;module_names=Names.empty;decls=env.decls;last_id=env.last_id}
 
 (* Lean stores generated simp equations such as Nat.not_le._simp_1
    under internal names. The attribute is their only incoming edge.
@@ -156,7 +164,8 @@ let decode ~jobs ~modular ~all_paths (graph:Olean.graph) entries initial roots p
   let last_id = Iarray.fold_left (fun n (d:Olean_decode.decoder) ->
     max n d.arena.next) 0 decoders in
   let chosen = Hashtbl.create (List.length ds) in
-  List.iter (fun d -> Hashtbl.add chosen d.name d) ds;
+  let max_fields = List.fold_left (fun n d ->
+    Hashtbl.add chosen d.name d; field_bound n d) 0 ds in
   (* Read the separate exported constant tables on the same domain
      budget. Never substitute an interface axiom into the kernel export. *)
   (* A name quotation needs to resolve e.g. the unsafe axiom lcCast.
@@ -201,7 +210,7 @@ let decode ~jobs ~modular ~all_paths (graph:Olean.graph) entries initial roots p
   let inline_attrs = Iarray.fold_left Olean_extensions.add_attrs Names.empty entries in
   let module_names = Hashtbl.fold (fun name path acc -> Names.add path name acc)
       graph.modules Names.empty in
-  {decls=Iarray.of_list ds;last_id;initial;inline_attrs;by_path= !by_path;module_names;starts=Hashtbl.create 8;after_initial=None}
+  {decls=Iarray.of_list ds;max_fields;last_id;initial;inline_attrs;by_path= !by_path;module_names;starts=Hashtbl.create 8;after_initial=None}
 
 (* File contents alone do not identify the seed. A source edit can
    switch from explicit imports only to an implicit Init with the same

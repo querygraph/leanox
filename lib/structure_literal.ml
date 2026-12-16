@@ -33,7 +33,7 @@ let inherited c ~check expected base seen =
       end else [name,(projection,List.length ps,prior)]) info.fields in
   visit [] false expected base
 
-let build c ctx ~check ~global expected base fields =
+let build c ctx ~field_proof ~check ~global expected base fields =
   let d,us,params = Inductive.ind_head c expected in
   let info = metadata c d.name in
   let seen = Hashtbl.create 8 in
@@ -95,7 +95,10 @@ let build c ctx ~check ~global expected base fields =
   let missing name dom =
     let i = Option.get (List.find_index ((=) name) names) in
     if kind i = Instance then Application.instance c ctx dom
-    else fail "missing field %s of %s" name d.name in
+    else match Term.spine dom with
+      | {node=Const ("autoParam",_);_},[ty;{node=Const (id,_);_}] ->
+          field_proof name ty (Field_tactic.run c ctx ~check id ty)
+      | _ -> fail "missing field %s of %s" name d.name in
   (* Resolve omitted implicit fields together with later dependent
      arguments, as for anonymous constructors. Updates and defaults
      supply values of their own and must retain priority. *)
@@ -111,4 +114,4 @@ let build c ctx ~check ~global expected base fields =
       Option.map (fun v -> Parser.Named (name,method_body name v))
         (Hashtbl.find_opt seen name)) names in
     global (Some expected) ctor.name us args
-  else Structure_fields.fill ?flat c d.name us params names ~given ~missing
+  else Structure_fields.fill ?flat ?proof:(Option.map (fun _ -> field_proof) flat) c d.name us params names ~given ~missing

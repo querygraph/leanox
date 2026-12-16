@@ -12,7 +12,7 @@ let default env ~inherited owner name =
   | None when inherited -> Env.find env (owner ^ "." ^ name ^ "._inherited_default")
   | result -> result
 
-let fill ?flat c owner us params names ~given ~missing =
+let fill ?flat ?proof c owner us params names ~given ~missing =
   let ctor = match flat with Some d -> d | None -> lookup c (owner ^ ".mk") in
   let ty = Recursor.specialize_params c ctor us params in
   let fields,_ = Inductive.bind c (List.length names) ty in
@@ -38,18 +38,30 @@ let fill ?flat c owner us params names ~given ~missing =
           | None ->
               match default c.env ~inherited:(Option.is_some flat) owner name with
               | Some ({kind=Definition (_,v);_} as d) when d.line<c.decl.line ->
-                  let args = params @ List.map get (List.drop (List.length params) d.labels) in
-                  let result = List.fold_left (fun fn arg -> match fn.node with
-                    | Lam (_,b) -> inst c.a b arg
-                    | _ -> fail "invalid field default %s" d.name)
-                    (apply_levels c d us v) args in
-                  (match spine result with
-                   | {node=Const ("id",_);_},[_;v] -> v
-                   | _ -> result)
+                  (* Only the outer lambdas supply dependencies. Type
+                     labels also include binders of a function-valued
+                     result, which lies behind the id wrapper. *)
+                  let apply fn arg = match fn.node with
+                    | Lam (ty,b) -> expect c arg ty; inst c.a b arg
+                    | _ -> fail "invalid field default %s" d.name in
+                  let rec dependencies labels fn = match fn.node,labels with
+                    | Lam _,label::rest -> dependencies rest (apply fn (get label))
+                    | Lam _,[] -> fail "missing dependency name for %s" d.name
+                    | _ -> fn in
+                  let fn = List.fold_left apply (apply_levels c d us v) params in
+                  let result = dependencies (List.drop (List.length params) d.labels) fn in
+                  let ty,v = match spine result with
+                    | {node=Const ("id",_);_},[ty;v] -> ty,v
+                    | _ -> dom,result in
+                  (match proof with Some f -> f name ty v | None -> v)
               | _ -> missing name dom in
         expect c value dom;
         Hashtbl.replace values name (Some value);
         value in
+  (* Lean elaborates tactic fields before filling deferred defaults.
+     A dependency can still force a later field through get. *)
+  if flat<>None then List.iter2 (fun name x ->
+    if Constraints.head_name (local_type x)=Some "autoParam" then ignore (get name)) names fields;
   let args = params @ List.map get names in
   match flat,ctor.kind with
   | Some _,Definition (_,v) -> beta c.a (apply_levels c ctor us v) args
