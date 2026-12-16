@@ -284,6 +284,17 @@ def main (args : List String) : IO Unit := do
   if args.isEmpty then throw (IO.userError "expected declaration names")
   let left ← readInterface out
   let right ← readInterface original
+  -- Derive the manifest from the reference and reject extra exports too.
+  let args ← if args.contains "--all" then do
+    let names := right.constants.toList.map Prod.fst
+    if names.isEmpty then throw (IO.userError "empty reference interface")
+    for (id, _) in left.constants.toList do
+      discard <| signature right id
+    for id in names do
+      unless id.toString.toName == id do
+        throw (IO.userError s!"cannot represent {id} as a command-line name")
+    pure (args.flatMap fun arg => if arg == "--all" then names.map toString else [arg])
+  else pure args
   let args ← match args with
     | "--convert" :: mod :: rest => do
       let names := rest.takeWhile (fun s => !s.startsWith "--")

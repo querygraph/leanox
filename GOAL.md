@@ -228,12 +228,15 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 487 of 2,419 modules.
-The installed build suite now includes 148 modules. LeanOx builds the
+The installed build suite now includes 158 modules across Init (50),
+Std (41) and Lean (67). LeanOx builds the
 unmodified Init.Data.Ord.Vector source and stock Lean replays all 22
 declarations. All signatures and ten name registrations agree on one
 and eight domains. This covers comparison instances, append, map
-and flatMap proofs. The distinction between 23 parsed commands and
-22 declarations includes the section variable command.
+and flatMap proofs. The parser counts 23 commands, including the
+section variable command. Eleven modules compare their entire public interfaces
+against stock Lean, including 12 exact conversion bodies in
+Init.Data.Float.Model.Unpacked.Operations.OfNat.
 
 Next expand the native frontend beyond this suite. Of 487 parsed files,
 260 contain declarations. Check more of these against installed modules
@@ -476,9 +479,9 @@ the uncached checker accepted its 239,037 declarations including imports.
 Next compare the 2,107-module closure adding category theory, primes,
 topology, finite types, determinants, polynomials and complex analysis.
 This run reuses the 964 modules and builds 1,143 more on both sides.
-The latest audited subset has 1,503 matches with 124,267 logical and
-144,590 IR declarations. Stock Lean imported all 33 maximal roots from
-both trees. Uncached checking accepted 298,611 declarations.
+The latest audited subset has 1,588 matches with 133,132 logical and
+148,122 IR declarations. Stock Lean imported all 38 maximal roots from
+both trees. Uncached checking accepted 307,467 declarations.
 The Mathlib driver now accepts an explicit prior
 comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 

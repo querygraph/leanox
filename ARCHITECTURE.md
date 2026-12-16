@@ -647,6 +647,8 @@ Class recognition follows the result head of an abbreviation through its paramet
 
 An equality proof can require information from both ends of a chain. When synthesis fails, [Application](lib/application.ml) retries with the partially known equality. The receiver constrains the concrete endpoint before the goal supplies the other. The hint does not trigger coercions. No unresolved slot may occur in the proof, and the kernel checks the completed application. A method whose implementation is hidden by a dictionary projection can expose a matching function head without reducing the function itself.
 
+The installed-source driver can request `--all` in [Stock.lean](test/Stock.lean). Stock Lean supplies the public declaration names from its own binary. The driver rejects missing or extra exports, checks all binder kinds and signatures, and can also compare bodies. Conversion uses only the shared imports so a declaration from one side cannot silently stand in for the other.
+
 For theorem exports, [Section](lib/section.ml) orders inferred universes by first use in the open signature before closing over section variables. Explicit universe parameters retain their declared order. Stock signature comparison checks the positions independently of kernel replay.
 
 For a method call on a local variable with a known type constructor, the omitted-binder scan uses the method’s signature. It inserts the receiver at its declared position so callbacks before or after it constrain their input and output universes.
