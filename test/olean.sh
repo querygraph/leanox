@@ -97,6 +97,23 @@ for jobs in 1 8; do
   LEAN_PATH="$out" lean "$tmp/src/Client.lean"
 done
 
+# An odd-sized enum exercises unequal halves of the tag table, the
+# default leaf beyond the last tag and both equality decisions.
+cat > "$tmp/src/Signal.lean" <<'EOF'
+module
+prelude
+public import Init.Data.ToString
+public inductive Signal where
+  | low
+  | mid
+  | high
+deriving DecidableEq
+public theorem lastSignal : Signal.ofNat 20 = Signal.high := rfl
+public theorem sameSignal : Signal.mid = Signal.mid := by decide
+public theorem distinctSignal : Signal.low ≠ Signal.high := by decide
+EOF
+"$checker" build --oracle -j 3 -R "$tmp/src" -I "$lib" -o "$tmp/signal" "$tmp/src/Signal.lean"
+
 # A name is data even if the corresponding constant has no checked term.
 cat > "$tmp/src/Quoted.lean" <<'EOF'
 module

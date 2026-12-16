@@ -1582,6 +1582,19 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
   and optional = function None -> 0 | Some t -> rank t in
   rank
 
+(* Reserve matcher slots in source order for equation-style instance
+   fields. Only elaboration can confirm that the constructors form an enum. *)
+let field_matches kind value =
+  let rec equations = function
+    | Lambda (_,_,_,body) -> equations body
+    | Record (_,fields) -> List.concat_map (fun (_,t) -> equations t) fields
+    | Match (_,[_],(_::_ as rows)) as t when List.for_all (function
+        | [Pattern (_,[])],_ -> true | _ -> false) rows -> [t]
+    | _ -> [] in
+  match kind,value with
+  | "instance",Some t -> List.mapi (fun i t -> t,"match_" ^ string_of_int (i+1)) (equations t)
+  | _ -> []
+
 (* Reserve the generated names and positions before any parallel
    elaboration starts. Nested helpers inherit their enclosing name. *)
 let helper_names value =
@@ -1671,7 +1684,7 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
           let body = term st in
           Some (wrap bs (where_decls st body))
         end in
-        let auxiliaries = helper_names value in
+        let auxiliaries = List.map snd (field_matches kind value) @ helper_names value in
         (* Reserve one slot per proof block before parallel elaboration.
            The actual number depends on visibility and the inferred type. *)
         let auxiliaries = if kind="def" || kind="instance" || kind="example" then
@@ -1757,12 +1770,23 @@ let read buf =
 let deriving_classes = ["DecidableEq";"Inhabited";"BEq";"ReflBEq";"LawfulBEq";"Repr";"Hashable"]
 let derived kind = String.starts_with ~prefix:"derive" kind
 let instance_command kind = kind="instance" || derived kind
-let derived_aux = function
-  | "deriveRepr" -> Some ".repr"
-  | "deriveHashable" -> Some ".hash"
-  | "deriveBEq" -> Some ".beq"
-  | "deriveInhabited" -> Some ".default"
-  | _ -> None
+let derived_names kind owner name = match kind with
+  | "deriveRepr" -> [name ^ ".repr"]
+  | "deriveHashable" -> [name ^ ".hash"]
+  | "deriveBEq" -> [name ^ ".beq"]
+  | "deriveInhabited" -> [name ^ ".default"]
+  | "deriveEnumDecidableEq" ->
+      [owner ^ ".ofNat";owner ^ ".ofNat_ctorIdx";name ^ "._proof_1";name ^ "._proof_2"]
+  | _ -> []
+
+let derive_kind cls (t:inductive) =
+  if cls="DecidableEq" && t.arity=0 && t.constructors<>[] &&
+     List.for_all (function _,Forall _ -> false | _ -> true) t.constructors
+  then "deriveEnumDecidableEq" else "derive" ^ cls
+
+let derived_owner cmd = match cmd.ty with
+  | Some (Ref (s,_)) -> Scope.strip s
+  | _ -> assert false
 
 type item =
   | Enter of string | Section of string * bool option * bool | End of string
@@ -2042,8 +2066,8 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
                let name = Scope.qualify prev.scope ("inst" ^ cls ^ suffix) in
                let name = if prev.scope.public then name else Scope.private_name !scope name in
                record name;
-               Option.iter (fun suffix -> record (name ^ suffix)) (derived_aux ("derive" ^ cls));
-               let kind = "derive" ^ cls in
+               let kind = derive_kind cls t in
+               List.iter record (derived_names kind owner name);
                Dynarray.add_last commands
                  {prev with name;line;kind;protected_=false;inductives=[];
                    ty=Some (Ref ("_root_." ^ owner,[]));value=None}) classes

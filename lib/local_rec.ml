@@ -14,13 +14,14 @@ type t = {
   replacements : Term.t Ids.t;
   calls : decl Ids.t;
   kinds : binder Ids.t;
+  matches : (Parser.term * string) list;
   mutable declarations : decl list;
 }
 
 let create ~abstract_proofs (cmd:Parser.command) vs =
   let kinds = Ids.create 8 in
   List.iter (fun (_,k,x) -> Ids.add kinds x.id k) vs;
-  {root=cmd.name;abstract_proofs;parent=Parser.helper_parent cmd;kinds;replacements=Ids.create 4;calls=Ids.create 4;declarations=[]}
+  {matches=Parser.field_matches cmd.kind cmd.value;root=cmd.name;abstract_proofs;parent=Parser.helper_parent cmd;kinds;replacements=Ids.create 4;calls=Ids.create 4;declarations=[]}
 
 let parent state name = if state.root=name then state.parent else name
 
@@ -54,6 +55,22 @@ let captures state ctx ty v =
   let kind x = Option.value ~default:Explicit (Ids.find_opt state.kinds x.id) in
   xs,List.map label xs,List.map kind xs
 
+let add state d v =
+  (* Application inference can visit the same syntax more than once. *)
+  (match List.find_opt (fun old -> old.name=d.name) state.declarations with
+   | None -> state.declarations <- d::state.declarations
+   | Some ({kind=(Definition (_,body) | Theorem body);_} as h) when
+       h.params=d.params && h.binders=d.binders &&
+       same h.ty d.ty && same body v -> ()
+   | _ -> fail "inconsistent elaborations of %s" d.name)
+
+let matcher state c d body level =
+  add state d body;
+  let ty = specialize c.a d.params [level] d.ty in
+  let placeholder = fresh c.a ty in
+  Ids.add state.replacements placeholder.id (mk c (Const (d.name,[level])));
+  placeholder
+
 let register state scope c ctx (local:decl) value =
   let a = c.a in
   let xs,labels,ks = captures state ctx local.ty value in
@@ -65,13 +82,7 @@ let register state scope c ctx (local:decl) value =
   let binders = List.fold_right Env.cons ks local.binders in
   let kind = if is_prop c local.ty then Theorem v else Definition (1,v) in
   let d = {local with ty;params;labels=labels @ local.labels;binders;kind} in
-  (* Application inference can visit the same syntax more than once. *)
-  (match List.find_opt (fun old -> old.name=d.name) state.declarations with
-   | None -> state.declarations <- d::state.declarations
-   | Some ({kind=(Definition (_,body) | Theorem body);_} as h) when
-       h.params=params && h.binders=binders &&
-       same h.ty ty && same body v -> ()
-   | _ -> fail "inconsistent elaborations of %s" d.name);
+  add state d v;
   let placeholder = fresh a open_ty in
   let actual = mk c (Const (d.name,List.map (fun p -> Level.Param p) params)) in
   Ids.add state.replacements placeholder.id actual;

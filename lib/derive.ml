@@ -31,6 +31,14 @@ let dec_eq ~fuel ~line ~name a env owner =
     | _ -> unsupported ()) ps in
   let ctx = List.map (fun x -> "$instance",x) dicts in
   let ty = app owner us ps in
+  let nullary id = match (lookup c id).kind with
+    | Constructor {fields=0;_} -> true | _ -> false in
+  if ps=[] && ctors<>[] && List.for_all nullary ctors &&
+     List.for_all (fun id -> Names.mem id env.names)
+       [owner ^ ".ctorIdx";"Nat.ble";"cond";"dite";"instDecidableEqNat";
+        "Eq.symm";"Eq.trans";"congrArg"] then
+    Enum_eq.generate c header owner us u ty ctors
+  else
   let equal = eq u ty in
   let intro ctor fields = app ctor us (ps @ fields) in
   let fields ctor =
@@ -106,7 +114,7 @@ let dec_eq ~fuel ~line ~name a env owner =
   let args = ps @ dicts in
   let ty = pi args (decision u ty) and value = lam (args @ [x]) body in
   let binders = Env.hidden (List.length ps) @ List.map (fun _ -> Instance) dicts in
-  {header with ty;kind=Definition (1,value);binders}
+  [{header with ty;kind=Definition (1,value);binders}]
 
 (* Lean.Elab.Deriving.Inhabited and slean's deriving/inhabited.rs.
    Try every constructor before assuming any parameter is inhabited.

@@ -228,8 +228,8 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 487 of 2,419 modules.
-The main installed build suite includes 169 modules across Init (54),
-Std (46) and Lean (69). Record injectivity and SizeOf generation bring
+The main installed build suite includes 170 modules across Init (54),
+Std (47) and Lean (69). Record injectivity and SizeOf generation bring
 in Std.Data.DHashMap.RawDef and Lean.Meta.Tactic.Grind.Order.OrderM.
 Together with Lean.Elab.MatchAltView, all 79 public signatures matched
 stock Lean, three after universe normalization. All three OrderM.Context
@@ -250,7 +250,7 @@ LeanOx builds the unmodified Init.Data.Ord.Vector source and stock Lean replays 
 declarations. All signatures and ten name registrations agree on one
 and eight domains. This covers comparison instances, append, map
 and flatMap proofs. The parser counts 23 commands, including the
-section variable command. Twenty-five modules compare their entire public interfaces
+section variable command. Twenty-seven modules compare their entire public interfaces
 against stock Lean, including 12 exact conversion bodies in
 Init.Data.Float.Model.Unpacked.Operations.OfNat.
 
@@ -259,23 +259,32 @@ exposing them to proof checking. Seventeen bodies in the main suite match
 stock Lean exactly.
 
 Nonrecursive, nonindexed inductives now share SizeOf generation with
-records. Std.Http.Data.Method matches 145 of 150 signatures, including
-exact bodies for both size definitions and all 40 size theorems. Stock
-Lean imports and uses the generated parameterized instance on a fixture
-built with one and eight domains. Next replace quadratic constructor
-comparisons in derived enum DecidableEq with Lean's tag comparison and
-checked inverse. This should supply four missing declarations. The
-remaining one is the generated ToString matcher. Keep the full manifest
-check before adding Method to the count.
+records. Stock Lean imports and uses the generated parameterized
+instance on a fixture built with one and eight domains.
+
+Derived enum equality now compares constructor tags and proves the
+inverse lookup correct. Dense matches in instance fields generate
+universe-polymorphic helpers. Std.Http.Data.Method and Version pass
+complete interface checks (150 and 41 declarations respectively).
+The inverse, its theorem, the equality instance, the ToString matcher
+and the ToString instance match Lean's bodies exactly in both modules.
+The two auxiliary equality proofs are kernel checked and compared by
+signature. Next investigate instance wrapping in Grind.Order.Util.
+
+A focused build of eight 40-constructor enums deriving DecidableEq on
+Capitola took 0.35 s median on eight domains, down from 1.00 s at
+c8d3c5b. Median peak RSS fell from 510 to 269 MB. Four interleaved
+pairs with the cache off include module emission. This measures the
+enum workload only.
 
 A separate native suite rebuilt 225 import modules (89 Init, 74 Std,
 62 Lean) and checked both import lists, empty constant tables and name
 registrations against stock Lean. Run it with
 `make check-facades JOBS=6 STOCK_WORKERS=3 STOCK_BATCH=20`.
-Together the suites cover 394 distinct files using installed dependencies.
+Together the suites cover 395 distinct files using installed dependencies.
 This adds no declaration elaboration coverage.
 
-Of the 2,025 remaining files, 1,932 fail parsing and 92 parse with
+Of the 2,024 remaining files, 1,932 fail parsing and 91 parse with
 declarations. Lean.Elab.ConfigEval.MetaInstances parses with zero
 declarations because the parser absorbs a custom command into an open
 directive. It fails during namespace resolution.

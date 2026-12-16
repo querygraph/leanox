@@ -23,6 +23,11 @@ def members(owner, fields):
     return tuple(owner + "." + name for name in fields.split())
 
 
+def http_enum_bodies(name):
+    yield from members("Std.Http." + name, "ofNat ofNat_ctorIdx instToString.match_1 instToString")
+    yield "Std.Http.instDecidableEq" + name
+
+
 def size_bodies(owner, ctors):
     yield from members(owner, "_sizeOf_1 _sizeOf_inst")
     for ctor in members(owner, ctors):
@@ -215,10 +220,11 @@ files = [
      *size_bodies("Std.Http.Body.Length", "chunked fixed"),
      *eliminators("Std.Http.Body.Length", "chunked fixed", "fixed"),
      "Std.Http.Body.instReprLength", "Std.Http.Body.instBEqLength"),
-    ("Std/Http/Data/Version", "--cases", "Std.Http.Version", "Std.Http.Version.toNumber",
+    ("Std/Http/Data/Version", "--names", "--cases", "Std.Http.Version", "Std.Http.Version.toNumber",
      *members("Std.Http", "instReprVersion.repr instBEqVersion.beq instDecidableEqVersion"),
-     "--signatures", "Std.Http.Version",
+     "--signatures", "--all", "Std.Http.Version",
      *members("Std.Http.Version", "v10 v11 v20 v30 rec ofNumber? ofString? ofString! instToString"), "--bodies",
+     *http_enum_bodies("Version"),
      *size_bodies("Std.Http.Version", "v10 v11 v20 v30"),
      *eliminators("Std.Http.Version", "v10 v11 v20 v30", ""),
      *members("Std.Http", "instReprVersion instInhabitedVersion.default instInhabitedVersion instBEqVersion")),
@@ -654,6 +660,7 @@ files = [
     ("Init/Data/Ord/UInt", "--names", "--all"),
     ("Init/Data/Ord/SInt", "--names", "--all"),
     ("Lean/Meta/Tactic/Simp/BuiltinSimprocs/Util", "--names", "--all"),
+    ("Std/Http/Data/Method", "--names", "--all", "--bodies", *http_enum_bodies("Method")),
 ]
 
 def report(path):

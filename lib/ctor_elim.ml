@@ -43,15 +43,9 @@ let generate c add params (f:Recursor.family) cases =
     |> Level.normalize |> reassociate in
   let w = Level.maximum max one |> Level.normalize |> reassociate in
   let common = mk c (Sort w) in
-  let rec table lo hi =
-    if hi=lo+1 then
-      let _,_,ty,u = rows.(lo) in app "PULift" [max;u] [ty]
-    else
-      let mid = (lo+hi)/2 in
-      let test = app "Nat.ble" [] [index;num (mid-1)] in
-      app "cond" [Level.Succ w] [common;test;table lo mid;table mid hi] in
+  let lift (_,_,ty,u) = app "PULift" [max;u] [ty] in
   define type_name implicit (labels @ ["ctorIdx"]) (prefix @ [index]) common
-    (table 0 (Array.length rows));
+    (Nat_table.build c (Level.Succ w) common index rows lift);
   let family = app type_name levels prefix in
   let h = var (eq index tag) and branch = var (mk c (App (family,index))) in
   let motive' = lam last (pi [h] result) in

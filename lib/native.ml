@@ -478,7 +478,8 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
             let synth ctx = elab ?call c ctx None in
             Matcher.result_type ~scope c ~synth ctx values alts
       in
-      Matcher.compile ~scope ~fixed ~generalizing c ~leaf ~ctx ~root ~call ~expected values alts
+      let tree = Matcher.compile ~scope ~fixed ~generalizing c ~leaf ~ctx ~root ~call ~expected values alts in
+      (match lift with None -> tree | Some state -> Enum_match.lift state c syntax tree)
   | Intros next ->
       (* Lean's getIntrosSize traverses the telescope without unfolding. *)
       let rec introduce ctx goal = match goal.node with
@@ -1363,7 +1364,8 @@ let layers base cmds =
     | [] ->
         if cmd.kind <> "variable" then register cmd.name;
         List.iter (fun s -> register (Parser.helper_parent cmd ^ "." ^ s)) cmd.auxiliaries;
-        Option.iter (fun s -> register (cmd.name ^ s)) (Parser.derived_aux cmd.kind)
+        if generated cmd.kind then List.iter register
+          (Parser.derived_names cmd.kind (Parser.derived_owner cmd) cmd.name)
     | ts -> List.iter (fun (t:Parser.inductive) ->
         register t.type_name; register (t.type_name ^ ".rec");
         List.iter (fun suffix -> register (t.type_name ^ "." ^ suffix)) (Parser.inductive_helpers cmd.scope);
@@ -1588,12 +1590,11 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
   let requested = ref [] in
   let declarations,context = match cmd.inductives with
     | [] when Parser.derived cmd.kind ->
-        let owner = match cmd.ty with
-          | Some (Parser.Ref (s,_)) -> Scope.strip s | _ -> assert false in
+        let owner = Parser.derived_owner cmd in
         let name = cmd.name in
         let ds = match cmd.kind with
           | "deriveInhabited" -> Derive.inhabited ~fuel ~line ~name a env owner
-          | "deriveDecidableEq" -> [Derive.dec_eq ~fuel ~line ~name a env owner]
+          | "deriveDecidableEq" | "deriveEnumDecidableEq" -> Derive.dec_eq ~fuel ~line ~name a env owner
           | ("deriveRepr" | "deriveHashable") as kind ->
               Derive_unary.generate ~fuel ~line ~name ~kind a env owner
           | kind -> Derive_beq.generate ~fuel ~line ~name ~kind a env owner in
@@ -1706,7 +1707,10 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
     Iarray.iter (function
       | Parser.Derive (_,classes) -> List.iter (fun cls ->
           incr count; incr position; Dynarray.add_last lines !position;
-          if Option.is_some (Parser.derived_aux ("derive" ^ cls)) then incr position) classes
+          (* The preceding type has not been elaborated yet. Reserve
+             room for the larger enum derivation in either case. *)
+          let kind = if cls="DecidableEq" then "deriveEnumDecidableEq" else "derive" ^ cls in
+          position := !position + List.length (Parser.derived_names kind "" "")) classes
       | Parser.Declaration cmd ->
           incr count;
           position := !position + 1 + List.length cmd.auxiliaries;

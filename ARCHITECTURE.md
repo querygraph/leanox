@@ -561,7 +561,25 @@ For single-constructor families, projection inference consumes parameters separa
 
 [Derive](lib/derive.ml) generates an auxiliary default value and a dictionary for `deriving Inhabited`. It first looks for a constructor that works without extra assumptions. A second pass offers local dictionaries for type parameters, drops unused dictionaries and binds each remaining one after its parameter in the instance signature. Structure fields with explicit defaults use the same resolver as literals.
 
-It implements `deriving DecidableEq` as a separate scheduled command dependent on the preceding family. It uses primitive recursion on the left operand and `casesOn` on the right. A constructor tag mismatch yields a contradiction by transporting `True` to `False`. Equal tags require field comparisons, with induction hypotheses supplying recursive decisions. A failed comparison projects a proposed equality to the field that differs. Successful comparisons give a chain of congruence proofs. The writer indexes the instance under `Decidable (Eq T _ _)` after expansion of `DecidableEq T`. During IR generation, the checked `Decidable.isTrue` and `Decidable.isFalse` wrappers become Boolean constants after proof erasure.
+The scheduler runs `deriving DecidableEq` after the family it consumes.
+For enumerations, [Enum_eq](lib/enum_eq.ml) builds a balanced inverse of
+`ctorIdx` using the same [lookup table](lib/nat_table.ml) as constructor
+elimination. The final leaf also handles larger indices. Each branch of
+`ofNat_ctorIdx` proves the round trip by reflexivity. Equal indices imply
+equal values by applying the inverse, and unequal indices rule out equal
+values by congruence. The emitted decision compares two natural numbers.
+There is one proof branch per constructor and no matrix of constructor
+pairs.
+
+For dense enum matches in instance fields, [Enum_match](lib/enum_match.ml)
+abstracts the checked split over its motive and one delayed branch per
+constructor. The matcher takes a universe parameter and forces each
+branch with `Unit.unit` inside `casesOn`. During elaboration a local
+placeholder has the specialized type at the use site. Resolution replaces
+it with the matcher constant before kernel checking. The parser reserves
+names in source order, so retries during inference reuse the same name.
+
+The general decision procedure uses primitive recursion on the left operand and `casesOn` on the right. A constructor tag mismatch yields a contradiction by transporting `True` to `False`. Equal tags require field comparisons, with induction hypotheses supplying recursive decisions. A failed comparison projects a proposed equality to the field that differs. Successful comparisons give a chain of congruence proofs. The writer indexes the instance under `Decidable (Eq T _ _)` after expansion of `DecidableEq T`. During IR generation, the checked `Decidable.isTrue` and `Decidable.isFalse` wrappers become Boolean constants after proof erasure.
 
 [Derive_beq](lib/derive_beq.ml) builds the auxiliary comparison function and its `BEq` dictionary. It recurses over the left operand and inspects the constructor of the right. Different tags return false. The matching branch uses a right-associated `Bool.and` of field comparisons, skips proof fields and uses induction hypotheses for direct recursive fields. For enumerations with at least two constructors, a shared tag function and `Nat.beq` keep the comparison linear in the number of constructors. The soundness proof still considers pairs of constructors.
 
