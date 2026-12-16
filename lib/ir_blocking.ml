@@ -31,13 +31,13 @@ let submit job = Mutex.protect lock (fun () ->
 (* Keep the promise alive until completion. A Unix error is a Lean
    Except.error, while a host failure must also wake the owning call. *)
 let request f =
-  Ir_async.async (fun p -> submit (fun () ->
+  Ir_socket_io.async (fun p -> submit (fun () ->
     match f () with
-    | v -> Ir_async.settle p (Ir_async.except_ok v)
-    | exception Unix.Unix_error (e,_,_) -> Ir_async.settle p (Ir_async.failure e)
+    | v -> Ir_socket_io.settle p (Ir_socket_io.except_ok v)
+    | exception Unix.Unix_error (e,_,_) -> Ir_socket_io.settle p (Ir_socket_io.failure e)
     | exception exn ->
         ignore (Ir_task_call.failed p.result.call exn);
-        Ir_task.fill p.result (Failed exn)))
+        Ir_socket_io.complete p (Failed exn)))
 
 external addresses : string -> string -> int -> Unix.inet_addr array = "leanox_getaddrinfo"
 external names : Unix.sockaddr -> string * string = "leanox_getnameinfo"
@@ -50,11 +50,11 @@ let resolve name : (context -> value list -> value option) option =
       | [host;service;family] ->
           let h = to_string host and s = to_string service and family = to_int family in
           if h = "" then raise (Unix.Unix_error (Unix.EINVAL,name,""));
-          request (fun () -> of_array (Array.map Ir_async.of_ip (addresses h s family)))
+          request (fun () -> of_array (Array.map Ir_socket_io.of_ip (addresses h s family)))
       | _ -> bad ())
   | "Std.Internal.UV.DNS.getNameInfo" -> io (function
       | [addr] ->
-          let addr = Ir_async.to_sockaddr name addr in
+          let addr = Ir_socket_io.to_sockaddr name addr in
           request (fun () ->
             let host,service = names addr in
             obj 0 [|of_string host; of_string service|])

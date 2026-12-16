@@ -6,32 +6,37 @@
    on the task pool. *)
 [@@@alert "-unsafe_multidomain"]
 
-(* The loop's state, under one lock. Alarms are ordered by deadline and
-   a sequence number; watchers fire once. *)
-type alarm = Z.t * Z.t
-module Alarms = Map.Make (struct
-  type t = alarm
-  let compare (a,i) (b,j) =
-    let c = Z.compare a b in if c = 0 then Z.compare i j else c
-end)
+module Alarms = Ir_alarms
+type alarm = Alarms.alarm
+let deadline = Alarms.deadline
+
+(* Count logical operations, independently of how often they enter the
+   poll queues. This also covers callbacks detached for dispatch, idle
+   repeating handles and work on the blocking pool. The internal wakeup
+   pipes and the workers themselves are never counted. *)
+external activate : unit -> unit = "leanox_loop_activate" [@@noalloc]
+external deactivate : unit -> unit = "leanox_loop_deactivate" [@@noalloc]
+external alive : unit -> bool = "leanox_loop_alive" [@@noalloc]
 
 let lock = Mutex.create ()
-let alarms = ref Alarms.empty
-let sequence = ref Z.zero
+let alarms = Alarms.create ()
 let readers : (Unix.file_descr * (unit -> unit)) list ref = ref []
 let writers : (Unix.file_descr * (unit -> unit)) list ref = ref []
 (* The pipe that wakes the loop exists before the loop does. *)
 let wake : (Unix.file_descr * Unix.file_descr) option Atomic.t = Atomic.make None
 let starting = Mutex.create ()
 
-(* Writers may hold a socket or timer lock needed by a callback.
-   A full pipe already guarantees a wakeup. Never wait for space. *)
-let byte = Bytes.make 1 'x'
-let poke () = match Atomic.get wake with
-  | None -> ()
-  | Some (_,w) ->
-      try ignore (Ir_os.retry (fun () -> Unix.single_write w byte 0 1))
-      with Unix.Unix_error ((Unix.EAGAIN | Unix.EWOULDBLOCK),_,_) -> ()
+(* Publish the intent to sleep before reading any queue. Only the first
+   producer needs to write. Work arriving during dispatch is visible to
+   the next snapshot. A writer may hold a lock needed by a callback, so
+   never wait for space. A full pipe already guarantees a wakeup. *)
+let sleeping = Atomic.make_contended false
+external notify : Unix.file_descr -> unit = "leanox_loop_notify" [@@noalloc]
+external drain : Unix.file_descr -> unit = "leanox_loop_drain" [@@noalloc]
+
+let poke () =
+  if Atomic.compare_and_set sleeping true false then
+    match Atomic.get wake with None -> () | Some (_,w) -> notify w
 
 let now () = Z.of_int (Ir_os.mono_nanos ())
 
@@ -41,31 +46,20 @@ let configure ~measure ~block_sigprof =
 
 (* Keep UInt64 milliseconds exact, even after conversion to nanoseconds.
    Only the OS wait is bounded. Recheck distant deadlines each day. *)
-let timeout () = match Alarms.min_binding_opt !alarms with
+let timeout () = match Alarms.first alarms with
   | None -> -1.
-  | Some ((deadline,_),_) ->
-      Float.min 86400. (Float.max 0. (Z.to_float (Z.sub deadline (now ())) /. 1e9))
-
-let take_due () =
-  match Alarms.min_binding_opt !alarms with
-  | None -> Alarms.empty
-  | Some ((first,_),_) ->
-      let time = now () in
-      if Z.gt first time then Alarms.empty else
-      (* All sequence numbers are positive. This cuts after every
-         alarm due now, before the first possible alarm one ns later. *)
-      let due,_,later = Alarms.split (Z.succ time,Z.zero) !alarms in
-      alarms := later;
-      due
+  | Some a ->
+      Float.min 86400. (Float.max 0. (Z.to_float (Z.sub (deadline a) (now ())) /. 1e9))
 
 let run_loop r () =
   Unix.set_nonblock r;
-  let scratch = Bytes.create 64 in
   while true do
-    let timeout,rd,wr = Mutex.protect lock (fun () ->
-      timeout (),!readers,!writers) in
+    Atomic.set sleeping true;
+    let timeout = timeout () in
+    let rd,wr = Mutex.protect lock (fun () -> !readers,!writers) in
     let rd,wr,_ =
-      (* A cancelled UDP watch may own the last reference to its socket.
+      if timeout = 0. && rd = [] && wr = [] then [],[],[] else
+      (* A canceled read or write may own the last reference to its socket.
          Keep both snapshots alive until select has released the fds. *)
       try
         let reads = r :: List.map fst rd and writes = List.map fst wr in
@@ -74,14 +68,15 @@ let run_loop r () =
         ignore (Sys.opaque_identity wr);
         result
       with Unix.Unix_error (Unix.EINTR,_,_) -> [],[],[] in
-    if List.mem r rd then
-      (try while Unix.read r scratch 0 64 > 0 do () done with Unix.Unix_error _ -> ());
-    let due,reads,writes = Mutex.protect lock (fun () ->
+    Atomic.set sleeping false;
+    if List.mem r rd then drain r;
+    let due = Alarms.due alarms (now ()) in
+    let reads,writes = Mutex.protect lock (fun () ->
       let take ready watchers =
         let fire,keep = List.partition (fun (fd,_) -> List.mem fd ready) !watchers in
         watchers := keep; List.map snd fire in
-      take_due (),take rd readers,take wr writers) in
-    Alarms.iter (fun _ fire -> fire ()) due;
+      take rd readers,take wr writers) in
+    List.iter Alarms.fire due;
     List.iter (fun fire -> fire ()) reads;
     List.iter (fun fire -> fire ()) writes
   done
@@ -99,23 +94,13 @@ let start () =
         ignore ((Domain.spawn [@alert "-do_not_spawn_domains"]) (run_loop r))
       end)
 
-let deadline (time,_) = time
-
-(* Give the callback the same key the caller uses to disarm it. *)
-let at deadline f =
+let at ?replace time f =
   start ();
-  let key,earlier = Mutex.protect lock (fun () ->
-    let earlier = match Alarms.min_binding_opt !alarms with
-      | None -> true
-      | Some ((first,_),_) -> Z.lt deadline first in
-    sequence := Z.succ !sequence;
-    let key = deadline,!sequence in
-    alarms := Alarms.add key (fun () -> f key) !alarms;
-    key,earlier) in
+  let key,earlier = Alarms.schedule alarms ?replace time f in
   if earlier then poke ();
   key
 
-let disarm key = Mutex.protect lock (fun () -> alarms := Alarms.remove key !alarms)
+let disarm key = Alarms.remove alarms key
 
 let watch list fd f =
   start ();

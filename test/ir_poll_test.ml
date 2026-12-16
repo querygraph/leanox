@@ -29,3 +29,25 @@ let () = if Sys.unix then begin
     assert (mask () = before);
     assert (Z.gt (Ir_poll.idle_ns poll) elapsed))
 end
+
+(* A single descriptor above FD_SETSIZE used to strand every watcher.
+   Systems with a lower descriptor limit cannot construct that case. *)
+let () = if Sys.unix then begin
+  let r,w = Unix.pipe ~cloexec:true () in
+  let opened = ref [r;w] in
+  let high fd =
+    let copy = Unix.dup ~cloexec:true fd in
+    opened := copy :: !opened;
+    copy in
+  Fun.protect ~finally:(fun () -> List.iter Unix.close !opened) (fun () ->
+    try
+      for _ = 1 to 1024 do ignore (high r) done;
+      let input = high r and output = high w in
+      let poll = Ir_poll.create () in
+      let reads,writes,_ = Ir_poll.select poll [input] [output] 0. in
+      assert (reads = [] && writes = [output]);
+      ignore (Unix.write_substring output "x" 0 1);
+      let reads,writes,_ = Ir_poll.select poll [input] [output] 0.1 in
+      assert (reads = [input] && writes = [output])
+    with Unix.Unix_error (Unix.EMFILE,_,_) -> ())
+end

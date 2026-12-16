@@ -7,7 +7,7 @@ module Make (Clock : sig
   type alarm
   val now : unit -> Z.t
   val deadline : alarm -> Z.t
-  val at : Z.t -> (alarm -> unit) -> alarm
+  val at : ?replace:alarm -> Z.t -> (alarm -> unit) -> alarm
   val disarm : alarm -> unit
 end) : sig
   type timer
@@ -30,6 +30,20 @@ end = struct
     mutable phase : phase;
   }
 
+  let active = function Armed _ | Idle _ -> true | Initial | Finished _ -> false
+
+  (* A repeating timer can be collected while idle. Only its first
+     activation needs a finalizer. A one-shot always ends explicitly. *)
+  let transition t phase =
+    (match active t.phase,active phase with
+     | false,true ->
+         if t.repeating then
+           Gc.finalise (fun t -> if active t.phase then Ir_loop.deactivate ()) t;
+         Ir_loop.activate ()
+     | true,false -> Ir_loop.deactivate ()
+     | _ -> ());
+    t.phase <- phase
+
   let create ms repeating =
     (* Repeating timers start immediately, then tick at least 1 ms apart. *)
     let ms = if repeating then Z.max Z.one ms else ms in
@@ -43,15 +57,15 @@ end = struct
       (* A reset, stop or cancellation can invalidate a callback after
          the loop has taken it off the queue. *)
       match t.phase with
-      | Armed (current,p) when current = key ->
-          t.phase <- (if t.repeating then Idle (later t) else Finished (Some p));
+      | Armed (current,p) when current == key ->
+          transition t (if t.repeating then Idle (later t) else Finished (Some p));
           (* Publish before another next can observe the idle state.
              Observers only wake callers or enqueue work on the pool. *)
           Ir_task.fill p.result (Done (of_option (Some unit)))
       | _ -> ())
 
-  let arm t deadline p =
-    t.phase <- Armed (Clock.at deadline (fire t),p)
+  let arm ?replace t deadline p =
+    transition t (Armed (Clock.at ?replace deadline (fire t),p))
 
   (* Drop missed ticks in one operation, preserving the original phase. *)
   let next_tick t first =
@@ -73,21 +87,21 @@ end = struct
 
   let reset t = Mutex.protect t.lock (fun () ->
     match t.phase with
-    | Armed (key,p) -> Clock.disarm key; arm t (later t) p
+    | Armed (key,p) -> arm ~replace:key t (later t) p
     | Idle _ -> t.phase <- Idle (later t)
     | Initial | Finished _ -> ())
 
   let stop t = Mutex.protect t.lock (fun () ->
     match t.phase with
-    | Armed (key,p) -> Clock.disarm key; t.phase <- Finished None; Ir_task.release p
-    | Idle _ -> t.phase <- Finished None
+    | Armed (key,p) -> Clock.disarm key; transition t (Finished None); Ir_task.release p
+    | Idle _ -> transition t (Finished None)
     | Initial | Finished _ -> ())
 
   let cancel t = Mutex.protect t.lock (fun () ->
     match t.phase with
     | Armed (key,p) ->
         Clock.disarm key;
-        t.phase <- (if t.repeating then Idle (Clock.deadline key) else Initial);
+        transition t (if t.repeating then Idle (Clock.deadline key) else Initial);
         Ir_task.release p
     | Initial | Idle _ | Finished _ -> ())
 end

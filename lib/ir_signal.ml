@@ -38,7 +38,9 @@ let resolved s =
   let p = Ir_task.promise () in
   ignore (resolve_promise s p); p
 
-let deliver s = match s.phase with
+let deliver s =
+  if not s.repeating then Ir_loop.deactivate ();
+  match s.phase with
   | Waiting p ->
       let consumed = resolve_promise s p in
       s.phase <- (if not s.repeating then Delivered p
@@ -54,8 +56,8 @@ let active = ref Numbers.empty
 let listening () = Mutex.protect lock (fun () -> not (Numbers.is_empty !active))
 
 let retain s = match s.phase with
-  | Idle (Caller,_) -> not (Atomic.get s.dropped)
-  | Waiting _ | Idle (Loop,_) -> true
+  | Idle (Caller,_) when Atomic.get s.dropped -> Ir_loop.deactivate (); false
+  | Waiting _ | Idle _ -> true
   | Initial | Stopped | Delivered _ -> false
 
 let sweep number listeners =
@@ -89,6 +91,7 @@ let start handle s =
       | Some listeners -> sweep s.number listeners in
     Some (s :: live) in
   active := Numbers.update s.number add !active;
+  Ir_loop.activate ();
   Gc.finalise (fun h -> Atomic.set h.state.dropped true; wake ()) handle
 
 let with_handle handle f =
@@ -114,6 +117,7 @@ let finish s phase =
 let stop handle = with_handle handle (fun s -> match s.phase with
   | Initial | Delivered _ | Stopped -> ()
   | _ ->
+      Ir_loop.deactivate ();
       finish s Stopped;
       let remove listeners = match List.filter (fun t -> t != s) listeners with
         | [] -> restore s.number; None

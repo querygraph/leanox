@@ -4744,3 +4744,69 @@ baseline/trial measurements. RSS is median peak MB.
 
 All checks passed. Shrinking after a large declaration did not bring
 down the process peak on this workload. Kept the existing reset.
+
+## 2026-12-16 · Timer queues per scheduling domain
+
+Compared the release runner at fe80320 with the same runner after
+adding UV loop activity accounting. The previous single map serialized
+every caller on the event lock. Combining reset into one lock acquisition
+and then switching to a single indexed heap both lost time with eight
+domains. In the heap trial, median time rose from 157 to 174 ms despite
+fewer instructions. The retained design gives each scheduling domain
+a heap. Timers can migrate between callers while their original heap
+continues to own their keys. Registry writes occur only as a heap
+becomes active or empty.
+
+The first parallel version improved batch throughput but slowed short
+waits on eight domains from 97 to 116 ms median. Now the event domain
+announces when it may sleep and just one producer writes to the pipe.
+Already-due alarms with no watched descriptors skip the system wait.
+Only the event domain runs alarm callbacks.
+
+Release OxCaml, Lean 4.36.0, macOS. One warmup pair, then alternating
+pairs with matching results. Each batch makes eight calls, each arming,
+resetting and stopping 4,096 long one-shot timers. The short wait test
+creates a zero-delay timer and awaits its result on every iteration.
+The TCP control uses loopback connections with two-way data, shutdown,
+EOF and connection refusal. Times are minimum/median milliseconds
+inside the runner, excluding link and initialization. RSS is peak MB
+for the entire process, including link.
+
+| Workload | Domains | Pairs | Before ms | After ms | Median RSS before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Timer batches | 1 | 9 | 68/69 | 60/63 | 70.5 → 68.4 |
+| Timer batches | 8 | 9 | 151/161 | 22/23 | 148.6 → 145.7 |
+| 12,000 short waits | 1 | 7 | 79/82 | 75/76 | 61.7 → 61.8 |
+| 24,000 short waits | 8 | 7 | 94/95 | 80/81 | 150.0 → 141.1 |
+| 24 TCP calls | 1 | 17 | 19/22 | 20/22 | 105.4 → 105.4 |
+| 192 TCP calls | 8 | 17 | 34/43 | 38/45 | 197.6 → 199.1 |
+
+Across eight-domain batch pairs the median instruction ratio was
+0.752 and the median wall ratio was 0.381. A direct OCaml harness
+ran 4,096 timers on each domain. Seven alternating pairs measured
+minor plus major minus promoted words across a full collection with
+the worker pool still live. Minimum/median MB went from 11.43/11.43
+to 3.82/3.82 on one domain and 118.77/121.15 to 30.57/30.57 on eight.
+
+TCP is sensitive to descriptor lifetime. The baseline leaked sockets
+and stalled at descriptor 1,024 in a larger run. Registering an OCaml
+finalizer per socket raised eight-domain median time from 31 to 37 ms
+for 128 calls. Sharing a native descriptor owner across TCP and UDP
+restored 28 ms in both builds in an eleven-pair check. Probing readiness
+before registration and trying the operation immediately gave no
+consistent improvement. The latter also allocated a receive buffer
+on EAGAIN. Dropped both experiments.
+
+For 192 calls the paired median run ratio was 1.091 against the leaking
+baseline, with identical median wall time. To compare the schedulers with
+equivalent cleanup, built fe80320 with just the new socket owner and its
+TCP and UDP integration. Across 21 alternating pairs on eight domains
+this control took 35/48 ms and the new loop took 36/47 ms. Median paired
+run and wall ratios were both 1.000. Peak RSS was 198.5 and 197.5 MB.
+
+The 4,096-call socket stress run completed with zero failed calls.
+This tests progress with high descriptors. There is no baseline runtime
+for that case. Private inputs and logs are in
+`_build/bench/aot-multi/scalar/alive` under `batch.py`, `notify.py`,
+`socket24.py`, `batch.log`, `notify.log`, `notify.tcp`, `control.tcp`,
+`probe/` and `allocation.ml`.

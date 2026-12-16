@@ -12,6 +12,7 @@ public import Probe.Dynlib
 public import Probe.Flags
 public import Probe.KernelBench
 public import Probe.Locks
+public import Probe.Loop
 public import Probe.Primitive
 public import Probe.Equality
 public import Probe.Region

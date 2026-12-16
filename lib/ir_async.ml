@@ -3,114 +3,42 @@ open Ir_value
 
 let ok = Option.some
 
-let except_error e = obj 0 [|e|]
-let except_ok v = obj 1 [|v|]
-let failure e = except_error (Ir_os.io_error e)
-let settle (p:Ir_task.promise) v = Ir_task.fill p.result (Done (of_option (Some v)))
-let async f = let p = Ir_task.owned_promise () in f p; of_foreign (Ir_task.Promise p)
-let blocked = function Unix.EAGAIN | Unix.EWOULDBLOCK | Unix.EINTR -> true | _ -> false
-
-(* One pending read per descriptor. A callback detached by select can
-   outlive cancellation. It holds the socket but only a ticket for the
-   operation, so it can neither keep a released promise alive nor consume
-   data for a later read. Registration and cancellation hold the slot lock. *)
-module Read = struct
-  type kind = Receive | Accept
-  type request = {
-    kind : kind;
-    ticket : unit ref;
-    fd : Unix.file_descr;
-    promise : Ir_task.promise;
-  }
-  type t = { lock : Mutex.t; mutable current : request option }
-  let create () = {lock=Mutex.create ();current=None}
-  let protect t f = Mutex.protect t.lock f
-
-  let start t ~owner kind fd read =
-    if Option.is_some t.current then raise (Unix.Unix_error (Unix.EALREADY,"",""));
-    let ticket = ref () in
-    let rec ready () =
-      let result = protect t (fun () ->
-        match t.current with
-        | Some r when r.ticket == ticket ->
-            let finish v = t.current <- None; Some (r.promise,v) in
-            (match read fd with
-             | v -> finish (except_ok v)
-             | exception Unix.Unix_error (e,_,_) when blocked e ->
-                 Ir_loop.watch_read fd ready; None
-             | exception Unix.Unix_error (e,_,_) -> finish (failure e))
-        | _ -> None) in
-      ignore (Sys.opaque_identity owner);
-      Option.iter (fun (p,v) -> settle p v) result in
-    async (fun promise ->
-      Ir_loop.watch_read fd ready;
-      t.current <- Some {kind;ticket;fd;promise})
-
-  let cancel t kind =
-    match t.current with
-    | Some r when r.kind = kind ->
-        t.current <- None;
-        Ir_loop.cancel_read r.fd;
-        Ir_task.release r.promise
-    | _ -> ()
-end
+include Ir_socket_io
 
 external keepalive : Unix.file_descr -> bool -> int -> unit = "leanox_keepalive"
 
 type socket = {
-  mutable fd : Unix.file_descr option;
+  mutable fd : Ir_socket.t option;
   mutable options : (Unix.file_descr -> unit) list;
   reading : Read.t;
   mutable shut : bool;
 }
 type foreign += Socket of socket
 
-let socket fd = of_foreign (Socket {fd;options=[];reading=Read.create ();shut=false})
+let socket fd =
+  let s = {fd;options=[];reading=Read.create ();shut=false} in
+  of_foreign (Socket s)
 
-(* Socket addresses: v4 and v6, each an address and a 16-bit port. *)
-let inet_addr what family addr =
-  let ws = Array.to_list (Ir_os.words what addr) in
-  let text = if family = 0 then String.concat "." (List.map string_of_int ws)
-    else String.concat ":" (List.map (Printf.sprintf "%x") ws) in
-  Unix.inet_addr_of_string text
+let owner s = match s.fd with
+  | Some socket -> socket
+  | None -> raise (Unix.Unix_error (Unix.ENOTCONN,"",""))
 
-let to_sockaddr what v =
-  if not (is_ctor v && is_ctor (field v 0)) then
-    fail "%s: expected a socket address, found a %s" what (kind v);
-  let a = field v 0 in
-  (* The port is a scalar after the address's one object field. *)
-  Unix.ADDR_INET (inet_addr what (tag v) (field a 0),to_int (scalar a 8 Ir.UInt16))
-
-let ip_address a =
-  let text = Unix.string_of_inet_addr a in
-  let tag,ws = if String.contains text ':' then 1,Option.get (Ir_os.ipv6_of_string text)
-    else 0,Option.get (Ir_os.ipv4_of_string text) in
-  tag,of_array (Array.map of_int ws)
-
-let of_ip a =
-  let tag,addr = ip_address a in
-  obj tag [|addr|]
-
-let of_sockaddr = function
-  | Unix.ADDR_INET (a,port) ->
-      let tag,ip = ip_address a in
-      let scalars = Bytes.create 2 in
-      Bytes.set_uint16_le scalars 0 port;
-      obj tag [|with_scalars 0 [|ip|] scalars|]
-  | Unix.ADDR_UNIX _ -> raise (Unix.Unix_error (Unix.EAFNOSUPPORT,"",""))
-
-let descriptor s = match s.fd with Some fd -> fd | None -> raise (Unix.Unix_error (Unix.ENOTCONN,"",""))
-let open_for s addr =
-  match s.fd with
-  | Some fd -> fd
+let descriptor s = Ir_socket.fd (owner s)
+let open_for s addr = Read.protect s.reading (fun () -> match s.fd with
+  | Some socket -> Ir_socket.fd socket
   | None ->
-      let domain = Unix.domain_of_sockaddr addr in
-      let fd = Unix.socket ~cloexec:true domain Unix.SOCK_STREAM 0 in
-      Unix.set_nonblock fd;
-      List.iter (fun f -> f fd) (List.rev s.options);
-      s.fd <- Some fd;
-      fd
-let configure s f = match s.fd with Some fd -> f fd | None -> s.options <- f :: s.options
+      let setup fd = List.iter (fun f -> f fd) (List.rev s.options) in
+      let socket = Ir_socket.open_for Unix.SOCK_STREAM addr setup in
+      s.fd <- Some socket;
+      Ir_socket.fd socket)
+
+let configure s f = Read.protect s.reading (fun () -> match s.fd with
+  | Some socket -> f (Ir_socket.fd socket)
+  | None -> s.options <- f :: s.options)
+
+let listen s backlog =
+  Read.protect s.reading (fun () -> Ir_socket.listen (owner s) backlog);
+  unit
 
 let connect s addr =
   let addr = to_sockaddr "connect" addr in
@@ -120,10 +48,9 @@ let connect s addr =
     | () -> settle p (except_ok unit)
     | exception Unix.Unix_error ((Unix.EINPROGRESS | Unix.EAGAIN | Unix.EWOULDBLOCK),_,_) ->
         Ir_loop.watch_write fd (fun () ->
-          settle p (match Unix.getsockopt_error fd with None -> except_ok unit | Some e -> failure e))
+          settle p (match Unix.getsockopt_error fd with None -> except_ok unit | Some e -> failure e);
+          ignore (Sys.opaque_identity s))
     | exception Unix.Unix_error (e,_,_) -> settle p (failure e))
-
-let payload data = String.concat "" (List.map to_bytes (Array.to_list data))
 
 let send s data =
   let data = payload data in
@@ -134,7 +61,8 @@ let send s data =
       if off >= n then settle p (except_ok unit)
       else match Unix.write_substring fd data off (n - off) with
         | k -> go (off + k)
-        | exception Unix.Unix_error (e,_,_) when blocked e -> Ir_loop.watch_write fd (fun () -> go off)
+        | exception Unix.Unix_error (e,_,_) when blocked e ->
+            Ir_loop.watch_write fd (fun () -> go off; ignore (Sys.opaque_identity s))
         | exception Unix.Unix_error (e,_,_) -> settle p (failure e) in
     go 0)
 
@@ -154,11 +82,14 @@ let recv s size =
 
 let accept_now fd =
   let c,_ = Unix.accept ~cloexec:true fd in
-  Unix.set_nonblock c;
-  socket (Some c)
+  socket (Some (Ir_socket.create c ignore))
 
 let socket_op name : (context -> value list -> value option) option =
-  let io f = Some (fun _ args -> ok (Ir_os.result (fun () -> f args))) in
+  let io f = Some (fun _ args ->
+    let result = Ir_os.result (fun () -> f args) in
+    (* Keep the descriptor owner live through synchronous syscalls too. *)
+    ignore (Sys.opaque_identity args);
+    ok result) in
   let bad () = fail "%s: unexpected arguments" name in
   let sock v = match to_foreign v with
     | Socket s -> s
@@ -185,7 +116,7 @@ let socket_op name : (context -> value list -> value option) option =
           Unix.setsockopt fd Unix.SO_REUSEADDR true;
           Unix.bind fd addr; unit
       | _ -> bad ())
-  | "listen" -> io (function [s;n] -> Unix.listen (descriptor (sock s)) (to_int n); unit | _ -> bad ())
+  | "listen" -> io (function [s;n] -> listen (sock s) (to_int n) | _ -> bad ())
   | "accept" -> io (function
       | [s] -> when_readable (sock s) Accept accept_now
       | _ -> bad ())
@@ -222,6 +153,8 @@ let socket_op name : (context -> value list -> value option) option =
   | _ -> None
 
 let resolve = function
+  | "Std.Internal.UV.Loop.alive" when Sys.unix ->
+      Some (fun _ _ -> ok (of_bool (alive ())))
   | "Std.Internal.UV.Loop.configure" when Sys.unix ->
       Some (fun _ -> function
         | [opts] -> ok (Ir_os.result (fun () ->

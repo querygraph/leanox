@@ -32,10 +32,23 @@ let wait t (poll @ local) =
   let wait () = if opts.measure then timed t poll else poll () in
   if opts.block_sigprof then (masked wait [@nontail]) else (wait () [@nontail])
 
+external poll_ready : Unix.file_descr list @ local -> Unix.file_descr list @ local ->
+  int -> Unix.file_descr list * Unix.file_descr list * Unix.file_descr list = "leanox_poll"
+
+(* Keep select's submillisecond waits on its supported descriptor range.
+   On Unix it reports EINVAL for descriptors outside fd_set. The loop
+   caps finite waits at one day, which fits the poll timeout in ms. *)
+let poll (reads @ local) (writes @ local) timeout =
+  match Unix.select reads writes [] timeout with
+  | result -> result
+  | exception Unix.Unix_error (Unix.EINVAL,_,_) ->
+      let ms = if timeout < 0. then -1 else int_of_float (ceil (timeout *. 1000.)) in
+      poll_ready reads writes ms
+
 (* Construct a callback only for configured waits. Options can only be
    enabled, so a concurrent update may add work but cannot remove it. *)
 let[@inline] select t (reads @ local) (writes @ local) timeout =
   let opts = Atomic.get t.options in
   if opts.measure || opts.block_sigprof then
-    (wait t (fun () -> Unix.select reads writes [] timeout) [@nontail])
-  else Unix.select reads writes [] timeout
+    (wait t (fun () -> poll reads writes timeout) [@nontail])
+  else poll reads writes timeout

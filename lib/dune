@@ -9,7 +9,7 @@
  (modules (:standard \ level term env record record_stream parallel export_ids reader))
  (flags (:standard -open Leanox_core))
  (ocamlopt_flags (:standard -O3))
- (foreign_stubs (language c) (names compact_stubs hardware_stubs ir_dynlib_stubs ir_dns_stubs ir_os_stubs ir_signal_stubs ir_resource_stubs ir_udp_stubs lean_obj_stubs ir_frame_stubs))
+ (foreign_stubs (language c) (names compact_stubs hardware_stubs ir_dynlib_stubs ir_dns_stubs ir_os_stubs ir_signal_stubs ir_poll_stubs ir_socket_stubs ir_resource_stubs ir_udp_stubs lean_obj_stubs ir_frame_stubs))
  (foreign_stubs (language cxx) (names cadical_stubs)
   (flags (:standard -std=c++14)) (include_dirs cadical))
  (c_library_flags (:include cadical_link.sexp) (:include uv_link.sexp))

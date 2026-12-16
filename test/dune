@@ -472,6 +472,16 @@
  (libraries leanox))
 
 (test
+ (name alarm_test)
+ (modules alarm_test)
+ (libraries leanox zarith))
+
+(test
+ (name loop_test)
+ (modules loop_test)
+ (libraries leanox unix))
+
+(test
  (name signal_test)
  (modules signal_test)
  (libraries leanox unix))

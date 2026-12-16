@@ -1,4 +1,34 @@
 # LeanOx development handoff
+## 2026-12-16 · Per-domain alarms and UV liveness
+
+`Std.Internal.UV.Loop.alive` closes the last UV gap on the pinned Mac.
+The count spans pending socket and resolver requests, listeners, timers
+and signals. Collection determines when abandoned handles release their
+resources. A listener survives cancellation of an accept. Only the first
+listen counts. See ARCHITECTURE.md for the ownership rules.
+
+Replaced the shared alarm map with indexed heaps per producer. The
+event domain visits a snapshot of nonempty heaps. Each key stays with
+its original heap through cross-domain cancellation and reset. An
+atomic sleep flag coalesces producer wakeups. See FASTER.md for batch,
+short-wait and TCP comparisons against fe80320.
+
+The TCP stress run uncovered a descriptor leak and a stranded event
+loop above the select range. TCP and UDP now share one descriptor
+owner. A poll fallback handles high descriptors. The release suite,
+one- and eight-domain IR oracle and 4,096-call TCP stress run passed.
+Run the native tests
+with the release runtest alias and the stock comparisons with
+`python3 test/ir_eval.py _build/default/tools/ir_run.exe`. Alarm tests
+use a sorted reference and exercise cross-domain replacement after
+the creating domains exit.
+
+The census leaves 90 open calls, including 82 LLVM operations. Only
+`Lean.Dynlib.Symbol.runAsInit` remains open in the frontend scan.
+Without the optional libuv archive 98 remain open. The uncached Init
+check passed on eight domains. Next compare Lake startup, setup-file
+and one-edit rebuilds with slean's new measurements.
+
 ## 2026-12-16 · Unix signal subscriptions
 
 All four signal operations now share one registry and one lazy pipe.

@@ -2,7 +2,7 @@
    The socket lock serializes cancellation and the nonblocking read,
    including callbacks the event loop has already taken off its queue. *)
 open Ir_value
-module Socket_io = Ir_async
+module Socket_io = Ir_socket_io
 
 type option_kind = Ttl | Multicast_ttl | Multicast_loop
 external sendto : Unix.file_descr -> string -> Unix.sockaddr option -> unit = "leanox_udp_send"
@@ -14,29 +14,26 @@ external membership : Unix.file_descr -> Unix.inet_addr -> Unix.inet_addr option
 
 type socket = {
   reading : Socket_io.Read.t;
-  mutable fd : Unix.file_descr option;
+  mutable fd : Ir_socket.t option;
   mutable connected : bool;
 }
 type foreign += Datagram of socket
 
 let create () =
   let s = {reading=Socket_io.Read.create ();fd=None;connected=false} in
-  Gc.finalise (fun s -> Option.iter (fun fd ->
-    try Unix.close fd with Unix.Unix_error _ -> ()) s.fd) s;
   of_foreign (Datagram s)
 
 let error e = raise (Unix.Unix_error (e,"udp",""))
-let descriptor s = match s.fd with Some fd -> fd | None -> error Unix.EBADF
+let descriptor s = match s.fd with Some socket -> Ir_socket.fd socket | None -> error Unix.EBADF
 let open_for s addr = match s.fd with
-  | Some fd -> fd
+  | Some socket -> Ir_socket.fd socket
   | None ->
-      let fd = Unix.socket ~cloexec:true (Unix.domain_of_sockaddr addr) Unix.SOCK_DGRAM 0 in
-      (try Unix.set_nonblock fd with e -> Unix.close fd; raise e);
-      s.fd <- Some fd;
-      fd
+      let socket = Ir_socket.open_for Unix.SOCK_DGRAM addr ignore in
+      s.fd <- Some socket;
+      Ir_socket.fd socket
 
 let bound s addr = match s.fd with
-  | Some fd -> fd
+  | Some socket -> Ir_socket.fd socket
   | None ->
       let fd = open_for s addr in
       Unix.bind fd addr;

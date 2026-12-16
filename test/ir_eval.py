@@ -94,6 +94,8 @@ with TemporaryDirectory() as tmp:
                   dict(os.environ, LEANOX_GC_TRACE='1'), owned=True)
     compare_calls(calls, os.environ)
     compare_calls([('environmentChanges', n) for n in arguments], os.environ)
+    # Each runner needs an otherwise idle loop for this process-wide query.
+    compare_calls([("loopActivity", 1024)], os.environ)
     # Configuration persists on the event domain. Keep other probes at defaults.
     compare_calls([('configureLoop', n) for n in range(1, 7)], os.environ)
     library = Path(tmp) / 'libLeanOx Test.so'

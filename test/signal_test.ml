@@ -55,4 +55,5 @@ let[@inline never] abandon () =
 let () =
   let abandoned = Array.init 64 (fun _ -> abandon ()) in
   until (fun () -> Gc.full_major (); not (listening ()));
+  assert (not (Ir_async.alive ()));
   assert (Array.for_all pending abandoned)

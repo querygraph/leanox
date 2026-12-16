@@ -12,18 +12,31 @@ static atomic_int writer;
 static atomic_int pending[NSIG];
 static struct sigaction previous[NSIG];
 
-static void wake(void) {
+static void wake(int fd) {
   int saved = errno;
-  while (write(atomic_load(&writer), "s", 1) < 0 && errno == EINTR) {}
+  while (write(fd, "s", 1) < 0 && errno == EINTR) {}
   errno = saved;
 }
 
+/* The loop owns both ends for the lifetime of the process. Both
+   operations are nonblocking, so no runtime lock handoff is needed. */
+CAMLprim value leanox_loop_notify(value fd) {
+  wake(Int_val(fd));
+  return Val_unit;
+}
+
+CAMLprim value leanox_loop_drain(value fd) {
+  char bytes[256];
+  while (read(Int_val(fd), bytes, sizeof bytes) < 0 && errno == EINTR) {}
+  return Val_unit;
+}
+
 static void received(int n) {
-  if (!atomic_exchange(&pending[n], 1)) wake();
+  if (!atomic_exchange(&pending[n], 1)) wake(atomic_load(&writer));
 }
 
 CAMLprim value leanox_signal_wake(value unit) {
-  wake();
+  wake(atomic_load(&writer));
   return Val_unit;
 }
 

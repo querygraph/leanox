@@ -1721,13 +1721,35 @@ initialized values, initialized in 14 ms.
 
 [Ir_loop](lib/ir_loop.ml) runs Lean's event loop on one domain.
 It waits in `select` on watched descriptors and a nonblocking wake pipe.
-Alarms are ordered by exact nanosecond deadlines and positive sequence
-numbers. Only an earlier alarm needs to wake the loop. A full pipe
-already guarantees a wakeup, so writers holding a socket or timer lock
-never wait for the reader. The loop splits its map immediately before
-the first possible deadline after now, then runs the due callbacks in
-order outside the queue lock. The one-day cap on individual waits keeps
-the OS timeout representable even for a UInt64 millisecond timer.
+For high descriptors that `select` rejects, the [poll binding](lib/ir_poll_stubs.c)
+waits on the same watches. The number of watches determines the storage
+required. EOF and errors wake the caller to perform the actual operation.
+
+[Ir_alarms](lib/ir_alarms.ml) gives each scheduling domain an indexed
+min-heap. A key remembers its heap and slot. Reset replaces it and
+repairs just one path, even when another domain issues the reset.
+Detached keys have no slot. Deadlines are exact nanoseconds and a
+shared sequence number breaks ties. The one-day cap applies only to the
+OS wait. A domain publishes its heap when it becomes nonempty and
+removes it when it empties. The loop reads this immutable list, locks
+one heap at a time and merges due alarms before dispatching callbacks
+outside all queue locks. Inserting an earlier local minimum wakes the
+poller, including when a new heap appears after its snapshot.
+The poller sets an atomic sleep flag before taking its snapshots.
+Only the first producer to clear that flag writes a wake byte. Both
+ends of the pipe are nonblocking, so the [wake operations](lib/ir_signal_stubs.c)
+can run without releasing the runtime lock. If
+timers are already due and no descriptors are watched, dispatch
+starts immediately.
+
+`Loop.alive` observes a [single activity count](lib/ir_socket_stubs.c)
+shared with the socket finalizer. An armed timer, signal subscription,
+listening socket or outstanding request counts once across retries,
+resets and dispatch. The count drops before publishing a completed
+one-shot result. Idle repeating timers and canceled signal subscriptions
+continue to count while live. Internal pipes and idle resolver workers
+never count. [The stock probe](test/data/ir/Probe/Loop.lean) runs alone
+because other clients in the same process would change its answers.
 
 [Ir_poll](lib/ir_poll.ml) implements the two Unix options of
 `Std.Internal.UV.Loop.configure`. They accumulate across calls.
@@ -1777,8 +1799,12 @@ callbacks and missed periods can be tested deterministically. The
 [Lean probe](test/data/ir/Probe/Timers.lean) compares actual behavior
 with stock Lean, including a short timer among very distant deadlines.
 
-[Ir_async](lib/ir_async.ml) adapts TCP operations and socket values.
-TCP and [UDP](lib/ir_udp.ml) share one pending read slot per socket.
+[TCP](lib/ir_async.ml) and [UDP](lib/ir_udp.ml) use the same
+[descriptor owner](lib/ir_socket.ml). Queued operations retain it until
+their last syscall. Collection closes the descriptor and retires any
+listener. This can happen later than Lean's reference-counted release.
+[Ir_socket_io](lib/ir_socket_io.ml) provides the common request lifecycle,
+address conversions and one pending read slot per socket.
 A second concurrent read raises EALREADY. The callback keeps the socket
 alive through select and carries a ticket identifying the request. Under
 the socket lock it checks the ticket before consuming data. Cancellation
@@ -1884,9 +1910,9 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 872 have a
+its IR instead. Of the installed library's 1,029 externs, 873 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 91 remain open. The default frontend scan finds only
+Lean code and 90 remain open. The default frontend scan finds only
 `Lean.Dynlib.Symbol.runAsInit` unresolved without explicit plugin bindings.
 
 [Ir_dynlib](lib/ir_dynlib.ml) owns the Unix loader handles. Each symbol
