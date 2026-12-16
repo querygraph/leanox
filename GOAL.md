@@ -228,8 +228,8 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 487 of 2,419 modules.
-The main installed build suite includes 170 modules across Init (54),
-Std (47) and Lean (69). Record injectivity and SizeOf generation bring
+The main installed build suite includes 171 modules across Init (54),
+Std (47) and Lean (70). Record injectivity and SizeOf generation bring
 in Std.Data.DHashMap.RawDef and Lean.Meta.Tactic.Grind.Order.OrderM.
 Together with Lean.Elab.MatchAltView, all 79 public signatures matched
 stock Lean, three after universe normalization. All three OrderM.Context
@@ -250,7 +250,7 @@ LeanOx builds the unmodified Init.Data.Ord.Vector source and stock Lean replays 
 declarations. All signatures and ten name registrations agree on one
 and eight domains. This covers comparison instances, append, map
 and flatMap proofs. The parser counts 23 commands, including the
-section variable command. Twenty-seven modules compare their entire public interfaces
+section variable command. Twenty-eight modules compare their entire public interfaces
 against stock Lean, including 12 exact conversion bodies in
 Init.Data.Float.Model.Unpacked.Operations.OfNat.
 
@@ -269,7 +269,13 @@ complete interface checks (150 and 41 declarations respectively).
 The inverse, its theorem, the equality instance, the ToString matcher
 and the ToString instance match Lean's bodies exactly in both modules.
 The two auxiliary equality proofs are kernel checked and compared by
-signature. Next investigate instance wrapping in Grind.Order.Util.
+signature.
+
+Lean.Meta.Tactic.Grind.Order.Util passes all 15 signatures. Both
+decision instances for Weight and the reflection proof match the
+reference bodies exactly. This covers direct Decidable constructor
+wrapping in inferInstanceAs. General class wrapping remains open.
+Next parse instance priorities and preserve them in lookup and export.
 
 A focused build of eight 40-constructor enums deriving DecidableEq on
 Capitola took 0.35 s median on eight domains, down from 1.00 s at
@@ -281,10 +287,10 @@ A separate native suite rebuilt 225 import modules (89 Init, 74 Std,
 62 Lean) and checked both import lists, empty constant tables and name
 registrations against stock Lean. Run it with
 `make check-facades JOBS=6 STOCK_WORKERS=3 STOCK_BATCH=20`.
-Together the suites cover 395 distinct files using installed dependencies.
+Together the suites cover 396 distinct files using installed dependencies.
 This adds no declaration elaboration coverage.
 
-Of the 2,024 remaining files, 1,932 fail parsing and 91 parse with
+Of the 2,023 remaining files, 1,932 fail parsing and 90 parse with
 declarations. Lean.Elab.ConfigEval.MetaInstances parses with zero
 declarations because the parser absorbs a custom command into an open
 directive. It fails during namespace resolution.

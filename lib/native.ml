@@ -104,6 +104,9 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
     let apply ?(synth=synth) d = Application.elaborate ~hint ~check_hint ~ascribe c ctx ~synth ~check ~expected ?monad ?residual
         ?receiver ~complete ~explicit d us args in
     match name,args with
+    | "inferInstanceAs",[_] when not explicit ->
+        let value = apply d in
+        Wrap_instance.adjust ?lift scope c ctx syntax expected value
     | ("HAppend.hAppend" | "HDiv.hDiv"),[x;y] when not explicit && us=[] && receiver=None ->
         (* Prefer a heterogeneous instance. If there is none, retry
            with both operands checked at the same type. This allows
@@ -270,10 +273,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
       let p = elab ~binders ?monad ?root ?call ~hints ?residual c ctx expected script in
       (match lift,expected with
        | Some state,Some ty when state.Local_rec.abstract_proofs && state.root=c.decl.name && is_prop c ty ->
-           expect c p ty;
-           let name = state.root ^ "." ^ id in
-           let header = {c.decl with name;ty;labels=[];binders=[]} in
-           Local_rec.register state scope c ctx header p
+           Local_rec.proof state scope c ctx id ty p
        | _ -> p)
   | Refine (skeleton,scripts) ->
       let goals = ref scripts in
@@ -1363,7 +1363,7 @@ let layers base cmds =
     match cmd.inductives with
     | [] ->
         if cmd.kind <> "variable" then register cmd.name;
-        List.iter (fun s -> register (Parser.helper_parent cmd ^ "." ^ s)) cmd.auxiliaries;
+        List.iter (fun h -> register (Parser.helper_parent cmd ^ "." ^ h.Parser.suffix)) cmd.auxiliaries;
         if generated cmd.kind then List.iter register
           (Parser.derived_names cmd.kind (Parser.derived_owner cmd) cmd.name)
     | ts -> List.iter (fun (t:Parser.inductive) ->

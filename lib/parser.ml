@@ -130,6 +130,11 @@ type inductive = {
   defaults : (string * term) list;
 }
 
+(* Site-bound helpers are requested during elaboration. Carry the
+   originating syntax alongside the reserved name, including on retries. *)
+type auxiliary = { suffix : string; site : term option }
+let auxiliary ?site suffix = {suffix;site}
+
 type command = {
   visibility : bool option;
   protected_ : bool;
@@ -142,7 +147,7 @@ type command = {
   noncomputable : bool;
   scope : Scope.t;
   kind : string; name : string; line : int; params : string list;
-  auxiliaries : string list;
+  auxiliaries : auxiliary list;
   binders : Env.binder list; ty : term option; value : term option; inductives : inductive list;
 }
 
@@ -1582,17 +1587,22 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
   and optional = function None -> 0 | Some t -> rank t in
   rank
 
-(* Reserve matcher slots in source order for equation-style instance
-   fields. Only elaboration can confirm that the constructors form an enum. *)
-let field_matches kind value =
-  let rec equations = function
-    | Lambda (_,_,_,body) -> equations body
-    | Record (_,fields) -> List.concat_map (fun (_,t) -> equations t) fields
+(* Instance fields can introduce a matcher or a proof hidden inside
+   a synthesized dictionary. Reserve names in source order so repeated
+   elaboration of a field reuses its slot. *)
+let instance_helpers kind value proofs =
+  let matches = ref 0 and proofs = ref proofs in
+  let next counter prefix = incr counter; prefix ^ string_of_int !counter in
+  let rec fields = function
+    | Lambda (_,_,_,body) -> fields body
+    | Record (_,fields_) -> List.concat_map (fun (_,t) -> fields t) fields_
     | Match (_,[_],(_::_ as rows)) as t when List.for_all (function
-        | [Pattern (_,[])],_ -> true | _ -> false) rows -> [t]
+        | [Pattern (_,[])],_ -> true | _ -> false) rows -> [auxiliary ~site:t (next matches "match_")]
+    | Apply (Ref (("inferInstanceAs" | "_root_.inferInstanceAs"),_),_) as t ->
+        [auxiliary ~site:t (next proofs "_proof_")]
     | _ -> [] in
   match kind,value with
-  | "instance",Some t -> List.mapi (fun i t -> t,"match_" ^ string_of_int (i+1)) (equations t)
+  | "instance",Some t -> fields t
   | _ -> []
 
 (* Reserve the generated names and positions before any parallel
@@ -1602,7 +1612,7 @@ let helper_names value =
   let helper name visit =
     let saved = !prefix in
     let id = saved ^ name in
-    names := id :: !names;
+    names := auxiliary id :: !names;
     prefix := id ^ ".";
     let rank = visit () in
     prefix := saved;
@@ -1684,11 +1694,11 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
           let body = term st in
           Some (wrap bs (where_decls st body))
         end in
-        let auxiliaries = List.map snd (field_matches kind value) @ helper_names value in
+        let auxiliaries = instance_helpers kind value !(st.proofs) @ helper_names value in
         (* Reserve one slot per proof block before parallel elaboration.
            The actual number depends on visibility and the inferred type. *)
         let auxiliaries = if kind="def" || kind="instance" || kind="example" then
-            List.init !(st.proofs) (fun i -> "_proof_" ^ string_of_int (i+1)) @ auxiliaries
+            List.init !(st.proofs) (fun i -> auxiliary ("_proof_" ^ string_of_int (i+1))) @ auxiliaries
           else auxiliaries in
         {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
   in
@@ -2118,7 +2128,7 @@ let scoped ?(env=Env.of_list ~last_id:0 []) ?(on_exports=ignore) ~module_name ~o
         if Option.is_some cmd.documented then Hashtbl.add documented name ();
         record name;
         let parent = helper_parent {cmd with scope=context;name} in
-        List.iter (fun id -> record (parent ^ "." ^ id)) cmd.auxiliaries;
+        List.iter (fun h -> record (parent ^ "." ^ h.suffix)) cmd.auxiliaries;
         let inductives = List.map (fun t ->
           let type_name = qualify t.type_name in
           record type_name;

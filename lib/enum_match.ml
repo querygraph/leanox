@@ -26,9 +26,9 @@ let build state c name owner ctors level motive major branches =
   apps a fn (motive :: major :: List.map (fun rhs -> lam [dummy] rhs) branches)
 
 let lift state c syntax tree =
-  match List.find_opt (fun (t,_) -> t==syntax) state.Local_rec.matches with
+  match Local_rec.helper state syntax with
   | None -> tree
-  | Some (_,suffix) ->
+  | Some suffix ->
       match spine tree with
       | {node=Const (id,[level]);_},motive::args ->
           (match (lookup c id).kind,List.rev args,syntax with

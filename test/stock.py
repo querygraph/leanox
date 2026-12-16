@@ -661,6 +661,9 @@ files = [
     ("Init/Data/Ord/SInt", "--names", "--all"),
     ("Lean/Meta/Tactic/Simp/BuiltinSimprocs/Util", "--names", "--all"),
     ("Std/Http/Data/Method", "--names", "--all", "--bodies", *http_enum_bodies("Method")),
+    ("Lean/Meta/Tactic/Grind/Order/Util", "--names", "--all", "--bodies",
+     *members("Lean.Meta.Grind.Order", "instDecidableLEWeight instDecidableLEWeight._proof_1 "
+              "instDecidableLTWeight")),
 ]
 
 def report(path):

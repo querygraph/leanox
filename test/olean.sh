@@ -114,6 +114,18 @@ public theorem distinctSignal : Signal.low ≠ Signal.high := by decide
 EOF
 "$checker" build --oracle -j 3 -R "$tmp/src" -I "$lib" -o "$tmp/signal" "$tmp/src/Signal.lean"
 
+# inferInstanceAs cannot reuse the decision for a different proposition.
+cat > "$tmp/src/WrongDecision.lean" <<'EOF'
+module
+prelude
+public import Init.Prelude
+public instance bad : Decidable (1 = 2) := inferInstanceAs (Decidable (Not (1 = 2)))
+EOF
+if "$checker" build -R "$tmp/src" -I "$lib" -o "$tmp/wrong" "$tmp/src/WrongDecision.lean" > "$tmp/wrong.log" 2>&1; then
+  exit 1
+fi
+grep -F 'bad: type mismatch' "$tmp/wrong.log"
+
 # A name is data even if the corresponding constant has no checked term.
 cat > "$tmp/src/Quoted.lean" <<'EOF'
 module

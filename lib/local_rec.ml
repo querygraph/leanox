@@ -14,14 +14,20 @@ type t = {
   replacements : Term.t Ids.t;
   calls : decl Ids.t;
   kinds : binder Ids.t;
-  matches : (Parser.term * string) list;
+  helpers : (Parser.term * string) list;
   mutable declarations : decl list;
 }
 
 let create ~abstract_proofs (cmd:Parser.command) vs =
   let kinds = Ids.create 8 in
   List.iter (fun (_,k,x) -> Ids.add kinds x.id k) vs;
-  {matches=Parser.field_matches cmd.kind cmd.value;root=cmd.name;abstract_proofs;parent=Parser.helper_parent cmd;kinds;replacements=Ids.create 4;calls=Ids.create 4;declarations=[]}
+  let helpers = List.filter_map (fun (h:Parser.auxiliary) ->
+    Option.map (fun t -> t,h.suffix) h.site) cmd.auxiliaries in
+  {helpers;root=cmd.name;abstract_proofs;parent=Parser.helper_parent cmd;kinds;
+   replacements=Ids.create 4;calls=Ids.create 4;declarations=[]}
+
+let helper state syntax =
+  List.find_map (fun (t,id) -> if t==syntax then Some id else None) state.helpers
 
 let parent state name = if state.root=name then state.parent else name
 
@@ -89,6 +95,12 @@ let register state scope c ctx (local:decl) value =
   let fn = apps a placeholder xs in
   Ids.add state.calls fn.id local;
   fn
+
+let proof state scope c ctx id ty p =
+  expect c p ty;
+  let name = state.root ^ "." ^ id in
+  let header = {c.decl with name;ty;labels=[];binders=[]} in
+  register state scope c ctx header p
 
 (* Resolve forward references within a block before elaborating its users.
    A single recursive edge is handled by the ordinary structural matcher.

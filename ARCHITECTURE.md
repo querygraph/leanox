@@ -601,6 +601,16 @@ A non-exposed public definition in a Lean module has private helpers. The privat
 
 For an exposed public data definition or instance, the parser reserves names for nested `by` proofs before elaboration runs in parallel. The elaborator abstracts captured variables and checks the resulting auxiliary theorem. The public interface includes its type. The proof term and any private lemmas it uses stay in the implementation. An `import all` can select safe private declarations without selecting unrelated partial compiler workers. Selecting a partial worker explicitly or needing it as a dependency still fails.
 
+[Wrap_instance](lib/wrap_instance.ml) handles `inferInstanceAs` for
+`Decidable` when source and target propositions are definitionally equal.
+It opens the selected definition once. If that exposes `Decidable.intro`,
+it keeps the Boolean computation, substitutes the target proposition and
+uses the nested proof mechanism for the reflection proof in an exposed
+instance field. Otherwise it keeps the selected dictionary. The kernel
+checks the reconstructed term and each auxiliary theorem. This does
+not yet implement general class wrapping, parent reuse or the full
+instance transparency policy.
+
 ## Equations and tactics
 
 The lexer preserves escaped components in quoted names until elaboration. Raw quotations use the given components directly. Resolved quotations search for globals, recording each lookup for incremental invalidation. Imported unsafe names available for quotation have a separate index. This allows a quotation such as ``` ``lcCast ``` without accepting the unchecked constant as a term. Short all-string names use `Lean.Name.mkStr1` through `mkStr8`. Longer names and numeric components use the ordinary constructors.
