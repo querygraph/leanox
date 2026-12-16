@@ -1,4 +1,11 @@
 # LeanOx development handoff
+## 2026-12-16 · Checked compiler reaches Batteries.Data.Char
+
+The checked frontend built Basic, AsciiCasing and the Char root.
+audit5.log records the first 596 successes, with 34 maximal roots and
+206,715 declarations accepted. Rerun audit5.py after natlog settles.
+It uses currentchecker and both independent output trees in nat/.
+
 ## 2026-12-16 · Compare shared operands before reducing subtraction
 
 06a2718 fixes Batteries.Data.Char.Basic. The old checked compiler fails
