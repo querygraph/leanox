@@ -171,3 +171,22 @@ let () =
   match call (closure (Named "pack") 3 []) with
   | exception Failure msg when msg = "IR arity mismatch for pack" -> ()
   | _ -> failwith "accepted an inconsistent closure"
+
+(* Direct primitives can carry a mapped constructor through an array
+   without copying it. The mapped array and string still need decoding. *)
+let () =
+  let open Ir_value in
+  let path = Filename.temp_file "primitive" ".olean" in
+  let root = obj 0 [|of_array [||];of_string "mapped"|] in
+  let _,packed = Fun.protect ~finally:(fun () -> Sys.remove path) (fun () ->
+    ignore (Ir_region.save ~path ~key:unit root None);
+    Ir_region.read path []) in
+  let machine,define = fixture () in
+  let params = [:param 1;param 2:] in
+  Ir_eval.define machine.program
+    {id="Array.push";params;result=Object;code=None;symbol=None};
+  define "push" params
+    (Let (3,Object,Fap ("Array.push",[:Var 1;Var 2:]),Ret (Var 3)));
+  let push x = to_array (Ir_eval.call machine "push" [field packed 0;x]) in
+  assert ((push packed).(0) == packed);
+  assert (to_string (push (field packed 1)).(0) = "mapped")

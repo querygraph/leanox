@@ -207,6 +207,11 @@ bench-constructors: build
 bench-writer: build
 	python3 -B tools/bench_writer.py $(JOBS)
 
+.PHONY: bench-lake-import
+bench-lake-import:
+	$(DUNE) build --profile release tools/ir_run.exe
+	python3 -B tools/bench_import.py $(JOBS)
+
 .PHONY: bench-ir
 bench-ir: build
 	python3 -B tools/bench_writer.py $(JOBS) --ir

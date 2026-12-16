@@ -1,5 +1,7 @@
 (* Runtime operations that take their inputs directly and do not need
    the machine context. A resolved call can take operands from the frame.
+   Constructor arguments may still be mapped. Use Ir_value.tag, field
+   and scalar accessors, or pass the value through unchanged.
    Higher-order calls use the same implementation through [apply]. *)
 open Ir_value
 

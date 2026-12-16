@@ -477,8 +477,15 @@ on LeanOx each reused a lakefile.olean produced by the other,
 then invalidated it after a package rename. With the
 new index eight-domain Lake startup takes .901 s median. The same
 setup-file command takes 1.009 s with TOML, 4.168 s with a cached
-Lean configuration and 4.761 s with a fresh one. Next profile the
-environment import and extension work shared by both Lean paths.
+Lean configuration and 4.761 s with a fresh one. Direct primitive
+calls now keep mapped constructors in place. Across three more pairs
+cached setup fell from 4.102 to 3.944 s and fresh setup from 4.764
+to 4.565 s. `make bench-lake-import JOBS=8` measures 1,233 modules
+and 124,130 constants. Finalization takes .802 s without extension
+initialization and 2.394 s with it. Of 214 profiled callbacks, the
+simplifier, parser and instance extensions account for 1.16 s.
+Next separate the common scoped import loop from their insertion
+costs. Keep initializer order and the state each entry sees.
 
 Rebuilt slean-kcheck at 8d06f4ea0. Gruszka stayed at bdaa3bd.
 The 891f5ee26 change generates Rust initializers for 52 Init modules

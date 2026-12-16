@@ -980,9 +980,14 @@ This includes effects on objects passed in, such as writing a reference.
 
 For a direct call to a known primitive, [Ir_code](lib/ir_code.ml)
 removes erased and `void` operands once using the declaration. The
-instruction reads the remaining operands from the frame through `view`,
-including values from a mapped region. A call through a closure or by
-name uses the same function through a list adapter. IR bodies, compiled
+instruction reads the remaining operands from the frame through
+`Ir_value.leaf`. It decodes strings, big numbers and arrays while
+leaving mapped constructors in place. Primitives use the same tag,
+field and scalar accessors for mapped and heap constructors. This
+also lets an array or reference keep the original value when the
+primitive only stores it. A call through a closure or by name uses
+the same function through the general extern adapter, which still
+materializes a one-level view. IR bodies, compiled
 overrides, initialized constants and arity errors keep their ordinary
 dispatch and diagnostics. The instruction costs the same step as before.
 

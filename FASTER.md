@@ -3904,3 +3904,73 @@ alternating runs of setup-file took .139 / .147 s stock,
 three-second difference to cached Lean setup includes environment
 loading, applying the compiled lakefile and reading its configuration.
 Profile those operations separately before optimizing any one of them.
+
+## 2026-12-16 · Keep compacted constructors mapped in primitive calls
+
+An import of Init and Lake in a fresh interpreter reads 1,233 modules
+and 124,130 constants. A two-second CPU sample during finalization
+showed time in Ir_value.view, Lean_obj.is_host and allocation. Inlining
+the host discriminator and splitting view moved median import time
+from 3.070 to 3.038 s on eight link domains but from 1.259 to 1.302 s
+without extensions on one. Dropped that experiment.
+
+Instead, direct primitives use the existing leaf reader. A comparison
+of two mapped names can now check identity and the stored hash before
+reading either name's components. Inserting a constructor into an array
+can retain the original object. No changes to kernel checking.
+
+Release runners against 470d3a5, one warmup per binary followed by
+alternating pairs. Times are minimum / median execution seconds,
+excluding linking and initialization. Instructions (billions) and peak
+RSS (decimal MB) are whole-process medians. The domain count for the
+import rows refers to linking. The import itself is a single call.
+
+| Work | Domains | Pairs | Before | After | Instructions | Peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Import with extensions | 8 | 4 | 3.012 / 3.029 | 2.846 / 2.867 | 47.65 → 45.61 | 1282 → 1261 |
+| Import without extensions | 1 | 3 | 1.263 / 1.274 | 1.244 / 1.255 | 25.95 → 26.56 | 1023 → 1021 |
+| mapBench 64000–64007 | 8 | 4 | .428 / .450 | .426 / .447 | 35.55 → 35.09 | 914 → 913 |
+| mapBench 100000 | 1 | 4 | .519 / .525 | .511 / .516 | 13.44 → 13.41 | 693 → 693 |
+| Std.Data.HashMap.Basic | 8 | 4 | 4.294 / 4.348 | 4.124 / 4.179 | 77.54 → 75.80 | 1120 → 1116 |
+
+Import step counts stayed at 97,877,818 with extensions and 42,932,291
+without. The eight-domain run with extensions improved in all four
+pairs. Median read time was .465 → .464 s and finalization was
+2.562 → 2.407 s. The smaller import and map workloads are near
+parity. All 94 HashMap declarations matched on every run. Median
+wall time including startup was 5.15 → 5.01 s.
+
+A separate one-domain sample with extensions and
+`OCAMLRUNPARAM=v=0x1000` reduced whole-process allocated words from
+621.08 to 563.41 million. Three alternating Lake runs on eight link
+domains, minimum / median seconds including startup, gave
+
+| Command | Stock | Before | After |
+| --- | ---: | ---: | ---: |
+| --version | .036 / .038 | .906 / .906 | .893 / .906 |
+| Cached setup | .596 / .604 | 4.079 / 4.102 | 3.933 / 3.944 |
+| Fresh setup | .652 / .658 | 4.736 / 4.764 | 4.560 / 4.565 |
+
+Both setup commands improved in all three pairs. One baseline fresh
+setup took 5.904 s. The minima still differ by .175 s.
+
+`make bench-lake-import JOBS=8` reads the actual imports of the
+fixture's stock-compiled lakefile. Three alternating pairs using the
+new interpreter gave the same module and constant counts as the
+explicit Init and Lake probe. Minimum / median read and finalize times
+were 459 / 462 and 777 / 802 ms without extension initialization,
+457 / 468 and 2379 / 2394 ms with it. These phases exclude IR linking,
+startup, application of the configuration's own declarations and
+parsing the resulting package. The difference between the two
+finalization medians estimates the cost of running the imported
+extensions. It does not separate individual extension handlers.
+
+In a separate process the same probe wrapped the 214 extension
+callbacks already registered before import. It recorded elapsed time
+around each original addImportedFn call, then printed the samples
+after finalization. One run measured 473 ms for simpExtension,
+346 ms for parserExtension and 341 ms for instanceExtension. All
+three use Lean.ScopedEnvExtension.addImportedFn. Entries are processed
+in order, and ofOLeanEntry receives the current accumulated state.
+Measure the shared traversal and per-extension inserts separately
+before attempting any parallelization.

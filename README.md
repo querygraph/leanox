@@ -138,6 +138,14 @@ and a module archive. Each Lake also loads a compiled `lakefile.lean`
 from the other and recompiles it after an edit. Package compilation
 uses the installed Lean executable on both sides.
 
+Run `make bench-lake-import JOBS=8` to measure reading the library
+and finalizing the environment for that Lean configuration. Each
+sample starts a new interpreter. The probe alternates extension
+loading off and on and checks the module and constant counts.
+The reported phase times exclude IR linking and process startup.
+A separate run lists the ten slowest extension callbacks registered
+before import.
+
 `make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
 `Lake.All`, `Lake.CLI`, `Lake.Load`, `LeanIR`, `Leanc`, `LeanChecker`
 and `LeanExport`. It requires the source graph to match all 2,591 installed

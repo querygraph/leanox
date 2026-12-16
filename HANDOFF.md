@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Keep mapped constructors in direct primitive calls
+
+Ir_eval uses Ir_value.leaf for direct primitives. The general extern
+adapter still uses view. The frame regression pushes a mapped
+constructor and string into a mapped empty array and checks physical
+sharing for the constructor and host decoding for the string.
+Release @runtest, @test/lake-cli and test/ir_eval.py passed. All
+94 HashMap.Basic declarations matched in every measured build.
+
+Against 470d3a5 the import probe fell from 3.029 to 2.867 s with
+extensions. Allocated words fell from 621 to 563 million on one domain.
+Cached Lake setup fell from 4.102 to 3.944 s, fresh from 4.764 to
+4.565 s. See FASTER.md for minimums, medians and controls.
+
+Run make bench-lake-import JOBS=8. Its separate callback profile
+found the three largest costs in scoped extensions for simplification,
+parsing and instances. Trace Lean/ScopedEnvExtension.lean next.
+Each entry can depend on the accumulated state.
+
 ## 2026-12-16 · Index linked IR by direct entry references
 
 Ir_index builds a read-only table in link order. The OxCaml non_float

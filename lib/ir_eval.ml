@@ -200,7 +200,9 @@ and apply_frame m f vars ys =
    Capturing it in local closures allocates them on every function entry,
    even for a tail call. *)
 and expr m vars e =
-  let primitive_arg a = view (Frame.read vars a) in
+  (* Direct primitives read constructors through the region-aware
+     accessors. Only leaves need a host representation here. *)
+  let primitive_arg a = leaf (Frame.read vars a) in
   match e with
   | Value v -> v
   | Call (g,ys) ->
