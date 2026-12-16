@@ -31,12 +31,12 @@ let nat = of_int
 type local = { x : value; name : value; ty : value; bi : int }
 type builder = { ctx : context; prefix : value; mutable next : int }
 
-let builder (ctx:context) prefix =
-  {ctx;prefix=ctx.call "Lean.Name.mkSimple" [of_string prefix];next=0}
+let builder ?(first=1) (ctx:context) prefix =
+  {ctx;prefix=ctx.call "Lean.Name.mkSimple" [of_string prefix];next=first}
 
 let local b ?(consume=false) name ty bi =
-  b.next <- b.next + 1;
   let id = b.ctx.call "Lean.Name.mkNum" [b.prefix;nat b.next] in
+  b.next <- b.next + 1;
   let ty = if consume then b.ctx.call "Lean.Expr.consumeTypeAnnotations" [ty] else ty in
   {x=b.ctx.call "Lean.mkFVar" [id];name;bi;ty}
 
@@ -46,6 +46,27 @@ let binding_body e = field_of e 2
 let local_for b ?consume t = local b ?consume (field_of t 0) (field_of t 1) (E.byte t 8)
 let instantiate1 b body l = E.instantiate b.ctx ~rev:false body [|l.x|]
 let xs locals = List.map (fun l -> l.x) locals
+
+let telescope b ~consume t =
+  let rec go t acc =
+    if not (is_pi t) then List.rev acc,t else
+    let l = local_for b ~consume t in
+    go (instantiate1 b (binding_body t) l) (l::acc) in
+  go t []
+
+let syntactic what t = if is_pi t then t
+  else fail "LeanOx kernel bridge: %s is not syntactically a Pi type" what
+
+let parameters b n t =
+  let rec go t i acc =
+    if i = n then List.rev acc else
+    let t = syntactic "an inductive type" t in
+    let p = local_for b ~consume:true t in
+    go (instantiate1 b (binding_body t) p) (i+1) (p::acc) in
+  go t 0 []
+
+let with_params ctx what t args =
+  List.fold_left (fun t a -> E.instantiate ctx ~rev:false (binding_body (syntactic what t)) [|a|]) t args
 
 let bind b ~lambda locals body =
   let xs = Array.of_list (xs locals) in
@@ -136,26 +157,12 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   let all = lean_list (Array.to_list (Array.map ind_name types)) in
   (* Lean's kernel drops optParam and autoParam from the locals it makes. *)
   let local name ty bi = local b ~consume:true name ty bi in
-  let local_for = local_for b ~consume:true in
-  let instantiate1 = instantiate1 b in
+  let telescope = telescope b ~consume:true in
+  let with_params = with_params ctx in
   let pis = bind b ~lambda:false and lams = bind b ~lambda:true in
-  let syntactic what t = if is_pi t then t
-    else fail "LeanOx kernel bridge: %s is not syntactically a Pi type" what in
-  let telescope t =
-    let rec go t acc =
-      if is_pi t then let l = local_for t in go (instantiate1 (binding_body t) l) (l::acc)
-      else List.rev acc,t in
-    go t [] in
   (* The parameters, from the first type. *)
-  let params =
-    let rec go t i acc =
-      if i = nparams then List.rev acc else
-      let t = syntactic "an inductive type" t in
-      let p = local_for t in go (instantiate1 (binding_body t) p) (i+1) (p::acc) in
-    go (ind_type types.(0)) 0 [] in
+  let params = parameters b nparams (ind_type types.(0)) in
   let param_xs = xs params in
-  let with_params what t args =
-    List.fold_left (fun t a -> E.instantiate ctx ~rev:false (binding_body (syntactic what t)) [|a|]) t args in
   let has_ind_occ = exists_const (fun n -> Array.exists (fun t -> E.name_eq n (ind_name t)) types) in
   let families = Dynarray.create () in
   let add_family fname levels args ty ctors rec_name =
@@ -312,10 +319,8 @@ let cases_on (ctx:context) kenv n =
   let nparams = small (field_of rv 2) and nindices = small (field_of rv 3)
   and nmotives = small (field_of rv 4) and nminors = small (field_of rv 5) in
   let all = list_of "inductive types" (field_of rv 1) in
-  let rec telescope t acc =
-    if is_pi t then let l = local_for b t in telescope (instantiate1 b (binding_body t) l) (l::acc)
-    else Array.of_list (List.rev acc),t in
-  let fvars,result_type = telescope rec_type [] in
+  let binders,result_type = telescope b ~consume:false rec_type in
+  let fvars = Array.of_list binders in
   let levels = lean_list (List.map (fun p -> call "Lean.mkLevelParam" [p])
                             (list_of "level parameters" rec_lparams)) in
   let nlevels v = List.length (list_of "level parameters" v) in

@@ -96,6 +96,10 @@ constant lookup and compacted integers larger than 64 KiB. Gruszka
 remained at 3e395ad. The next 64 slean commits through f4c93788d
 prompted checks of indices before packing, inductive timeouts,
 kernel limits and diagnostics. See the kernel coverage notes below.
+The next 16 commits through 313a2b657 extended the nested projection
+test and turned off region rollback after severe recomputation on
+large proofs. Keep sharing within each proof. The rebuilt slean
+accepted 204,450 declarations on installed Lean. Gruszka is unchanged.
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
 paged id tables then took Init from 5.58 to 4.05 s median on eight
@@ -268,12 +272,17 @@ seen in the first combined build.
    query limits, cancellation during inference and more precise errors
    in inductive declarations remain open. Both checked entry points
    now honor maxRecDepth. The slean depth case and the 15/16 nested
-   application boundary agree. Optimized reductions may use different
-   depths. The diagnostics and exception_env fixtures still diverge
-   on unfolding reports and errors in constructor types.
+   application boundary agree. Unfolding a chain of type aliases uses
+   one level. The initial implementation consumed depth on each step,
+   masking the timeouts in both large Fibonacci checks. Both now agree.
+   Optimized reductions may use different depths.
+   Rejected constructor signatures now carry the private
+   family names and local context. The exception_env case agrees for
+   both a plain and a nested declaration. The diagnostics fixture
+   still diverges on kernel unfolding reports.
    Kernel numeral limits now use Lean's byte accounting and preflight
-   checks for powers and shifts. All nineteen selected slean f4c93788d
-   fixtures matched, including eight expected failures and nat_size
+   checks for powers and shifts. All twenty selected slean 313a2b657
+   fixtures matched, including nine expected failures and nat_size
    under `LEAN_NAT_MAX_SIZE=16`. The separate LeanOx allocation
    budget remains in force.
    Anonymous runtime constants now round-trip separately from names

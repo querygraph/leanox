@@ -2331,3 +2331,39 @@ evaluator does not perform this accounting.
 | 8 | 1024 | 7 | .403 / .406 | .405 / .413 | 35.10 → 35.22 | 943 → 942 |
 | 8 | 0 | 5 | .430 / .434 | .394 / .429 | 35.02 → 35.10 | 940 → 943 |
 | 1 | 1024 | 5 | 2.141 / 2.160 | 2.154 / 2.194 | 34.26 → 34.40 | 849 → 850 |
+
+### Follow-up through slean 313a2b657, 2026-12-15
+
+The first depth change passed the focused test but regressed the
+heartbeat fixture. It charged a level even for continuing the same
+weak-head reduction, so both Fibonacci checks reached the recursion
+limit before timing out. A chain of 32 type aliases reproduced it at
+depth one. Following a head now keeps its level. Reducing a subterm
+still borrows a level, and every reduction still consumes fuel.
+
+slean 3b8bcfa9e showed why an exception's environment matters. An
+invalid constructor involving `Nat.succ` was reported as an expected
+sort. Replaying the signatures with the family names in scope gives
+Lean's application mismatch, including the shortened names inside a
+namespace. A direct comparison checks both mutual names, the absence
+of all three constructors, free variable IDs, binder annotations and
+the unchanged caller for checked and unchecked additions.
+
+The 18:15 pull brought 16 commits after f4c93788d. Gruszka stayed
+at 3e395ad. All twenty selected source fixtures agreed at f4c93788d.
+The only fixture changed at 313a2b657 was `exceptions`. Reran it and
+matched the new invalid projection from bf77f8986. This checks
+the reported error. It does not establish identity of all auxiliary
+constants in the exception's environment. Rebuilt slean-kcheck in
+release mode and verified 204,450 declarations on installed Lean.
+
+- f72a16d20 disables the region optimization from ed75ec5af. Its
+  rollbacks discarded reusable evaluation results. The upstream
+  single-worker example went from .25 s without regions to over
+  90 s with them. Keep each worker's memo entries for the duration
+  of a proof. Revisit only with evidence of memory pressure there.
+- deaea012d and 561e3cfbb control and report memory reserved by
+  heavyweight proofs. LeanOx has no such reservation gate. Profile
+  concurrent large proofs before adding one.
+- 3d67f8aa7 decodes only the requested character of a string slice.
+  LeanOx already uses `String.get_utf_8_uchar` at the byte offset.

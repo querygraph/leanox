@@ -20,6 +20,7 @@ rejected = dict.fromkeys(('add_decl', 'exceptions', 'mutual_block', 'big_name_nu
                          ': error: (kernel)')
 rejected['heartbeats'] = ': error: (kernel) deterministic timeout'
 rejected['depth'] = ': error: (kernel) deep recursion detected'
+rejected['exception_env'] = ': error: (kernel) application type mismatch'
 rejected['big_projections'] = ': error: (kernel) invalid projection'
 # After a parser error Lean recovers a declaration under Name.anonymous.
 # The remaining checks, including references to that name, must succeed.

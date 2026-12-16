@@ -162,11 +162,15 @@ let finite_domain c n =
     done;
     apps c.a (const c "Fin.mk") [num n;num i;!proof])
 
-let rec whnf c e = descend c (fun () ->
+(* Reducing the next head continues the same normalization. Only
+   requests for a subterm, such as a recursor major, nest it. *)
+let rec whnf c e = descend c (fun () -> whnf_here c e)
+
+and whnf_here c e =
   match e.node with
   | Pi _ | Lam _ | Sort _ | Nat _ | Str _ | Bound _ -> e
   | Local _ when c.local_defs=None -> e
-  | _ -> memo_id c.reduced e.id (fun () -> reduce_head c e (whnf c)))
+  | _ -> memo_id c.reduced e.id (fun () -> reduce_head c e (whnf_here c))
 
 (* Recognize iteration by function squaring. A fresh variable lets us
    verify that the base function reduces to successors of its argument,

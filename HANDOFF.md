@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Restore timeout precedence and report constructor errors in scope
+
+The previous checkpoint's focused recursion test passed, but the full
+run found a regression in the earlier heartbeat test. Continuing the
+same head reduction was consuming levels. Fixed that and added a chain
+of 32 aliases at depth one, which catches the bug without Fibonacci.
+
+Replayed rejected inductive signatures with a private family extension.
+The direct probe matches Lean on the full local context, both mutual
+names and the absence of every constructor. Reused the same telescope
+opener for inductive construction, casesOn and error reporting.
+
+Release @runtest and @oracle passed. All twenty slean fixtures agreed
+at f4c93788d. Reran the only changed fixture after the 18:15 pull to
+313a2b657, including the nested projection case. The rebuilt checker
+accepted 204,450 declarations on installed Lean. Gruszka stayed at
+3e395ad. See FASTER.md for the region rollback findings. Kernel
+unfolding statistics and complete auxiliary environments remain open.
+
 ## 2026-12-15 · Honor both checked entry points' recursion limits
 
 The 8,000-application test from slean f8e4e82e5 used to pass at both

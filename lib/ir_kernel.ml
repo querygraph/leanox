@@ -55,8 +55,9 @@ let analyze ctx kenv check infos : Ir_inductive.analysis =
   let safety = snd (List.hd decoded) in
   let env = env_of ~block ctx kenv safety in
   let (recursive,reflexive,nested),recs =
-    Ir_kernel_scope.with_checker check env {main with line=2} (fun c ->
-      Recursor.generate ~positive:(safety <> D.Unsafe) c all) in
+    try Ir_kernel_scope.with_checker check env {main with line=2} (fun c ->
+      Recursor.generate ~positive:(safety <> D.Unsafe) c all)
+    with Failure _ as error -> Ir_inductive_error.reject ctx kenv infos error in
   let r = recs.(0) in
   let elim = if List.length r.params > List.length main.params then Some (List.hd r.params) else None in
   let k = match r.kind with Recursor x -> x.k | _ -> false in
@@ -124,6 +125,8 @@ let check_block ctx kenv check decl infos =
       List.iter (fun (d,_) ->
         match Ir_kernel_scope.with_checker check env d (Kernel.verdict_with ~positive ~required) with
         | None -> ()
+        | Some ({kind=(Inductive _ | Constructor _);_},msg) ->
+            Ir_inductive_error.reject ctx kenv infos (Failure msg)
         | Some (_,msg) -> Error.fail msg) decoded
   | [] -> fail "empty inductive block"
 

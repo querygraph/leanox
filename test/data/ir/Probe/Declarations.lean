@@ -253,3 +253,36 @@ public def kernelInductives (n : Nat) : IO String := do
           out := out.push (if ty == t then msg else "rejected")
         | .error _ => out := out.push "rejected"
   return String.intercalate "\n" out.toList
+
+/-- A rejected constructor sees the mutual types and the locals opened
+during the kernel's traversal. No constructor is published. -/
+public def kernelInductiveErrors (n : Nat) : IO String := do
+  let k := (← mkEmptyEnvironment).toKernelEnv
+  let p := Expr.sort 0
+  let pi := fun name dom body => Expr.forallE name dom body .default
+  let f := Declaration.axiomDecl {
+    name := `F, type := pi `x p p, levelParams := [], isUnsafe := false }
+  let .ok k := k.addDeclCore 0 0 f none | return "no F"
+  let left := Name.num `Left n
+  let right := Name.num `Right n
+  let x := Expr.const left []
+  let y := Expr.const right []
+  let good : Constructor := ⟨.str left "first", pi `a y x⟩
+  let later : Constructor := ⟨.str right "last", pi `b x y⟩
+  let visible := fun (env : Kernel.Environment) =>
+    [left, right, good.name, .str left "bad", later.name].map fun id => (env.find? id).isSome
+  let mut results := #[]
+  for arg in [x, Expr.bvar 0] do
+    let invalid := Expr.app (.const `F []) arg
+    let bad : Constructor := ⟨.str left "bad", pi `z y (pi `h invalid x)⟩
+    let first : InductiveType := ⟨left, .sort 1, [good, bad]⟩
+    let second : InductiveType := ⟨right, .sort 1, [later]⟩
+    for isUnsafe in [false, true] do
+      let d := Declaration.inductDecl [] 0 [first, second] isUnsafe
+      for r in [k.addDeclCore 0 0 d none, k.addDeclWithoutChecking d] do
+        match r with
+        | .ok _ => results := results.push "accepted"
+        | .error e@(.appTypeMismatch env ..) =>
+          results := results.push s!"{visible env} {describe e}"
+        | .error e => results := results.push (describe e)
+  return String.intercalate "\n" (results.push s!"{visible k}").toList

@@ -53,7 +53,7 @@ through `Std.Data`. A second client checks maps, byte slices and
 signed number parsing. Allow more than an hour for either bootstrap.
 These tests require Python 3.9 or later.
 
-`make slean-kernel` compares Lean and LeanOx on nineteen source fixtures
+`make slean-kernel` compares Lean and LeanOx on twenty source fixtures
 from the slean checkout in `~/src/lean/slean`. Set `SLEAN` to use a
 different checkout. It needs no Rust build. The ordinary oracle suite
 runs independently of that checkout.

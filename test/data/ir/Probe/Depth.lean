@@ -29,4 +29,17 @@ public def kernelDepth (n : Nat) : IO String := do
                         (1152921504606846976, nested 0), (1, nested 1)] do
     out := out.push (verdict (k.addDeclCore 0 depth decl none))
     out := out.push (verdict (env.addDeclCore 0 depth decl none))
+  -- Exposing the function type unfolds many definitions at one level.
+  let mut chain := k
+  let mut ty := arrow p
+  for i in [:32] do
+    let name := Name.num `Alias i
+    let alias := Declaration.defnDecl {
+      name, type := .sort 1, value := ty, levelParams := [], safety := .safe, hints := .abbrev }
+    let .ok next := chain.addDeclCore 0 0 alias none | return "bad alias"
+    chain := next
+    ty := .const name []
+  let .ok extended := chain.addDeclCore 0 0 (ax `G ty) none | return "no G"
+  let app := Expr.app (.const `G []) (.const `P [])
+  out := out.push (verdict (extended.addDeclCore 0 1 (ax `A app) none))
   return String.intercalate " " out.toList

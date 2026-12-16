@@ -33,10 +33,15 @@ let empty (ctx:context) = ctx.call "Lean.LocalContext.mkEmpty" [unit]
 
 (* Replay a rejection with syntax. A replay can only refine the error,
    never change the verdict of the original check. *)
-let diagnose ctx env safety params term error =
-  (try ignore (Ir_kernel_query.evaluate ~params ctx env safety (empty ctx) (Check term))
-   with Failure _ -> ());
+let refine error replay =
+  (try replay () with Failure _ -> ());
   raise error
+
+let check_term ctx env safety params lctx term =
+  ignore (Ir_kernel_query.evaluate ~params ctx env safety lctx (Check term))
+
+let diagnose ctx env safety params term error =
+  refine error (fun () -> check_term ctx env safety params (empty ctx) term)
 
 let[@inline always] with_signature ctx env check safety before h cv #(name,params) f =
   let n = D.ident cv and ty = D.type_expr cv in

@@ -851,6 +851,16 @@ with the original names, types, binder annotations and let values.
 Replay can refine a rejection and can never accept the declaration.
 Some failures still return `Kernel.Exception.other`.
 
+[Ir_inductive_error](lib/ir_inductive_error.ml) replays failed
+inductive signatures in two stages. It checks the family types against
+the input environment, then checks constructors with all family names
+in a private extension. This lets Lean shorten those names in error
+messages. It uses the same telescope code as recursor generation to
+reconstruct the locals from Lean's nested-occurrence scan and the
+fields of earlier constructors. No constructor or recursor is inserted
+by replay. The normal success path still validates the complete block
+before publishing any of it.
+
 Both environment APIs distinguish unchecked addition, ordinary checking
 and checking with an `IO.CancelToken`. For an ordinary declaration the
 bridge tests the token after name, universe parameter and closedness
@@ -871,11 +881,13 @@ The same bridge passes both checked entry points' `maxRecDepth` to
 the substitution checker. Lean 4.36 scales a nonzero argument by 16
 in machine-word arithmetic. A call to inference, weak-head reduction
 or conversion borrows a level and returns it on success or exception.
-Consecutive binders of the same kind share a level. The counter belongs
-to the checker, so siblings and other tasks retain their allowance.
+Consecutive binders of the same kind share a level. Following the next
+head of a reduction also stays at the same level. A request to reduce
+a subterm such as a recursor's major premise borrows another. Each
+checker owns its counter. Siblings and other tasks retain their allowance.
 [Probe.Depth](test/data/ir/Probe/Depth.lean) checks the boundary,
-an unlimited call and the scaling wraparound. Optimized reductions can
-take a different number of levels from Lean.
+an unlimited call, a chain of type aliases and the scaling wraparound.
+Optimized reductions can take a different number of levels from Lean.
 
 Each top-level IR call and submitted task starts at zero. A suspended
 fiber saves its count and restores it on resumption, as exercised by
