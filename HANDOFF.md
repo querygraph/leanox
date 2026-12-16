@@ -1,4 +1,14 @@
 # LeanOx development handoff
+## 2026-12-16 · Compare standalone OCaml reports with Rust
+
+Vermod `ddaa2a7` used its pinned LeanOx `58f7c42` bridge. Its test suite
+passed. [Run the comparison](VERIFIED-MODULES.md#compare-reports-with-rust)
+with `make compare-vermod` after building the Rust fixtures. All six
+semantic reports matched and a changed theorem was diagnosed. The three
+Dune libraries reproduced their generated files at one and eight requested
+workers. All 20 policy observations agreed. Both kernels consume LeanOx
+elaboration. Extend observation coverage to Scheduler next.
+
 ## 2026-12-16 · Unix process titles and worker retention
 
 The two UV title calls share the environment setter's NUL check.

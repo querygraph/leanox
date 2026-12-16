@@ -23,6 +23,7 @@ let main () =
   let jobs = ref Parallel.capacity and fuel = ref 500000 and files = ref [] in
   let includes = ref [] and prelude_roots = ref [] in
   let ir = ref [] in
+  let report = ref false and report_files = ref [] in
   let no_axioms = ref false in
   let bounds = ref [] in
   let proofs = ref [] and allowed = ref [] in
@@ -37,6 +38,7 @@ let main () =
     "-",Arg.Unit (fun () -> positional "-")," read an NDJSON export from standard input";
     "--version",Arg.Unit (fun () -> Printf.printf "leanox %s (Lean 4.36.0)\n" Config.version; exit 0)," print version and targeted Lean release";
     "--ir",Arg.String (fun name -> ir := name :: !ir),"DECL include Lean interpreter code for a local entry in build (repeatable)";
+    "--module-report",Arg.Set report,"write verified evidence then the checked NDJSON export";
     "--no-axioms",Arg.Set no_axioms,"reject any axiom in the checked environment";
     "--oracle",Arg.Set oracle,"also run the standard Lean checker";
     "--native",Arg.Set native,"use the native source parser for eval or compile";
@@ -63,6 +65,7 @@ let main () =
   let verified = Option.is_some contract in
   if !allowed <> [] && (not verified || !no_axioms) then
     failwith "--allow-axiom requires --verified-module and conflicts with --no-axioms";
+  if !report && not verified then failwith "--module-report requires a verified module";
   if verified then native := true;
   if !jobs < 1 || !fuel < 1 then failwith "jobs and fuel must be positive";
   let includes = List.rev !includes and prelude_roots = List.rev !prelude_roots in
@@ -135,7 +138,7 @@ let main () =
       end) !output;
     let inputs = ref [] in
     let protect path =
-      if !oracle then inputs := Unix.realpath path :: !inputs;
+      if !oracle || !report then inputs := Unix.realpath path :: !inputs;
       Option.iter (fun output ->
         if Sys.file_exists output && Unix.realpath output = Unix.realpath path then
           failwith "refusing to overwrite an input module") !output in
@@ -143,6 +146,9 @@ let main () =
     let env = Native.elaborate ~on_eval:(Dynarray.add_last messages) ~jobs ~fuel ?prelude:!prelude ~includes ~roots:prelude_roots ~protect project in
     if !oracle then Frontend.compare_source ~jobs ~inputs:!inputs project;
     run file "environment position" env;
+    if !report then
+      report_files := Iarray.fold_left (fun paths (s:Project.source) -> s.path :: paths)
+        !inputs project.sources;
     if display then Dynarray.iter print_endline messages;
     emit ~export env;
     action env
@@ -234,12 +240,19 @@ let main () =
       then failwith "refusing to overwrite an input file";
       load file names (fun env ->
         let start = Unix.gettimeofday () in
-        let prepare target = Codegen.prepare ?contract target ~jobs ~fuel env names in
+        let evidence = ref None in
+        let report = if not !report then None else
+          Some (fun audit entries ->
+            evidence := Some (Module_report.encode env !report_files (Option.get contract) audit entries)) in
+        let prepare target = Codegen.prepare ?contract ?report target ~jobs ~fuel env names in
         let unit_ = match !format with
           | `Module -> prepare Library
           | `Source | `Executable -> prepare Program in
         let lowered = Unix.gettimeofday () in
         Compiler.write ~jobs ~source:(!format <> `Executable) ~output unit_;
+        Option.iter (fun header ->
+          print_endline header;
+          Emit.write ~jobs stdout env) !evidence;
         Printf.eprintf "code generation %.4fs  build %.4fs  wrote %s\n%!"
           (lowered -. start) (Unix.gettimeofday () -. lowered) output)
   | _ when !output <> None || !format <> `Executable ->

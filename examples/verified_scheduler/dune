@@ -6,7 +6,7 @@
  (action (with-stdout-to %{target} (run sh ../../tools/scheduler.sh))))
 
 (rule
- (targets plan.ml plan.mli)
+ (targets plan.ml plan.mli plan.report.json)
  (enabled_if (= %{env:LEANOX_DEMO=0} 1))
  (deps ../../proofs/Scheduler.lean ../../lean-toolchain ../../vermod/request.py)
  (action

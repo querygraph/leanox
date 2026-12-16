@@ -227,9 +227,10 @@ source builds and Lean replays its 12 declarations, including
 **Shared verified modules.** [Vermod](https://github.com/querygraph/vermod)
 owns the [design](vermod/DESIGN.md), requests, sources and tests.
 [The OCaml adapter](VERIFIED-MODULES.md) imports a pinned snapshot.
-All three requests generate libraries. Stock Lean and the OCaml client
-agree on 20 cases. Compare the same pin, proofs, rejection inputs and
-observations with the slean/Rust adapter when available.
+All three requests generate libraries. Against Vermod `ddaa2a7`,
+`make compare-vermod` matched six semantic reports and 20 Quota and
+Access observations with Rust. Next add shared Scheduler observations
+and check partition boundaries in both hosts.
 
 **Linking checked definitions into OxCaml.** `compile --emit-module`
 derives a typed OCaml interface from selected Lean definitions.

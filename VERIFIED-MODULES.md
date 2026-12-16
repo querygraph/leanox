@@ -47,6 +47,49 @@ python3 -B vermod/compare.py examples/verified_access/parity.jsonl \
   _build/default/examples/verified_access/parity.exe
 ```
 
+## Compare reports with Rust
+
+For a fresh sibling checkout, use the [Vermod build instructions](https://github.com/querygraph/vermod)
+and its pinned LeanOx bridge. The comparison passed with
+Vermod `ddaa2a7` with bridge revision `58f7c42`. Run bootstrap once.
+
+```sh
+make -C ../vermod bootstrap LEANOX=.deps/leanox
+make -C ../vermod test LEANOX=.deps/leanox
+make compare-vermod VERMOD=../vermod
+```
+
+The last command tests this checkout's compiler against the reports from
+Cargo. It compares Quota, Access, Scheduler, generic types, mutually
+recursive types and an imported definition. It also changes a theorem
+statement in a copy of a report and requires the comparator to flag it.
+Rerun the Vermod test after changing its sources or toolchain.
+
+The standalone target `make verified-modules` compares reports and generated
+files at one and eight requested workers. Look under `_build/default/examples/`
+for `verified_access/{quota,access}.report.json` and
+`verified_scheduler/plan.report.json`. Each report records the following.
+
+- Input and export hashes identify the source closure, prelude when supplied,
+  toolchain file, request and exact checked declaration stream.
+- The public schema gives constructor order, record labels and type parameters.
+  Each bounded export names the zero-based argument that bounds its result.
+- The statement table covers exports, required proofs, bounds and actual
+  assumptions. It uses binder indices and a graph of shared subterms.
+- Compiler, adapter and generated file hashes identify the local build.
+  Backend-specific artifacts can differ across languages.
+
+The internal `--module-report` stream starts with one JSON header from
+the contract audit and binding generator. The remaining lines are the checked
+NDJSON export. The adapter hashes those bytes and writes the final report.
+Use the adapter for report generation.
+
+The Rust and OCaml kernels check a common LeanOx elaboration. The comparison
+also runs both clients on the same 20 Quota and Access calls and writes
+`_build/vermod/{oxcaml,rust}-observations.json`. These checks can detect
+disagreements. They leave elaboration, code generation and host conversions
+outside the scope of the Lean proofs.
+
 ## Update the shared inputs
 
 Ordinary builds need no second checkout. Edit contracts upstream in
