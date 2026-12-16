@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:11 PST
+## Resume here · 2026-12-16 13:18 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -9,24 +9,26 @@ The verified native baseline 1a7467d covers 166 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Next native coverage work
+### Two independent changes in progress
 
-1a7467d is committed. No uncommitted frontend experiments. Only the
-Mathlib expansion below is live. Verify wide.log for FAILED or DIFFERENT
-and free disk before another large run. The native suite passed in two
-parts (165 plus Monadic/Set). To run the new 166-file plan together use
-`python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2 --batch-size 12`
-after a release build with the 5.4.0+ox switch.
+Mathlib expand.py logged Mathlib.Data.Fin.Tuple.NatAntidiagonal FAILED
+at wide.log:1041 with CamlinternalLazy.Undefined. Let the other branches
+complete. First reproduce the failed module using $B/wide imports in
+a separate output. Reuse the successful branches for the final retry.
+A new four-domain test in test/lean_obj_test.ml reproduced that exception
+on demand (45717, thunk-old). Fixed lib/ir_value.ml and .mli, ir_main.ml,
+ir_region.ml with synchronized first forcing. Session 56855 thunk-build
+builds the checked AOT runner $B/thunkrunner and reruns the test. Verify
+the failure independently. Keep this runtime commit separate.
 
-Of the nine further probe passes below, BuiltinSimprocs/Util,
-both Raw/Iterator modules and Monadic/Set now pass strict comparison.
-Next inspect Std/Data/Internal/List/Defs in $B/levels-check.
-Stock exports 15 declarations versus 9. Both keys and values need
-_f, _sunfold and _unsafe_rec. Inspect stock using
-`lean --run "$B/eqtypes.lean" "$(lean --print-libdir)/Std/Data/Internal/List/Defs.olean"`.
-Compare with the structural recursion elaborator. Keep --names --all
-and the kernel checks. The other gaps in pass-check include mk.injEq,
-mk.sizeOf_spec, _proof_1 and the Method private name mismatch.
+Structural recursion experiment in lib/structural_helpers.ml, native.ml,
+olean_encode.ml and olean_write.ml. Rec3 replayed all 15 declarations in
+Std/Data/Internal/List/Defs (97443, rec3.log). Session 9331 passed
+--names --levels --all, rec3-stock. Structural comparison of motives
+is required. Stock _unsafe_rec is Partial in full data, Unsafe in public
+signature. Writer only derives it from _sunfold after kernel checking.
+Next add safety comparison in test/Stock.lean and include this file
+in test/stock.py, run @runtest and full suite. Update docs at commits.
 
 ### Coverage runs
 
@@ -34,7 +36,7 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 994 additional pairs logged as same.
+  modules to 2,107. 1085 additional pairs logged as same.
   Last audited snapshot auditwide8.log has 1,911 matches, 167,527 logical
   and 162,450 IR declarations, 41 maximal roots, and 342,416 declarations
   checked uncached on eight domains. Let the driver finish its final
