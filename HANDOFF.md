@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:51 PST
+## Resume here · 2026-12-16 13:58 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -15,7 +15,7 @@ No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-d10f563 passed the main 169 ($B/full169), with 25 complete public
+c8d3c5b passed the main 169 ($B/full169), with 25 complete public
 manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
 and STOCK_BATCH=12 and 20 respectively. Of 2,025 remaining files,
@@ -23,14 +23,14 @@ and STOCK_BATCH=12 and 20 respectively. Of 2,025 remaining files,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next generalize lib/record_helpers.ml sizes to enumerations. Connect
-to the no-projections branch in lib/native.ml, generated name scheduling,
-instance publication and lib/olean_write.ml capture. Use Std/Http/Data/Method
-as a strict --names --all probe ($B/tagprobe.py). The saved output
-$B/tag-out and reference differ by 47 public names ($B/tag-tag-out.names
-and $B/tag-lean.names). Besides 40 sizeOf_spec theorems and the two size
-definitions, implement ofNat, ofNat_ctorIdx, instToString.match_1 and
-instDecidableEqMethod._proof_{1,2}. Keep Method out of totals until complete.
+Next implement Lean/Elab/Deriving/DecEq.lean mkDecEqEnum in lib/derive.ml.
+Share the balanced Nat lookup table currently in lib/ctor_elim.ml with
+ofNat. Generate ofNat_ctorIdx by casesOn and the two instance proof
+helpers. See $B/eqversion.txt and $B/natcheck.lean. Account for names
+and positions in lib/parser.ml and lib/native.ml. The fifth missing
+declaration is instToString.match_1. Compare $B/size2.names and
+$B/tag-lean.names for Std/Http/Data/Method. Use strict --names --all
+($B/tagprobe.py). Keep Method out of counts until complete.
 For Grind/Order/Util inspect Lean/Meta/WrapInstance.lean for inferInstanceAs.
 The missing instDecidableLEWeight._proof_1 proves Bool.Reflects.
 
@@ -73,6 +73,20 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Shared SizeOf generation
+
+c8d3c5b generalizes record sizes to nonrecursive, nonindexed module
+families. The first build selected the default zero instance in an
+immediately following theorem and disagreed on the universe for an
+LRAT literal. Reserving the generated declaration positions and
+normalizing field levels fixed both. Release @runtest and test/olean.sh
+passed ($B/size2-tests and $B/size2-olean). Stock Lean replayed and
+imported Choices built on one and eight domains. All 169 stock modules
+passed ($B/size2-full, frozen size2.exe), with 124 size body matches.
+Method matched both lists of 45 name registrations, 145 signatures and
+42 exact size bodies ($B/size2-method.log, $B/size2-comp). Five missing
+declarations keep the full interface open. Facades last ran at 363d6f3.
 
 ## 2026-12-16 · Constructor runtime export
 
