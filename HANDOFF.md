@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Full toolchain comparison passed
+
+The frozen 6f01d2a extension in _build/bootstrap-toolchain exited zero.
+Its compared-library.json matches the exact set of 2,591 names under
+the pinned Lean 4.36.0 library. The log reports zero differences on
+224,237 library declarations and 288 example declarations. The script
+ran all 21 stock clients, then 50 distinct uncached root checks with
+four domains and zero errors. This was a staged build from 2,584
+reused modules. It predates the latest runtime additions. Keep the
+fresh isolated rebuild and the second-stage comparison separate.
+
 ## 2026-12-16 · UDP on the shared event loop
 
 All fifteen UDP externs resolve. The release IR oracle passed at one

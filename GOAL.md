@@ -391,8 +391,11 @@ The next full build should check Lake under isolation too.
 seven modules and checks the entire installed inventory (2,591 names).
 The combined run from the compared Lake tree with the frozen 6f01d2a
 driver matched all 224,237 declarations. Its ten examples matched all
-288 declarations. Stock clients including replay by LeanChecker passed.
-Independent four-domain root checks are running.
+288 declarations. All 21 stock clients including replay by LeanChecker
+passed. The 50 distinct roots passed uncached on four domains. The
+manifest names exactly match the installed Lean 4.36.0 inventory.
+This staged run reused 2,584 modules compiled before import isolation.
+A clean isolated toolchain build remains open.
 
 Reviewed the latest slean changes through 38b02f38d. Gruszka remains
 at 3e395ad. The next scheduling question comes from slean 3e5a66683.
