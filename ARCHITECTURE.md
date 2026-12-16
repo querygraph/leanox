@@ -599,6 +599,18 @@ The match compiler specializes rows of patterns in source order. An all-variable
 
 [Structural_helpers](lib/structural_helpers.ml) reuses the recursor and its minor premises for a direct fold over a non-indexed inductive family. It opens the constructor fields and induction hypotheses once. The `_f` step gets each recursive result from the first projection of its entry in the right-associated `below` product. The `_sunfold` step substitutes a call of the original function on the corresponding field. Both go through the kernel. The original definition still computes by its primitive recursor.
 
+[Ctor_runtime](lib/ctor_runtime.ml) derives the unsafe implementation of
+a constructor tag from its checked signature. Opening the telescope
+preserves the family parameters and indices in the type passed to
+`getObjTagNat`. Single-constructor types can be unboxed and runtime
+builtins have special layouts, so neither gets this helper. The module
+writer records `ctorIdx._impl` as protected and always inline in both
+views when the tag is exported. The helper exists only in the serialized
+image. It is excluded from logical axiom traversal and from compilation
+roots. The safe tag still reduces through `casesOn` or a constant zero.
+This implements declaration export only. Runtime dispatch through
+Lean's `implemented_by` attribute remains separate.
+
 The module writer makes a runtime counterpart of `_sunfold` by redirecting recursive calls to `_unsafe_rec`. Only the serialized module contains this function. Its full definition has partial safety and the signature of a hidden body has unsafe safety. Readback verifies those tags. A native test checks that the logical environment excludes the runtime name and that evaluating the original, its unfolding and a `Nat.brecOn` application of the generated step gives the same result.
 
 A pattern such as `[x]` before `x :: xs` splits the tail a second time. In later rows the matcher associates the recursive hypothesis with the reconstructed constructor. A dependent result may require generalizing the hypothesis across the split. For a constant result type the original hypothesis works directly. Passing an unused recursive result as an argument would force the compiled program to traverse the entire input, even for a test like `isSmall` on `2^64`.

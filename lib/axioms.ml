@@ -6,10 +6,10 @@ open Env
 
 module Set = Set.Make(String)
 
-let collect declarations roots =
+let collect ~logical declarations roots =
   let reverse = Hashtbl.create 128 and deps = Hashtbl.create 128 in
   let pending = Stack.create () and work = Queue.create () in
-  Iarray.iter (fun d -> Stack.push d.name pending) roots;
+  Iarray.iter (fun d -> if logical d then Stack.push d.name pending) roots;
   while not (Stack.is_empty pending) do
     let name = Stack.pop pending in
     if not (Hashtbl.mem deps name) then begin

@@ -142,7 +142,8 @@ let declaration ~safety e (d:Env.decl) =
                     let k,ks = next_binder ks in k :: prefix ks b
                 | _ -> kinds in
               fst (expr e ~domains:d.domains ~binders:(prefix d.binders v) ~labels:d.labels v) in
-        value ~bytes:[if safety=Olean_decode.Partial then 2 else 1] 1 [body;hint;all ()]
+        let code = match safety with Olean_decode.Unsafe -> 0 | Safe -> 1 | Partial -> 2 in
+        value ~bytes:[code] 1 [body;hint;all ()]
     | Theorem v -> value 2 [annotated v;all ()]
     | Opaque v -> value ~bytes:[0] 3 [annotated v;all ()]
     | Quotient ->

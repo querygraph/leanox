@@ -383,6 +383,9 @@ def main (args : List String) : IO Unit := do
       -- Use the same universe renaming as for the public signature.
       let some c := x.find? name.toName | throw (IO.userError s!"missing {name}")
       let some d := y.find? name.toName | throw (IO.userError s!"missing reference {name}")
+      if name.endsWith ".ctorIdx._impl" then
+        unless c.isUnsafe && d.isUnsafe && !c.isPartial && !d.isPartial do
+          throw (IO.userError s!"expected unsafe tag implementation {name}")
       let some lhs := c.value? (allowOpaque := true) | throw (IO.userError s!"missing body of {name}")
       let some rhs := d.value? (allowOpaque := true) | throw (IO.userError s!"missing reference body of {name}")
       let body := rhs.instantiateLevelParams d.levelParams (c.levelParams.map mkLevelParam)

@@ -24,7 +24,7 @@ def members(owner, fields):
 
 
 def eliminators(owner, ctors, with_fields):
-    yield from members(owner, "recOn casesOn ctorIdx ctorElimType ctorElim noConfusionType noConfusion")
+    yield from members(owner, "recOn casesOn ctorIdx ctorIdx._impl ctorElimType ctorElim noConfusionType noConfusion")
     for ctor in members(owner, ctors):
         yield ctor + ".elim"
     for ctor in members(owner, with_fields):
@@ -212,16 +212,16 @@ files = [
      *members("Std.Http.Version", "v10 v11 v20 v30 rec ofNumber? ofString? ofString! instToString"), "--bodies",
      *eliminators("Std.Http.Version", "v10 v11 v20 v30", ""),
      *members("Std.Http", "instReprVersion instInhabitedVersion.default instInhabitedVersion instBEqVersion")),
-    ("Std/Tactic/BVDecide/LRAT/Actions", "Std.Tactic.BVDecide.LRAT.Action",
+    ("Std/Tactic/BVDecide/LRAT/Actions", "--names", "Std.Tactic.BVDecide.LRAT.Action",
      *members("Std.Tactic.BVDecide.LRAT.Action", "addEmpty addRup addRat del rec toString "
               "ctorElimType ctorElim addRat.elim noConfusionType noConfusion"),
      *members("Std.Tactic.BVDecide.LRAT", "instBEqAction.beq instReprAction.repr"), "--levels",
      *members("Std.Tactic.BVDecide.LRAT", "Action.addRat.noConfusion instInhabitedAction "
               "instBEqAction instReprAction instToStringAction"), "--bodies",
-     *members("Std.Tactic.BVDecide.LRAT.Action", "recOn casesOn ctorIdx addEmpty.elim addRup.elim del.elim "
+     *members("Std.Tactic.BVDecide.LRAT.Action", "recOn casesOn ctorIdx ctorIdx._impl addEmpty.elim addRup.elim del.elim "
               "addEmpty.noConfusion addRup.noConfusion del.noConfusion"),
      *members("Std.Tactic.BVDecide.LRAT", "instInhabitedAction.default IntAction")),
-    ("Std/Http/Protocol/H1/Event", "Std.Http.Protocol.H1.Event",
+    ("Std/Http/Protocol/H1/Event", "--names", "Std.Http.Protocol.H1.Event",
      *members("Std.Http.Protocol.H1.Event", "endHeaders needMoreData failed close closeBody needAnswer next continue rec"),
      "Std.Http.Protocol.H1.instReprEvent.repr", "--bodies",
      *eliminators("Std.Http.Protocol.H1.Event", "endHeaders needMoreData failed close closeBody needAnswer next continue",
@@ -456,10 +456,10 @@ files = [
     ("Init/Data/String/ToSlice", "String.ToSlice", "--bodies", "String.ToSlice.toSlice",
      "String.instToSlice", "String.instToSliceSlice"),
     ("Init/Data/String/Stream", "instStreamRawChar"),
-    ("Lean/Data/LBool", "Lean.LBool", "Lean.instBEqLBool.beq", "Lean.LBool.neg",
+    ("Lean/Data/LBool", "--names", "Lean.LBool", "Lean.instBEqLBool.beq", "Lean.LBool.neg",
      "Lean.LBool.and", "Lean.LBool.toString", "Lean.Bool.toLBool", "--bodies",
      "Lean.instBEqLBool", "Lean.LBool.instToString", "Lean.toLBoolM",
-     *("Lean.LBool." + s for s in ("ctorIdx", "ctorElimType", "ctorElim",
+     *("Lean.LBool." + s for s in ("ctorIdx", "ctorIdx._impl", "ctorElimType", "ctorElim",
                                   "false.elim", "true.elim", "undef.elim",
                                   "noConfusionType", "noConfusion"))),
     ("Init/Data/Hashable", "instHashableBool", "instHashablePEmpty", "instHashablePUnit",

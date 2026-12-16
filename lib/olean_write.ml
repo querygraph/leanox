@@ -7,7 +7,7 @@ open Olean_encode
 type unit_ = {
   src : Project.source;
   decls : decl iarray;
-  runtime : decl Names.t;
+  runtime : (decl * Olean_decode.safety) Names.t;
   structures : (string * string list * bool * int) list;
   instances : decl list;
   simp_rules : (string * simp_kind) list;
@@ -22,13 +22,18 @@ type unit_ = {
   aliases : (string * string) list;
 }
 
-let capture ?(public=false) ~env ~aliases src cmds added =
+let capture ?(public=false) ~(env:Env.t) ~aliases src cmds added =
   let runtime = ref Names.empty and arena = lazy (Term.arena ~shared:false) in
   let sparse = ref [] and protected = ref [] and confusion = ref [] in
   let simp_rules = ref [] and match_patterns = ref [] in
   let inlining = ref [] and abbrevs = ref [] in
   let noncomputable = ref [] and auxiliary = ref [] in
   let decls = Dynarray.create () and structures = ref [] and instances = ref [] in
+  let add_runtime safety d =
+    if Names.mem d.name env.names || Names.mem d.name !runtime then
+      fail "duplicate declaration %s" d.name;
+    runtime := Names.add d.name (d,safety) !runtime;
+    Dynarray.add_last decls d in
   Array.iteri (fun i (ds,_,visible) ->
     let cmd : Parser.command = Iarray.get cmds i in
     if not public || cmd.scope.public then begin
@@ -57,12 +62,15 @@ let capture ?(public=false) ~env ~aliases src cmds added =
       if cmd.abbrev then abbrevs := cmd.name :: !abbrevs;
       if cmd.noncomputable then noncomputable := cmd.name :: !noncomputable;
       List.iter (Dynarray.add_last decls) ds;
+      if cmd.inductives<>[] then
+        Ctor_runtime.iter arena ds (fun impl ->
+          add_runtime Olean_decode.Unsafe impl;
+          protected := impl.name :: !protected;
+          inlining := (impl.name,AlwaysInline) :: !inlining);
       if cmd.kind="def" then List.iter (fun d ->
         if d.name=cmd.name ^ "._sunfold" then begin
           let partial = Structural_helpers.runtime (Lazy.force arena) cmd.name d in
-          if Names.mem partial.name env.names then fail "duplicate declaration %s" partial.name;
-          runtime := Names.add partial.name partial !runtime;
-          Dynarray.add_last decls partial
+          add_runtime (if partial.kind=Axiom then Olean_decode.Unsafe else Partial) partial
         end) ds;
       match cmd.kind with
       | "structure" | "class" ->
@@ -75,6 +83,11 @@ let capture ?(public=false) ~env ~aliases src cmds added =
     end) added;
   {src;runtime= !runtime;aliases;match_patterns= !match_patterns;sparse= !sparse;confusion= !confusion;protected= !protected;simp_rules=List.rev !simp_rules;abbrevs= !abbrevs;inlining= !inlining;auxiliary= !auxiliary;noncomputable= !noncomputable;decls=Iarray.init (Dynarray.length decls) (Dynarray.get decls);
    structures=List.rev !structures;instances=List.rev !instances}
+
+let safety m d =
+  match Names.find_opt d.name m.runtime with
+  | None -> Olean_decode.Safe
+  | Some (_,safety) -> safety
 
 (* Lean binary-searches several extension arrays by Name.quickLt. *)
 let entries ~declarations ~ir ~program e m =
@@ -156,8 +169,12 @@ let entries ~declarations ~ir ~program e m =
     match Names.find_opt d.name program.Lean_ir.records with
     | Some family -> (d.name,family)::acc | None -> acc) [] m.decls in
   let original,axioms = if not m.src.modular then [],[] else
-    let ax = Axioms.collect declarations m.decls in
+    (* Unsafe implementations may call runtime primitives that have no
+       entry in the proof environment and no logical axiom summary. *)
+    let logical d = safety m d <> Olean_decode.Unsafe in
+    let ax = Axioms.collect ~logical declarations m.decls in
     Iarray.fold_left (fun (ks,axs) d ->
+      if not (logical d) then ks,axs else
       let id = n d.name in
       let k = match d.kind,(Names.find d.name declarations).kind with
         | Axiom,Definition _ -> Some 0
@@ -201,10 +218,6 @@ let entries ~declarations ~ir ~program e m =
     "Lean.Meta.instanceExtension",List.map instance m.instances
   ] in
   arr (List.filter_map (function _,[] -> None | s,items -> Some (obj 0 [n s;arr items])) entries)
-
-let safety m d =
-  if not (Names.mem d.name m.runtime) then Olean_decode.Safe
-  else if d.kind=Axiom then Unsafe else Partial
 
 let grain = 32
 type chunk = { segment : segment; constants : (int64 * int64) iarray;
@@ -353,10 +366,10 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
     let candidates = Names.fold (fun name _ acc -> Names.add name () acc) env.records types in
     let records = Lean_layout.collect ~jobs env candidates in
     Lean_ir.compile ~jobs ~fuel ~abi env ~locals ~types ~records roots in
-  (* Runtime recursion is absent from the logical environment. Include
+  (* Runtime code is absent from the logical environment. Include
      it only for extension metadata computed from the serialized image. *)
   let declarations = Iarray.fold_left (fun acc m ->
-    Names.fold Names.add m.runtime acc) declarations units in
+    Names.fold (fun id (d,_) -> Names.add id d) m.runtime acc) declarations units in
   (* Schedule both sets of declaration chunks together. The smaller
      public headers determine the aligned bases of the private parts. *)
   let files = Dynarray.create () in

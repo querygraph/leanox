@@ -254,6 +254,13 @@ section variable command. Twenty-five modules compare their entire public interf
 against stock Lean, including 12 exact conversion bodies in
 Init.Data.Float.Model.Unpacked.Operations.OfNat.
 
+The module writer exports unsafe constructor tag implementations without
+exposing them to proof checking. Seventeen bodies in the main suite match
+stock Lean exactly. Std.Http.Data.Method now matches both protected name
+lists and all 103 signatures emitted, but lacks 47 of 150 declarations.
+Next generalize record SizeOf generation to enumerations, which accounts
+for 42 of the missing declarations. Keep the whole-interface check.
+
 A separate native suite rebuilt 225 import modules (89 Init, 74 Std,
 62 Lean) and checked both import lists, empty constant tables and name
 registrations against stock Lean. Run it with

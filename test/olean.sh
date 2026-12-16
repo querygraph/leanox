@@ -51,8 +51,26 @@ lean -R data -o "$tmp/PartialBlock.olean" data/PartialBlock.lean
 lean -R data -o "$tmp/RecursiveSyntax.olean" data/RecursiveSyntax.lean
 "$checker" check -j 4 -I "$lib" "$tmp/RecursiveSyntax.olean"
 
-# A name is data even if the corresponding constant has no checked term.
 mkdir -p "$tmp/src"
+
+# The emitted implementation exists for execution only. The safe tag
+# still reduces via casesOn and the kernel must reject the unsafe root.
+cat > "$tmp/src/Tags.lean" <<'EOF'
+module
+prelude
+public import Init.Prelude
+public inductive TagChoice (α : Type) where
+  | none
+  | some (x : α)
+EOF
+"$checker" build --oracle -R "$tmp/src" -I "$lib" -o "$tmp/out" "$tmp/src/Tags.lean"
+"$checker" check -I "$lib" "$tmp/out/Tags.olean" TagChoice.ctorIdx
+if "$checker" check -I "$lib" "$tmp/out/Tags.olean" TagChoice.ctorIdx._impl > "$tmp/tag-error" 2>&1; then
+  exit 1
+fi
+grep -F 'unsafe declaration' "$tmp/tag-error"
+
+# A name is data even if the corresponding constant has no checked term.
 cat > "$tmp/src/Quoted.lean" <<'EOF'
 module
 prelude
