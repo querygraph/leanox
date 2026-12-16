@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 12:51 PST
+## Resume here · 2026-12-16 12:52 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -9,7 +9,7 @@ The previous committed native baseline 16ef8ac covered 158 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Ordering integration blocked on Match.Value
+### Ordering integration under validation
 
 Uncommitted lib/{application,native,synth_instance}.ml, proofs/SectionUniverses.lean
 and test/stock.py target 163 modules. Do not apply older prototypes.
@@ -25,11 +25,13 @@ Only the batch containing Lean/Meta/Match/Value failed. Standalone in
 $B/match, chain.log passes, priority.log exhausts 500,000 kernel steps.
 Removing just DecidableLT/LE fallback in scratch passes (nofamily.log).
 Keep the budget unchanged. children.log shows Std.Rio.instDecidableMemOfDecidableLT
-attempted for Bool equality. Next inspect candidate result matching before
-solving prerequisites. $B/diag is a scratch copy with tracing. Recheck
-Value, all additions, then run python3 -B test/stock.py _build/default/bin/main.exe
---full --jobs 4 --workers 2 --batch-size 12. Update GOAL and ARCHITECTURE
-before committing the implementation. Only Mathlib below remains active.
+attempted for Bool equality. The new guard rejects candidates whose missing ordinary arguments cannot
+be inferred from any pending dictionary. Scratch session 39118 passed
+Value at unchanged budget (match/prune.log). Guard copied to working tree.
+Full stock session 35657 uses replay/bin/prune.exe (prune-stock), session
+57438 runs release @runtest and bin/main.exe (prune-tests). Check both
+before committing. Recovery patch in $(git rev-parse --git-path leanox-handoff)/ordering-163.patch
+includes guard. Update GOAL and ARCHITECTURE at checkpoint.
 
 ### Coverage runs
 
@@ -37,7 +39,7 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 772 additional pairs logged as same.
+  modules to 2,107. 786 additional pairs logged as same.
   Last audited snapshot auditwide7.log has 1,588 matches, 133,132 logical
   and 148,122 IR declarations, 38 maximal roots, and 307,467 declarations
   checked uncached on eight domains. Let the driver finish its final
