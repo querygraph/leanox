@@ -448,8 +448,11 @@ client imported both Nat and Int roots and proved integer commutativity.
 The MathlibInt example also matched both proof terms on the interpreter
 and checked compiler, including an axiom-free proof about casting a sum.
 Uncached eight-domain checks accepted 145,445 and 148,029 declarations
-respectively. Next expand to the 814-module Mathlib.Data.Real.Basic
-closure, including Aesop and ProofWidgets. Full Mathlib remains open.
+respectively. In the 814-module Mathlib.Data.Real.Basic
+comparison, 545 completed modules matched 29,551 declarations and 91,321
+IR entries. Five failures blocked 264 further modules. Stock imports and uncached checking passed for this subset.
+Failures include Batteries.Data.Char.Basic, Aesop.Tree.Data and three
+Aesop frontend modules that access declaredRuleSetsRef. Full Mathlib remains open.
 
 Lake startup now reads public attributes directly. Linking LakeMain
 allocates 54.83 million words on one domain, down from 71.09 million.

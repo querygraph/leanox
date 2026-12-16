@@ -471,6 +471,16 @@ and reduce_head c e finish =
                                    | Primitive.Number f -> nat c (f m n)
                                    | Predicate f -> const c (if f m n then "Bool.true" else "Bool.false"))
                               | _ -> unfold ())
+                         | _ when name = "Nat.add" ->
+                             (* Expose one constructor of a symbolic sum.
+                                Unfolding the recursor behind every successor
+                                forces the entire offset just to see its head. *)
+                             (match (whnf c y).node with
+                              | Nat n when Z.equal n Z.zero -> whnf c x
+                              | Nat n when Z.sign n > 0 ->
+                                  let tail = apps c.a h [x;nat c (Z.pred n)] in
+                                  mk c (App (const c "Nat.succ",tail))
+                              | _ -> unfold ())
                          | _ -> unfold ())
                 | _ -> unfold ()))
       | _ -> e

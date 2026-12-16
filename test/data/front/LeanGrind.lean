@@ -23,4 +23,12 @@ theorem offset (row col rows cols width : Nat) :
     ((rows + row) * cols + col) * width := by
   grind
 
+-- As in Batteries.Data.Char.Basic, the offset crosses the surrogate
+-- range. The kernel should not need a stack frame per code point.
+abbrev upper := 0x10FFFF
+abbrev lower := 0xDFFF
+
+def asChar (n : Nat) (h : n < upper - lower) : Char :=
+  Char.ofNatAux (n + (lower + 1)) (.inr (by grind))
+
 end Work

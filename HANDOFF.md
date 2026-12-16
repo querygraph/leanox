@@ -1,4 +1,22 @@
 # LeanOx development handoff
+## 2026-12-16 · Expose a symbolic sum one successor at a time
+
+The 6539a94 run ended after 545 successes, five failures and 264 blocked
+modules. In _build/mathlib436/real-6539a94 the audit.py script compared
+all successful modules including ordered imports and IR, then imported
+the 112 maximal roots together with stock Lean on both trees. The uncached
+checker accepted 202,868 declarations. See complete-audit and build.log.
+
+The new LeanGrind fixture reproduces the Char.ofNatAux bound from
+Batteries. All 11 declarations and the stock client matched. @runtest
+passed. The change fixes the original failures at lines 106, 145 and
+151 of Batteries.Data.Char.Basic. The full file still fails at 163.
+A trace in char/trace2 shows Nat.sub forcing thousands of predecessors
+when comparing a linear arithmetic denotation with an addition.
+The recursion budget is unchanged. Also investigate Aesop.Tree.Data's
+Nonempty universe mismatch and the three declaredRuleSetsRef failures.
+The original build trees are intact. Use separate directories for retries.
+
 ## 2026-12-16 · Check downstream arithmetic proofs
 
 Selecting Mathlib.Data.Int.Basic as a bootstrap-mathlib root now exercises
