@@ -945,6 +945,18 @@ and is not trusted. A nested occurrence (`List Tree` in a constructor of
 type's constructors instantiated, in the order LeanOx's kernel finds
 them, rather than Lean's detour through auxiliary types renamed back:
 the constants are the same (`Tree.rec_1`, `motive_2`).
+
+Substitution can turn a constructor's field type into an application
+such as `(fun _ => Tree) key`. For the minor premise the builder keeps
+the original field type. To determine the induction hypothesis it
+contracts the head application as it opens the field's binders.
+[Ir_beta](lib/ir_beta.ml) shares argument collection and de Bruijn
+substitution with the metavariable traversal. That traversal also
+expands lets. The builder only exposes the head lambda. The ordinary
+kernel still generates and compares the complete recursor and its
+computation rules. The [client proof](test/data/front/Basics.use.lean)
+reduces through two nodes of a two-argument family.
+
 `mkCasesOnImp` is built the same way; the elaborator
 adds the result as a definition, which the kernel checks.
 
@@ -1025,6 +1037,11 @@ It proves a bit-vector identity using a simplifier lemma from `BVDecide`,
 checks calendar arithmetic across a leap day and exercises IPv4
 round-tripping and rejection. Each client imports the corresponding
 build in a fresh stock Lean process.
+`make bootstrap-environment` continues through `Lean.Data.Json` and
+`Lean.Environment`. Its [client](test/data/front/LeanEnvironment.use.lean)
+decodes a name from JSON and retains two versions of a persistent map.
+After adding an axiom to an empty kernel environment, it checks the
+old and new views and the exception on a duplicate addition.
 
 The optional [slean comparison](test/slean_kernel.py) uses source
 fixtures from a local checkout. Lean 4.36.0 supplies the expected

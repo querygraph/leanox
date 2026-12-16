@@ -83,11 +83,11 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx took 2.310 s
-median and slean f4c93788d took 3.230 s. They reported 212,552 and
+the installed Lean modules with proofs deferred, LeanOx took 2.390 s
+median and slean 313a2b657 took 3.380 s. They reported 212,552 and
 204,450 declarations respectively. An earlier LeanOx build (79985fc)
 took 1.470 s with its mapped store. On the Init export LeanOx took
-3.055 s and slean .745 s on NDJSON. Gruszka 3e395ad took .515 s on
+3.030 s and slean .710 s on NDJSON. Gruszka 3e395ad took .495 s on
 packed Susz, excluding packing. These are launch-to-exit wall times.
 The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
@@ -246,11 +246,11 @@ source builds and Lean replays its 12 declarations, including
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Std`. Next extend it to
-`Lean.Data`, including JSON, persistent collections and language
-server data. Run stock Lean clients against each build and check
-the generated roots independently. Profile interpreter calls on
-the longer modules. Investigate the intermittent frontend stall
+The joint source comparison reached `Lean.Data.Json` and
+`Lean.Environment`. Next extend it through `Lean.Data`, including
+the language server data types. Run stock Lean clients against each
+build and check the generated roots independently. Profile interpreter
+calls on the longer modules. Investigate the intermittent frontend stall
 seen in the first combined build if it recurs.
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
@@ -353,6 +353,18 @@ seen in the first combined build if it recurs.
    accepted all five generated roots. The `Std` closure alone had
    111,901 declarations and zero errors. `make bootstrap-std`
    reproduces the full test from source.
+   The first extension into `Lean` exposed missing induction
+   hypotheses in `PrefixTreeNode` and `Json`. Applying a substituted
+   function to a key can expose a recursive field in a dependent map.
+   The builder now shares head beta reduction with metavariable
+   instantiation. The independent kernel still checks exact recursors.
+   Rebuilt all 42 additional modules through `Lean.Data.Json` and
+   `Lean.Environment` with the fix. All matched in 238 s on eight
+   processes, bringing the staged total to 1,209. The four clients
+   agreed under stock Lean. The seven generated roots passed uncached
+   checks at eight domains, including 54,598 declarations for JSON
+   and 56,075 for the environment. Their imports overlap.
+   `make bootstrap-environment JOBS=8` runs the full comparison.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

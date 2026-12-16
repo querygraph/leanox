@@ -1,5 +1,27 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Build Lean.Data.Json and Lean.Environment on generated Std
+
+The first 42-module extension stopped after 28 successes. Json and
+PrefixTreeNode disagreed with the kernel on the recursor for a tree
+map. Its dependent value field became an application of a substituted
+lambda. Share Ir_beta with Ir_mvars, expose the head for classifying
+recursive fields and keep the field itself unchanged. The checker
+still compares every rule. The new Branch fixture failed on 2215fdb
+and passes with the fix, including a stock client proof by reduction.
+
+Restarted the extension from the 1,167 matched modules, rechecking
+source files and both artifact trees before reuse. All 42 matched in
+238 s on eight processes. All four clients agreed under Lean. Seven
+roots passed direct checks at eight domains. The JSON and environment
+closures contained 54,598 and 56,075 declarations with overlap.
+Use make bootstrap-environment JOBS=8 for a fresh build. The staged
+total is 1,209. Next extend the comparison to Lean.Data.
+
+Release @runtest and @oracle passed, as did all twenty slean
+313a2b657 fixtures. The scheduled pull advanced slean by 16 commits.
+Gruszka stayed at 3e395ad. See FASTER.md for the benchmark conditions.
+
 ## 2026-12-15 · Transfer arguments straight into interpreted frames
 
 Ir_frame owns the parameter layout. A function's parameters start at

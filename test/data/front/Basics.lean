@@ -74,6 +74,15 @@ inductive Tree where
 def Tree.size : Tree → Nat
   | .node _ ts => 1 + (ts.map Tree.size).sum
 
+-- Substituting for the family parameter leaves a beta redex in
+-- the type of the recursive field, as it does in a dependent map.
+inductive Entry (value : Nat → Bool → Type) where
+  | mk (key : Nat) (flag : Bool) (item : value key flag)
+
+inductive Branch where
+  | leaf
+  | node (child : Entry fun _ _ => Branch)
+
 macro "twice! " e:term : term => `($e + $e)
 notation:65 a " ⊕⊕ " b => a * 10 + b
 
@@ -88,3 +97,4 @@ theorem lin (x y : Nat) (h : x < y) : x + 1 ≤ y := by omega
 #eval 3 ⊕⊕ 4
 #print axioms lin
 #check @Tree.rec
+#check @Branch.rec

@@ -52,7 +52,11 @@ bringing the total to 825 source modules, and checks all three roots.
 through `Std.Data`. A second client checks maps, byte slices and
 signed number parsing. `make bootstrap-std JOBS=8` builds all 1,167
 modules for `Init` and `Std`. A third client uses calendar arithmetic,
-IPv4 and bit vectors. Allow more than an hour for a full bootstrap.
+IPv4 and bit vectors. `make bootstrap-environment JOBS=8` extends this
+to 1,209 modules through `Lean.Data.Json` and `Lean.Environment`.
+A fourth client parses a Unicode name, updates a persistent map and
+checks visibility of a kernel declaration. Allow more than an hour
+for a full bootstrap.
 These tests require Python 3.9 or later.
 
 `make slean-kernel` compares Lean and LeanOx on twenty source fixtures

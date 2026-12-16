@@ -47,8 +47,9 @@ let local_for b ?consume t = local b ?consume (field_of t 0) (field_of t 1) (E.b
 let instantiate1 b body l = E.instantiate b.ctx ~rev:false body [|l.x|]
 let xs locals = List.map (fun l -> l.x) locals
 
-let telescope b ~consume t =
+let telescope b ~consume ?(expose=Fun.id) t =
   let rec go t acc =
+    let t = expose t in
     if not (is_pi t) then List.rev acc,t else
     let l = local_for b ~consume t in
     go (instantiate1 b (binding_body t) l) (l::acc) in
@@ -157,7 +158,11 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   let all = lean_list (Array.to_list (Array.map ind_name types)) in
   (* Lean's kernel drops optParam and autoParam from the locals it makes. *)
   let local name ty bi = local b ~consume:true name ty bi in
-  let telescope = telescope b ~consume:true in
+  (* Substitution for a function-valued parameter can leave a field
+     such as (fun _ => Tree) key. Expose the recursive result for the
+     induction hypothesis, retaining the field's original type. *)
+  let recursive_telescope = telescope b ~consume:true ~expose:(Ir_beta.head_beta ctx) in
+  let telescope t = telescope b ~consume:true t in
   let with_params = with_params ctx in
   let pis = bind b ~lambda:false and lams = bind b ~lambda:true in
   (* The parameters, from the first type. *)
@@ -219,7 +224,7 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
         end
     | _ -> false in
   let recursive_field l =
-    let xs,result = telescope l.ty in
+    let xs,result = recursive_telescope l.ty in
     match family_of result with
     | Some r -> Some (xs,r)
     | None -> if nest result then Option.map (fun r -> xs,r) (family_of result) else None in

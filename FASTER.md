@@ -2415,3 +2415,47 @@ Minor words fell from 210.48 to 199.33 million for mapBench 100000,
 186.31 million for 80 batches of nine successful inductive blocks.
 For 500,000 tail calls rotating arguments the saving was 6.00 million
 words, consistent with removing four list cells per call.
+
+### Nested fields exposed by substituting a function
+
+Lean.Data.PrefixTree and Lean.Data.Json.Basic both failed the exact
+recursor check. In the dependent map's `inner` constructor LeanOx
+built the hypotheses for both subtrees but missed the one for the
+value field. Its type was an application of the substituted lambda.
+Exposing that head restored the hypothesis. The field itself retains
+its original type. The traversal uses the runtime's existing beta
+reduction with let expansion disabled. The checker is unchanged.
+
+The same nine-block benchmark as above, alternating release runners
+after a warm-up against 2215fdb. Eight calls with counts 80 through
+87 on eight domains and 20 through 27 on one. These runs overlapped
+source dependency discovery. The instruction differences were under
+1% either way. The measurements show no clear cost on the earlier
+cases. The new case had no successful baseline.
+
+| Domains | Pairs | Before min / median s | After min / median s | Median instructions, B | Median peak MB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 7 | .671 / .710 | .631 / .675 | 51.42 → 51.68 | 1092 → 1090 |
+| 1 | 5 | .975 / 1.181 | .968 / 1.110 | 21.59 → 21.44 | 811 → 811 |
+
+### Final comparison after the 18:15 reference update
+
+M1 Max, eight workers, release builds after the nested-field fix.
+Warmed each command once. Alternated seven pairs for the installed
+Lean closure and rotated six rounds for the Init export. Wall times
+include startup and exit. LeanOx used eight load workers with the store
+cache off. slean used `--cold-proofs` for installed Lean. No source
+builds ran during this comparison.
+
+| Input | Checker | Declarations reported | Wall min / median s | Median peak MB | Median instructions, B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Lean modules | LeanOx | 212,552 | 2.290 / 2.390 | 1206 | 104.86 |
+| Lean modules | slean 313a2b657 | 204,450 | 3.140 / 3.380 | 1930 | 96.91 |
+| Init NDJSON | LeanOx | 59,979 | 2.950 / 3.030 | 1358 | 87.65 |
+| Init NDJSON | slean 313a2b657 | 58,547 | .700 / .710 | 728 | 21.57 |
+| Init Susz | Gruszka 3e395ad | — | .470 / .495 | 326 | 22.36 |
+
+The installed-module result favors LeanOx. The export remains the
+larger performance opportunity. LeanOx retired about four times as
+many instructions as slean there. The two NDJSON checks read the
+same file. Gruszka read the packed form, excluding packing time.

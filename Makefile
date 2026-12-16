@@ -19,25 +19,28 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-STD_TESTS = std-collections std-lemmas std-sets bootstrap-sets bootstrap-data bootstrap-std
-.PHONY: $(STD_TESTS)
-STD_ROOTS = $(STD_BASE) Std.Data.HashSet$(SET_SUFFIX) Std.Data.TreeSet$(SET_SUFFIX) $(STD_EXTRA)
+BOOTSTRAPS = bootstrap-sets bootstrap-data bootstrap-std bootstrap-environment
+SOURCE_TESTS = std-collections std-lemmas std-sets $(BOOTSTRAPS)
+.PHONY: $(SOURCE_TESTS)
+SOURCE_ROOTS = $(SOURCE_BASE) Std.Data.HashSet$(SET_SUFFIX) Std.Data.TreeSet$(SET_SUFFIX) $(EXTRA_ROOTS)
 std-collections: SET_SUFFIX = .Basic
 std-collections: CLIENTS = StdSets
 std-lemmas: SET_SUFFIX = .Lemmas
 std-lemmas: CLIENTS = StdSetLemmas
-std-sets bootstrap-sets: CLIENTS = StdSetRoots
-std-collections std-lemmas std-sets: STD_EXTERNAL = --installed Init
-bootstrap-sets bootstrap-data bootstrap-std: STD_BASE = Init
-bootstrap-data: STD_EXTRA = Std.Data
-bootstrap-data: CLIENTS = StdSetRoots StdData
-bootstrap-std: STD_EXTRA = Std.Data Std
-bootstrap-std: CLIENTS = StdSetRoots StdData Std
-$(STD_TESTS):
+std-collections std-lemmas std-sets: SOURCE_EXTERNAL = --installed Init
+$(BOOTSTRAPS): SOURCE_BASE = Init
+std-sets $(BOOTSTRAPS): CLIENTS = StdSetRoots
+bootstrap-data bootstrap-std bootstrap-environment: EXTRA_ROOTS += Std.Data
+bootstrap-data bootstrap-std bootstrap-environment: CLIENTS += StdData
+bootstrap-std bootstrap-environment: EXTRA_ROOTS += Std
+bootstrap-std bootstrap-environment: CLIENTS += Std
+bootstrap-environment: EXTRA_ROOTS += Lean.Data.Json Lean.Environment
+bootstrap-environment: CLIENTS += LeanEnvironment
+$(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
-	  $(STD_ROOTS) $(STD_EXTERNAL) $(foreach c,$(CLIENTS),--client test/data/front/$(c).use.lean)
-	for module in $(STD_ROOTS); do \
+	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) $(foreach c,$(CLIENTS),--client test/data/front/$(c).use.lean)
+	for module in $(SOURCE_ROOTS); do \
 	  path=$$(echo "$$module" | tr . /); \
 	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/$@/ours \
 	    -I "$$(lean --print-libdir)" "_build/$@/ours/$$path.olean" || exit 1; \

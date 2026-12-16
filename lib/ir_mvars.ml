@@ -14,7 +14,7 @@
    the traversal. *)
 open Ir_value
 open Ir_expr
-
+open Ir_beta
 
 (* Tables keyed by name, with Lean's name equality and stored hash. *)
 module Names = Hashtbl.Make (struct
@@ -92,32 +92,6 @@ let map_reuse f l =
         else List.fold_left (fun r (_,h,_) -> obj 1 [|f h;r|]) (obj 1 [|h';t|]) earlier in
   from_end (cells [] l)
 
-let rec app_fn e = if tag e = app then app_fn (field e 0) else e
-let rec num_args e = if tag e = app then 1 + num_args (field e 0) else 0
-
-(* The arguments of an application, last first, each visited. *)
-let rev_args visit e =
-  let rec go e acc = if tag e = app then go (field e 0) (visit (field e 1) :: acc) else List.rev acc in
-  Array.of_list (go e [])
-
-(* Head beta reduction of [f] applied to [rev] (last argument first),
-   through lets (zeta) and metadata. *)
-let apply_beta st f rev =
-  let n = Array.length rev in
-  let rec go e i =
-    let fallback e =
-      let k = n - i in
-      let body = instantiate st.ctx ~rev:false e (Array.sub rev k i) in
-      let r = ref body in
-      for j = k - 1 downto 0 do r := call st "Lean.mkAppEx" [!r;rev.(j)] done;
-      !r in
-    match tag e with
-    | 6 -> if i + 1 < n then go (field e 2) (i + 1) else instantiate st.ctx ~rev:false (field e 2) rev
-    | 8 when i < n -> go (instantiate st.ctx ~rev:false (field e 3) [|field e 2|]) i
-    | 10 -> go (field e 1) i
-    | _ -> fallback e in
-  if n = 0 then f else go f 0
-
 let expr_mvar e = bits (data e) 41 1 = 1
 
 let pending st mid =
@@ -155,7 +129,7 @@ let direct st e =
                 let f = app_fn e in
                 if tag f <> mvar then nonmvar e
                 else (match get (field f 0) with
-                  | Some f' -> apply_beta st f' (rev_args visit e)
+                  | Some f' -> apply_beta st.ctx ~zeta:true f' (rev_args visit e)
                   | None -> check (field f 0); nonmvar e)
             | _ -> rebuild st.ctx e (List.map (fun (i,_) -> visit (field e i)) (children e)) in
           Hashtbl.replace cache (address e) r;
@@ -303,7 +277,7 @@ let delayed st e =
     Array.iteri (fun i x -> match saved.(i) with
       | None -> Names.remove subst x
       | Some b -> Names.replace subst x b) names;
-    apply_beta st v (Array.sub args 0 extra) in
+    apply_beta st.ctx ~zeta:true v (Array.sub args 0 extra) in
   visit e
 
 let resolve name : (context -> value list -> value option) option =
