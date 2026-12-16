@@ -57,5 +57,11 @@ both the beautiful version and the fast one.
   compares the two builds in the same round.
 - Each checkpoint is a code commit and a separate `HANDOFF.md` entry; keep
   `ARCHITECTURE.md` current.
+- Keep a current resume section at the top of `HANDOFF.md`. Refresh it
+  at every checkpoint, when a long run starts, fails or finishes, before
+  a context or usage limit, and before ending a work turn. Record the
+  verified baseline, live handles and log paths, uncommitted experiments,
+  outstanding failures and the next reproducible check. Preserve earlier
+  checkpoint history below it. Verify live processes before restarting.
 - Never enable IR during proof checking; no logical fallback bodies for
   runtime externs.
