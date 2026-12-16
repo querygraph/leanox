@@ -963,7 +963,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
        | Some (_,x) -> x
        | None -> fail "no matching assumption")
 
-let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
+let declaration ~requested ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
   let declared = cmd.scope.universes in
   let cmd,vs,equations = Auto_bound.parameters a env line cmd vs in
   let name = cmd.name and params = cmd.params @ cmd.scope.universes in
@@ -1083,6 +1083,8 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
   let domains = List.fold_left (fun ds _ -> Env.domain_cons [] ds) domains vs in
   let d = {header with kind;ty;binders;params;labels;body_binders;domains} in
   let rules = if theorem && cmd.simp_attr<>None then Simp_index.auxiliary c d else [] in
+  if theorem && cmd.scope.public && cmd.scope.owner<>None then
+    requested := List.rev_map (fun (d:decl) -> d.name) c.equation_defs;
   ds @ (d::rules)
 
 let extend env ds =
@@ -1461,6 +1463,7 @@ let imports (base:Imports.t) sources states state (source:Project.source) =
 
 type output = {
   declarations : Env.decl list;
+  requested : string list;
   context : Section.t;
   allocation : Reads.allocation;
 }
@@ -1561,6 +1564,7 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
   (match vs with (_,_,x)::_ -> a.locals <- x.top | [] -> ());
   let cmd = Auto_bound.fields env line {cmd with scope=Auto_bound.levels vs cmd} in
   let cmd = section_structure a env line fuel vs cmd in
+  let requested = ref [] in
   let declarations,context = match cmd.inductives with
     | [] when Parser.derived cmd.kind ->
         let owner = match cmd.ty with
@@ -1589,7 +1593,7 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
         [],bind header fuel
     | [] ->
         let rec elaborate fuel vs (cmd:Parser.command) =
-          try declaration ~origin ~fuel ~old_type a env line vs cmd with
+          try declaration ~requested ~origin ~fuel ~old_type a env line vs cmd with
           | Constraints.Fix_levels (params,us,remaining) ->
               let universes = Section.remaining_levels params us cmd.scope.universes in
               let cmd = {cmd with scope={cmd.scope with universes}} in
@@ -1614,7 +1618,7 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
         List.map (fun (d:decl) -> if d.name<>main then d else
           {d with synth_order=Class_info.order env d}) declarations
     | _ -> declarations in
-  {declarations;context;allocation={start=base+index;stride=count;last=a.next}}
+  {declarations;requested= !requested;context;allocation={start=base+index;stride=count;last=a.next}}
 
 let cached_command ~support cache path j env (cmd:Parser.command) vs line run =
   let key = path,cmd.name,(if cmd.kind = "variable" then j else -1) in
@@ -1780,6 +1784,13 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
         in
         let cmd = if Parser.anonymous cmd then
             {cmd with name=(List.hd (List.rev output.declarations)).name} else cmd in
+        let output,generated = match output.requested,states.(i).exported with
+          | [],_ | _,None -> output,[]
+          | ids,Some iface ->
+              let a = {(arena ~shared:true) with next=output.allocation.last;step=count} in
+              let generated = Simple_equation.realize ~fuel ~line ~scope:cmd.scope a env iface ids in
+              {output with declarations=output.declarations @ generated;
+                allocation={output.allocation with last=a.next}},generated in
         (* Documentation can mention the declaration it documents and
            earlier commands. Recheck it even on an incremental cache hit. *)
         if cmd.scope.verso && output.declarations<>[] then Option.iter (fun doc ->
@@ -1815,8 +1826,7 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
               | None -> []
               | Some iface ->
                   let ds = Visibility.exported ~fuel ~env cmd output.declarations in
-                  ignore (verify iface ds);
-                  ds in
+                  Simple_equation.export ~verify:(verify iface) generated ds in
             (* Even a temporary public signature must be valid in the
                interface. Discard examples and evaluations only afterwards. *)
             if not temporary then output,public,None else
@@ -1838,8 +1848,11 @@ let build ~jobs ~fuel ?cache ?capture ?(on_eval=ignore) ~(base:Imports.t) (proje
             {output with declarations=[]},[],message
           with Failure msg -> fail "%s:%d: %s: %s" path cmd.line
             (if temporary then cmd.kind else cmd.name) msg in
-        i,j,cmd,output,public,saved,message) in
-      Iarray.iter (fun (i,j,cmd,output,public,saved,message) ->
+        i,j,cmd,output,public,saved,message,generated) in
+      Iarray.iter (fun (i,j,cmd,output,public,saved,message,generated) ->
+        let output,public = if generated=[] then output,public else
+          let keep = Simple_equation.unpublished states.(i).env generated in
+          {output with declarations=List.filter keep output.declarations},List.filter keep public in
         if i=n-1 then Option.iter (fun text -> evaluations := (j,text)::!evaluations) message;
         (match cache,saved with
          | Some cache,Some (key,entry,hit) ->

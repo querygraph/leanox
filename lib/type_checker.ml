@@ -8,6 +8,7 @@ type checker = {
   env : Env.t;
   decl : decl;
   a : arena;
+  mutable equation_defs : decl list;
   mutable local_defs : Term.t Ids.t option;
   mutable local_binders : (int * (string list * binder list)) list;
   types : Term.t Ids.t;
@@ -905,7 +906,7 @@ and defeq_here c a b =
         | _ -> false)
 
 let checker ?(depth=max_int) ~fuel env decl =
-  { env; decl; list_prefix=None; local_defs=None; local_binders=[]; a = arena ~shared:false;
+  { env; decl; list_prefix=None; equation_defs=[]; local_defs=None; local_binders=[]; a = arena ~shared:false;
     fuel; depth_left=depth; rules_visible = false; speculation_limit = -1; ir = None;
     types = Ids.create 32; checked = Ids.create 32; reduced = Ids.create 32;
     specialized = Ids.create 8; equalities = Pairs.create () }

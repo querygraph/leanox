@@ -258,6 +258,28 @@ instance totalPick {β : Type} [Pick β] [Score β] : Total where
     require (Env.Names.mem "Seal.casesOn" result.env.names = public)
       "wrong casesOn visibility after import change" in
   List.iter visibility [false;true;false];
+  (* Two independent proofs can request one equation in the same wave.
+     Reusing the proofs after an exposure edit must update its name. *)
+  let equations exposed =
+    entry ("module\n" ^ (if exposed then "@[expose] " else "") ^
+           "public def copyNat (n : Nat) := n\n" ^
+           "public theorem first (n : Nat) : copyNat n = n := by rw [copyNat]\n" ^
+           "public theorem second (n : Nat) : copyNat n = n := by simp only [copyNat]\n");
+    check ();
+    let result = Incremental.check session in
+    let has id = Env.Names.mem id result.env.names in
+    require (has "copyNat.eq_1" = exposed &&
+             has "_private.Main.0.copyNat.eq_1" <> exposed)
+      "equation theorem did not follow body exposure" in
+  List.iter equations [false;true;false];
+  entry ("module\nprivate def helper (n : Nat) := n\n" ^
+         "public def outer (n : Nat) := helper n\n" ^
+         "public theorem yes (n : Nat) : outer n = n := by rw [outer, helper]\n");
+  check ();
+  let env = (Incremental.check session).env in
+  List.iter (fun id ->
+    require (Env.Names.mem ("_private.Main.0." ^ id ^ ".eq_1") env.names)
+      "missing private equation") ["helper";"outer"];
   (* A user-supplied prelude can change without any source edits. *)
   let prelude = path "custom.ndjson" in
   let replace n =

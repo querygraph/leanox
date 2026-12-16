@@ -293,7 +293,14 @@ def main (args : List String) : IO Unit := do
     for id in names do
       unless id.toString.toName == id do
         throw (IO.userError s!"cannot represent {id} as a command-line name")
-    pure (args.flatMap fun arg => if arg == "--all" then names.map toString else [arg])
+    let names := names.map toString
+    let equations := names.filter (·.endsWith ".eq_1")
+    if args.contains "--equations" && equations.isEmpty then
+      throw (IO.userError "expected at least one simple equation")
+    pure (args.flatMap fun arg => match arg with
+      | "--all" => names
+      | "--equations" => equations
+      | _ => [arg])
   else pure args
   let args ← match args with
     | "--convert" :: mod :: rest => do
@@ -352,8 +359,8 @@ def main (args : List String) : IO Unit := do
       -- Use the same universe renaming as for the public signature.
       let some c := x.find? name.toName | throw (IO.userError s!"missing {name}")
       let some d := y.find? name.toName | throw (IO.userError s!"missing reference {name}")
-      let some lhs := c.value? | throw (IO.userError s!"missing body of {name}")
-      let some rhs := d.value? | throw (IO.userError s!"missing reference body of {name}")
+      let some lhs := c.value? (allowOpaque := true) | throw (IO.userError s!"missing body of {name}")
+      let some rhs := d.value? (allowOpaque := true) | throw (IO.userError s!"missing reference body of {name}")
       let body := rhs.instantiateLevelParams d.levelParams (c.levelParams.map mkLevelParam)
       unless lhs == body do
         throw (IO.userError s!"body differs for {name}")

@@ -96,6 +96,7 @@ let head c d t =
   prepare c d t f args
 
 let reduce c ~replace (d:Env.decl) ~all goal =
+  if not (List.memq d c.equation_defs) then c.equation_defs <- d::c.equation_defs;
   let expand = prepare c d in
   let found = ref None and cache = Hashtbl.create 32 in
   let rec go t = memo cache t.id (fun () ->
