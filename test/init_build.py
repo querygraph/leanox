@@ -15,13 +15,13 @@ After a full Lean build the examples use the newly compared frontend IR.
 """
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
-from graphlib import TopologicalSorter
 from pathlib import Path
 import sys
 import time
 
 import bootstrap_stage
-from frontend_oracle import CompileFailure, Frontend, Outputs, check_inventory
+from bootstrap_queue import BuildQueue
+from frontend_oracle import CompileFailure, Frontend, Outputs, check_inventory, source_path
 
 parser = ArgumentParser(description=__doc__)
 parser.add_argument('runner')
@@ -95,14 +95,15 @@ if args.extend:
 # External and previously compared imports stay in the header check
 # but have no build job.
 pending = graph.keys() - prior
-order = TopologicalSorter({m: [d for d in header.imports if d in pending]
-                           for m, header in graph.items() if m in pending})
-order.prepare()
+imports = {m: [d for d in header.imports if d in pending]
+           for m, header in graph.items() if m in pending}
+sizes = {m: (frontend.sources / source_path(m)).stat().st_size for m in pending}
+queue = BuildQueue(imports, sizes)
 done, failed, running = set(), set(), {}
 start = time.monotonic()
 with ThreadPoolExecutor(args.jobs) as pool:
-    while order.is_active():
-        for module in order.get_ready():
+    while True:
+        for module in queue.take(args.jobs - len(running)):
             running[pool.submit(outputs.check, frontend, module, compiler_ir=compiler_ir)] = module
         if not running:
             break  # All remaining modules depend on a failed import.
@@ -116,7 +117,7 @@ with ThreadPoolExecutor(args.jobs) as pool:
                 kind = 'FAILED' if isinstance(error, CompileFailure) else 'DIFFERENT'
                 print(f'{m} {kind}\n{str(error)[:2000]}', flush=True)
             else:
-                order.done(m)
+                queue.done(m)
                 done.add(m)
                 print(f'{m} lean {lean_s:.1f}s leanox {ox_s:.1f}s same', flush=True)
 

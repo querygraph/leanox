@@ -3249,3 +3249,37 @@ decimal MB are minima and medians.
 The eight-domain paired wall and RSS ratios were 1.006 and 1.010.
 The small increases are within the variation of earlier runs of the
 same module. The measurement cannot exclude a small regression.
+
+## 2026-12-16 · Longest remaining import chain first
+
+The clean d6c6830 build took 8353 s on eight workers, including pauses
+for benchmarking. Replayed the exact 33-root graph in import discovery
+order with the recorded times for both compilers. Each job has a fixed
+duration, rounded to tenths. Simultaneous completions release their
+dependents together. The old executor took ready jobs in FIFO order.
+The new priority uses source bytes plus the mean size of the pending
+sources (11813 bytes here) for startup. The observed times enter only
+the simulation clock. They are unavailable to the scheduler.
+
+| workers | FIFO seconds | priority seconds |
+|---:|---:|---:|
+| 1 | 55652.7 | 55652.7 |
+| 4 | 14339.4 | 14108.9 |
+| 8 | 8282.1 | 7416.4 |
+| 12 | 6775.6 | 5969.3 |
+| 16 | 6257.8 | 5917.6 |
+| 24 | 5982.2 | 5914.8 |
+
+The eight-worker estimate is 10.5%. With only the LeanOx timings it
+is 10.3%. Simulating the complete queue took 7.2/7.6 → 16.1/16.8 ms
+minimum/median over ten runs. Real contention and pauses depend on order,
+so a second full build is needed to measure the actual effect.
+
+Live control on 3d7121d with installed Init and eight workers. Used
+Std.Do.Internal and eight independent roots from Std.Data, Std.Http
+and Std.Internal.UV. All 12 modules and 150 declarations matched on
+each run. Four alternating pairs in fresh directories alongside the
+first-stage verification gave 10.74/11.03 → 10.16/10.34 s wall time
+minimum/median. The median paired ratio was .945. One pair was slower
+(11.12 → 12.52 s). The driver instruction ratio was .995 and peak RSS
+ratio 1.003. These counters do not sum the compiler subprocesses.

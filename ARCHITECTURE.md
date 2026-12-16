@@ -1191,8 +1191,15 @@ each round with Lake's parser. Only the work list is deduplicated.
 The ordered import lists keep external and repeated dependencies,
 including both implicit imports of Init. A missing header or a parser
 error fails the build. Independent modules run in separate processes.
-A module becomes available to its
-dependents after both compilers succeed and their messages agree.
+The [build queue](test/bootstrap_queue.py) walks the graph in reverse
+topological order. Each module's priority is its estimated cost plus the
+largest priority among its direct dependents. Source bytes estimate
+compilation work. One average file's worth of bytes per module accounts
+for process startup. The coordinator submits only enough work to fill
+free slots, so a newly ready module on a long chain can run next.
+A module becomes available to its dependents after both compilers succeed
+and their messages agree. Failed imports block their descendants while
+independent modules continue.
 Each side imports the modules it wrote. `--installed Init` selects a
 shared base library and refuses a local copy that would shadow it.
 

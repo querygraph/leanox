@@ -392,21 +392,22 @@ data and general parameterized inductives remain open at this boundary.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The staged source comparison reached the full 2,419-module closure
-of `Lean` using Lean's pinned frontend IR on the OxCaml runtime.
-The rebuilt IR then compiled all ten examples, including Scheduler.
-A clean run started from d6c6830. The second-stage driver matched all
-2,372 declarations of three modules including Init.Prelude with the
-earlier compared IR. Once the clean run passes, use
-`make bootstrap-lean-stage2 STAGE1=_build/bootstrap-clean-d6c6830`
-to compile the full library a second time. Compare
-proofs, run stock clients and check each generated root independently.
+The isolated d6c6830 build matched all 2,419 modules in the Lean
+closure and all 212,738 declarations, including proofs. Library jobs
+took 8,353 seconds including pauses for other measurements. The rebuilt
+compiler matched all ten examples (288 declarations). The 19 stock clients
+and all 43 uncached root checks passed on eight domains.
+
+The second stage is running in `_build/bootstrap-lean-stage2` with the
+frozen runner and the verified compiler IR from
+`_build/bootstrap-clean-d6c6830/ours`. Its first module matched.
+Compare all proofs, run stock clients and check each generated root
+independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
 The comparison through Lake and LakeMain adds 165 sources for a total
 of 2,584. All 224,183 declarations and the ten examples (288 declarations)
 matched. Stock clients and all 45 uncached root checks passed on four
 domains. That run started before import isolation.
-The next full build should check Lake under isolation too.
 `make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
 seven modules and checks the entire installed inventory (2,591 names).
 The combined run from the compared Lake tree with the frozen 6f01d2a
@@ -415,10 +416,19 @@ driver matched all 224,237 declarations. Its ten examples matched all
 passed. The 50 distinct roots passed uncached on four domains. The
 manifest names exactly match the installed Lean 4.36.0 inventory.
 This staged run reused 2,584 modules compiled before import isolation.
-A clean isolated toolchain build remains open.
+The isolated extension in `_build/bootstrap-toolchain-isolated-3d7121d`
+verified and reused the 2,419-module library. It is building the other
+172 modules with the new queue on two workers. The full comparison,
+examples, clients and 50 uncached checks are still pending.
 
 Reviewed slean through d129492e0, including its Unix CPU and interface
-bindings. Gruszka remains at 3e395ad. The next scheduling question comes from slean 3e5a66683.
+bindings. Gruszka remains at 3e395ad. Following slean-build's dag.rs,
+new bootstrap jobs prioritize the longest remaining chain of imports.
+Replaying the 2,419 measured module pairs projects 10.5% less time at
+eight workers. A live 12-module comparison saved 5.5% by paired
+median. The full-build improvement still needs measurement (FASTER.md).
+
+A separate scheduling question comes from slean 3e5a66683.
 Each of our concurrent source jobs can start a full set of domains.
 Across four simultaneous compilers, a two-domain cap saved 28% of
 instructions and 10% of summed peak RSS but raised median batch time

@@ -96,8 +96,9 @@ that rewriting an expression under two binders preserves scope.
 `make bootstrap-lean JOBS=8` reaches the full 2,419-module import
 closure of `Lean`, including `Lean.Compiler` and `Lean.Server`.
 A stock client imports a generated module, finds its compiled function
-in Lean IR and checks its proof. The staged comparison reused the
-2,241 previously compared pairs via `EXTEND=_build/bootstrap-meta`.
+in Lean IR and checks its proof. A clean build with isolated imports
+matched 212,738 declarations and all 288 example declarations.
+All 19 stock clients and 43 uncached root checks passed.
 The library build runs the pinned Lean frontend on LeanOx's IR runtime.
 Once the library matches, the ten examples run on the rebuilt frontend
 IR. The independent native source frontend still covers a subset.

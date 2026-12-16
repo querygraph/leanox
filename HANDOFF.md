@@ -1,5 +1,28 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Clean Lean closure and longest-path scheduling
+
+The frozen d6c6830 run exited successfully. All 2,419 module pairs
+matched, including 212,738 declarations and their proofs. Its rebuilt
+compiler matched the ten examples (288 declarations). All 19 stock
+clients and 43 independent uncached checks passed. The three binary
+digests still match. Preserve `_build/bootstrap-clean-d6c6830` while
+the second stage uses it.
+
+The second stage in `_build/bootstrap-lean-stage2` verified the first
+stage and started from its IR. It uses the original frozen driver.
+The separate `_build/bootstrap-toolchain-isolated-3d7121d` run uses
+3d7121d binaries with this checkpoint's scheduler. It verified all 2,419
+copied modules and started building Lake. Both have private snapshots,
+a run.sh and a build.log. Neither comparison is complete.
+
+Following slean d129492e0 crates/slean-build/src/dag.rs, the Python
+coordinator now keeps ready work in a heap and sends only jobs with a
+free worker to the executor. See FASTER.md for the trace replay and
+live paired measurements. Release @runtest passed, including queue
+ordering, failure, cycle and repeated-import cases. The smoke run
+matched all 90 declarations across eight modules with installed Init.
+
 ## 2026-12-16 · Lean plugin initialization from linked IR
 
 The Unix runner accepts repeated `--plugin-ir LIB SYMBOL MODULE`
