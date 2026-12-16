@@ -1,35 +1,38 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 15:12 PST
+## Resume here · 2026-12-16 15:16 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 403 distinct installed files with stock dependencies.
+Native tests cover 404 distinct installed files with stock dependencies.
 The parser reads 489/2,419 sources, 262 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-dc896c1 passed 178 main modules (60 Init, 48 Std, 70 Lean) and
-225 import modules. See $B/prio39-{full,facades,tests,repeat,olean}.
-32 main modules check full public manifests and SInt checks the full
-private manifest with an empty public view. Stock dependencies remain.
+407fde7 passed the main 179 (60 Init, 48 Std, 71 Lean).
+See $B/prio40-{full,tests,olean}. dc896c1 passed the 225 import
+modules ($B/prio39-facades). 33 main modules check full public
+manifests and SInt checks the full private manifest with an empty
+public view. Stock dependencies remain.
 Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,016 remaining files,
-1,930 fail parsing and 85 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,015 remaining files,
+1,930 fail parsing and 84 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next try abbreviation-aware receiver lookup in Application.elaborate.
-$B/prio39-Grind-package stops at Lean/Elab/Tactic/Grind/Anchor:12.
-Lean.TSyntax.getHexNumSize expects Syntax.HexNum, an abbreviation
-for TSyntax hexnumKind (Init/Meta/Defs.lean lines 454 and 1332).
-$B/prio39-MonadLift-package needs Pure.pure universe v and
+Next try Init/Control/Lawful/MonadLift/Basic. At line 29 the
+monadLift_pure field applies inst.monadLift to pure a. $B/prio42-MonadLift-package
+shows Pure.pure being synthesized without an expected type, only u
+known. Investigate passing the known input family of a partially
+resolved application to its argument (see Application.elaborate
+delayed arguments and ?monad). Just stripping semiOutParam on the
+actual side did not fix this in prio41. Both probes reverted.
 $B/prio39-Operations-package has Int vs Nat in ofScientific.
 At Init/Data/BitVec/Package.lean line 32, no_index is an annotation
 (Lean/Elab/BuiltinNotation.lean:551). Preserve its effect on simp
@@ -87,6 +90,18 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Receiver types under abbreviations
+
+407fde7 replays Lean/Elab/Tactic/Grind/Anchor with a matching public
+signature. Body differs in two let nondep flags and conditional
+join point lowering ($B/anchor-diff). Release @runtest, test/olean.sh
+and all 179 main modules passed. The union of full179 and facades225
+has 404 distinct paths. On Capitola six alternating uncached pairs
+of 1,200 method calls (prio39 to prio40) took 138/140 to 133/137 ms
+minimum/median on six domains and 198/201 to 199/202 ms on one.
+Median peak RSS went from 94.0 to 93.5 MiB and 56.1 to 56.2 MiB.
+These differences are small enough to be noise.
 
 ## 2026-12-16 · Private signed integer orders
 
