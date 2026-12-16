@@ -1201,7 +1201,7 @@ and whnf w v0 =
       if t <> vapp && t <> vconst then begin v := c; more := false end
       else if c <> !v && Ints.get w.vals (val_width*c+whnf_memo) >= 0 then begin v := Ints.get w.vals (val_width*c+whnf_memo); more := false end
       else begin
-        let r = reduce_nat w c in
+        let r = reduce_nat w c (nat_op w c) in
         let r = if r >= 0 then r else unfold w c in
         if r < 0 then begin v := c; more := false end else v := r
       end
@@ -1211,29 +1211,29 @@ and whnf w v0 =
 
 (* Native arithmetic on literals. Primitive.check has compared the
    definitions with the pinned ones before any of this is trusted. *)
-and reduce_nat w v =
-  if tag w v <> vapp then -1 else
-  let h = va w v in
-  if tag w h <> vconst then -1 else
-  let n = va w h in
-  if vc w v = 1 && n = w.store.known.nat_succ then begin
-    let x = whnf w (arg w v 0) in
-    if is_lit w x then of_z w (Kernel_nat.succ (to_z w x)) else -1
-  end else if vc w v = 2 then begin
-    match Array.unsafe_get w.store.ops n with
-    | None -> -1
-    | Some op ->
-        let x = whnf w (arg w v 0) in
-        if not (is_lit w x) then -1 else
-        let y = whnf w (arg w v 1) in
-        if not (is_lit w y) then -1 else
-        match op with
-        | Primitive.Number f -> of_z w (f (to_z w x) (to_z w y))
-        | Predicate f ->
-            let k = w.store.known in
-            if f (to_z w x) (to_z w y) then known w k.bool_true "Bool.true"
-            else known w k.bool_false "Bool.false"
-  end else -1
+and nat_op w v =
+  if tag w v <> vapp || tag w (va w v) <> vconst then S.NotArithmetic else
+  match Array.unsafe_get w.store.ops (va w (va w v)) with
+  | S.Successor when vc w v = 1 -> S.Successor
+  | S.Binary _ as op when vc w v = 2 -> op
+  | _ -> S.NotArithmetic
+
+and reduce_nat w v = function
+  | S.NotArithmetic -> -1
+  | S.Successor ->
+      let x = whnf w (arg w v 0) in
+      if is_lit w x then of_z w (Kernel_nat.succ (to_z w x)) else -1
+  | S.Binary op ->
+      let x = whnf w (arg w v 0) in
+      if not (is_lit w x) then -1 else
+      let y = whnf w (arg w v 1) in
+      if not (is_lit w y) then -1 else
+      match op with
+      | Primitive.Number f -> of_z w (f (to_z w x) (to_z w y))
+      | Predicate f ->
+          let k = w.store.known in
+          if f (to_z w x) (to_z w y) then known w k.bool_true "Bool.true"
+          else known w k.bool_false "Bool.false"
 
 (* The definition a value's head would unfold to, or -1 with no rank. *)
 and rank w v =
@@ -1559,7 +1559,7 @@ and relevant w c n =
     let mask = ref ((1 lsl k) - 1) in
     let d = w.store.decls.(c) in
     let value = match d.kind with
-      | S.Defn { value; _ } when w.store.ops.(c) = None -> value
+      | S.Defn { value; _ } when w.store.ops.(c) = S.NotArithmetic -> value
       | S.Thm p -> proof w p
       | _ -> -1 in
     if value >= 0 then begin
@@ -1628,28 +1628,40 @@ and lazy_delta w t s = delta_loop w t s []
 and delta_loop w t s past =
   let o = nat_offset w t s in
   if o >= 0 then o = 1 else
-  let rt = if is_open w t then -1 else reduce_nat w t in
-  if rt >= 0 then defeq w rt s else
-  let rs = if is_open w s then -1 else reduce_nat w s in
-  if rs >= 0 then defeq w t rs else
-  if past <> [] && met_past w t s past then true else
   let dt = rank w t and ds = rank w s in
-  if dt < 0 && ds < 0 then finish w t s else begin
-    let next t s past =
-      t = s || (match quick w t s with
-        | 1 -> true | 0 -> false | _ -> delta_loop w t s past) in
-    let keep right v d past =
-      if d > 0 && tag w v = vapp && List.length past < 4 then (right,v) :: past else past in
-    if ds < 0 then next (whnf_core w (unfold w t)) s past
-    else if dt < 0 then next t (whnf_core w (unfold w s)) past
-    else if dt > ds then next (whnf_core w (unfold w t)) s (keep false t dt past)
-    else if ds > dt then next t (whnf_core w (unfold w s)) (keep true s ds past)
-    else if same_head w t s
-            && (if dt > 0 && dt < max_int then untried w t s && (same_args w t s || (tried w t s; false))
-                else probe_args w t s)
-    then true
-    else next (whnf_core w (unfold w t)) (whnf_core w (unfold w s)) past
-  end
+  let next t s past =
+    t = s || (match quick w t s with
+      | 1 -> true | 0 -> false | _ -> delta_loop w t s past) in
+  let keep right v d past =
+    if d > 0 && tag w v = vapp && List.length past < 4 then (right,v) :: past else past in
+  let left () = next (whnf_core w (unfold w t)) s (keep false t dt past) in
+  let right () = next t (whnf_core w (unfold w s)) (keep true s ds past) in
+  (* A wrapper may expose the very same operation. Give it a chance
+     before forcing either operand of a closed arithmetic expression. *)
+  let ot = is_open w t and os = is_open w s in
+  let bt = if ot then S.NotArithmetic else nat_op w t in
+  let bs = if os then S.NotArithmetic else nat_op w s in
+  match bt, bs with
+  | (S.Binary _ | S.Successor), S.NotArithmetic when not os && ds >= 0 -> right ()
+  | S.NotArithmetic, (S.Binary _ | S.Successor) when not ot && dt >= 0 -> left ()
+  | S.Binary _, S.Binary _ when same_head w t s && probe_args w t s -> true
+  | _ ->
+      let rt = reduce_nat w t bt in
+      if rt >= 0 then defeq w rt s else
+      let rs = reduce_nat w s bs in
+      if rs >= 0 then defeq w t rs else
+      if past <> [] && met_past w t s past then true else
+      if dt < 0 && ds < 0 then finish w t s else begin
+        if ds < 0 then next (whnf_core w (unfold w t)) s past
+        else if dt < 0 then next t (whnf_core w (unfold w s)) past
+        else if dt > ds then left ()
+        else if ds > dt then right ()
+        else if same_head w t s
+                && (if dt > 0 && dt < max_int then untried w t s && (same_args w t s || (tried w t s; false))
+                    else probe_args w t s)
+        then true
+        else next (whnf_core w (unfold w t)) (whnf_core w (unfold w s)) past
+      end
 
 and met_past w t s past =
   List.exists (fun (right,p) ->

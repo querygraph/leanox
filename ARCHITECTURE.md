@@ -255,6 +255,16 @@ local to one comparison. Forgetting an entry only loses an opportunity
 to stop early. The [delta test](test/delta_test.ml) exercises both
 directions and a mismatch with the same head.
 
+For closed terms the kernel recognizes a fully applied Nat
+primitive from its head and arity before evaluating its operands.
+If only one side has such a head, unfold the other side first when
+possible. This can expose the same arithmetic expression on both
+sides. Matching applications get the existing bounded argument
+comparison. Failure falls through to ordinary arithmetic and delta
+reduction. The operation table and numeral limits are unchanged.
+[Wrapped.lean](test/data/Wrapped.lean) exercises both directions
+and a control proof that requires actual computation.
+
 `relevant` skips arguments unused by a definition and proofs whose
 propositions are already compared. A value that is certainly data
 needs no type lookup for proof irrelevance (`surely_data`). The kernel

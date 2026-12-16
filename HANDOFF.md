@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Unfold wrappers before forcing closed Nat operations
+
+Adapted slean 6459bbbda at aae365118. Store classifies successor and
+binary operations once. Conversion can inspect the head without forcing
+operands. Wrapped.lean checks both orientations, successor and a control
+that must compute. The allocation regression and all 232 serial baseline
+versus parallel export comparisons passed. See FASTER.md for the paired
+runs. The broader release and fixture reruns were still running at this
+checkpoint.
+
+Regenerated the scheduler demo's Plan with both kernel checks. It matched
+Dune's output byte for byte and the executable printed `10 26 19 => 55`.
+
 ## 2026-12-15 · Compare Lean.Meta and rewrite under binders
 
 Ran make bootstrap-meta JOBS=8 EXTEND=_build/bootstrap-elab. The

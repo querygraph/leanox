@@ -15,6 +15,19 @@ lean --run ../bridge/Binders.lean Init.Prelude > "$tmp/prelude.binders"
 "$compare" "$lib/Init/Prelude.olean" "$tmp/prelude.ndjson" "$tmp/prelude.binders"
 "$checker" check --oracle "$lib/Init/Prelude.olean"
 
+# A shared power can stay unevaluated behind a wrapper. A comparison
+# that needs its value must still observe the kernel's size estimate.
+lean -R data -o "$tmp/Wrapped.olean" data/Wrapped.lean
+"$checker" check -I "$lib" "$tmp/Wrapped.olean" requiresPower
+(
+  export LEAN_NAT_MAX_SIZE=32768
+  "$checker" check -j 8 -I "$lib" "$tmp/Wrapped.olean" wrappedLeft wrappedRight wrappedUnary
+  if "$checker" check -I "$lib" "$tmp/Wrapped.olean" requiresPower > "$tmp/refused" 2>&1; then
+    exit 1
+  fi
+  grep -Fq 'requiresPower: the kernel refused to evaluate `Nat.pow`' "$tmp/refused"
+)
+
 # A new three-part module with cross-region references, bignums and
 # UTF-8 strings. Check the same roots via both decoders.
 lean -R data -o "$tmp/Imported.olean" data/Imported.lean

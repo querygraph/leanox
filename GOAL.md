@@ -134,6 +134,12 @@ definitions over its task cells. Closing a full buffer, rendezvous
 after close and cancelling one branch before its parent agree with
 Lean on one and eight domains. The twenty slean fixtures still agree.
 Gruszka remains at 3e395ad.
+The next 21 slean commits through aae365118 included 6459bbbda on
+delaying arithmetic during conversion. In LeanOx, a wrapped addition
+over a chain of 256 additions now needs zero extra evaluator values
+instead of 257. The checker accepts both orientations of a wrapper
+proof under a tight numeral limit and still enforces that limit when
+the proof requires evaluating the power. Gruszka stayed at 3e395ad.
 
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and

@@ -2994,3 +2994,23 @@ finished. Six alternating pairs of 42 calls gave 1.421 / 1.484 →
 Median peak RSS was 969 → 926 MB, estimated allocation 138.0 → 138.7
 million words and retired instructions 22.80 → 22.11 billion.
 The time ranges still overlap.
+
+## Delaying closed arithmetic during conversion
+
+For a closed addition and its wrapper, unfolding the wrapper first
+lets conversion compare the shared arguments directly. At a5acc01,
+chains of 4 and 256 additions allocated 5 and 257 extra evaluator
+values. Both now need zero. The wrapper proofs in Wrapped.lean also
+pass when the power is too large to evaluate under the test limit.
+
+Uncached interleaved runs against a5acc01, minimum and median seconds
+and median peak MB, with old results first.
+
+| Root | Domains | Pairs | Old s | New s | Old MB | New MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Lean | 8 | 6 | 2.4949 / 2.5774 | 2.5164 / 2.5995 | 1203.3 | 1200.8 |
+| Init | 1 | 4 | 5.2981 / 5.3933 | 5.3240 / 5.3652 | 306.1 | 306.3 |
+
+Median paired old/new wall ratios were 0.998 and 1.004 respectively.
+Instruction ratios were 0.998 and 0.997. These runs show no clear
+overall speedup. The benefit is avoiding unnecessary evaluation.

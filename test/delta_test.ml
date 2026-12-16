@@ -51,3 +51,35 @@ let () =
     match errors with
     | [message] when message = "type mismatch for different" -> ()
     | _ -> failwith "expected only the distinct arguments to fail") [1;8]
+
+(* A closed operation should wait for its wrapper to unfold before
+   evaluating the common argument. Compare both directions from cold. *)
+let () =
+  let env = Export.file ~jobs:2 "../lib/primitives.ndjson" in
+  let add = Names.find "Nat.add" env.names in
+  let a = {(arena ~shared:true) with next=env.last_id} in
+  let wrapper = {add with name="wrappedAdd"; line=Iarray.length env.decls + 1;
+    kind=Definition (1,make a (Const ("Nat.add",[])))} in
+  let store = Store.of_env (of_list ~last_id:a.next (Iarray.to_list env.decls @ [wrapper])) in
+  let cost reverse n =
+    let w = Nbe.create store in
+    Nbe.start w ~fuel store.decls.(Hashtbl.find store.ids wrapper.name);
+    w.limit <- wrapper.line + 1;
+    let apply name x y =
+      let f = Nbe.mk_const w (Hashtbl.find store.ids name) 0 in
+      Nbe.mk_app w (Nbe.mk_app w f x) y in
+    let one = Nbe.of_z w Z.one in
+    let rec sum n x = if n = 0 then x else sum (n-1) (apply add.name x one) in
+    let x = sum n one in
+    let lhs = apply add.name x one and rhs = apply wrapper.name x one in
+    let before = Nbe.get_nvals w in
+    let equal = if reverse then Nbe.defeq w rhs lhs else Nbe.defeq w lhs rhs in
+    if not equal then failwith "wrapper changed addition";
+    let growth = Nbe.get_nvals w - before in
+    let two = Nbe.of_z w (Z.of_int 2) in
+    let wrapped = apply wrapper.name two one in
+    if Nbe.defeq w (apply add.name one one) wrapped then failwith "ignored unequal operands";
+    if not (Nbe.defeq w (apply add.name one two) wrapped) then failwith "missed equal sums";
+    growth in
+  List.iter (fun rev ->
+    if cost rev 256 <> cost rev 4 then failwith "forced the shared argument") [false;true]

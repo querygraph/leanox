@@ -63,6 +63,8 @@ type proof = { source : int; root : int; size : int }
    ends; no other domain reads them meanwhile. *)
 type chunks = { next : int Atomic.t; lock : Mutex.t; mutable free : int list }
 
+type nat_op = NotArithmetic | Successor | Binary of Primitive.operation
+
 type t = {
   nodes : Ints.t;
   terms : int;                      (* the store's terms; ids from here are chunks *)
@@ -79,7 +81,7 @@ type t = {
   decls : decl array;               (* by constant *)
   order : int array;                (* the constants to check, dependencies first *)
   ids : (string,int) Hashtbl.t;     (* constants by name *)
-  ops : Primitive.operation option array;   (* native Nat operations by constant *)
+  ops : nat_op array;   (* native Nat operations by constant *)
   cases : cases option array;       (* by constant, see cases_of *)
   matchers : matcher option array;  (* by constant, see matchers_of *)
   known : known;
@@ -339,7 +341,12 @@ let proof s a p =
 (* The check of theorem's own proof has decoded it. *)
 let checked s p = let pr = s.proofs.(p) in if pr.source >= 0 then s.checked pr
 
-let operations decls = Array.map (fun d -> Option.map snd (Primitive.binary d.name)) decls
+let operations decls =
+  Array.map (fun d ->
+    if d.name = "Nat.succ" then Successor else
+    match Primitive.binary d.name with
+    | Some (_,op) -> Binary op
+    | None -> NotArithmetic) decls
 
 (* Is a definition a casesOn: lambdas over the parameters, motive,
    indices, major premise and minor premises, whose body is its recursor
