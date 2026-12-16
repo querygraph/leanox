@@ -80,7 +80,7 @@ class Frontend:
         self.path = os.pathsep.join((str(prefix / 'bin'), os.environ['PATH']))
 
     def compile(self, directory, module, *, leanox, source=None, timeout=None, expect_error=None,
-                extra_env=None, compiler_ir=None):
+                extra_env=None, compiler_ir=None, options=()):
         prefix = stem(module)
         src, obj = prefix + '.lean', prefix + '.olean'
         (directory / src).parent.mkdir(parents=True, exist_ok=True)
@@ -94,6 +94,7 @@ class Frontend:
             cmd = compile_command(self.runner, compiler_ir or self.installed, src, obj)
         else:
             cmd = ['lean', '-o', obj, src]
+        cmd.extend('-D' + option for option in options)
         # A previous attempt in the same tree must not count as success.
         for suffix in LIBRARY_OUTPUTS:
             (directory / (prefix + suffix)).unlink(missing_ok=True)

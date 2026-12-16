@@ -186,6 +186,7 @@ and context m = {
   decl = find_decl m.program;
   compiled_in = compiled_in m.program;
   define = define m.program;
+  initialized = initialized_value m.program;
   set_initialized = (fun name v ->
     Mutex.protect m.program.values_lock (fun () -> Hashtbl.replace m.program.initialized name v);
     (lookup m name).state <- Constant v);

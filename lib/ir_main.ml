@@ -40,13 +40,13 @@ let invoke ~fuel program fn args =
   let result = Ir_eval.call m fn values in
   render result,fuel - m.fuel
 
-type entry = Main of string * string list | Compile of string * string
+type entry = Main of string * string list | Compile of string * string * string list
 type request =
   | Entry of entry
   | Calls of string list iarray
 
 let usage =
-  "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE | --entry NAME [ARGS...] | --compile SOURCE OUTPUT)"
+  "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE | --entry NAME [ARGS...] | --compile SOURCE OUTPUT [-Dname=value ...])"
 
 let request entry calls rest = match entry,calls,rest with
   | Some command,None,[] -> Entry command
@@ -62,7 +62,7 @@ let run_entry ~fuel program entry =
   let run () =
     let m = Ir_eval.machine ~fuel program in
     let status = match entry with
-      | Compile (source,output) -> Ir_compile.compile m source output
+      | Compile (source,output,options) -> Ir_compile.compile m source output options
       | Main (name,args) ->
           let d = match Ir_eval.compiled_decl program name with
             | Some d -> d | None -> failwith ("unknown entry " ^ name) in
@@ -94,9 +94,11 @@ let main ?(prepare=ignore) () =
              "--root",Arg.String (fun m -> roots := m :: !roots),
              "MODULE link only the imports of these roots, including the roots (repeatable)";
              "--compile",Arg.Rest_all (function
-               | [src;out] -> select (Compile (src,out))
-               | _ -> raise (Arg.Bad "expected --compile SOURCE OUTPUT")),
-             "SOURCE OUTPUT compile a Lean source to an .olean using the linked compiler";
+               | src::out::args when List.for_all (String.starts_with ~prefix:"-D") args ->
+                   let options = List.map (fun s -> String.sub s 2 (String.length s - 2)) args in
+                   select (Compile (src,out,options))
+               | _ -> raise (Arg.Bad "expected --compile SOURCE OUTPUT [-Dname=value ...]")),
+             "SOURCE OUTPUT [-Dname=value ...] compile using the linked compiler";
              "--entry",Arg.Rest_all (function
                | name::args -> select (Main (name,args))
                | [] -> raise (Arg.Bad "expected --entry NAME [ARGS...]")),

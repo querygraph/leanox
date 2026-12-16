@@ -193,6 +193,23 @@ remaining modules and compares the complete library again. It reruns
 examples, clients and kernel checks. Omit `EXTEND` to recompile every
 module with the current LeanOx revision.
 
+To test Mathlib, use a trusted v4.36.0 checkout with the dependencies
+from its Lake manifest available in `.lake/packages`. Set
+`MATHLIB_PACKAGES=DIR` for a separate directory of package sources.
+
+```sh
+make mathlib-headers MATHLIB=../mathlib4
+make bootstrap-mathlib MATHLIB=../mathlib4 JOBS=8 AOT=1
+```
+
+The first command compares every source header reached from Mathlib.
+The second recompiles the Mathlib.Init closure on both compilers,
+compares declarations and IR, and checks the root with caching off.
+Set `MATHLIB_ROOTS` to a space-separated list of modules to select
+a different closure. The installed Lean libraries are shared. Each
+compiler reads third-party imports from its own output directory.
+Full Mathlib compilation and stock import compatibility remain open.
+
 `make slean-kernel` compares Lean and LeanOx on twenty source fixtures
 from the slean checkout in `~/src/lean/slean`. Set `SLEAN` to use a
 different checkout. It needs no Rust build. The ordinary oracle suite

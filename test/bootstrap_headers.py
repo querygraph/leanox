@@ -10,8 +10,6 @@ from unittest.mock import patch
 from bootstrap_stage import import_graph
 from frontend_oracle import Header, check_inventory, source_path
 
-scanner = Path(sys.argv[1]).resolve()
-
 
 def scan(command, sources, paths):
     data = ''.join(path + '\n' for path in paths)
@@ -19,7 +17,7 @@ def scan(command, sources, paths):
                                    cwd=sources, text=True, input=data))['imports']
 
 
-def isolated(root):
+def isolated(root, scanner):
     (root / 'lake/Lake').mkdir(parents=True)
     (root / 'lake/Lake/Demo.lean').write_text('prelude\n')
     (root / 'Foo.lean').write_text(
@@ -42,14 +40,18 @@ def isolated(root):
             raise AssertionError(f'accepted {name}')
 
 
-def inventory():
+def inventory(scanner):
     prefix = Path(check_output(['lean', '--print-prefix'], text=True).strip())
     sources = prefix / 'src/lean'
     roots = ['Lean', 'Lake.All', 'LakeMain', 'LeanChecker', 'LeanExport', 'LeanIR', 'Leanc']
     graph = import_graph(sources, roots, jobs=8, scanner=scanner)
     check_inventory(prefix / 'lib/lean', graph)
+    compare_headers(prefix / 'bin/lean', scanner, sources, graph)
+
+
+def compare_headers(lean, scanner, sources, graph):
     paths = sorted(map(source_path, graph))
-    expected = scan([prefix / 'bin/lean', '--stdin'], sources, paths)
+    expected = scan([lean, '--stdin'], sources, paths)
     for jobs in ('1', '8'):
         rows = scan([scanner, jobs], sources, paths)
         assert len(rows) == len(expected) == len(paths)
@@ -57,7 +59,9 @@ def inventory():
             assert ours == stock, (path, ours, stock)
 
 
-with TemporaryDirectory() as directory, patch.dict(os.environ, PATH=os.devnull):
-    isolated(Path(directory))
-if '--oracle' in sys.argv:
-    inventory()
+if __name__ == '__main__':
+    scanner = Path(sys.argv[1]).resolve()
+    with TemporaryDirectory() as directory, patch.dict(os.environ, PATH=os.devnull):
+        isolated(Path(directory), scanner)
+    if '--oracle' in sys.argv:
+        inventory(scanner)

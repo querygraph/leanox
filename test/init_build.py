@@ -31,6 +31,10 @@ parser.add_argument('runner')
 parser.add_argument('out', type=Path)
 parser.add_argument('jobs', type=int)
 parser.add_argument('roots', nargs='+')
+parser.add_argument('--sources', type=Path, metavar='DIR',
+                    help='source tree for third-party modules using installed Lean libraries')
+parser.add_argument('--lean-option', nargs=2, action='append', default=[],
+                    metavar=('LIBRARY', 'NAME=VALUE'), help='set a Lean option for both compilers')
 parser.add_argument('--check-inventory', action='store_true',
                     help='require every .olean module in the pinned toolchain')
 parser.add_argument('--installed', action='append', default=[], metavar='LIBRARY')
@@ -63,6 +67,15 @@ for lib in args.installed:
         parser.error(f'a local {lib} would shadow the installed library in {out}')
 
 frontend = Frontend(args.runner, installed_imports=bool(args.installed))
+if args.sources:
+    if not args.installed or args.check_inventory:
+        parser.error('--sources requires --installed and excludes --check-inventory')
+    frontend.sources = args.sources.resolve()
+options = {}
+for lib, option in args.lean_option:
+    if not lib.isidentifier() or '=' not in option:
+        parser.error('expected --lean-option LIBRARY NAME=VALUE')
+    options.setdefault(lib, []).append(option)
 outputs = Outputs(out)
 
 try:
@@ -110,7 +123,9 @@ start = time.monotonic()
 with ThreadPoolExecutor(args.jobs) as pool:
     while True:
         for module in queue.take(args.jobs - len(running)):
-            running[pool.submit(outputs.check, frontend, module, compiler_ir=compiler_ir)] = module
+            flags = options.get(module.partition('.')[0], ())
+            task = pool.submit(outputs.check, frontend, module, compiler_ir=compiler_ir, options=flags)
+            running[task] = module
         if not running:
             break  # All remaining modules depend on a failed import.
         finished, _ = wait(running, return_when=FIRST_COMPLETED)

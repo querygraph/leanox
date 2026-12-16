@@ -74,11 +74,21 @@ let define (ctx:context) env name_value =
   | None -> raise (Unknown name)
 
 let eval_const (ctx:context) env name_value =
+  let ok v = obj 1 [|v|] and error msg = obj 0 [|of_string msg|] in
   match define ctx env name_value with
-  | exception Unknown name -> obj 0 [|of_string ("unknown declaration '" ^ name ^ "'")|]
+  | exception Unknown name -> error ("unknown declaration '" ^ name ^ "'")
   | name,d ->
       let n = Iarray.length d.params in
-      obj 1 [|if n = 0 then ctx.call name [] else closure (Named name) n []|]
+      if n > 0 then ok (closure (Named name) n []) else
+      (* An initializer runs on import. In its defining module evalConst
+         must return Except.error without executing the placeholder or
+         re-running the initializer. Imported values take precedence. *)
+      match ctx.initialized name with
+      | Some v -> ok v
+      | None ->
+          if Option.is_some (to_option (ctx.call "Lean.getRegularInitFnNameFor?" [env;name_value])) then
+            error ("cannot evaluate `[init]` declaration '" ^ name ^ "' in the same module")
+          else ok (ctx.call name [])
 
 (* Decode EStateM.Result at the boundary of an interpreted IO action. *)
 let io_value action r =

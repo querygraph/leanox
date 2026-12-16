@@ -1430,6 +1430,12 @@ declaration whose module the program does not have, the same way, and
 gives the declaration the value (`context.set_initialized`), as module
 initialization does for the program's own modules.
 
+A nullary `evalConst` reads an imported initializer's published value
+first. If Lean's regular init attribute identifies a declaration whose
+initializer has yet to run, the call returns Lean's `Except.error`.
+This lets an attribute handler recover when applied in the defining
+module. The initializer never runs a second time.
+
 The [source runner](tools/Run.lean) tokenizes frontend arguments and
 passes each option to Lean's `ShellOptions.process` for validation,
 early exit and changes to compiler options. A single alias table supplies
@@ -1694,11 +1700,18 @@ library search root to the rebuilt tree for the examples.
 
 `ir_run --compile SOURCE OUTPUT` links and initializes Lean. It resolves
 `lean_shell_options_mk`, `lean_shell_options_process` and `lean_shell_main`
-by exported symbol in that IR tree. The host passes a single output
-option and the input path. Lean owns the option defaults, module name,
+by exported symbol in that IR tree. The host passes the output path and any
+`-Dname=value` options in order, then the source path. Lean owns the option defaults, module name,
 frontend invocation and diagnostics. The option processor can return
 an exit status directly. The shell uses the same IO error path as main.
 No separately compiled Lean entry module is needed.
+
+The [Mathlib driver](test/mathlib.py) assembles a temporary source
+tree from the checkout and its Lake packages. The bootstrap queue
+retains external Lean imports and builds the selected source closure
+in two separate trees. The driver scopes compiler options by library
+and exposes the widget sources that `include_str` reads. Header comparison
+checks all flags independently of the compiler builds.
 
 [bootstrap-shell](test/bootstrap_shell.py) reuses a verified Lean
 compiler tree. The direct compiler entry compiles Run.lean. This shell

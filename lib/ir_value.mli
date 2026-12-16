@@ -16,6 +16,7 @@ type context = {
   decl : string -> Ir.decl option;
   compiled_in : string -> string option;
   define : Ir.decl -> unit;
+  initialized : string -> value option;
   set_initialized : string -> value -> unit;
 }
 val fail : ('a, unit, string, 'b) format4 -> 'a

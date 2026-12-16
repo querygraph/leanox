@@ -1,4 +1,17 @@
 # LeanOx development handoff
+## 2026-12-16 · Mathlib source builds and same-module option initialization
+
+Mathlib fc4f59e577feb1a4956671bc04ac18aaaf8cd842 and the packages pinned
+in its manifest are under _build/mathlib436/src and _build/mathlib436.
+Use MATHLIB and MATHLIB_PACKAGES respectively with make mathlib-headers
+or bootstrap-mathlib. The earlier default-options comparison in init/
+matched 3,798 logical and 18,417 IR declarations after retrying the
+tactic analysis module and Mathlib.Init. The uncached kernel checked
+137,219 declarations on eight domains. A stock client crashed importing
+ImportGraph.Widget.GoToModule. The broader comparison in nat/ uses the
+package flags. See nat.log for failures. Tests @runtest, @test/ir-options,
+@test/ir-embedded and @test/bootstrap-headers passed.
+
 ## 2026-12-16 · Plan source builds with the OxCaml header parser
 
 Build tools/check_headers.exe alongside tools/compare_modules.exe when

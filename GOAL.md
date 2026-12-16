@@ -434,6 +434,15 @@ higher-kinded parameters remain open at this boundary.
 
 ## Next milestone toward Beta
 
+**Coverage first.** Defer compilation speed work until full coverage.
+Mathlib v4.36.0 has 8,713 reachable Mathlib sources plus 404 dependency
+modules. All 52,497 import edges matched at one and eight workers. With
+the same-module initializer fix, all 93 modules through Mathlib.Init
+matched in a staged comparison. Stock clients exposed a widget registry
+serialization issue despite matching declarations. A wider source run
+reached an unsafe recursive inductive in Batteries.Data.MLList.Basic.
+Keep stock imports and the independent kernel check in the coverage gate.
+
 Lake startup now reads public attributes directly. Linking LakeMain
 allocates 54.83 million words on one domain, down from 71.09 million.
 The 2,578 modules have identical import, export and initializer lists

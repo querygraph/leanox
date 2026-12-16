@@ -142,18 +142,39 @@ ir-shell:
 	  -j $(JOBS) -I "$$lib" --fuel 4611686018427387903 \
 	  --compile Run.lean ../_build/shell/Run.olean
 
-$(SOURCE_TESTS):
+MATHLIB ?= ../mathlib4
+MATHLIB_ROOTS ?= Mathlib.Init
+MATHLIB_COMMAND = python3 -B test/mathlib.py "$(MATHLIB)" _build/default/$(SOURCE_RUNNER) \
+  _build/default/tools/compare_modules.exe _build/bootstrap-mathlib --jobs $(JOBS) \
+  $(if $(MATHLIB_PACKAGES),--packages "$(MATHLIB_PACKAGES)")
+
+.PHONY: mathlib-headers bootstrap-mathlib source-runner
+mathlib-headers:
+	$(DUNE) build --profile release tools/check_headers.exe
+	$(MATHLIB_COMMAND) --headers Mathlib
+
+source-runner:
 	LEANOX_AOT=$(AOT) $(DUNE) build --profile release bin/main.exe $(SOURCE_RUNNER) tools/compare_modules.exe tools/check_headers.exe
+
+bootstrap-mathlib: source-runner
+	$(MATHLIB_COMMAND) $(MATHLIB_ROOTS)
+	$(call check-source-roots,$(MATHLIB_ROOTS))
+
+$(SOURCE_TESTS): source-runner
 	python3 -B test/init_build.py _build/default/$(SOURCE_RUNNER) _build/$@ $(JOBS) \
 	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) --compare _build/default/tools/compare_modules.exe \
 	  $(if $(EXTEND),--extend "$(EXTEND)") \
 	  $(foreach c,$(CLIENTS) $(EXAMPLE_NAMES),--client test/data/front/$(c).use.lean) \
 	  $(foreach source,$(SOURCE_EXAMPLES),--example $(source))
-	for module in $(SOURCE_ROOTS) $(EXAMPLE_NAMES); do \
+	$(call check-source-roots,$(SOURCE_ROOTS) $(EXAMPLE_NAMES))
+
+define check-source-roots
+for module in $(1); do \
 	  path=$$(echo "$$module" | tr . /); \
 	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/$@/ours \
 	    -I "$$(lean --print-libdir)" "_build/$@/ours/$$path.olean" || exit 1; \
 	done
+endef
 
 bench: build
 	mkdir -p _build/bench

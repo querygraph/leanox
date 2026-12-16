@@ -623,3 +623,12 @@
 (alias
  (name oracle)
  (deps (alias bootstrap-headers)))
+
+(rule
+ (alias ir-options)
+ (deps ir_options.py frontend_oracle.py ../lean-toolchain)
+ (action (run python3 -B ir_options.py %{exe:../tools/ir_run.exe} %{exe:../tools/compare_modules.exe})))
+
+(alias
+ (name oracle)
+ (deps (alias ir-options)))

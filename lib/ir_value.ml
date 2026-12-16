@@ -60,7 +60,8 @@ type context = {
   decl : string -> Ir.decl option;
   compiled_in : string -> string option;
   define : Ir.decl -> unit;
-  (* Give a declaration the value its initializer computed. *)
+  (* Only an imported initializer can supply a value for an [init] constant. *)
+  initialized : string -> value option;
   set_initialized : string -> value -> unit;
 }
 
