@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:27 PST
+## Resume here · 2026-12-16 13:29 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -20,13 +20,24 @@ $B/pass-check for Lean/Meta/Tactic/Grind/Order/OrderM and constructor
 injEq declarations. Also outstanding are _proof_1, mk.sizeOf_spec
 and the Std/Http/Data/Method private registration mismatch.
 
-### Mathlib extension still running
+The stock OrderM.Context structure has one Nat field. Inspect the
+five missing names with $B/eqtypes.lean on the installed OrderM.olean.
+The constructor has inj, injEq and sizeOf_spec. The structure has
+_sizeOf_1 and _sizeOf_inst. See Lean/Meta/Injective.lean and
+Lean/Meta/SizeOf.lean for the generators. Test general constructor
+support against unmodified sources. Keep the strict export comparison.
 
-Session 79923 PID 38257 runs $B/finishwide.py using widerunner
-and the verified wide/compared-library.json to build complete2107.
-See $B/finishwide.log. The original failed module now matched.
-Verify all seven, both comparisons, manifest publication and uncached
-eight-domain audit before updating GOAL. No duplicate runs.
+### Mathlib comparison complete for this closure
+
+No live runs or uncommitted experiments. Session 79923 exited 0.
+$B/finishwide.log and $B/complete2107/compared-library.json are the
+current evidence. Preserve complete2107/ours and complete2107/theirs.
+The manifest contains 1,703 Mathlib modules and 404 dependencies. All
+2,100 prior fingerprints match wide. To extend again use a fresh
+destination, $B/widerunner and --extend "$B/complete2107", retaining
+all roots in $B/finishwide.py. Check available disk first. A stock
+client emitted a deprecation warning for Mathlib.Data.Real.Basic.
+Keep the existing root in the graph for reuse. Full Mathlib remains open.
 
 ### Coverage runs
 
@@ -55,6 +66,15 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · 2,107 paired modules verified
+
+87e8858 records finishwide.log. The rebuilt runner matched all seven
+remaining modules including NatAntidiagonal. Both full comparisons
+passed (187,255 logical and 172,827 IR declarations). Through nine
+maximal roots the uncached checker accepted 362,121 declarations,
+four axioms, zero errors, eight domains. This uses Lean frontend IR
+in LeanOx, separate from the 167-file native suite.
 
 ## 2026-12-16 · Structural helper generation and 167 installed modules
 
