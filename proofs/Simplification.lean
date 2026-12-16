@@ -69,4 +69,6 @@ theorem dischargeGuard (n : Nat) (h : n = 0) : n + 0 = 0 := by
 theorem useFact (p : Nat → Prop) (hp : ∀ i : Nat, p i) (n : Nat) : p n := by
   simp only [hp]
 
+theorem premise (P : Nat → Prop) (n : Nat) : P (inc n) → P (n + 1) := by simp [inc_eq]
+
 end Simplification

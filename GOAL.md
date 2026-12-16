@@ -231,8 +231,10 @@ goals. The installed source scan now parses 487 of 2,419 modules.
 Init.Data.Ord.Vector parses all 23 declarations. Implicit inference
 can now defer an incompatible vector and use its array projection.
 The ReflCmp instance at line 52 now infers n from a partial application
-and specializes the section sort for cmp. The proof body still lacks
-an implicit argument of ReflCmp.compare_self. The
+and specializes the section sort for cmp. ReflCmp.compare_self now
+uses the supplied array comparator. Simplifying the premise closes
+LawfulEqCmp at line 55. Line 58 still needs the equivalence from
+LawfulBEqCmp.compare_eq_iff_beq. The
 SectionUniverses regression passes Lean replay on one and eight domains.
 
 Inline Verso terms now see parameters of
@@ -472,9 +474,9 @@ the uncached checker accepted its 239,037 declarations including imports.
 Next compare the 2,107-module closure adding category theory, primes,
 topology, finite types, determinants, polynomials and complex analysis.
 This run reuses the 964 modules and builds 1,143 more on both sides.
-The latest audited subset has 1,176 matches with 91,343 logical and
-126,288 IR declarations. Stock Lean imported all 20 maximal roots from
-both trees. Uncached checking accepted 265,701 declarations.
+The latest audited subset has 1,274 matches with 101,234 logical and
+131,768 IR declarations. Stock Lean imported all 23 maximal roots from
+both trees. Uncached checking accepted 275,591 declarations.
 The Mathlib driver now accepts an explicit prior
 comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 

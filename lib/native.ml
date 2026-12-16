@@ -398,8 +398,10 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
         (* A method implementation with bare parameters lists only its
            explicit arguments. Recover the other binders from its projection. *)
         let method_body name v = match v with
-          | Parser.Lambda (false,_,None,_) ->
+          | Parser.Lambda (false,_,None,_) | Parser.Apply _ ->
               let rec insert kinds (v:Parser.term) : Parser.term = match kinds,v with
+                | (Implicit|Strict)::ks,Apply _ ->
+                    Lambda (false,"$implicit",None,insert ks v)
                 | (Implicit|Strict|Instance as k)::ks,Lambda (false,_,None,_) ->
                     Lambda (k=Instance,"$implicit",None,insert ks v)
                 | Explicit::ks,Lambda (false,id,None,b) ->
@@ -852,13 +854,15 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
       let proof =
         try elab ?call c (("$simp",x)::ctx) (Some target) syntax with
         | Failure _ as original when c.fuel>0 && b.loose=0 && is_prop c dom ->
-            (* A false antecedent closes an implication even when the
-               conclusion itself has no simplification rules. *)
+            (* A nondependent premise can simplify to the conclusion
+               itself or to False. Keep the transported proof. *)
             Tactic.simplify c ctx ~only ~resolve:required ~synth ids (Some x) dom
               (fun h ty ->
-                if not (defeq c ty (const c "False")) then raise original;
-                Recursor.app c "False.elim" [sort c (infer c true target)]
-                  [target;Option.get h]) in
+                if defeq c ty target then Option.get h
+                else if defeq c ty (const c "False") then
+                  Recursor.app c "False.elim" [sort c (infer c true target)]
+                    [target;Option.get h]
+                else raise original) in
       close c.a ~lambda:true [x] proof
   | Simp (only,ids,loc,next) ->
       let hyp,goal = match loc with

@@ -201,8 +201,22 @@ def indexed {α : Type u} {n : Nat} (f : α → α → Nat) (x y : α) : Nat :=
 def checkCompare {α : Type u} (f : α → α → Nat) (x : α) := f x x
 
 def specialized := checkCompare cmp
+def explicitType (xs : Option α) := xs
 theorem nested {n} (x : α) :
     checkCompare (indexed cmp (n := n)) x = cmp x x + n := rfl
 end
+
+-- A method over a wrapper delegates to a proof on its contents.
+structure Wrapper (α : Type u) where
+  val : α
+
+class Stable {α : Type u} (f : α → Nat) : Prop where
+  fixed {x : α} : f x = 0
+
+def offset (n : Nat) (x : Nat) := n + x
+def wrapped (n : Nat) (x : Wrapper Nat) := offset n x.val
+
+instance delegated (n : Nat) [Stable (offset n)] : Stable (wrapped n) where
+  fixed := Stable.fixed (f := offset n)
 
 end SectionUniverses

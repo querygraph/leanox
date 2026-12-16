@@ -205,22 +205,6 @@ let coerce c ctx target v =
         | exception Unify.Mismatch -> try_class rest in
   try_class ["CoeT";"CoeDep";"CoeHTCT";"CoeOut";"Coe";"CoeHead";"CoeTail"]
 
-(* Dot notation must try every intermediate type namespace before full
-   reduction, e.g. Weekday.Ordinal -> Bounded.LE -> Bounded -> Subtype.
-   Keep a successful type application for learning hidden arguments. *)
-let rec expose_head c accept t =
-  match spine t with
-  | {node=Const (id,us);_},args ->
-      (match accept id with
-       | Some x -> Some (x,t)
-       | None ->
-           match lookup c id with
-           | {kind=Definition (_,body);_} as d ->
-               tick c;
-               expose_head c accept (beta c.a (apply_levels c d us body) args)
-           | _ -> None)
-  | _ -> None
-
 (* Init.Coe.CoeFun has a dependent output. Ask class search for the
    family before instantiating it at this particular receiver. Do not
    retry an ordinary function application whose argument failed. *)
@@ -321,11 +305,19 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
     | Pi (dom,body) ->
         let k,ks = next_binder kinds in
         let given,labels,named = Parser.next_argument labels named in
-        let push arg receiver args =
+        let push ?known arg receiver args =
           let x = variable s dom in
+          (match known with Some v -> collect s x v | None -> ());
           schedule ((x,dom,arg)::acc) (inst c.a body x) ks labels receiver named args in
         let supply t = if symbolic t then Hidden else Syntax t in
         (match given with
+         | Some (Parser.Apply _ as t) when expected<>None &&
+             (match dom.node with Pi _ -> true | _ -> false) ->
+             (* A named callback can determine the head of a goal before
+                matching it against a wrapper around that callback. *)
+             (match synth [] t with
+              | v -> push ~known:v (Given v) receiver args
+              | exception Failure _ when c.fuel>0 -> push (Syntax t) receiver args)
          | Some t -> push (supply t) receiver args
          | None ->
          match k,receiver,args with
@@ -546,7 +538,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
         if need () then learn x dom (synth inputs arg)
     | _ -> ()) slots;
   if need () then outputs ();
-  let us = levels s in
+  let us = levels ~arguments:!cached s in
   let rec build gaps fn ty slots = match slots with
     | [] -> close c.a ~lambda:true (List.rev gaps) (apply c ctx check fn extra)
     | (x,_,arg)::rest ->

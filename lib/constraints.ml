@@ -55,6 +55,22 @@ let binary_methods = [
   "HSub.hSub",".sub"; "HDiv.hDiv",".div"; "HMod.hMod",".mod"; "HPow.hPow",".pow"
 ]
 
+(* Dot notation must try every intermediate type namespace before full
+   reduction, e.g. Weekday.Ordinal -> Bounded.LE -> Bounded -> Subtype.
+   Keep a successful type application for learning hidden arguments. *)
+let rec expose_head c accept t =
+  match spine t with
+  | {node=Const (id,us);_},args ->
+      (match accept id with
+       | Some x -> Some (x,t)
+       | None ->
+           match lookup c id with
+           | {kind=Definition (_,body);_} as d ->
+               tick c;
+               expose_head c accept (beta c.a (apply_levels c d us body) args)
+           | _ -> None)
+  | _ -> None
+
 (* Rigid disagreements are checked on the finished term. A constraint
    under a binder cannot assign an open expression to an outer hole. *)
 let rec collect s pattern actual =
@@ -90,6 +106,15 @@ let rec collect s pattern actual =
       (* Reduce a head beta redex before matching. Its last argument
          need not be the argument of the resulting application. *)
       (match spine pattern,spine actual with
+       | (({node=Local _;_} as f),_),({node=Const (name,_);_},_)
+           when actual.loose=0 && s.values<>[] ->
+           (* Match operands at the supplied callback's head. The wrapper
+              may project its input before forwarding it. *)
+           (match Option.bind (Unify.find s.values f) head_name with
+            | Some n when n<>name ->
+                Option.iter (fun (_,t) -> collect s pattern t)
+                  (expose_head s.c (fun id -> if id=n then Some () else None) actual)
+            | _ -> collect s p x; collect s q y)
        | _,({node=Lam _;_} as f,args) when actual.loose=0 ->
            tick s.c; collect s pattern (beta s.c.a f args)
        | _,({node=Lam _;_},_) ->
@@ -196,7 +221,7 @@ let constrain_section c ty goal =
 
 (* A section variable introduced as Sort ?u can later be used as
    Type ?v. Keep the predecessor polymorphic in this declaration. *)
-let require_type s p =
+let require_type s p assignments =
   let c = s.c in
   List.iter (fun (x,v) -> match (local_type x).node,v.node with
     | Sort (Succ (Param q)),Local _ when p=q ->
@@ -207,11 +232,15 @@ let require_type s p =
                                           else Level.Param r) c.decl.params in
              raise (Fix_levels (c.decl.params,us,c.fuel))
          | _ -> ())
-    | _ -> ()) s.values
+    | _ -> ()) assignments
 
-let levels s =
+let levels ?(arguments=[]) s =
   List.map (fun p -> match List.assoc_opt p s.levels with
-    | Some u -> u | None -> require_type s p; fail "cannot infer universe %s of %s" p s.d.name) s.d.params
+    | Some u -> u
+    | None ->
+        require_type s p s.values;
+        require_type s p arguments;
+        fail "cannot infer universe %s of %s" p s.d.name) s.d.params
 
 let value s x = match Unify.find s.values x with
   | Some v -> v
