@@ -188,7 +188,22 @@ different patterns of arena reuse.
 
 *Trust.* The cache is trusted as the `.olean` files are: its hashes detect damage, not forgery, and whoever can write it can make LeanOx accept anything, since the terms and proofs it holds are what the kernel checks. It lives in the user's own cache directory, as writable by the same people as the user's toolchain; point `LEANOX_CACHE` elsewhere, or turn it off, where that does not hold.
 
-**Work the kernel skips.** These follow rules the fastest independent checkers publish, and each changes time, never the verdict. Two applications of one definition are compared argument by argument within a step budget before either is unfolded (`attempt`, `probe_args`), and a pair not found equal is remembered. Only the arguments a constant's body mentions are compared, and no proof whose proposition is already compared (`relevant`). A value that is certainly data is not asked for its type before proof irrelevance (`surely_data`). A lambda is checked against the function type it must have, binder by binder, without building or comparing its own type (`check_lam`). Each value remembers the unfolding of its head.
+**Work the kernel skips.** Before unfolding a definition or reducing
+a recursor, two applications of the same constant at equal universe
+levels and the same arity can agree by congruence. The kernel tries
+their arguments within a step budget (`attempt`, `probe_args`). This
+lets separately allocated copies of a recursive computation agree
+without evaluating it. If the probe fails or runs out of steps, the
+kernel remembers the attempt and continues ordinary conversion.
+Different branches can give the same result on the selected input.
+[The recursor test](test/recursor_test.ml) covers both outcomes.
+
+`relevant` skips arguments unused by a definition and proofs whose
+propositions are already compared. A value that is certainly data
+needs no type lookup for proof irrelevance (`surely_data`). The kernel
+checks a lambda against the required function type, binder by binder,
+without building or comparing its own type (`check_lam`). Each value
+remembers the unfolding of its head.
 
 **Scheduling.** [Kernel_schedule](lib/kernel_schedule.ml) ranks only
 the 512 largest bodies in a bounded priority queue. Earlier positions

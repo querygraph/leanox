@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Check the combined Init and Std set build
+
+The two builds with the 4df2dbe frontend agreed on all 825 modules
+after one retry. The original run matched 821. Retried FinRange
+with the same binary, verified the successful files and their sources
+and ran the three remaining modules on both sides. The stock client
+agreed. There is no uninterrupted timing or known cause for that wait.
+
+The independent Init check was still running after six minutes.
+LEANOX_TRACE isolated a comparison of two unshared copies of a
+Nat.rec application. Use the same bounded congruence test for
+recursors as for definitions. The small regression exhausted fuel
+before this change and now covers equal, unused and different
+branches. See FASTER.md for measurements.
+
+With the normal fuel and no store cache the independent checker
+accepted Init (66,150 declarations), Std.Data.HashSet (74,694) and
+Std.Data.TreeSet (55,610) on eight domains. These totals overlap.
+The next combined root, Std.Data, adds 57 modules.
+
 ## 2026-12-15 · Wake an IR caller on a worker exception
 
 The negative_literal source fixture from slean 77ec0492d used to

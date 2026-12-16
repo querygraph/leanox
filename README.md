@@ -46,8 +46,9 @@ client against each build. LeanOx then checks both generated roots.
 two sets' `Lemmas` and checks proofs about insertion and union.
 `make std-sets JOBS=4` builds all 157 `Std` modules for the complete
 set imports and tests iteration, equivalence and range queries.
-`make bootstrap-sets JOBS=8` also rebuilds `Init` on both sides and
-checks all three roots. Allow more than an hour for this last test.
+`make bootstrap-sets JOBS=8` also rebuilds `Init` on both sides,
+bringing the total to 825 source modules, and checks all three roots.
+Allow more than an hour for this last test.
 These tests require Python 3.9 or later.
 
 `make slean-kernel` compares Lean and LeanOx on sixteen source fixtures

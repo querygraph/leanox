@@ -1455,8 +1455,9 @@ and defeq_core w a b =
   let k = w.store.known in
   if k.bool_true >= 0 && tag w b = vconst && va w b = k.bool_true && not (is_open w a)
      && whnf w a = b then true else
-  (* Two applications of one definition to arguments that agree are
-     equal whatever it unfolds to. Try that first, within a budget. *)
+  (* Try congruence before unfolding a definition or firing a recursor.
+     Two copies of the same step closure can otherwise force the entire
+     recursion. A failed probe says nothing about the selected branch. *)
   if same_head w a b && probe_args w a b then true else
   let a' = whnf_core w a and b' = whnf_core w b in
   if a' <> a || b' <> b then defeq w a' b' else
@@ -1467,7 +1468,7 @@ and same_head w a b =
   tag w a = vapp && tag w b = vapp && vc w a = vc w b && begin
     let f = va w a and g = va w b in
     tag w f = vconst && tag w g = vconst && va w f = va w g
-    && (match w.store.decls.(va w f).kind with S.Defn _ -> true | _ -> false)
+    && (match w.store.decls.(va w f).kind with S.Defn _ | S.Rec _ -> true | _ -> false)
     && list_eq w (vb w f) (vb w g)
   end
 

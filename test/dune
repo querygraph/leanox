@@ -136,6 +136,11 @@
  (deps data/demo.ndjson))
 
 (test
+ (name recursor_test)
+ (modules recursor_test)
+ (libraries leanox zarith))
+
+(test
  (name block_test)
  (modules block_test)
  (libraries leanox)

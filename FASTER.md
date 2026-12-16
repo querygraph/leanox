@@ -2196,3 +2196,34 @@ The eight-caller elapsed difference is within run-to-run variation.
 Peak RSS rose 26 MB at eight callers. One-caller instruction counts
 vary with the garbage collector and increased in this comparison.
 The data do not establish a general task speedup.
+
+## Compare recursors before reducing them, 2026-12-15
+
+The combined source build produced less shared expressions than the
+stock build. In the generated Init.Grind.Ring.CommSolver, the proof
+of Mon.degree_k_eq_degree compared two Nat.rec applications with
+separately allocated step closures. The trace repeated the same
+sequence of Nat.rec, Mon.rec, lambdas and Nat.add as it counted down
+from hugeFuel (1,000,000). Stopped the full Init check after six
+minutes. The same compiled proof from stock Lean took 20 conversion
+misses. With --fuel 200 the generated proof ran out at 1,813 misses.
+
+Gruszka 3e395ad tries congruence as one strategy under a common
+head (kernel/tc.rs, strategy K). LeanOx already probes arguments of
+definitions under a budget. Letting the same test cover recursors
+took the generated proof to 34 misses, with no change to the budget.
+The full generated Init, HashSet and TreeSet roots passed directly
+on eight domains in 1.080, 1.134 and .806 s in a verification run.
+These timings are for checking already built modules. The frontend
+used to produce them was 4df2dbe.
+
+Interleaved direct checks of the installed modules against 7f0f6bd.
+Times include loading. The first five pairs on one domain moved
+from 4.901 / 5.148 to 4.933 / 5.316 s despite nearly identical
+instruction counts. The longer repeat below did not reproduce it.
+
+| Root | Domains | Pairs | Before min / median s | After min / median s | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Init | 1 | 7 | 4.866 / 5.102 | 4.920 / 5.086 | 42.20 → 42.10 | 307 → 307 |
+| Init | 8 | 5 | .956 / .967 | .935 / .966 | 45.03 → 44.97 | 586 → 594 |
+| Lean | 8 | 5 | 2.228 / 2.247 | 2.164 / 2.264 | 105.19 → 105.37 | 1213 → 1207 |
