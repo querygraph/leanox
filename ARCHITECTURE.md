@@ -944,8 +944,14 @@ uses the same constructor operation.
 Everything else is a host value, one constructor each of the extensible
 `Lean_obj.host`: arrays, byte arrays, closures, references, thunks, handles,
 packed region objects, and floats (an OxCaml boxed float in a `value array`
-would make it a flat float array). `Ir_value.value` is abstract with the
-kind `value non_float`, so arrays of values are pointer arrays.
+would make it a flat float array). Each host extension carries one
+boxed payload. Its fully scanned tag-zero block has two fields, the
+extension slot and the payload. Even a constructor with only object
+fields has an unscanned identity word. The only fully scanned
+constructor blocks are the wide ones described above. This lets
+`is_host` classify a block from its header without reading its fields.
+`Ir_value.value` is abstract with the kind `value non_float`, so
+arrays of values are pointer arrays.
 
 `Ir_value.Integer` owns the signed interpretation. Lean stores a small
 `Int` as an unsigned 32-bit pattern. The same scalar means −1 as an

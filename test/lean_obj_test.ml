@@ -32,7 +32,32 @@ let check_wide n =
   check "wide scalar" (L.get_scalar v 10 2 = 0xabcdL);
   check "wide identity" (L.id v = 42 && L.claim v 77 = 42)
 
+type Ir_value.foreign += Token
+
+(* Host payloads occupy an ordinary scanned block, even for floats.
+   The IR differential suite also exercises mapped region objects. *)
+let check_hosts () =
+  let open Ir_value in
+  let cases = [
+    "float", of_float 1.25;
+    "integer", Integer.of_z (Z.shift_left Z.one 32);
+    "array", of_array [|unit|];
+    "byte array", of_bytes "bytes";
+    "closure", closure (Host (fun _ -> unit)) 1 [];
+    "reference", of_ref unit;
+    "thunk", of_thunk (lazy unit);
+    "host object", of_foreign Token
+  ] in
+  let verify (name,v) =
+    check name (kind v = name && not (is_ctor v));
+    let wrapped = map_ctor 0 [|v|] ~words:0 Fun.id in
+    check "wrapped host" (is_ctor wrapped && kind wrapped = "constructor") in
+  List.iter verify cases;
+  Gc.compact ();
+  List.iter verify cases
+
 let () =
+  check_hosts ();
   List.iter check_wide [254;255];
   let name = L.repr "part" in
   let built = L.ctor 1 [|L.box0; name|] 1 in

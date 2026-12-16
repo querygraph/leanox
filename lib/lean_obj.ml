@@ -17,8 +17,8 @@
      boxes them.
    - Everything else (arrays, references, closures, thunks, tasks, byte
      arrays, handles) is a [host] value: an extensible variant, which
-     OxCaml lays out as a block of tag 0 whose first field is the
-     constructor's slot, an object block no Lean value is. *)
+     OxCaml lays out as a fully scanned block of tag 0. Keep each
+     extension to a single boxed payload. *)
 
 (* A Lean value: an OxCaml value never a flat float, so arrays of them
    are arrays of pointers and immediates, read without a float check. *)
@@ -66,13 +66,15 @@ let max_inline = 0xff - 1
 let[@inline] reserved v =
   Nativeint.to_int (Nativeint.shift_right_logical (header (to_obj v)) 56)
 
+let[@inline] wide v = size v > max_inline + 1
+
 let[@inline] objects v =
   match reserved v with
-  | 0 -> let n = size v in if n > max_inline + 1 then n - 1 else n
+  | 0 -> if wide v then size v - 1 else size v
   | r -> r - 1
 
 let[@inline] storage v =
-  if reserved v = 0 && size v > max_inline + 1 then field v (size v - 1) else v
+  if reserved v = 0 && wide v then field v (size v - 1) else v
 
 let box0 : t = repr 0
 let[@inline] of_int (n : int) : t = repr n
@@ -130,9 +132,10 @@ type host = ..
    region, showing a value. *)
 type kind = Scalar | Nat | String | Ctor | Host
 
-let is_host (v : t) =
-  block_tag v = 0 && size v >= 1 && objects v >= 1 &&
-  (let s = field v 0 in is_block s && block_tag s = Obj.object_tag)
+(* Every inline constructor has a raw identity word, so only wide
+   constructors and host values have fully scanned blocks. *)
+let[@inline] is_host (v : t) =
+  block_tag v = 0 && reserved v = 0 && not (wide v)
 
 let kind (v : t) =
   if is_int v then Scalar

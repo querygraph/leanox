@@ -72,12 +72,12 @@ module L = Lean_obj
 (* The host value V is, or [Not_host]: the one cast to [L.host], after
    the check that justifies it. *)
 let[@inline] host (v : value) : L.host =
-  if L.is_block v && L.block_tag v = 0 && L.is_host v then (L.obj v : L.host) else Not_host
+  if L.is_block v && L.is_host v then (L.obj v : L.host) else Not_host
 let[@inline] of_host (h : L.host) : value = L.repr h
 (* A constructor built here: a block of a constructor's tag that is not a
    host value. *)
 let[@inline] is_obj (v : value) =
-  L.is_block v && (let t = L.block_tag v in t <= L.max_ctor && (t <> 0 || not (L.is_host v)))
+  L.is_block v && L.block_tag v <= L.max_ctor && not (L.is_host v)
 
 let kind v = match L.kind v with
   | Scalar | Nat -> "scalar" | String -> "string" | Ctor -> "constructor"

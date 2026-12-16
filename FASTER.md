@@ -4020,3 +4020,43 @@ Ten further pairs at 160k per domain took 882/954 → 915/962 ms
 with 70.94 → 70.68B instructions. The smaller workload's slowdown
 shrinks at scale. A small parallel timing cost remains possible.
 Keep this for correctness and track the parallel case.
+
+## Read the host discriminator from the block header (2026-12-16)
+
+An eight-second CPU sample over repeated instance and simp tree
+insertions put Lean_obj.is_host at the top of 369 stacks. Reading
+field zero and inspecting its target was avoidable. The identity
+word makes every small constructor a mixed block. The only ordinary
+constructor blocks are wide, so the existing layout distinguishes
+host values from constructors even at tag zero.
+
+Compared to 5138a6e in release mode with one warmup per runner and
+alternating order. Minimum/median seconds exclude linking and
+initialization. Instruction counts in billions and peak RSS in
+decimal MB are whole-process medians. Map runs use one call per
+domain with consecutive inputs. The compiler compared all 94
+declarations with stock Lean after every run.
+
+| Work | Domains | Pairs | Before | After | Instructions | Peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| mapBench 100k | 1 | 5 | .497/.508 | .491/.497 | 13.39 → 13.09 | 693 → 693 |
+| mapBench 64k | 8 | 5 | .407/.429 | .408/.410 | 34.99 → 33.94 | 926 → 909 |
+| Std.Data.HashMap.Basic | 8 | 5 | 4.140/4.293 | 3.964/4.148 | 75.45 → 71.44 | 1115 → 1115 |
+| Init + Lake, extensions | 8 | 4 | 2.812/2.826 | 2.665/2.682 | 45.83 → 42.93 | 1274 → 1264 |
+| Init + Lake, core | 1 | 4 | 1.229/1.237 | 1.176/1.183 | 25.87 → 24.55 | 1025 → 1025 |
+
+The import rows sum reading and finalization in each process. Only
+linking uses the requested domain count. All runs reported 1,233
+modules and 124,130 constants. With extensions the finalization
+median alone dropped from 2369 to 2228 ms, without from 781 to
+737 ms. Extension finalization was faster in all four pairs.
+
+A separate single-domain import with extensions took 98,057,761 steps
+on each runner and allocated 564.557 → 564.550 million words. An
+instrumented runner counting the lengths plus headers of frame arrays
+reported 131.98 million words (23.4%), including 126.71 million for
+direct calls. Without extensions frames took 65.06 million words.
+The largest increase by function was Array.insertIdx.loop at 8.76
+million words. Each iteration except the last swaps neighbors. The
+primitive currently takes the array family lock four times and
+creates two versions. Measure a reversible swap under one lock.

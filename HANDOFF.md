@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Classify runtime values by header
+
+A constructor's identity word distinguishes it from an ordinary host
+block. Check the wide exception before casting. The layout tests cover
+host payloads and the 254/255 boundary across compaction. Release
+runtest, both Lake comparisons and the one/eight-domain IR suite passed.
+See FASTER.md for the paired map, compiler and import timings. For
+the next experiment see Array.swap in lib/ir_primitive.ml and the
+version reversal in lib/varray.ml.
+
 ## 2026-12-16 · Cross-read Lake dependency caches
 
 Run the release Dune alias @test/lake-cache. It also runs under

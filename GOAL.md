@@ -494,8 +494,14 @@ simplifier, parser and instance extensions account for 1.16 s.
 The traversal controls took about 11, 104 and 7 ms respectively.
 Isolated global insertions on the same imports put most of the
 cost in discrimination trees (428 ms for simp and 253 ms for
-instances in a diagnostic run). Next profile the common tree
-operations. Keep initializer order and the state each entry sees.
+instances in a diagnostic run). Profiling both trees exposed repeated
+host checks. Classifying blocks from their headers cut median
+finalization from 2.369 to 2.228 s in four alternating pairs.
+Eight-domain HashMap.Basic compilation went from 4.293 to 4.148 s.
+Frames account for 23.4% of allocation with extensions. The largest
+increase over core imports came from Array.insertIdx.loop. Measure
+a single reversible swap for persistent arrays. Keep initializer
+order and the state each entry sees.
 
 Frozen runtime arrays now preserve the original extent when a
 shorter version first materializes the shared buffer. A failed
