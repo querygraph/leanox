@@ -93,6 +93,14 @@ entry preserves the result of every job.
 [scheduler proof](proofs/Scheduler.lean) used by the OxCaml demo.
 `make bootstrap-meta JOBS=8` reaches 2,241 modules and checks
 that rewriting an expression under two binders preserves scope.
+`make bootstrap-lean JOBS=8` reaches the full 2,419-module import
+closure of `Lean`, including `Lean.Compiler` and `Lean.Server`.
+A stock client imports a generated module, finds its compiled function
+in Lean IR and checks its proof. The staged comparison reused the
+2,241 previously compared pairs via `EXTEND=_build/bootstrap-meta`.
+The library build runs the pinned Lean frontend on LeanOx's IR runtime.
+Once the library matches, the ten examples run on the rebuilt frontend
+IR. The independent native source frontend still covers a subset.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.

@@ -7,7 +7,8 @@ domain and on several, and must print the same bytes."""
 from difflib import unified_diff
 from pathlib import Path
 from struct import pack
-from subprocess import run
+from subprocess import PIPE, Popen, run
+from select import select
 import os
 import shutil
 import sys
@@ -82,6 +83,22 @@ with TemporaryDirectory() as tmp:
             raise AssertionError(''.join(unified_diff(
                 expected.splitlines(keepends=True), result.stdout.splitlines(keepends=True),
                 fromfile='Lean', tofile=f'LeanOx (-j {jobs})')))
+
+    # Replacing the runner during a long build must not break IO.appPath.
+    probe = Path(tmp) / 'runner'
+    shutil.copy(runner, probe)
+    original = str(probe.resolve())
+    with Popen([probe, '-I', built, '-I', installed, 'afterReplacement', '0'],
+               text=True, stdin=PIPE, stdout=PIPE) as process:
+        try:
+            assert select([process.stdout], [], [], 60)[0], 'runner did not start'
+            assert process.stdout.readline() == 'ready\n'
+            probe.rename(probe.with_suffix('.old'))
+            output, _ = process.communicate('continue\n', timeout=60)
+            assert process.returncode == 0 and output.strip() == original, output
+        finally:
+            if process.poll() is None:
+                process.kill()
 
     # A wide frontier of suspended parents exercises fiber resumption
     # across collections. Each root spawns 9,840 descendants.

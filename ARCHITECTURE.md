@@ -911,7 +911,10 @@ so a double rounding cannot turn a near miss into a tie.
 
 [Ir_os](lib/ir_os.ml) is the operating system as Lean's `IO` sees it:
 handles and the standard streams, paths, directories and metadata, the
-environment, clocks, the platform and the build constants. A handle reads
+environment, clocks, the platform and the build constants. `IO.appPath`
+captures the executable's absolute path at startup so a later directory
+change or runner replacement cannot break discovery of a sibling solver.
+A handle reads
 ahead like C's `FILE`; each domain has its own current streams, as each
 thread does in Lean. Errors are Lean's own: [a small C stub](lib/ir_os_stubs.c)
 classifies an errno with the constructor and text Lean's runtime gives
@@ -1294,6 +1297,15 @@ checks which local variable the body refers to, then increments that
 variable with `replaceSubexpr` and type checks the result.
 The [client](test/data/front/LeanMeta.use.lean) imports the metaprogram
 and checks the resulting function on pairs of distinct arguments.
+`make bootstrap-lean` adds the compiler, server and top-level Lean module.
+[LeanRoot](test/data/front/LeanRoot.lean) defines a round-robin increment
+and proves its bound for a nonempty pool. The [client](test/data/front/LeanRoot.use.lean)
+checks the imported IR declaration with `Lean.IR.findEnvDecl`, runs the
+function and specializes the proof. This comparison still starts from
+the pinned toolchain's IR for the frontend. After the library has
+passed declaration comparison, `init_build.py` switches the interpreter's
+library search root to the rebuilt tree for the examples. Only the small
+`Front.compile` entry module still comes from the stock build.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

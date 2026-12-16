@@ -138,6 +138,12 @@ public def thunks (n : Nat) : String :=
   let g := f n
   toString (t.get + t.get) ++ toString ((List.range 4).map (g 2)) ++ toString (Function.comp (· + 1) (· * 2) n)
 
+public def afterReplacement (_ : Nat) : IO String := do
+  IO.println "ready"
+  (← IO.getStdout).flush
+  let _ ← (← IO.getStdin).getLine
+  return (← IO.appPath).toString
+
 /-- Files, directories, handles and streams in a fresh temporary
 directory: writing, appending, reading back by lines and by handle, a
 read-write handle that writes after a line it read, renames, listings,

@@ -76,7 +76,7 @@ class Frontend:
         return graph
 
     def compile(self, directory, module, *, leanox, source=None, timeout=None, expect_error=None,
-                extra_env=None):
+                extra_env=None, compiler_ir=None):
         prefix = stem(module)
         src, obj = prefix + '.lean', prefix + '.olean'
         (directory / src).parent.mkdir(parents=True, exist_ok=True)
@@ -86,7 +86,7 @@ class Frontend:
             env.update(extra_env)
         if leanox:
             cmd = [self.runner, '--fuel', str(2**62 - 1), '-I', self.built,
-                   '-I', self.installed, '--init', 'Lean', 'Front.compile', '0']
+                   '-I', compiler_ir or self.installed, '--init', 'Lean', 'Front.compile', '0']
             env.update(LEANOX_FILE=src, LEANOX_OLEAN=obj, LEANOX_MODULE=module)
         else:
             cmd = ['lean', '-o', obj, src]

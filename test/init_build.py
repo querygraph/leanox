@@ -8,6 +8,7 @@
 By default every module is built from source, including Init.
 --compare checks the declarations of successful builds before running clients.
 --example also compiles a client with both frontends and compares its declarations.
+After a full Lean build the examples use the newly compared frontend IR.
 --client runs stock Lean on both trees and may import compiled examples.
 --extend DIR copies a compared library prefix and checks all declarations again.
 """
@@ -110,9 +111,15 @@ if args.compare:
         bootstrap_stage.record(out, frontend.sources, graph, prior)
 
 # Exercise the same source as a stock client and as a compiled module.
+# Loading the new compiler requires the entire Lean initialization tree.
+# Only switch after both builds agree, including the imported proofs.
+compiler_ir = None
+if args.compare and not args.installed and 'Lean' in graph:
+    compiler_ir = outputs.ours
+    print('Compiling examples with the rebuilt Lean IR', flush=True)
 for module, source in examples.items():
     print(outputs.client(source), end='')
-    outputs.check(frontend, module, source=source)
+    outputs.check(frontend, module, source=source, compiler_ir=compiler_ir)
 if args.compare and examples:
     outputs.compare_modules(args.compare, args.jobs, examples)
 

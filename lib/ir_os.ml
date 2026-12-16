@@ -362,6 +362,17 @@ let address ws = some (of_array (Array.map of_int ws))
 let elapsed seconds =
   if seconds < 1. then Printf.sprintf "%.3gms" (seconds *. 1000.) else Printf.sprintf "%.3gs" seconds
 
+(* Resolve once at startup. A build may replace the runner, and a Lean
+   action may change directory before looking up a sibling executable. *)
+let app_path = result (fun () ->
+  let path = Sys.executable_name in
+  match Unix.realpath path with
+  | resolved -> of_string resolved
+  | exception Unix.Unix_error (Unix.ENOENT,_,_) ->
+      (* The executable can disappear between exec and module startup. *)
+      let parent = Unix.realpath (Filename.dirname path) in
+      of_string (Filename.concat parent (Filename.basename path)))
+
 let version = Array.of_list (List.map int_of_string (String.split_on_char '.' Compact.version))
 
 let resolve name : (context -> value list -> value option) option =
@@ -430,7 +441,7 @@ let resolve name : (context -> value list -> value option) option =
   | "IO.currentDir" | "IO.Process.getCurrentDir" ->
       Some (fun _ _ -> ok (result (fun () -> of_string (Unix.getcwd ()))))
   | "IO.Process.setCurrentDir" -> path_io (fun p _ -> Unix.chdir p; unit)
-  | "IO.appPath" -> Some (fun _ _ -> ok (result (fun () -> of_string (Unix.realpath Sys.executable_name))))
+  | "IO.appPath" -> constant app_path
   (* The process and its environment. *)
   | "IO.getEnv" -> Some (fun _ -> function [v] -> ok (option (Sys.getenv_opt (to_string v))) | _ -> None)
   | "IO.Process.spawn" -> Some (fun _ -> function

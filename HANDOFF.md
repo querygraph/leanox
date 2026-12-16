@@ -1,5 +1,30 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Reach Lean and compile examples with the rebuilt frontend IR
+
+`make bootstrap-lean JOBS=8 EXTEND=_build/bootstrap-meta` adds 178
+modules. The staged run reused 2,241 pairs and compared all 2,419
+pairs, 10,523 direct imports and 212,738 declarations. The library
+stage used the pinned frontend on the OxCaml runtime. A separate
+replay from its manifest passed all 19 clients and 43 uncached
+eight-domain checks. The new client found nextWorker in the compiler
+IR and used its axiom-free proof. All 14 regular fixtures passed.
+
+After comparison, the driver now links the rebuilt IR and the pinned
+Front.compile shim to compile the examples. Tested that step separately
+on the completed tree. All 288 declarations, ten clients and ten
+eight-domain example checks passed again. A clean full build and a
+full library rebuild with the new IR remain to do.
+
+A Dune relink interrupted the first SAT example. Renaming a running
+interpreter reproduced the missing file. IO.appPath now snapshots the
+path at startup. The synchronized rename test and the 250 ms SAT
+reproduction passed. A fresh executable moved after 10 ms was killed
+by signal 9 on one run. A warm launch passed at that timing. Keep
+long-running builds on a stable executable. The release and oracle
+suites passed before the final ENOENT fallback, then the IR suite,
+SAT reproduction and verified libraries passed with the fallback.
+
 ## 2026-12-15 · Generate verified OxCaml libraries with Dune
 
 Run `make verified-modules` for the policy and scheduler clients.

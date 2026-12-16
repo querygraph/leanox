@@ -12,6 +12,7 @@ fixtures = [
     ('Queries', []), ('Sat', []), ('Init.Prelude', []),
     ('LeanDeclaration', []), ('LeanDeriving', []), ('LeanTactics', []),
     ('LeanOmega', []), ('LeanGrind', []), ('LeanAllTactics', []), ('LeanMeta', []),
+    ('LeanRoot', []),
 ]
 
 with TemporaryDirectory() as tmp:

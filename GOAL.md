@@ -356,12 +356,14 @@ data and general parameterized inductives remain open at this boundary.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Meta`. Extend the current
-2,241 modules through `Lean.Compiler` (another 98). There are 178
-modules left to reach the `Lean` root.
-Compare proofs, run stock Lean clients against each build and check
-the generated roots independently.
-The regular frontend suite compares proof terms for all thirteen fixtures.
+The staged source comparison reached the full 2,419-module closure
+of `Lean` using Lean's pinned frontend IR on the OxCaml runtime.
+The rebuilt IR then compiled all ten examples, including Scheduler.
+Next run a clean bootstrap with one runner revision, then use the
+rebuilt frontend IR to compile the full library a second time. Compare
+proofs, run stock clients and check each generated root independently.
+The native OxCaml source frontend remains a separate coverage target.
+The regular frontend suite compares proof terms for all fourteen fixtures.
 The bootstrap now checks the planned dependencies against the emitted
 headers. Planning the full Lean tree took .882 s median, down from
 94.380 s on the development Mac during a source build.
@@ -592,6 +594,17 @@ recurs.
    agreed on 286 declarations. All 18 stock clients and all 39
    uncached eight-domain root checks passed. Repeat with
    `make bootstrap-meta JOBS=8 EXTEND=_build/bootstrap-elab`.
+   The extension to `Lean.Compiler`, `Lean.Server` and `Lean` built the
+   last 178 modules in 436 s on eight processes. All 10,523 imports
+   and 212,738 declarations agreed across the 2,419 module pairs.
+   After a runner replacement interrupted a SAT example, a fixed copy
+   repeated the library comparison from its saved manifest. All ten
+   examples matched on 288 declarations. All 19 clients passed on
+   both trees and all 43 uncached eight-domain root checks passed.
+   The driver now switches to the newly compared IR for examples.
+   All 288 declarations still matched. IO.appPath now survives runner
+   replacement after startup. Repeat with
+   `make bootstrap-lean JOBS=8 EXTEND=_build/bootstrap-meta`.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as
