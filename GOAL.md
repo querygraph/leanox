@@ -125,7 +125,8 @@ against 4bb23d0. Median peak RSS fell from 1,365 to 985 MB and from
 from 8.739 to 7.405 s. The timer now counts packing in load. On Init
 the median load was 1.183 s at eight domains. The ordinary and compact
 readers froze byte-identical snapshots. All 232 small exports retained
-the same diagnostics and exit codes. The main remaining costs are
+the same diagnostics and exit codes. `check -` accepts exports over
+standard input, including replay with `--oracle`. The main remaining costs are
 decoding, resolving references and packing the reachable graph.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type

@@ -38,6 +38,9 @@ The design follows slean's separate term store, checker, build scheduling and re
    sparse ids use hash tables and metadata wrappers share the underlying
    expression. The first error is reported in source order. Dune uses
    the same reader for the bundled prelude and primitive reference.
+   `check -` reads the same channel format from standard input.
+   With `--oracle`, both readers open one temporary copy of the
+   stream. `Frontend.temp` removes it even if either reader rejects it.
 3. Kernel jobs read a frozen name map and immutable array. An atomic fetch-and-add assigns chunks dynamically. The caller also participates. The coordinator joins workers and gathers results in original order. Work is bounded by the requested domain count and the runtime recommendation. Single chunks stay on the calling domain.
 4. The writer batches 64 declaration groups at a time. Mutual groups remain intact. Each batch has independent interning tables and a disjoint arithmetic progression of ids. The coordinator flushes results in order, retaining at most twice the requested domain count of completed batches at once. This trades some sharing across batches for deterministic parallel encoding.
 5. The library uses `Domain.spawn` at one boundary because callbacks use libraries without OxCaml portability annotations. Callbacks must not mutate shared data. The kernel’s reduction caches and scratch arenas are local to a single job. This convention still requires code review.

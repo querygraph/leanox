@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Accept piped NDJSON in the CLI
+
+A smoke test found that Arg.parse rejected the documented lone dash
+before the channel reader ran. Treat it as an input in argument order.
+The usual check streams directly. For oracle replay the two readers
+need the same input, so keep one temporary copy with Frontend.temp.
+The new test covers both kernels and the oracle. File and pipe
+diagnostics agreed in 18 comparisons over the nine local exports.
+A pipe carrying Init checked 59,979 declarations. Temporary snapshots
+were removed after success and rejection. Both checker modes passed
+the 223 small and three core Arena exports.
+
 ## 2026-12-15 · Check generated declarations through Lean.Parser
 
 Pulled slean 313a2b657 to d76565a21 (11 commits) and rebuilt the

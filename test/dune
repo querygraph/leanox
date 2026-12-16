@@ -5,6 +5,15 @@
   (env-vars
    (LEANOX_CACHE off))))
 
+(rule
+ (alias runtest)
+ (deps data/demo.ndjson)
+ (action
+  (progn
+   (with-stdin-from data/demo.ndjson (run %{bin:leanox} check -j 8 --no-axioms -))
+   (setenv LEANOX_KERNEL subst
+    (with-stdin-from data/demo.ndjson (run %{bin:leanox} check - -j 1 --no-axioms))))))
+
 (test
  (name reader_test)
  (modules reader_test)
@@ -64,6 +73,7 @@
    (run %{bin:leanox} native --oracle --no-axioms ../examples/Demo.lean)
    (run %{bin:leanox} verify --oracle ../examples/Demo.lean)
    (run %{bin:leanox} check --oracle data/demo.ndjson)
+   (with-stdin-from data/demo.ndjson (run %{bin:leanox} check --oracle -))
    (with-accepted-exit-codes 1
     (run leanchecker --from-export data/ctor-type-names-own-ctor.ndjson)))))
 

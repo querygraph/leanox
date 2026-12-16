@@ -12,6 +12,13 @@ let usage =
    leanox compile [options] -o OUTPUT FILE.(lean|olean|ndjson) DECL [DECL ...]\n\
    leanox eval [options] FILE.(lean|olean|ndjson) DECL [NAT ...]"
 
+let copy ic oc =
+  let buf = Bytes.create 65536 in
+  let rec loop () = match input ic buf 0 (Bytes.length buf) with
+    | 0 -> ()
+    | n -> output oc buf 0 n; loop () in
+  loop ()
+
 let main () =
   let jobs = ref Parallel.capacity and fuel = ref 500000 and files = ref [] in
   let includes = ref [] and prelude_roots = ref [] in
@@ -19,7 +26,9 @@ let main () =
   let no_axioms = ref false in
   let output = ref None and source = ref false in
   let oracle = ref false and native = ref false and prelude = ref None and root = ref None in
+  let positional s = files := s :: !files in
   let args = [
+    "-",Arg.Unit (fun () -> positional "-")," read an NDJSON export from standard input";
     "--version",Arg.Unit (fun () -> Printf.printf "leanox %s (Lean 4.36.0)\n" Config.version; exit 0)," print version and targeted Lean release";
     "--ir",Arg.String (fun name -> ir := name :: !ir),"DECL include Lean interpreter code for a local entry in build (repeatable)";
     "--no-axioms",Arg.Set no_axioms,"reject any axiom in the checked environment";
@@ -34,7 +43,7 @@ let main () =
     "-j",Arg.Set_int jobs,"N maximum domains, including the caller";
     "--fuel",Arg.Set_int fuel,"N kernel steps per declaration";
   ] in
-  Arg.parse args (fun s -> files := s :: !files) usage;
+  Arg.parse args positional usage;
   if !jobs < 1 || !fuel < 1 then failwith "jobs and fuel must be positive";
   let includes = List.rev !includes and prelude_roots = List.rev !prelude_roots in
   let jobs = min !jobs Parallel.capacity and fuel = !fuel in
@@ -64,21 +73,24 @@ let main () =
   in
   let exported file action path =
     check_export_options ();
-    let env = if path = "-" then Export.read ~jobs stdin else Export.file ~jobs path in
-    if !oracle then Frontend.replay path;
-    run file "export line" env; action env
+    let check path =
+      let env = if path = "-" then Export.read ~jobs stdin else Export.file ~jobs path in
+      if !oracle then Frontend.replay path;
+      run file "export line" env; action env in
+    (* leanchecker reopens its input. Give both readers the same bytes. *)
+    if path = "-" && !oracle then
+      Frontend.temp ".ndjson" (fun snapshot ->
+        Out_channel.with_open_bin snapshot (copy stdin);
+        check snapshot)
+    else check path
   in
   let emit ~export env =
-    (if !oracle then
+    if !oracle then
       Frontend.temp ".ndjson" (fun path ->
         Out_channel.with_open_bin path (fun oc -> Emit.write ~jobs oc env);
         Frontend.replay path;
-        if export then In_channel.with_open_bin path (fun ic ->
-          let buf = Bytes.create 65536 in
-          let rec copy () = match input ic buf 0 (Bytes.length buf) with
-            | 0 -> () | n -> Stdlib.output stdout buf 0 n; copy ()
-          in copy ()))
-    else if export then Emit.write ~jobs stdout env)
+        if export then In_channel.with_open_bin path (fun ic -> copy ic stdout))
+    else if export then Emit.write ~jobs stdout env
   in
   let compiled_module ?(export=false) file roots action =
     if prelude_roots <> [] || !native || !root <> None || !prelude <> None then

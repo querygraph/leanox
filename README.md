@@ -109,7 +109,7 @@ The evaluations return `625`, `15511210043330985984000000` and `3542248481792619
 | `check FILE.olean [DECL ...]` | Read compiled modules and check selected declarations and their dependencies |
 | `export FILE.olean [DECL ...]` | Check the same selection and emit Lean-compatible NDJSON |
 | `-I DIR` | Additional search directory for binary imports. May be repeated |
-| `check FILE.ndjson` | OxCaml reader and kernel, with no Lean process. Use `-` for stdin |
+| `check FILE.ndjson` | OxCaml reader and kernel, with no Lean process. Use `-` for stdin. With `--oracle` both checkers read one temporary copy |
 | `verify FILE.lean [DECL ...]` | Reference Lean frontend, followed by OxCaml checking of the exported dependency closure |
 | `eval FILE DECL [NAT ...]` | Check, then reduce. Use `--native` for the native source path |
 | `compile -o OUTPUT FILE DECL ...` | Check, lower and compile named functions from native source with `--native`, reference source, a binary module or an export |
