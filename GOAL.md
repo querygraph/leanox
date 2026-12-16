@@ -542,6 +542,11 @@ from the other's cache. The kernel change at 998d71204 bases retry
 reservations on observed memory. LeanOx schedules by declaration
 weight. Measure peak memory across workers before adding a budget.
 
+Adapted the escaped name and unknown facet cases from slean
+9a1ffe6ab (reviewed through 87a233a53). Both the interpreter and
+checked frontend matched stock Lake on 12 commands and 24 artifacts
+on both the installed library and the isolated LeanOx rebuild.
+
 Rebuilt slean-kcheck at 98fae50df. Gruszka stayed at bdaa3bd.
 The slean Lake tests in cb17e01cf and 98fae50df compare against
 the stock 4.36 CLI. LakeMain on LeanOx matched all nine commands

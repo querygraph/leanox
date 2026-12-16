@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Check escaped Lake targets and unknown facets
+
+Added the numeric path and facet cases from slean 9a1ffe6ab to
+`test/lake_cli.py`. Both runners matched the pinned Lake CLI on
+12 commands and 24 artifacts with both the installed and isolated
+rebuilt libraries. The quoted dot stays in one directory component for builds and archives. The unknown facet reports the
+same failure as stock. Lake still invokes stock Lean for package builds.
+
 ## 2026-12-16 · Check generated code against its linked program
 
 The compiled table belongs to one program. Before installing any

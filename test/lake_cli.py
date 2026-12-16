@@ -27,7 +27,10 @@ def workspace(root):
         for name, source in sources.items():
             (package / f'{name}.lean').write_text(source.format(dep=dep))
     (root / 'lakefile.toml').write_text(config)
-    (root / 'Test').mkdir()
+    # A quoted dot belongs to the directory name, not the module path.
+    numeric = root / 'Test' / '12.34'
+    numeric.mkdir(parents=True)
+    (numeric / '5.lean').write_text('def numeric := 42\n')
     for name in sources:
         header = 'module\n' if name == 'Similar' else ''
         (root / 'Test' / f'Import{name}.lean').write_text(header + f'import {name}\n')
@@ -41,22 +44,26 @@ def exercise(root, command, env):
     root.mkdir()
     workspace(root)
     results = {}
-    for status, args in [
-        (0, ['--version']),
-        (0, ['resolve-deps']),
-        (0, ['-q', 'build', 'Test.ImportSame']),
-        (0, ['-q', 'build', 'Test.ImportSimilar']),
-        (1, ['-q', 'build', 'Test.ImportAll']),
-        (1, ['-q', 'build', 'Test.ImportDiff']),
-        (0, ['setup-file', 'Test/ImportSimilar.lean']),
-        (1, ['setup-file', 'Test/ImportDiff.lean']),
-        (0, ['-q', 'build', '+Test.ImportSimilar:ltar']),
+    ambiguous = 'could not disambiguate'
+    for error, args in [
+        (None, ['--version']),
+        (None, ['resolve-deps']),
+        (None, ['-q', 'build', 'Test.ImportSame']),
+        (None, ['-q', 'build', 'Test.ImportSimilar']),
+        (ambiguous, ['-q', 'build', 'Test.ImportAll']),
+        (ambiguous, ['-q', 'build', 'Test.ImportDiff']),
+        (None, ['setup-file', 'Test/ImportSimilar.lean']),
+        (ambiguous, ['setup-file', 'Test/ImportDiff.lean']),
+        (None, ['-q', 'build', '+Test.ImportSimilar:ltar']),
+        (None, ['-q', 'build', 'Test.«12.34».«5»']),
+        (None, ['-q', 'build', '+Test.«12.34».«5»:ltar']),
+        ('unknown module facet', ['-q', 'build', '+Test.«12.34».«5»:unknown']),
     ]:
         p = run([*command, *args], cwd=root, text=True, capture_output=True,
                 timeout=120, env=env)
-        assert p.returncode == status, p
-        if status:
-            assert 'could not disambiguate' in p.stdout + p.stderr, p
+        assert p.returncode == (1 if error else 0), p
+        if error:
+            assert error in p.stdout + p.stderr, p
         results[' '.join(args)] = p.stdout, p.stderr
     for dep in ['depA', 'depB']:
         for name in ['Same', 'Similar', 'Diff']:
@@ -64,6 +71,7 @@ def exercise(root, command, env):
     artifacts = {p.relative_to(root): p.read_bytes() for p in root.rglob('*')
                  if p.suffix in ('.olean', '.server', '.private', '.ir', '.sig', '.ltar')
                  or p.name == 'lake-manifest.json'}
+    assert Path('.lake/build/lib/lean/Test/12.34/5.olean') in artifacts
     assert any(p.suffix == '.ltar' for p in artifacts), artifacts.keys()
     return results, artifacts
 
