@@ -194,9 +194,24 @@ let constrain_section c ty goal =
       raise (Fix_levels (c.decl.params,us,c.fuel))
   end
 
+(* A section variable introduced as Sort ?u can later be used as
+   Type ?v. Keep the predecessor polymorphic in this declaration. *)
+let require_type s p =
+  let c = s.c in
+  List.iter (fun (x,v) -> match (local_type x).node,v.node with
+    | Sort (Succ (Param q)),Local _ when p=q ->
+        (match (local_type v).node with
+         | Sort (Param u) when String.starts_with ~prefix:"$section_auto_" u &&
+                               List.mem u c.decl.params && c.decl.name<>"$variable" ->
+             let us = List.map (fun r -> if r=u then Level.Succ (Param u)
+                                          else Level.Param r) c.decl.params in
+             raise (Fix_levels (c.decl.params,us,c.fuel))
+         | _ -> ())
+    | _ -> ()) s.values
+
 let levels s =
   List.map (fun p -> match List.assoc_opt p s.levels with
-    | Some u -> u | None -> fail "cannot infer universe %s of %s" p s.d.name) s.d.params
+    | Some u -> u | None -> require_type s p; fail "cannot infer universe %s of %s" p s.d.name) s.d.params
 
 let value s x = match Unify.find s.values x with
   | Some v -> v

@@ -11,6 +11,16 @@ let context vs =
   List.concat_map (fun (name,k,x) ->
     if k = Instance then [name,x;"$instance",x] else [name,x]) vs
 
+let remaining_levels params us names =
+  let levels = List.combine params us in
+  let replacement p = List.assoc p levels in
+  if List.for_all (fun p -> replacement p = Level.Param p) names then
+    fail "unable to specialize section universe";
+  (* A successor keeps the parameter as its polymorphic predecessor. *)
+  List.filter (fun p -> match replacement p with
+    | Level.Param q | Level.Succ (Param q) -> p=q
+    | _ -> false) names
+
 (* Rebuild the telescope in dependency order in this job's arena.
    Other commands can still be using the original polymorphic locals. *)
 let instantiate a params us vs =

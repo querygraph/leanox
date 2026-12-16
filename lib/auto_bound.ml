@@ -275,6 +275,10 @@ let parameters a env line (cmd:Parser.command) vs =
                                          endpoint i input; endpoint (j-1) output
                                      | _ -> ())
                                 | _ -> ())
+                           | Pi _ when !omitted <> [] ->
+                               (* Named arguments in a partial application can
+                                  determine a binder omitted by the caller. *)
+                               (match arg with Parser.Apply _ -> scan ctx AnySort arg | _ -> ())
                            | Sort (Succ (Param p)) -> scan ctx (Type (level p)) arg
                            | Sort (Param _) -> scan ctx AnySort arg
                            | Sort (Zero | Succ Zero) -> scan ctx (Fixed dom) arg

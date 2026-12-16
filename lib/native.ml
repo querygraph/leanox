@@ -1506,8 +1506,7 @@ let section_structure a env line fuel vs (cmd:Parser.command) =
           let ty = elab cmd.scope c (Section.context vs) None probe in
           Section.select ~theorem:false ~included:[] ~omitted:[] vs [ty]
         with Constraints.Fix_levels (ps,us,remaining) ->
-          let params = List.filter_map (fun (p,u) ->
-            if u=Level.Param p then Some p else None) (List.combine ps us) in
+          let params = Section.remaining_levels ps us params in
           select remaining params (Section.instantiate a ps us vs) in
       let used = select fuel (cmd.params @ cmd.scope.universes) vs in
       if used=[] then cmd else
@@ -1569,11 +1568,7 @@ let run_command ~support ~origin ~fuel ~base ~count env (cmd:Parser.command) vs 
         let rec elaborate fuel vs (cmd:Parser.command) =
           try declaration ~origin ~fuel ~old_type a env line vs cmd with
           | Constraints.Fix_levels (params,us,remaining) ->
-              let levels = List.combine params us in
-              let universes = List.filter (fun p -> List.assoc p levels=Level.Param p)
-                  cmd.scope.universes in
-              if List.length universes >= List.length cmd.scope.universes then
-                fail "unable to specialize section universe";
+              let universes = Section.remaining_levels params us cmd.scope.universes in
               let cmd = {cmd with scope={cmd.scope with universes}} in
               elaborate remaining (Section.instantiate a params us vs) cmd in
         elaborate fuel vs cmd,[]

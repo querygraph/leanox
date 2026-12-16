@@ -191,4 +191,18 @@ def unpack {α : Type u} (x : Box α) := readBox x.contents
 theorem readBox_eq {α : Type u} {a : Option α} : erase a = readBox a := rfl
 theorem unpack_eq {α : Type u} {x : Box α} : erase x = unpack x := readBox_eq
 
+-- The section sort stays general until a callback requires Type.
+section
+variable {α} (cmp : α → α → Nat)
+
+def plainCompare (x : α) := cmp x x
+def indexed {α : Type u} {n : Nat} (f : α → α → Nat) (x y : α) : Nat :=
+  f x y + n
+def checkCompare {α : Type u} (f : α → α → Nat) (x : α) := f x x
+
+def specialized := checkCompare cmp
+theorem nested {n} (x : α) :
+    checkCompare (indexed cmp (n := n)) x = cmp x x + n := rfl
+end
+
 end SectionUniverses
