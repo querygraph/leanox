@@ -30,15 +30,23 @@ let take_lock l () = not l.held && (l.held <- true; true)
 let lock l = Monitor.acquire l.m (take_lock l)
 let unlock l = Monitor.release l.m (fun () -> l.held <- false; Retry)
 
+let recursive_mutex () = {r=Monitor.create ();owner=Free;depth=0}
+
 let take_recursive r () =
   let caller = me () in
   if r.depth > 0 && not (same r.owner caller) then false
   else (r.owner <- caller; r.depth <- r.depth + 1; true)
 
+let lock_recursive r = Monitor.acquire r.r (take_recursive r)
+
 let unlock_recursive r =
   Monitor.release r.r (fun () ->
     r.depth <- r.depth - 1;
     if r.depth = 0 then (r.owner <- Free; Retry) else Stay)
+
+let protect_recursive r f =
+  lock_recursive r;
+  Fun.protect f ~finally:(fun () -> unlock_recursive r)
 
 let take_read s () = not s.writing && (s.readers <- s.readers + 1; true)
 let take_write s () = not s.writing && s.readers = 0 && (s.writing <- true; true)
@@ -70,9 +78,8 @@ let resolve name : (context -> value list -> value option) option =
   | "Std.BaseMutex.lock" -> action mutex lock
   | "Std.BaseMutex.tryLock" -> attempt mutex (fun l -> Monitor.attempt l.m (take_lock l))
   | "Std.BaseMutex.unlock" -> action mutex unlock
-  | "Std.BaseRecursiveMutex.new" -> create (fun () ->
-      Recursive {r=Monitor.create ();owner=Free;depth=0})
-  | "Std.BaseRecursiveMutex.lock" -> action recursive (fun r -> Monitor.acquire r.r (take_recursive r))
+  | "Std.BaseRecursiveMutex.new" -> create (fun () -> Recursive (recursive_mutex ()))
+  | "Std.BaseRecursiveMutex.lock" -> action recursive lock_recursive
   | "Std.BaseRecursiveMutex.tryLock" -> attempt recursive (fun r -> Monitor.attempt r.r (take_recursive r))
   | "Std.BaseRecursiveMutex.unlock" -> action recursive unlock_recursive
   | "Std.BaseSharedMutex.new" -> create (fun () ->

@@ -3232,3 +3232,20 @@ binary, five alternating pairs, cache off. Each output matched all
 
 No clear timing change. This measures one compilation per process.
 Graphs explicitly retained across multiple compilations will accumulate.
+
+## 2026-12-16 · Initialization with plugin support
+
+Compiled Init.System.Promise with the release runner against d3c7dcf.
+No plugins configured. New bootstrap submissions paused, existing jobs
+drained, cache off, one warmup and five alternating pairs per domain
+count. All 28 declarations matched on every run. Times and peak
+decimal MB are minima and medians.
+
+| domains | execution s | wall s | RSS MB | paired time | paired instructions |
+|---|---:|---:|---:|---:|---:|
+| 1 | .909/.927 → .910/.932 | 2.44/2.44 → 2.42/2.46 | 954/957 → 953/962 | 1.007 | .995 |
+| 8 | .910/.924 → .925/.932 | 1.81/1.82 → 1.82/1.85 | 956/965 → 966/975 | 1.013 | 1.006 |
+
+The eight-domain paired wall and RSS ratios were 1.006 and 1.010.
+The small increases are within the variation of earlier runs of the
+same module. The measurement cannot exclude a small regression.

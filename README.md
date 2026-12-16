@@ -151,8 +151,25 @@ calls stay unresolved. Rebuild after replacing a toolchain in place.
 
 Only execute trusted IR and libraries. The Unix IR runtime can load
 shared libraries and look up symbols. Library constructors may run
-during loading. Calling Lean plugin initializers and dispatching general
-native externs remain unsupported. Kernel replay never executes IR.
+during loading. Kernel replay never executes IR.
+
+For a plugin built from Lean, supply the compiled modules with `-I`
+and pair each initializer with its module. For example, a host function
+`runHost` that calls `Lean.loadPlugin` on `libExample.so` can run with
+
+```sh
+_build/default/tools/ir_run.exe -I build -I "$(lean --print-libdir)" \
+  --plugin-ir build/libExample.so initialize_Example Example runHost
+```
+
+The native symbol must exist. LeanOx runs the corresponding module's
+IR initializer in the same program as the host, so both see the same
+Lean references. Supply the library, `.ir` and `.olean` from the same
+build. The pairing is trusted and LeanOx cannot check that the native
+code corresponds to the module. Repeat the option for nested plugins.
+Native-only initializers and arbitrary native externs remain unsupported.
+The [plugin test](test/ir_plugin.py) builds both artifacts and compares
+initialization with stock Lean.
 
 The IR runtime uses the toolchain's `libuv.a` for CPU, memory and network
 interface queries on Unix. If the archive lacks `uv_get_available_memory`

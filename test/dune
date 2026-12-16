@@ -388,6 +388,11 @@
 
 (rule
  (alias oracle)
+ (deps ir_plugin.py (glob_files data/plugin/*.lean) ../lean-toolchain)
+ (action (run python3 ir_plugin.py %{exe:../tools/ir_run.exe})))
+
+(rule
+ (alias oracle)
  (deps ir_eval.py data/ir/Probe.lean (glob_files data/ir/Probe/*.lean) ../lean-toolchain)
  (action (run python3 ir_eval.py %{exe:../tools/ir_run.exe})))
 

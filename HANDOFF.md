@@ -1,5 +1,27 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Lean plugin initialization from linked IR
+
+The Unix runner accepts repeated `--plugin-ir LIB SYMBOL MODULE`
+bindings. Each build supplies a trusted pairing. The native library
+and symbol must load, and the named module must have IR and an object
+file on the search path. No native Lean pointer crosses into OxCaml.
+An unbound symbol fails. The default census still counts runAsInit as
+open because general native plugin loading remains unsupported.
+
+The first prototype tracked recursion by domain. Lean tasks can yield,
+so the final version reuses Ir_sync's recursive mutex, which identifies
+the task when inside the pool. Imports and plugin loads use the same
+once-only traversal. An initializer's IO error is catchable in Lean.
+Like the emitted C, the traversal marks a module started before imports.
+
+On macOS test/ir_plugin.py built one library with three initializers
+and checked nested loading, a shared reference and error recovery
+against stock Lean. Both 64 calls on eight domains and 64 tasks with
+a suspending initializer ran each module once. Negative tests covered
+missing, unknown and duplicate bindings. Release @runtest and the full
+IR oracle passed. Linux and native-only plugins remain untested.
+
 ## 2026-12-16 · Unix dynamic libraries and process lifetime
 
 Checked the pinned Lean.LoadDynlib and slean d129492e0

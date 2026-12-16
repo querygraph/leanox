@@ -1401,9 +1401,14 @@ imports first, then each `builtin_init` and `init` entry of the module in
 declaration order, read from the `.olean` and the `.ir` (the attributes
 preserve declaration order). An entry with an initializer function gives
 its declaration the function's result; an entry without one is an
-`IO Unit` action. The values live in the program, written once before any
-other domain runs, so an `IO.Ref` made by an initializer is one object
-everywhere. Lean's `Lean.Environment` imports 804 modules with 106
+`IO Unit` action. The program publishes each result under a lock, so
+an `IO.Ref` made by an initializer is one object everywhere. Later
+imports and plugin loads use the same traversal. The recursive mutex
+from [Ir_sync](lib/ir_sync.ml) lets the initializing task load another
+module while other tasks wait, even on the same domain. Each module
+is marked started before entering its imports, as in generated Lean C.
+An error during startup stops the runner. During loading the original
+`IO.Error` goes back to the Lean caller. Lean's `Lean.Environment` imports 804 modules with 106
 initialized values, initialized in 14 ms.
 
 [Ir_loop](lib/ir_loop.ml) runs Lean's event loop on one domain.
@@ -1544,7 +1549,7 @@ its IR instead. Of the installed library's 1,029 externs, 862 have a
 native definition or belong to a covered family, 66 run as exported
 Lean code and 101 remain open. `tools/ir_reach` follows calls from Lean's
 front end and every initializer. Only `Lean.Dynlib.Symbol.runAsInit`
-remains unresolved in that closure.
+remains unresolved in that closure without explicit plugin bindings.
 
 [Ir_dynlib](lib/ir_dynlib.ml) owns the Unix loader handles. Each symbol
 retains its library. The [binding](lib/ir_dynlib_stubs.c) requests lazy,
@@ -1553,9 +1558,16 @@ symbol can have address zero. Collection closes temporary handles.
 `Runtime.markPersistent` and `Runtime.forget` retain a process root, so a
 library reachable through a larger object stays loaded too. Rooting costs
 one list entry per call and retains the graph for the runner's lifetime.
-The loader does not call native function pointers. Lean native initializers
-return Lean heap objects and may register extensions with a native runtime.
-Those results and registrations still need translation into LeanOx.
+
+The optional `--plugin-ir LIB SYMBOL MODULE` table belongs to the linked
+program. A binding pairs a canonical library path and exact symbol with
+a trusted module from the same build. Lookup still goes through the Unix
+loader. The symbol must belong to that handle. The evaluator calls the
+module's compiled IR initializer and shares its results with the host.
+The [oracle](test/ir_plugin.py) checks the order of nested loads, a
+shared registry, repeated calls after failure and concurrent requests.
+LeanOx cannot call a native-only initializer or import a native heap
+object. No mapping is inferred from a symbol's spelling.
 
 [Ir_ffi](lib/ir_ffi.ml) serves four private `Lean.Compiler.FFI` calls.
 At build time [Flags.lean](lib/ffi/Flags.lean) imports the pinned module

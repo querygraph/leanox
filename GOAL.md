@@ -240,8 +240,11 @@ data and general parameterized inductives remain open at this boundary.
 - With the pinned toolchain, 862 runtime externs are implemented natively
   or by family and 66 by exported Lean code. Of 101 still open, Lean's own
   front end reaches one (`tools/ir_reach`), `Lean.Dynlib.Symbol.runAsInit`.
-  Unix library loading and symbol lookup work. Native plugin initialization
-  and dispatch of arbitrary native externs still need an ABI bridge.
+  Unix library loading and symbol lookup work. With explicit
+  `--plugin-ir LIB SYMBOL MODULE` bindings, the runner can initialize
+  plugins from matching Lean IR, including nested and concurrent loads.
+  Native-only initializers and arbitrary native externs still need an
+  ABI bridge. The default census keeps this conditional call open.
   The two Windows time zone calls reproduce Lean's errors on Unix.
   Windows itself is untested.
 - Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.

@@ -46,7 +46,11 @@ let invoke ~fuel program fn args =
 let main () =
   let dirs = ref [] and jobs = ref Parallel.capacity and fuel = ref 100_000_000 in
   let rest = ref [] and calls = ref None and inits = ref [] in
-  Arg.parse ["-I",Arg.String (fun d -> dirs := d :: !dirs),"DIR compiled modules";
+  let plugins = ref [] and library = ref "" and symbol = ref "" in
+  Arg.parse ["--plugin-ir",Arg.Tuple [Arg.Set_string library; Arg.Set_string symbol;
+               Arg.String (fun name -> plugins := (!library,!symbol,name) :: !plugins)],
+             "LIB SYMBOL MODULE bind a plugin initializer to a linked IR module";
+             "-I",Arg.String (fun d -> dirs := d :: !dirs),"DIR compiled modules";
              "-j",Arg.Set_int jobs,"N domains";
              "--fuel",Arg.Set_int fuel,"N step budget for each call";
              "--calls",Arg.String (fun f -> calls := Some f),"FILE one call per line";
@@ -54,7 +58,7 @@ let main () =
              "MODULE initialize MODULE first, as a program linking it does (e.g. Lean for the front end)"]
     (fun a -> rest := a :: !rest) "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE)";
   let start = Unix.gettimeofday () in
-  let program = Ir_eval.link_dirs ~jobs:!jobs (List.rev !dirs) in
+  let program = Ir_eval.link_dirs ~plugins:!plugins ~jobs:!jobs (List.rev !dirs) in
   let linked = Unix.gettimeofday () in
   let init_program lines =
     (* The modules of the called functions, with their imports, are

@@ -353,12 +353,12 @@ let primitive name =
         Option.bind (Ir_word.family (String.sub name 0 i)) (fun width ->
           Ir_word.resolve width (String.sub name (i+1) (String.length name - i - 1))))
 
-let resolve name =
+let resolve ?(plugins=Ir_dynlib.empty) name =
   let named () =
     List.find_map (fun resolve -> resolve name)
       [resolve_named; resolve_object; Ir_expr.resolve; Ir_mvars.resolve;
        Ir_os.resolve; Ir_system.resolve; Ir_task.resolve; Ir_sync.resolve; Ir_async.resolve;
-       Ir_blocking.resolve; Ir_udp.resolve; Ir_dynlib.resolve; Ir_region.resolve;
+       Ir_blocking.resolve; Ir_udp.resolve; Ir_dynlib.resolve plugins; Ir_region.resolve;
        Ir_kernel.resolve; Ir_env.resolve; Ir_inductive.resolve; Ir_cadical.resolve] in
   match primitive name with
   | Some p -> Some (Ir_primitive.apply p)

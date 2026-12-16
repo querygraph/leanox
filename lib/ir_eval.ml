@@ -13,15 +13,14 @@ type program = {
   exported : (string,string) Hashtbl.t;
   (* Modules by name. *)
   modules : (string,Ir.t) Hashtbl.t;
-  (* Values that module initializers gave to declarations, and the
-     modules initialized. Written only by [initialize], before the
-     program runs on other domains. *)
+  plugins : Ir_dynlib.plugins;
+  (* Initializers publish values before returning to the importing code. *)
   initialized : (string,value) Hashtbl.t;
   started : (string,unit) Hashtbl.t;
   (* A module can be initialized while the program runs, from any
      domain: init_lock serializes initializations, values_lock guards
      the table of values that machines read. *)
-  init_lock : Mutex.t;
+  init_lock : Ir_sync.recursive;
   values_lock : Mutex.t;
   (* Declarations compiled while the program runs (the front end's, for
      evalConst), added once and never replaced. *)
@@ -31,7 +30,7 @@ type program = {
 
 (* Decode companions on separate domains, then index them once. The
    table is never written after this returns. *)
-let link ?(dirs=[]) ~jobs paths : program =
+let link ?(dirs=[]) ?(plugins=[]) ~jobs paths : program =
   let paths = Iarray.of_list paths in
   let modules = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
     fst (Ir.load ~dirs (Iarray.get paths i))) in
@@ -45,12 +44,16 @@ let link ?(dirs=[]) ~jobs paths : program =
       let id = Ir.id d in
       if not (Hashtbl.mem decls id) then Hashtbl.add decls id d)
       m.decls) modules;
-  {decls;exported;modules=by_name;
+  let linked name = match Hashtbl.find_opt by_name name with
+    | None -> false
+    | Some md -> Sys.file_exists (Filename.chop_suffix md.path ".ir" ^ ".olean") in
+  let plugins = Ir_dynlib.plugins ~linked plugins in
+  {decls;exported;modules=by_name;plugins;
    initialized=Hashtbl.create 256;started=Hashtbl.create 256;
-   init_lock=Mutex.create ();values_lock=Mutex.create ();
+   init_lock=Ir_sync.recursive_mutex ();values_lock=Mutex.create ();
    defined=Hashtbl.create 64;defined_lock=Mutex.create ()}
 
-let link_dirs ~jobs dirs = link ~dirs ~jobs (Ir.companions dirs)
+let link_dirs ?plugins ~jobs dirs = link ?plugins ~dirs ~jobs (Ir.companions dirs)
 
 type machine = {
   program : program;
@@ -143,7 +146,7 @@ let rec invoke m f (args:value list) =
              | v::rest ->
                  if i >= Array.length keep then fail "IR arity mismatch for %s" f.name
                  else if keep.(i) then view v :: strip (i+1) rest else strip (i+1) rest in
-           let native = Ir_runtime.resolve f.name and context = context m in
+           let native = Ir_runtime.resolve ~plugins:m.program.plugins f.name and context = context m in
            (* Lean implements some externs itself and exports them. *)
            let exported = match Option.bind d.symbol (Hashtbl.find_opt m.program.exported) with
              | Some target when target <> f.name -> Some (lookup m target)
@@ -244,6 +247,7 @@ and[@loop] run m f code vars = match code with
 and initialize_module m ~startup root =
   let p = m.program in
   let fail_with action e =
+    if not startup then raise (Ir_os.Lean_error e);
     let text =
       if not (is_ctor e) then "?"
       else try to_string (invoke m (lookup m "IO.Error.toString") [e]) with _ -> "?" in
@@ -270,7 +274,9 @@ and initialize_module m ~startup root =
           | _ -> fail "initializer %s returned a %s" action (kind r)) md.inits)
         (Hashtbl.find_opt p.modules name)
     end in
-  Mutex.protect p.init_lock (fun () ->
+  (* A plugin can load another plugin inside an initializer. Only the
+     same task may reenter. [started] breaks recursive imports. *)
+  Ir_sync.protect_recursive p.init_lock (fun () ->
     if startup then Atomic.set Ir_os.initializing true;
     Fun.protect ~finally:(fun () -> if startup then Atomic.set Ir_os.initializing false)
       (fun () -> start root))
