@@ -4,9 +4,23 @@ open Env
 open Term
 open Type_checker
 
-let head_name ty = match (fst (spine ty)).node with
+let rec head ty = match ty.node with
+  | App (f,_) -> head f
+  | node -> node
+
+let head_name ty = match head ty with
   | Const (name,_) -> Some name
   | _ -> None
+
+(* Two different inductive heads cannot become definitionally equal.
+   Leave variables, projections and reducible aliases unconstrained. *)
+let inductive env name =
+  match Env.find env name with Some {kind=Inductive _;_} -> true | _ -> false
+
+let incompatible env a b =
+  match head a,head b with
+  | Const (x,_),Const (y,_) when x <> y -> inductive env x && inductive env y
+  | _ -> false
 
 type constraints = {
   c : checker;
@@ -48,8 +62,13 @@ let rec collect s pattern actual =
   | Local _,_ when actual.loose = 0 && List.exists ((==) pattern) s.vars ->
       if Option.is_none (Unify.find s.values pattern) then begin
         let dom = local_type pattern in
-        s.values <- (pattern,actual)::s.values;
-        if dom.poly || dom.top > 0 then collect s dom (infer s.c true actual)
+        let assign () = s.values <- (pattern,actual)::s.values in
+        if dom.poly || dom.top > 0 then begin
+          let ty = infer s.c true actual in
+          (* A shared method can be applied at different types. A later
+             occurrence may give the correct argument via a projection. *)
+          if not (incompatible s.c.env dom ty) then (assign (); collect s dom ty)
+        end else assign ()
       end
   | App ({node=App ({node=Const ("optParam",_);_},dom);_},_),_ -> collect s dom actual
   | App ({node=Const (("outParam"|"semiOutParam"),_);_},dom),_ ->

@@ -228,10 +228,11 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 487 of 2,419 modules.
-Init.Data.Ord.Vector parses all 23 declarations. Its build reaches
-compare_eq_compare_toList, where implicit argument inference supplies a
-vector in place of an array. The SectionUniverses regression file
-passes Lean replay on one and eight domains.
+Init.Data.Ord.Vector parses all 23 declarations. Implicit inference
+can now defer an incompatible vector and use its array projection.
+The build reaches the ReflCmp instance at line 52, where it cannot
+infer the domain of n in a partially applied callback. The
+SectionUniverses regression passes Lean replay on one and eight domains.
 
 Inline Verso terms now see parameters of
 the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
@@ -470,6 +471,9 @@ the uncached checker accepted its 239,037 declarations including imports.
 Next compare the 2,107-module closure adding category theory, primes,
 topology, finite types, determinants, polynomials and complex analysis.
 This run reuses the 964 modules and builds 1,143 more on both sides.
+The latest audited subset has 1,099 matches with 84,035 logical and
+123,835 IR declarations. Stock Lean imported all 22 maximal roots from
+both trees. Uncached checking accepted 258,396 declarations.
 The Mathlib driver now accepts an explicit prior
 comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 

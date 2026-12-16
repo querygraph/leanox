@@ -632,6 +632,13 @@ refers to a callback parameter. Such a dependency cannot be represented
 by an anonymous arrow and must not be captured by an outer binder.
 In a focused proof, `show` uses the same conversion check as `change`.
 
+Application inference and instance lookup share a test for distinct
+inductive heads. While inferring an implicit argument from its type,
+the solver can rule out a vector where an array is required. It leaves
+the argument open for another occurrence, which may supply the vector's
+array projection. Reducible aliases and unknown heads remain candidates.
+The completed application still goes through ordinary type checking.
+
 [Auto_bound](lib/auto_bound.ml) shares universe constraints between omitted binder types when the corresponding type constructor arguments share a level. For example, the first argument of `ToStream` can constrain the universe of the iterator in the second. The input and output levels of a parameter such as `m : Type u → Type v` can be constrained separately. An ascription on a definition body can relate existing variables, as in `IterM m α`, where the input universe of `m` is the universe of `α`. It cannot introduce new implicit parameters. An explicit universe list can supply a prefix, as in `ULift.{v} α`. The elaborator also recognizes a maximum of successor levels as a successor. For class projections it follows dependencies through later parameters and the result when inferring which parameters are implicit.
 
 [Quantifier](lib/quantifier.ml) infers an omitted binder domain from uses in applications, type ascriptions and equalities. A trial application asks the regular elaborator for the expected argument type, including the output of a membership instance. The trial shares the declaration’s step budget. It cannot assign later locals to an earlier domain. The normal elaboration pass checks all uses against that domain. Restricted universals introduce an implication and restricted existentials introduce a conjunction.

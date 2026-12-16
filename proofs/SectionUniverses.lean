@@ -179,4 +179,16 @@ def score {α : Type u} (f : α → α → Nat) (p : Prod α α) : Nat :=
 
 theorem score_eq {α f} {p : Prod α α} : score f p = f p.1 p.2 := rfl
 
+-- The left sides use the same function at different types. Only the
+-- right side reveals which projection supplies the implicit argument.
+structure Box (α : Type u) where
+  contents : Option α
+
+def erase {α : Type u} (_ : α) : Nat := 0
+def readBox {α : Type u} (_ : Option α) : Nat := 0
+def unpack {α : Type u} (x : Box α) := readBox x.contents
+
+theorem readBox_eq {α : Type u} {a : Option α} : erase a = readBox a := rfl
+theorem unpack_eq {α : Type u} {x : Box α} : erase x = unpack x := readBox_eq
+
 end SectionUniverses

@@ -18,17 +18,10 @@ let rec class_type env ty = match ty.node with
   | Pi (_,body) -> class_type env body
   | _ -> Option.fold ~none:false ~some:(is_class env) (head_name ty)
 
-(* Two distinct inductive heads cannot unify. Never drop candidates for
-   a variable, abbreviation, projection or other reducible head. *)
 let rigid env ty =
   match spine ty with
   | _,arg::_ ->
-      (match head_name arg with
-       | Some id ->
-           (match Env.find env id with
-            | Some {kind=Inductive _;_} -> Some id
-            | _ -> None)
-       | None -> None)
+      (match head_name arg with Some id when inductive env id -> Some id | _ -> None)
   | _ -> None
 
 (* DiscrTree.getUnify visits the exact edge ahead of the wildcard
