@@ -30,3 +30,12 @@ public def interfaceQueries (_ : Nat) : IO String := do
     (row.name, row.physicalAddress.octets.toArray, row.isLoopback,
      toString row.address, toString row.netMask)
   return s!"{rows.size} {hash fields}"
+
+-- Compare IO.Error details as well as the result. An interpreter can
+-- run without the writable argv space that a native main provides.
+public def titleQueries (n : Nat) : IO String := do
+  let title := if n == 0 then "bad\x00title" else s!"lean-λ-{n}"
+  let before ← try getProcessTitle catch e => pure (toString e)
+  let status ← try setProcessTitle title; pure "ok" catch e => pure (toString e)
+  let after ← try getProcessTitle catch e => pure (toString e)
+  return reprStr (before, status, after)

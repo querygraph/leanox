@@ -45,14 +45,15 @@ let environment () =
         Some (obj 0 [|of_string key; of_string value|]) in
   Ir_environment.entries () |> Array.to_list |> List.filter_map pair |> Array.of_list |> of_array
 
+let c_string v =
+  let file = to_string v in
+  if String.contains file '\000' then
+    raise (Ir_os.Lean_error (Ir_os.io_error ~file ~message:"string contains NUL bytes" Unix.EINVAL));
+  file
+
 let update key value =
-  let checked v =
-    let file = to_string v in
-    if String.contains file '\000' then
-      raise (Ir_os.Lean_error (Ir_os.io_error ~file ~message:"string contains NUL bytes" Unix.EINVAL));
-    file in
-  let key = checked key in
-  Ir_environment.update key (Option.map checked value);
+  let key = c_string key in
+  Ir_environment.update key (Option.map c_string value);
   unit
 
 (* uid_t and gid_t are unsigned 32-bit values on the supported Unix hosts.
@@ -116,4 +117,6 @@ let resolve name : (context -> value list -> value option) option =
       Some (fun _ -> function
         | [_] -> Some (windows_only "timezone retrieval is Windows-only")
         | _ -> None)
-  | _ -> Option.bind (Ir_hardware.find name) query
+  | _ ->
+      let string_arg f = unary (fun v -> f (c_string v)) in
+      Ir_hardware.resolve ~query ~string_arg name

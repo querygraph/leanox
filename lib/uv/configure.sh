@@ -10,7 +10,7 @@ if [ -n "$prefix" ] && [ -f "$archive" ] && [ "${LEANOX_UV:-auto}" != off ] &&
     cp uv/stubs.c hardware_stubs.c
     printf '("%s")\n' "$archive" > uv_link.sexp
 else
-    echo 'let find _ = None' > ir_hardware.ml
+    echo 'let resolve ~query:_ ~string_arg:_ _ = None' > ir_hardware.ml
     : > hardware_stubs.c
     echo '()' > uv_link.sexp
 fi

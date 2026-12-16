@@ -1,4 +1,19 @@
 # LeanOx development handoff
+## 2026-12-16 · Unix process titles and worker retention
+
+The two UV title calls share the environment setter's NUL check.
+Stock interpreter and compiled runner probes agreed at one and eight
+domains, including errors without argument setup. An isolated macOS
+host that called uv_setup_args round-tripped ASCII, Unicode and empty
+titles through the same stubs. Release, Lake, IR and verified module
+tests passed. Census now lists 95 open externs. With LEANOX_UV=off,
+103 stayed open and uncached Init passed on eight domains.
+
+Dropped the oversized buffer reset experiment after interleaved
+comparisons on one and eight domains. See FASTER.md. Next investigate
+UV signal subscriptions. A stock Lean probe in
+_build/bench/aot-multi/scalar/uv/SignalProbe.lean reproduced one-shot
+and repeating SIGWINCH delivery, cancellation and stop in three runs.
 ## 2026-12-16 · Check scalar layouts once
 
 A private unboxed layout describes the fields and scalar suffix of

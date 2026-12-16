@@ -92,3 +92,21 @@ value leanox_interfaces(value unit) {
   uv_free_interface_addresses(list, count);
   CAMLreturn(result);
 }
+
+/* Match Lean 4.36's runtime/uv/system.cpp, including its buffer size.
+   The interpreter inherits libuv's argument setup from the host. */
+extern int uv_get_process_title(char *, size_t);
+extern int uv_set_process_title(const char *);
+
+value leanox_get_process_title(value unit) {
+  char title[512];
+  int rc = uv_get_process_title(title, sizeof title);
+  if (rc < 0) caml_unix_error(-rc, "uv_get_process_title", Nothing);
+  return caml_copy_string(title);
+}
+
+value leanox_set_process_title(value title) {
+  int rc = uv_set_process_title(String_val(title));
+  if (rc < 0) caml_unix_error(-rc, "uv_set_process_title", Nothing);
+  return Val_unit;
+}

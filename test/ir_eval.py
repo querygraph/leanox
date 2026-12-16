@@ -22,7 +22,7 @@ pure = ('sumTo ranges digits arrays insertions repeatedAppend lists big strings 
         'printed metavariables assignmentKeys compilerFlags').split()
 actions = ('refs files tasks channels lockKinds processes timers timerQueue timerResume timerDrop '
            'sockets tcpCancel datagrams datagrams6 '
-           'blockingQueries resourceQueries hardwareQueries interfaceQueries windowsQueries initialized oleans '
+           'blockingQueries resourceQueries hardwareQueries titleQueries interfaceQueries windowsQueries initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '
            'kernelDiagnostics kernelInductives kernelInductiveErrors kernelCancellation '
            'kernelBudget kernelDepth kernelAnonymous inductiveAdds regionSave').split()

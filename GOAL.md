@@ -256,8 +256,8 @@ Dependent callbacks, indexed families, value parameters and
 higher-kinded parameters remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 866 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 97 still open, Lean's own
+- With the pinned toolchain, 868 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 95 still open, Lean's own
   front end reaches one (`tools/ir_reach`), `Lean.Dynlib.Symbol.runAsInit`.
   Unix library loading and symbol lookup work. With explicit
   `--plugin-ir LIB SYMBOL MODULE` bindings, the runner can initialize
@@ -269,7 +269,7 @@ higher-kinded parameters remain open at this boundary.
 - Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.
   Lean code handles root substitution and the static or shared choice.
   A C smoke test linked both ways and ran with static linking on macOS.
-  Of the remaining 97 externs, 82 are in `Lean.LLVM`.
+  Of the remaining 95 externs, 82 are in `Lean.LLVM`.
 - The [shell entry](tools/Run.lean) executes trusted Lean source through
   `Lean.shellMain`. The runtime loads `main` from the resulting environment.
   `LeanOx.shell` uses Lean's option processor for frontend flags,
@@ -282,8 +282,8 @@ higher-kinded parameters remain open at this boundary.
   process identity and priority, time, resource usage, working directories,
   executable paths, environment, host and account lookups, CPU inventory
   and memory. Environment changes reach `IO.getEnv`, `osEnviron` and
-  children that inherit the environment. Process titles remain open.
-  Five hardware calls and `Std.Net.interfaceAddresses` use libuv from
+  children that inherit the environment. Both process title operations,
+  five hardware calls and `Std.Net.interfaceAddresses` use libuv from
   the Lean toolchain. Without that archive 103 externs remain open.
 - Unix `Std.Internal.UV.Loop.configure` supports idle time accounting
   and masking SIGPROF while polling. `Loop.alive` still needs to count
@@ -594,8 +594,10 @@ Peak RSS and elapsed time varied.
 Updated slean-kcheck to a7f889c39 and gruszka to c2d1ea5. Following
 slean's session memory work, measured eight-domain Lean worker buffers.
 Two resets out of 218 followed sessions above twice the usual size.
-Next test whether returning exceptional capacity reduces peak RSS
-enough to justify regrowth. Keep the normal reset path cheap.
+Returning oversized value buffers at reset did not reduce peak RSS
+on either Init or Lean. Kept the existing reset path. See FASTER.md.
+Next examine lifetime and cancellation of Unix signal subscriptions,
+including concurrent consumers and handler ownership.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

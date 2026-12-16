@@ -1158,8 +1158,14 @@ public libuv 1.x records before freeing each native array. CPU times
 are five UInt64 fields in milliseconds. The speed follows the model
 and times in the scalar section. Interface records keep libuv order
 and share IP conversion with DNS. The [probe](test/data/ir/Probe/Hardware.lean)
-compares stable fields and hashes the complete interface list. Without
-the archive the resolver leaves these six calls open.
+compares stable fields and hashes the complete interface list.
+
+Process titles use the same binding. Like [Lean 4.36](https://github.com/leanprover/lean4/blob/v4.36.0/src/runtime/uv/system.cpp#L23-L48),
+the getter uses a 512-byte buffer. Setters for titles and environment
+variables share the embedded NUL check. The host controls argument
+storage. When libuv has no writable argument buffer, both operations
+report its error through `IO.Error`, as in stock `lean --run` on macOS.
+Without the archive all eight calls stay unresolved.
 
 The [IR probe](test/data/ir/Probe/System.lean) compares per-process
 facts against Lean's other APIs inside each runner, then compares
@@ -1852,9 +1858,9 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 866 have a
+its IR instead. Of the installed library's 1,029 externs, 868 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 97 remain open. The default frontend scan finds only
+Lean code and 95 remain open. The default frontend scan finds only
 `Lean.Dynlib.Symbol.runAsInit` unresolved without explicit plugin bindings.
 
 [Ir_dynlib](lib/ir_dynlib.ml) owns the Unix loader handles. Each symbol

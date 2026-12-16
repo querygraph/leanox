@@ -21,11 +21,16 @@ let interface (name,mac,loopback,address,mask) =
   let fields = [|of_string name; of_array octets; Ir_async.of_ip address; Ir_async.of_ip mask|] in
   with_scalars 0 fields (Bytes.make 1 (if loopback then '\001' else '\000'))
 
-let memory read = Some (fun () -> of_uint64 (read ()))
+external get_title : unit -> string = "leanox_get_process_title"
+external set_title : string -> unit = "leanox_set_process_title"
 
-let find = function
-  | "Std.Net.interfaceAddresses" -> Some (fun () -> of_array (Array.map interface (interfaces ())))
-  | "Std.Internal.UV.System.cpuInfo" -> Some (fun () -> of_array (Array.map cpu (cpu_info ())))
+let resolve ~query ~string_arg name =
+  let memory read = query (fun () -> of_uint64 (read ())) in
+  match name with
+  | "Std.Internal.UV.System.getProcessTitle" -> query (fun () -> of_string (get_title ()))
+  | "Std.Internal.UV.System.setProcessTitle" -> string_arg (fun s -> set_title s; unit)
+  | "Std.Net.interfaceAddresses" -> query (fun () -> of_array (Array.map interface (interfaces ())))
+  | "Std.Internal.UV.System.cpuInfo" -> query (fun () -> of_array (Array.map cpu (cpu_info ())))
   | "Std.Internal.UV.System.freeMemory" -> memory free
   | "Std.Internal.UV.System.totalMemory" -> memory total
   | "Std.Internal.UV.System.constrainedMemory" -> memory constrained

@@ -305,9 +305,9 @@ Native-only initializers and arbitrary native externs remain unsupported.
 The [plugin test](test/ir_plugin.py) builds both artifacts and compares
 initialization with stock Lean.
 
-The IR runtime uses the toolchain's `libuv.a` for CPU, memory and network
-interface queries on Unix. If the archive lacks `uv_get_available_memory`
-or is absent, these six calls stay unresolved. Set `LEANOX_UV=off` at
+The IR runtime uses the toolchain's `libuv.a` for CPU, memory, network
+interfaces and process titles on Unix. If the archive lacks
+`uv_get_available_memory` or is absent, these eight calls stay unresolved. Set `LEANOX_UV=off` at
 build time to omit the binding.
 
 The IR runtime uses the pinned toolchain's static CaDiCaL 2.1.2 library

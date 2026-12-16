@@ -4724,3 +4724,23 @@ compared with 4.20 MB for the median worker. Returning that one buffer
 to ordinary capacity would release about 12.6 MB after the reset if it
 never grew again. The collector may retain the pages. Measure total
 RSS and regrowth costs before deciding whether to shrink any buffers.
+
+## 2026-12-16 · Dropped worker buffer trimming
+
+Compared release 0e53467 with a separate build replacing the value
+array and its hash table when the previous session exceeded twice
+its target value count. The new array held twice the session target,
+the new table twice that capacity. Ordinary sessions retained both.
+Used tools/ab.sh with LEANOX_CACHE=off, a warmup and alternating pairs.
+Elapsed seconds are minimum/median. Ratios are medians of paired
+baseline/trial measurements. RSS is median peak MB.
+
+| Input | Domains | Pairs | Before | Trim | Time ratio | Instruction ratio | RSS before / trim |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Init | 1 | 3 | 4.614/4.654 | 4.663/4.819 | .989 | .998 | 306 / 306 |
+| Lean | 1 | 3 | 11.271/11.277 | 11.210/11.266 | 1.001 | .995 | 859 / 861 |
+| Init | 8 | 5 | .861/.868 | .854/.877 | .981 | 1.002 | 588 / 598 |
+| Lean | 8 | 5 | 2.368/2.369 | 2.241/2.416 | .982 | .999 | 1212 / 1212 |
+
+All checks passed. Shrinking after a large declaration did not bring
+down the process peak on this workload. Kept the existing reset.
