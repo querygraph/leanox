@@ -242,9 +242,11 @@ two steps and runs through depth 100 in OCaml. Type parameters now
 work for records, variants and uniform mutual families at concrete
 entry types. Shared conversions are created at module initialization.
 Public functions can quantify over data types. Per-call tags preserve
-the types and identities of opaque OCaml payloads. Indexed families,
-value parameters, higher-kinded parameters and callbacks invoked by
-Lean remain open at this boundary.
+the types and identities of opaque OCaml payloads. Nondependent
+functions cross in either direction. Generic tests cover curried
+callbacks, reentrant calls and closures retained after a major GC.
+Dependent callbacks, indexed families, value parameters and
+higher-kinded parameters remain open at this boundary.
 
 **Coverage: the main gap.**
 - With the pinned toolchain, 864 runtime externs are implemented natively
@@ -419,7 +421,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 1,874 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 1,935 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.

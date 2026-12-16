@@ -3643,3 +3643,32 @@ eight. The paired wall ratios were both 1.000. Instruction ratios
 were 1.001 and .911 and RSS ratios 1.002 and .996. The Access output
 was identical across cleanup. Wall time at this resolution is too
 noisy for a compiler speedup claim.
+
+## Function arguments and returned closures (2026-12-16)
+
+Compared with da954d8 on Access during the second bootstrap.
+Over 16 alternating pairs of 750 binding generations per task, the
+generator still allocated 91,568 bytes per generation. Minimum and
+median seconds on one task were .01954 / .02086 before and
+.01953 / .02041 after (median paired ratio .985). On eight tasks
+they were .08564 / .16104 and .09211 / .14895 (.933).
+
+In 24 compiler pairs the interface was unchanged. Minimum and median
+wall times in ms went from 40 / 45 to 40 / 50 on one domain and
+40 / 60 to 40 / 50 on eight. Both paired wall ratios were 1.000.
+Paired instruction ratios were 1.000 and 1.028, RSS 1.001 and .994.
+
+The eight-domain Access ticket probe gave opposite paired time
+ratios in 12 pairs (.936) and 32 reverse-start pairs (1.119).
+The longer run gave these minimum and median seconds.
+
+| Domains | Calls per domain | Before | After | Bytes per call, both |
+| --- | --- | --- | --- | --- |
+| 1 | 2,500,000 | .08982 / .09027 | .08994 / .09024 | 272 |
+| 8 | 500,000 | .04041 / .05947 | .04012 / .06579 | 272 |
+
+Paired RSS ratios were 1.000 on both. Checked the machine code to
+investigate the variation. The entire linked probes' text sections
+matched byte for byte (`otool -t` excluding the filename). OxCaml
+eliminated the unused function converter. This comparison covers
+existing clients. The previous compiler rejected callbacks.

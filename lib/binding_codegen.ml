@@ -11,14 +11,16 @@ let header = {|include (struct
 let rec boundary types close input =
   let convert = boundary types close in
   let apply head args = close (Boundary_types.apply head args) in
+  let binary op codec x y =
+    let a,f = convert x and b,g = convert y in
+    close (sprintf "(%s %s %s)" a op b, sprintf "(%s %s %s)" codec f g) in
   match input with
   | Natural -> "Z.t", "natural"
   | Boolean -> "bool", "boolean"
   | StringArg -> "string", "text"
   | CharArg -> "Uchar.t", "character"
-  | Pair (x,y) ->
-      let a,f = convert x and b,g = convert y in
-      close (sprintf "(%s * %s)" a b, sprintf "(pair %s %s)" f g)
+  | Pair (x,y) -> binary "*" "pair" x y
+  | Arrow (x,y) -> binary "->" "arrow" x y
   | OptionArg t -> apply ("option","option") [convert t]
   | ListArg t -> apply ("list","list") [convert t]
   | ArrayArg t -> apply ("array","array") [convert t]

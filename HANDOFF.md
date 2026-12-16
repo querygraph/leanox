@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Functions in verified modules
+
+The arrow converter supports OCaml callbacks and returned Lean
+closures. Generic.foldPair and Generic.compose exercise both directions.
+The Lean proof assumes pure total functions. Host exceptions propagate.
+Dependent signatures fail before either output file is replaced.
+
+Release @runtest and make verified-modules passed. Generic checked
+1,271 declarations with zero axioms and emitted identical files on
+one and eight domains. Access retained identical linked machine code
+despite variable parallel timings. See FASTER.md for the repeat.
+The frozen second stage continues past 1,935 matches.
+
 ## 2026-12-16 · Polymorphic verified exports
 
 Lean type binders become OCaml type variables. Local extensible variant

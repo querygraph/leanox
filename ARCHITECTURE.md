@@ -699,6 +699,14 @@ a cast. An unexpected tag fails to decode. Conversions depending on
 those tags are shared within the call and never published globally.
 A type-only function takes unit so the result generalizes in OCaml.
 
+Function conversions reverse the direction for arguments. When Lean
+calls an OCaml function, the adapter decodes its input and encodes
+its result. A returned closure does the reverse and keeps its original
+type tags alive. Outer binders have already become locals, so a Pi
+body with a loose index depends on the argument and is rejected.
+Callbacks run only in the generated program. Theorems quantify over
+pure total functions and provide no guarantee about OCaml effects.
+
 The emitter reserves a whole family before visiting external dependencies.
 Lean declaration order determines the OCaml `type … and` group and its
 matching `let rec … and` group of conversion records. Constructor names

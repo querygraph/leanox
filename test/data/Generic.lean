@@ -59,4 +59,16 @@ def mark (flag : Bool) {α : Type} (value : α) : Tagged α Bool :=
 theorem mark_eq (flag : Bool) {α : Type} (value : α) :
     mark flag value = Tagged.mk value flag := by rfl
 
+def compose {α β γ : Type} (f : β → γ) (g : α → β) : Option (α → γ) :=
+  some (fun x => f (g x))
+
+theorem compose_eq {α β γ : Type} (f : β → γ) (g : α → β) :
+    compose f g = some (fun x => f (g x)) := by rfl
+
+def foldPair {α β : Type} (step : α → β → α) (init : α) (x y : β) : α :=
+  step (step init x) y
+
+theorem foldPair_eq {α β : Type} (step : α → β → α) (init : α) (x y : β) :
+    foldPair step init x y = step (step init x) y := by rfl
+
 end Generic

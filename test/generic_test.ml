@@ -20,7 +20,12 @@ let () =
 let () =
   assert ((lean_absent () : int option) = None);
   assert ((lean_absent () : string option) = None);
+  assert (lean_foldPair ( ^ ) "a" "b" "c" = "abc");
+  let digits = Option.get (lean_compose String.length string_of_int) in
   let results = Leanox_core.Parallel.init ~jobs:8 ~grain:1 256 (fun n ->
+    let sum x y = lean_foldPair ( + ) 0 x y in
+    let add = Option.get (lean_compose (sum n) String.length) in
+    assert (add "abc" = n + 3);
     let cell = ref n in
     let f,other = lean_exchange cell (fun x -> x + n) in
     assert (other == cell && f 1 = n + 1);
@@ -29,4 +34,6 @@ let () =
     match lean_duplicate (Leaf cell) with
     | Fork (Leaf a, Leaf b) -> incr a; assert (a == cell && a == b); !b
     | _ -> failwith "bad tree duplication") in
-  Iarray.iteri (fun i n -> assert (n = i + 1)) results
+  Iarray.iteri (fun i n -> assert (n = i + 1)) results;
+  Gc.full_major ();
+  assert (digits 42 = 2 && digits 100 = 3)

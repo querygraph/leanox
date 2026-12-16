@@ -8,6 +8,8 @@ def answer := 42
 def optional (n : Nat) : Option Nat := some n
 def applyTwice (f : Nat → Nat) (n : Nat) := f (f n)
 
+def dependent (_f : (n : Nat) → n = n) := 42
+
 end Policy
 
 namespace Other

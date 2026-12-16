@@ -24,7 +24,8 @@
  (deps data/Bindings.lean)
  (action
   (run %{bin:leanox} compile --native --no-axioms --emit-module -o %{target}
-   data/Bindings.lean Policy.fee Policy.check Policy.members Policy.letters Policy.answer Policy.optional)))
+   data/Bindings.lean Policy.fee Policy.check Policy.members Policy.letters Policy.answer Policy.optional
+   Policy.applyTwice)))
 
 (test
  (name bindings_test)
@@ -505,8 +506,9 @@
    --verified-module Generic.swap_eq --verified-module Generic.wrap_eq
    --verified-module Generic.exchange_eq --verified-module Generic.duplicate_eq
    --verified-module Generic.absent_eq --verified-module Generic.mark_eq
+   --verified-module Generic.compose_eq --verified-module Generic.foldPair_eq
    -o generic.ml data/Generic.lean Generic.combine Generic.annotate Generic.swap Generic.wrap
-   Generic.exchange Generic.duplicate Generic.absent Generic.mark)))
+   Generic.exchange Generic.duplicate Generic.absent Generic.mark Generic.compose Generic.foldPair)))
 
 (executable
  (name generic_test)

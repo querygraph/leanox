@@ -32,6 +32,12 @@ let character = {
   out = (fun x -> Uchar.of_int (Z.to_int (nat (char_to_nat x))));
 }
 
+(* Arguments cross in the opposite direction from results. *)
+let arrow domain range = {
+  into = (fun f -> F (fun x -> range.into (f (domain.out x))));
+  out = (fun f x -> range.out (apply f (domain.into x)));
+}
+
 let pair a b = {
   into = (fun (x,y) -> C ("Prod.mk",[: a.into x; b.into y :]));
   out = (function

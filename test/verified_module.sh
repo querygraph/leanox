@@ -93,3 +93,12 @@ theorem withProof_eq {p : Prop} (h : p) (x : Nat) : withProof h x = x := by rfl
 LEAN
 entry=withProof
 reject 'unsupported argument of withProof' --verified-module withProof_eq
+
+# Even a reducible family must not smuggle a loose binder into a codec.
+cat > "$src" <<'LEAN'
+def Payload (_ : Bool) : Type := Nat
+def invoke (f : (b : Bool) → Payload b) := f true
+theorem invoke_eq (f : (b : Bool) → Payload b) : invoke f = f true := by rfl
+LEAN
+entry=invoke
+reject 'unsupported argument of invoke' --verified-module invoke_eq

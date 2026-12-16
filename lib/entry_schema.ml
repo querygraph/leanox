@@ -11,7 +11,7 @@ let lookup_decl env name =
 type input =
   | Natural | Boolean | StringArg | CharArg | NameArg
   | ListArg of input | ArrayArg of input | OptionArg of input
-  | Pair of input * input
+  | Pair of input * input | Arrow of input * input
   | Enum of string list
   | TypeBinder
   | Parameter of int
@@ -23,7 +23,7 @@ and shape =
   | Record of string * (string * input) list
 
 (* Programs can print arbitrary constructors. A typed OCaml function
-   also needs a first-order result type. *)
+   needs a conversion for its result too. *)
 type _ target = Program : unit target | Library : input target
 
 let describe known (type a) (target : a target) c (d:Env.decl) =
@@ -36,6 +36,10 @@ let describe known (type a) (target : a target) c (d:Env.decl) =
     let input = schema family params role in
     let h,args = spine ty in
     match h.node,args with
+    (* Outer binders are already locals. A loose index here would
+       make the result depend on the callback argument. *)
+    | Pi (domain,body),[] when library && body.loose=0 ->
+        Arrow (input domain,input body)
     | Local _,[] ->
         (match List.find_index (Term.same h) params with
          | Some i -> Parameter i

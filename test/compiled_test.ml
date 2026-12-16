@@ -460,7 +460,7 @@ let native path =
     ignore (run path ~status:2 Sys.argv.(1) (["compile";"--native";"--emit-module";
       "-o";target;"data/Bindings.lean"] @ entries));
     check_equal "preserved module" (read target) "previous build")
-    [["Policy.fee";"Other.fee"];["Policy.applyTwice"]];
+    [["Policy.fee";"Other.fee"];["Policy.dependent"]];
   let file = "../examples/Equations.lean" in
   let env = Native.file ~jobs:4 ~fuel:500000 file in
   let roots = scalar @ ["reverseInto";"sumList";"zipSum";"takeSecond";"incrementAll";

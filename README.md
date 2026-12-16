@@ -502,10 +502,27 @@ let () = assert (f 41 = 42 && same_cell == cell)
 ```
 
 A function with only type arguments takes `unit` in OCaml, as in
-`lean_absent () : string option`. A function or reference may travel
-as opaque data. Lean cannot invoke an arbitrary OCaml callback through
-this interface. Quantified propositions and higher-kinded parameters
-are unsupported. The standalone JSON driver needs concrete entries.
+`lean_absent () : string option`. When a parameter has a function
+type, Lean can call it. The same conversion also lets OCaml call a
+closure returned inside a Lean value.
+
+```ocaml
+open Generic
+
+let digits = Option.get (lean_compose String.length string_of_int)
+let () = assert (digits 42 = 2)
+let () = assert (lean_foldPair ( ^ ) "a" "b" "c" = "abc")
+```
+
+`foldPair_eq` proves that the result is `step (step init x) y`.
+The proof assumes a total, deterministic, pure function. LeanOx
+doesn't verify the OCaml callback. Exceptions propagate to the caller,
+and concrete results must satisfy the usual conversions, including
+nonnegative `Nat`. Avoid relying on the order or number of side effects.
+
+Dependent callbacks, quantified propositions and higher-kinded
+parameters are unsupported. The standalone JSON driver needs concrete
+entries without callbacks.
 
 [Inductive.lean](examples/Inductive.lean) defines even and odd step
 counts together. Both have a constructor called `more`. LeanOx prefixes
@@ -572,8 +589,7 @@ final names made of ASCII letters, digits, underscores or apostrophes.
 `Bool` to `bool`, `String` to UTF-8 `string` and `Char` to `Uchar.t`.
 Pairs, options, lists and arrays can nest. Arrays are copied across the
 boundary. For records and variants, see [Verified OCaml libraries](#verified-ocaml-libraries).
-For higher-order arguments, write a Lean wrapper that applies the
-function before crossing the boundary.
+Nondependent Lean function arguments become curried OCaml functions.
 
 ### Compile and run
 
