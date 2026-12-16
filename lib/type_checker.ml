@@ -740,7 +740,10 @@ and defeq_here c a b =
                     Some (max_int,fun () -> beta c.a (List.nth fields (k.params+i)) args)
                 | _ -> expose ())
            | _ -> expose ())
-      | Const (name,us) when not (String.starts_with ~prefix:"Nat." name) ->
+      (* Keep primitive arithmetic intact for congruence. Ordinary
+         definitions in Nat can expose the same operation on both sides. *)
+      | Const (name,us) when not (String.starts_with ~prefix:"Nat." name)
+                             || Option.is_none (Primitive.binary name) ->
           let d = lookup c name in
           (match d.kind with
            | Definition (rank,body) ->

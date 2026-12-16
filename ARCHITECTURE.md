@@ -529,6 +529,12 @@ its argument. Addition by zero returns the base in weak head normal
 form. These are the computation rules of the pinned Nat.add definition.
 They avoid forcing an entire chain of successors to inspect the head.
 
+During conversion, the checker can unfold ordinary definitions on
+either side to expose a common head. It keeps the binary operations in
+`Primitive` intact at this step. In particular, `Nat.Internal.Linear.Expr.denote`
+can unfold to `Nat.add` so congruence can compare shared operands before
+weak head reduction forces a large symbolic subtraction.
+
 The kernel can unfold a definition on symbolic arguments and run a native operation on literals. A type signature alone cannot establish that those two paths agree. In [altered-add.ndjson](test/data/altered-add.ndjson), `Nat.add` has the usual type but returns the first argument. The literal rule gives `Nat.add 0 1 = 1`. Unfolding on a variable gives `∀ x, Nat.add 0 x = 0`. Substitution then gives `0 = 1`. Both Lean 4.36.0 export replay executables accepted this synthetic stream in local testing. Leanox reports a body mismatch at `Nat.add`. This test concerns a replacement prelude supplied by an export. It does not show that a source file importing standard `Init` can redefine addition.
 
 [Primitive](lib/primitive.ml) identifies reserved operations and runtime data representations present in the input. It follows dependencies of the corresponding **reference** declarations, visiting each shared subterm once. Parallel declaration jobs compare signatures, definition and opaque bodies, and inductive shapes without calling conversion. They ignore binder names, declaration hints and universe parameter spelling. Theorems still require proofs checked against their types. An axiom of
