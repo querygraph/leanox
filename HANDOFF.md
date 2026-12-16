@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Check a running timer before judging reset
+
+An eight-domain oracle run disagreed on one reset duration. Stock
+Lean reproduced the failure with a 40 ms one-shot timer and a reset
+after 45 ms. A finished timer correctly ignores reset. Moved the
+probe to `Probe/Timers.lean` and measure whether reset completed
+before the original deadline. Only missed windows get a fresh trial.
+
+The ordinary case and a forced first miss passed. Removing reset failed
+the duration check, and forcing all three misses raised a test error.
+The release build, test and oracle suites passed, including all 320
+IR calls on one and eight domains. No runtime code changed.
+
 ## 2026-12-15 · Compare built-in commands and simp
 
 Rechecked sources and both artifact trees for the preceding 1,528

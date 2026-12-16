@@ -1158,6 +1158,10 @@ The loop removes due alarms under its own lock and runs the callbacks
 after releasing it. A timer callback checks its alarm key under the
 timer lock before resolving a promise or rearming the timer. Resetting,
 stopping or restarting the timer can invalidate a queued callback.
+The [timer probe](test/data/ir/Probe/Timers.lean) checks reset while
+a one-shot timer is running. If the original deadline has already
+passed, reset may legitimately do nothing. The probe repeats only
+those missed trials and reports an error after three misses.
 TCP sockets use nonblocking descriptors. Each waiting operation registers
 a one-shot watcher that resolves its promise.
 Lean's reference counts resolve a dropped promise to `none` as soon as
@@ -1261,7 +1265,7 @@ _build/default/tools/ir_run.exe -I "$(lean --print-libdir)" Nat.toSuperscriptStr
 `ir_run` links the given directories and runs one function, or with
 `--calls FILE` one call per line on separate domains. Arguments are natural
 numbers or strings with a leading quote. [The oracle test](test/ir_eval.py)
-builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares 48 calls
+builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares 320 calls
 with standard Lean byte for byte on one and on eight domains. The probe
 covers loops and ranges, lists, arrays and sorting, Unicode strings,
 machine words and hashing, `Std.HashMap` and `Std.TreeMap`, JSON printing
