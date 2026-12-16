@@ -219,4 +219,15 @@ def wrapped (n : Nat) (x : Wrapper Nat) := offset n x.val
 instance delegated (n : Nat) [Stable (offset n)] : Stable (wrapped n) where
   fixed := Stable.fixed (f := offset n)
 
+-- A class abbreviation keeps the underlying dictionary.
+abbrev NatSample := Sample Nat
+def throughAlias [s : NatSample] : Nat := readSample
+
+-- The result supplies the index missing inside the explicit type.
+def atIndex {n : Nat} (k : Nat) (i : Fin n) := i.val + k
+abbrev StableAt (n : Nat) := Stable (atIndex (n := n) 0)
+theorem keepProof (p : Prop) (h : p) : p := h
+theorem stableAt {n : Nat} (h : StableAt n) : StableAt n :=
+  keepProof (Stable (atIndex 0)) h
+
 end SectionUniverses

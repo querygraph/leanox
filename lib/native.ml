@@ -79,6 +79,20 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
   let restore = function
     | Some r -> let previous = !r in (fun () -> r := previous)
     | None -> fun () -> () in
+  (* An explicit type can be constrained by either the value in a
+     type ascription or the result of a dependent application. *)
+  let ascribe err value ty =
+    match unapply [] ty with
+    | Ref (name,us),args when local ctx name=None ->
+        let d = lookup c (required name) in
+        let synth hints = elab ?call ~hints c ctx None in
+        let ascribed = match Application.expose_head c
+            (fun n -> if n=d.name then Some () else None) value with
+          | Some (_,t) -> t
+          | None -> raise err in
+        Application.elaborate c ctx ~synth ~check ~expected:None
+          ~ascribed ~explicit:false d us args
+    | _ -> raise err in
   let global ?receiver ?(explicit=false) ?(complete=false) expected name us args =
     let d = lookup c name in
     let us = match c.decl.kind,d.kind with
@@ -86,7 +100,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
           List.map (fun p -> Level.Param p) d.params
       | _ -> us in
     let synth hints = elab ?call ~hints c ctx None in
-    let apply ?(synth=synth) d = Application.elaborate c ctx ~synth ~check ~expected ?monad ?residual
+    let apply ?(synth=synth) d = Application.elaborate ~ascribe c ctx ~synth ~check ~expected ?monad ?residual
         ?receiver ~complete ~explicit d us args in
     match name,args with
     | ("HAppend.hAppend" | "HDiv.hDiv"),[x;y] when not explicit && us=[] && receiver=None ->
@@ -359,15 +373,8 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
         | exception (Failure _ as err) when c.fuel>0 ->
             (* The type being ascribed can have hidden arguments known
                only from the value, e.g. (it.toIter : Iter β). *)
-            (match unapply [] ty with
-             | Ref (name,us),args when local ctx name=None ->
-                 let d = lookup c (required name) in
-                 let v = synth x in
-                 let synth hints = elab ?call ~hints c ctx None in
-                 let t = Application.elaborate c ctx ~synth ~check ~expected:None
-                     ~ascribed:(infer c true v) ~explicit:false d us args in
-                 v,as_type t
-             | _ -> raise err) in
+            let v = synth x in
+            v,as_type (ascribe err (infer c true v) ty) in
       ignore (sort c (infer c true target));
       expect c v target; v
   | Record (source,fields) ->
@@ -629,7 +636,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
             | Constructor k when k.parent = d.name ->
                 let fn = apps c.a (mk c (Const (ctor,us))) (List.take k.params xs) in
                 if List.exists (function Parser.Named _ -> true | _ -> false) args ||
-                   Application.has_default args (infer c false fn) then global expected ctor us args
+                   Application.needs_context expected args (infer c false fn) then global expected ctor us args
                 else apply fn
             | Definition _ | Theorem _ | Opaque _ | Axiom -> global expected ctor [] args
             | _ -> fail "unknown constructor %s" ctor)

@@ -427,6 +427,7 @@ let () =
   rejects "def invalid [∀ x : Nat, Nat] := 0";
   rejects "class Mark (α : Type) where item : α\ndef wrong {F : Nat → Type} [∀ i, Mark (F i)] : Bool := Mark.item";
   rejects "instance notClass : Nat := 42";
+  rejects "class Mark (α : Type) where item : α\ndef Plain := Mark Nat\ndef usePlain [Plain] := 0";
   rejects "def badLocal [Nat] := 3";
   rejects "def badSum (xs : List Bool) := xs.sum";
   rejects "def wrongMap (xs : List Nat) : List Bool := xs.map (fun x => x + 1)";

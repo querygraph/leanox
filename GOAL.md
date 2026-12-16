@@ -234,8 +234,10 @@ The ReflCmp instance at line 52 now infers n from a partial application
 and specializes the section sort for cmp. ReflCmp.compare_self now
 uses the supplied array comparator. Simplifying the premise closes
 LawfulEqCmp at line 55. The simplifier recovers implicit class
-arguments in LawfulBEqCmp.compare_eq_iff_beq at line 58. The build
-now stops on the class abbreviation ReflOrd at line 68. The
+arguments in LawfulBEqCmp.compare_eq_iff_beq at line 58. Class abbreviations
+and result-directed inference now get through the five inferInstanceAs
+instances starting at line 68. The next failure is the output universe
+of Vector.map on line 93. The
 SectionUniverses and Simplification regressions exercise both paths.
 
 Inline Verso terms now see parameters of
@@ -475,9 +477,9 @@ the uncached checker accepted its 239,037 declarations including imports.
 Next compare the 2,107-module closure adding category theory, primes,
 topology, finite types, determinants, polynomials and complex analysis.
 This run reuses the 964 modules and builds 1,143 more on both sides.
-The latest audited subset has 1,274 matches with 101,234 logical and
-131,768 IR declarations. Stock Lean imported all 23 maximal roots from
-both trees. Uncached checking accepted 275,591 declarations.
+The latest audited subset has 1,366 matches with 111,394 logical and
+138,903 IR declarations. Stock Lean imported all 21 maximal roots from
+both trees. Uncached checking accepted 285,744 declarations.
 The Mathlib driver now accepts an explicit prior
 comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 

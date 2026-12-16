@@ -8,10 +8,18 @@ open Type_checker
 
 include Constraints
 
-(* Init aliases for telescopes ending in the Decidable class. *)
-let is_class env name = Env.is_class env name ||
+(* A class abbreviation can expose another abbreviation under its
+   parameters. Ordinary definitions do not confer class status. *)
+let rec is_class env name = Env.is_class env name ||
   (Synth_instance.decision_family name && Env.is_class env "Decidable" &&
-   Option.is_some (Env.find env name))
+   Option.is_some (Env.find env name)) ||
+  match Env.find env name with
+  | Some {kind=Definition (rank,body);_} when rank=max_int ->
+      let rec result t = match t.node with
+        | Lam (_,b) | Pi (_,b) -> result b
+        | _ -> Option.fold ~none:false ~some:(is_class env) (head_name t) in
+      result body
+  | _ -> false
 
 (* A local dictionary can be a family, e.g. [∀ i, C (F i)]. *)
 let rec class_type env ty = match ty.node with
@@ -269,12 +277,13 @@ let optional dom = match head_name dom with
   | Some ("autoParam"|"optParam") -> true
   | _ -> false
 
-let rec has_default args ty = match args,ty.node with
-  | _::rest,Pi (_,b) -> has_default rest b
+let rec needs_context expected args ty = match args,ty.node with
+  | Parser.Apply _::_,Pi ({node=Sort _;_},body) when expected<>None && body.loose>0 -> true
+  | _::rest,Pi (_,b) -> needs_context expected rest b
   | [],Pi (dom,_) -> optional dom
   | _ -> false
 
-let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
+let elaborate ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
   let symbolic = function Parser.Ref ("_",[]) -> true | _ -> false in
   (* A projected polymorphic theorem has a synthesized lambda head.
      Instantiate its universe parameters along with its telescope. *)
@@ -284,7 +293,7 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
   let kinds = if explicit then [] else d.binders in
   let special = function Parser.Named _ -> true | arg -> symbolic arg in
   if d.domains=[] && not complete && List.compare_lengths us d.params = 0 && (explicit ||
-      (receiver = None && kinds = [] && not (has_default args d.ty))) && not (List.exists special args) then begin
+      (receiver = None && kinds = [] && not (needs_context expected args d.ty))) && not (List.exists special args) then begin
     Option.iter (fun r ->
       let n = List.length args in
       r := List.drop n d.labels,List.drop n d.binders) residual;
@@ -472,7 +481,13 @@ let elaborate c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver
       | _ -> [] in
     match arg with
     | Parser.Ref _ when d.domains<>[] -> open_domain (find d.domains slots) target
-    | _ -> check target arg in
+    | _ ->
+        match check target arg with
+        | v -> v
+        | exception (Failure _ as err) when c.fuel>0 ->
+            match target.node,ascribe,Unify.find s.values x with
+            | Sort _,Some retry,Some value -> retry err value arg
+            | _ -> raise err in
   (* An argument such as Id cannot choose a universe by itself. Use
      the now-known input type to specialize it, then learn the output. *)
   List.iter (fun (x,dom,arg) ->
