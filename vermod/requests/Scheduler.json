@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "source": "proofs/Scheduler.lean",
+  "toolchain": "leanprover/lean4:v4.36.0",
+  "exports": [
+    "Leanox.chunks",
+    "Leanox.bounds"
+  ],
+  "proofs": [
+    "Leanox.covered",
+    "Leanox.owner",
+    "Leanox.disjoint"
+  ],
+  "intBounds": [],
+  "policy": {
+    "noAxioms": false,
+    "allow": [
+      "propext",
+      "Quot.sound"
+    ]
+  },
+  "machineNatMax": null
+}

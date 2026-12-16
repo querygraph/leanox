@@ -9,8 +9,10 @@ LeanOx is an experimental implementation of Lean 4.36.0 in OxCaml, derived from 
 ## Verified modules
 
 Run `make verified-modules` to generate typed OCaml libraries and check
-the shared Lean examples. See [the implementation guide](VERIFIED-MODULES.md)
-for the slean and Rust port, proof requirements and parity tests.
+the shared Lean examples. [Vermod](https://github.com/querygraph/vermod)
+owns the [design](vermod/DESIGN.md), requests and conformance tests.
+See [the LeanOx adapter](VERIFIED-MODULES.md) for the pinned import
+and OCaml build.
 
 ## Goals
 

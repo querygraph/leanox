@@ -290,8 +290,12 @@ The shared lowering pass projects known methods from closed dictionaries and com
 
 ## Executable code
 
-[Verified modules](VERIFIED-MODULES.md) specifies the contract audit,
-boundary schemas, shared Lean inputs and cross-language conformance tests.
+[Vermod](vermod/DESIGN.md) specifies the contract audit, boundary
+schemas, shared Lean inputs and cross-language conformance tests.
+The [LeanOx adapter](VERIFIED-MODULES.md) translates versioned requests
+at build time. The generated libraries have no dependency on Python
+or Vermod at runtime. The host test driver receives only calls and
+the shared comparator checks its output against stock Lean examples.
 
 Generated programs accept `Lean.Name` as an array of strings and natural numbers and `Char` as a string containing a single Unicode scalar. [NameParts.lean](proofs/NameParts.lean) models the conversion between components and names after parsing. It leaves JSON validation and the runtime representation outside the proof.
 

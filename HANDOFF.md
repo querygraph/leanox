@@ -1,4 +1,16 @@
 # LeanOx development handoff
+## 2026-12-16 · Import the Vermod contracts and shared test driver
+
+The source of truth is querygraph/vermod at 44e2d4c. See
+[the OCaml adapter](VERIFIED-MODULES.md) for updates. Shared files
+retain their paths so scheduler proof checks still use the same bytes.
+The host receives calls without answers. Dune must depend explicitly
+on the parity executable when Python launches it.
+
+The clean verified-modules build passed all three requests, rejection
+checks, 20 observations and the parallel demo. A fresh import reproduced
+the lock. A modified source blocked checking and updating, and a wrong
+expected result failed comparison. The Rust adapter is separate work.
 
 ## 2026-12-16 · Share the verified module contract with slean
 

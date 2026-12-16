@@ -309,7 +309,7 @@
 
 (rule
  (alias verified-modules)
- (deps verified_module.sh)
+ (deps verified_module.sh (glob_files ../vermod/rejections/*.lean))
  (action (run sh verified_module.sh %{bin:leanox})))
 
 (rule
