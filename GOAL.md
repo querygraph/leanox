@@ -224,6 +224,13 @@ the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
 source builds and Lean replays its 12 declarations, including
 `Iter.ensureTermination` with dot notation in its documentation.
 
+**Shared verified modules.** [The port guide](VERIFIED-MODULES.md)
+specifies identical Lean sources, proof policy and value tests for Rust
+and OCaml. The quota contract requires both exact outcomes and its
+machine bound. Stock Lean and the generated OCaml API check 20 shared
+cases. slean-kcheck 87a233a53 accepts the two exports on one and eight
+workers. The Rust module generator is still prospective.
+
 **Linking checked definitions into OxCaml.** `compile --emit-module`
 derives a typed OCaml interface from selected Lean definitions.
 `make verified-scheduler` checks the partition proofs, generates the

@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Share the verified module contract with slean
+
+Start with [VERIFIED-MODULES.md](VERIFIED-MODULES.md). The quota example
+requires the two exact outcomes as well as the machine bound.
+`make verified-modules` checks the same 20 examples by definitional
+equality in Lean and through the OCaml public interface. slean-kcheck
+87a233a53 accepted the LeanOx exports of both sources on one and eight
+workers. Rust library generation and contract checking remain to port.
+
 ## 2026-12-16 · Defer the expression comparison table
 
 `Ir_expr_compare` owns cached data, equality and both orders.

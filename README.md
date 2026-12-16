@@ -466,6 +466,9 @@ A failed build returns `"ok":false` and an error message. The previous successfu
 
 ### Verified OCaml libraries
 
+See [Verified modules for LeanOx and slean](VERIFIED-MODULES.md) for the
+Rust implementation guide, shared proof requirements and parity tests.
+
 Run `make verified-modules` to build and test two libraries of Lean
 definitions with OxCaml clients. The [policy example](examples/verified_access)
 needs only the built-in prelude to generate its code. The Make target also
@@ -484,6 +487,7 @@ For example, the quota rule is
  (deps Quota.lean)
  (action
   (run %{bin:leanox} compile --no-axioms --int-bound bounded
+   --verified-module withinLimit --verified-module overLimit
    -o quota.ml Quota.lean grant)))
 ```
 

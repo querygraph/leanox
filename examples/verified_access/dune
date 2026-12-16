@@ -28,12 +28,16 @@
  (deps Quota.lean)
  (action
   (run %{bin:leanox} compile --no-axioms --int-bound bounded
+   --verified-module withinLimit --verified-module overLimit
    -o quota.ml Quota.lean grant)))
 
 (rule
  (alias oracle)
- (deps Access.lean Quota.lean ../../lean-toolchain)
- (action
-  (progn
-   (run lean Access.lean)
-   (run lean Quota.lean))))
+ (deps Access.lean Quota.lean ../../lean-toolchain parity.jsonl check_vectors.py)
+ (action (run python3 -B check_vectors.py)))
+
+(test
+ (name parity)
+ (modules parity)
+ (libraries policies yojson zarith)
+ (action (with-stdin-from %{dep:parity.jsonl} (run %{test}))))

@@ -654,6 +654,9 @@ The shared lowering pass projects known methods from closed dictionaries and com
 
 ## Executable code
 
+[Verified modules](VERIFIED-MODULES.md) specifies the contract audit,
+boundary schemas, shared Lean inputs and cross-language conformance tests.
+
 [Entry_schema](lib/entry_schema.ml) uses the output target to type each entry.
 Programs only need schemas for arguments. The [JSON driver](lib/driver_codegen.ml)
 can print arbitrary constructed results. Libraries also require a schema
