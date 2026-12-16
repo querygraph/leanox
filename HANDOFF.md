@@ -1,4 +1,18 @@
 # LeanOx development handoff
+## 2026-12-16 · Delegate methods through a wrapper
+
+2cc4a54 passes @runtest and stock replay on one and eight domains.
+SectionUniverses has 1,378 declarations, Simplification 1,218, both
+without axioms. The original method fixture failed instance search
+and the previous simplifier failed the transported premise. Vector
+now reaches the LawfulBEqCmp equivalence on line 58. The projection
+has an implicit BEq dictionary before its instance argument.
+
+sort-stock passed all 147 files on 8e5c53f. method-stock uses a
+frozen build with delegation before the explicit sort and premise
+changes. auditwide4.log compares 1,274 modules and replays all 23
+roots with stock Lean and 275,591 declarations with LeanOx.
+
 ## 2026-12-16 · Specialize section sorts per declaration
 
 8e5c53f passes @runtest and stock replay of 1,356 declarations with
