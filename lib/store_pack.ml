@@ -74,7 +74,7 @@ let of_env (env : Env.t) =
     let old = Relocation.find seen e.id in
     if old >= 0 then old else begin
       let k,a,b,c,m = match e.node with
-        | Bound i -> bound,i,0,0,(if i >= 30 then beyond else 1 lsl i)
+        | Bound i -> bound,i,0,0,bound_support i
         | Sort u -> sort,level u,0,0,0
         | Const (s,us) -> const,constant s,level_list us,0,0
         | App (f,x) ->
@@ -93,7 +93,7 @@ let of_env (env : Env.t) =
             let_,ty,v,body,support ty lor support v lor under (support body)
         | Nat n -> Dynarray.add_last nats n; nat,Dynarray.length nats - 1,0,0,0
         | Str s -> Dynarray.add_last strs s; str,Dynarray.length strs - 1,0,0,0
-        | Proj (s,i,x) -> let x = term x in proj,constant s,i,x,support x
+        | Proj (s,i,x) -> let x = term x in proj,constant s,projection_index i,x,support x
         | Local _ -> failwith "local constant in a declaration" in
       let i = !terms in
       if i >= max_terms then failwith "Store: too many terms";

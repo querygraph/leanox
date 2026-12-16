@@ -142,6 +142,20 @@ let[@inline always] map_operands ~term ~level ~levels ~nat:literal ~str:text k x
 let max_terms = 1 lsl 31 - 1
 let range_shift = 6
 let beyond = 1 lsl 30
+
+(* Ints.get sign-extends each word. Check the input at the leaves,
+   before narrowing it. All enclosing terms can only preserve or
+   decrease the largest loose range of their children. *)
+let max_operand = Int32.to_int Int32.max_int
+let[@inline] bound_support i =
+  if i < 0 || i >= max_operand lsr range_shift then
+    failwith "bound variable range exceeds the term header";
+  if i >= 30 then beyond else 1 lsl i
+
+let[@inline] projection_index i =
+  if i < 0 || i > max_operand then failwith "invalid projection index";
+  i
+
 (* The support of a binder body seen from outside the binder. *)
 let under m = if m land beyond <> 0 then (m lsr 1) lor beyond lor (beyond lsr 1) else m lsr 1
 let zero = 0 and succ = 1 and max = 2 and imax = 3 and param = 4

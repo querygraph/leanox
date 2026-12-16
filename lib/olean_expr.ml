@@ -130,7 +130,7 @@ module Make (T : TARGET) = struct
       let r = match tag,fields with
         | 0,1 ->
             let i = small 0 in
-            add S.bound i 0 0 (i+1) 0 (if i >= 30 then S.beyond else 1 lsl i)
+            add S.bound i 0 0 (i+1) 0 (S.bound_support i)
         | 3,1 -> add S.sort (level o t (field 0)) 0 0 0 16 0
         | 4,2 ->
             let c = const_at o t (field 0) in
@@ -167,7 +167,7 @@ module Make (T : TARGET) = struct
         | 11,3 ->
             let s = const_at o t (field 0) in
             let x = expr o t (field 2) in
-            add S.proj s (small 1) x (loose x) (poly x) (support x)
+            add S.proj s (S.projection_index (small 1)) x (loose x) (poly x) (support x)
         | _ -> fail "invalid or open Expr %d/%d at 0x%x" tag fields p in
       T.remember t at (r + 1); r
     end

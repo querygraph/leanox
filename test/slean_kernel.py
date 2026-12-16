@@ -18,6 +18,7 @@ accepted = ('queries', 'other_imports', 'unsafe_blocks', 'word_literals',
 rejected = dict.fromkeys(('add_decl', 'exceptions', 'mutual_block', 'big_name_number'),
                          ': error: (kernel)')
 rejected['heartbeats'] = ': error: (kernel) deterministic timeout'
+rejected['big_projections'] = ': error: (kernel) invalid projection'
 # After a parser error Lean recovers a declaration under Name.anonymous.
 # The remaining checks, including references to that name, must succeed.
 rejected['anonymous_name'] = ': error: unexpected token'

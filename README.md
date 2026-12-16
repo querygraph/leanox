@@ -51,7 +51,7 @@ bringing the total to 825 source modules, and checks all three roots.
 Allow more than an hour for this last test.
 These tests require Python 3.9 or later.
 
-`make slean-kernel` compares Lean and LeanOx on sixteen source fixtures
+`make slean-kernel` compares Lean and LeanOx on seventeen source fixtures
 from the slean checkout in `~/src/lean/slean`. Set `SLEAN` to use a
 different checkout. It needs no Rust build. The ordinary oracle suite
 runs independently of that checkout.

@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Reject term indices before they wrap
+
+The slean f4c93788d kernel and Meta projection fixtures agreed with
+Lean. Testing the analogous export uncovered a false acceptance.
+On the previous checker And.left accepted field 4294967296 in place
+of zero. Store.bound_support and Store.projection_index now protect
+both sources of packed terms. The export regression covers the sign
+bit, the packed range and indices above 32 bits at one and eight
+domains. The change and timings are in FASTER.md.
+
+The d35ce77 release and oracle suites passed. The new large projection
+fixture and the extension to the heartbeat fixture matched Lean on
+the IR runner. The slean review also identified three outstanding
+frontend differences and a separate limit on kernel numerals.
+
 ## 2026-12-15 · Check the combined Init and Std set build
 
 The two builds with the 4df2dbe frontend agreed on all 825 modules

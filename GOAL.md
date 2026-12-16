@@ -93,7 +93,9 @@ The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
 The 77ec0492d review found divergences in heartbeat limits, anonymous
 constant lookup and compacted integers larger than 64 KiB. Gruszka
-remained at 3e395ad. See the kernel coverage notes below.
+remained at 3e395ad. The next 64 slean commits through f4c93788d
+prompted checks of indices before packing, inductive timeouts,
+kernel limits and diagnostics. See the kernel coverage notes below.
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
 paged id tables then took Init from 5.58 to 4.05 s median on eight
@@ -255,12 +257,17 @@ intermittent frontend stall seen in the first combined build.
    lines on one and eight domains. The review through slean 77ec0492d
    added task-local declaration budgets. The bridge now reports the
    deterministic timeout on the large Fibonacci fixture and keeps the
-   original type error on the small one. All sixteen selected slean
-   fixtures matched, including six expected failures. The meter
+   original type error on the small one. The extended heartbeat case
+   also matches on an inductive timeout. The large projection fixture
+   prompted a separate export test. Packing could turn field 2^32 into
+   field zero. Both loaders now reject indices or loose ranges that
+   would overflow their representation. The meter
    uses LeanOx steps and fresh scratch terms, so
    exact cutoffs can differ. General allocation heartbeats, standalone
    query limits, cancellation during inference and more precise errors
-   in inductive declarations remain open.
+   in inductive declarations remain open. The slean depth, diagnostics
+   and exception_env fixtures expose mismatches in recursion limits,
+   unfolding reports and errors in constructor types respectively.
    Anonymous runtime constants now round-trip separately from names
    with an empty or NUL-containing string component. The signed GMP
    region tests exchange integers through 2,097,153 bits with Lean

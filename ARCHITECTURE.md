@@ -67,7 +67,11 @@ The [store](lib/store.ml) uses five 32-bit words per term off the heap.
 They hold a head (kind, universe flag and loose variable range), three
 operands and a support mask for loose variables. The export and
 `.olean` loaders share the rule for computing the last declaration
-line a term depends on. Visibility is one integer comparison. Every
+line a term depends on. Both loaders validate projection indices and
+bound variable ranges before conversion to signed 32-bit words.
+The range takes the bits above the six flags and kind bits. Its
+maximum occurs at a bound variable, so checking just those leaves
+suffices. Visibility is one integer comparison. Every
 domain reads the frozen terms without synchronization and the collector
 never scans them.
 

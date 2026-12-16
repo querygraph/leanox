@@ -2227,3 +2227,44 @@ instruction counts. The longer repeat below did not reproduce it.
 | Init | 1 | 7 | 4.866 / 5.102 | 4.920 / 5.086 | 42.20 → 42.10 | 307 → 307 |
 | Init | 8 | 5 | .956 / .967 | .935 / .966 | 45.03 → 44.97 | 586 → 594 |
 | Lean | 8 | 5 | 2.228 / 2.247 | 2.164 / 2.264 | 105.19 → 105.37 | 1213 → 1207 |
+
+## Rust review through slean f4c93788d, 2026-12-15
+
+Another 64 commits after 77ec0492d. Gruszka stayed at 3e395ad.
+Rebuilt slean-kcheck in release mode. Earlier timings keep their
+original revisions.
+
+- 4b291ca6a and 18119ef03 handle wide projection indices. The LeanOx
+  runtime and Lean agreed on both the kernel and Meta fixtures. But
+  the export checker accepted eta-struct-major-and after replacing
+  field zero by 4294967296. Both loaders now check the representation
+  before storing either an index or a bound variable's range.
+- e93ab0af3 extends the heartbeat fixture with an inductive timeout.
+  The existing task counter gave the same output as Lean. The newer
+  depth, diagnostics and exception_env probes found differences.
+  LeanOx accepted both depths, omitted kernel reduction statistics
+  and reported an expected sort in place of the bad argument to
+  Nat.succ inside the two malformed constructor types.
+- ed75ec5af enables rollback of temporary values in very large
+  sessions. Its threshold is 1,048,576 values. LeanOx normally resets
+  between declarations after 65,536 values with eight store workers.
+  Profile individual proofs that cross the larger threshold before
+  introducing undo logs for updates to earlier values.
+- 08c0a5680 avoids clearing empty replacement tables. LeanOx already
+  checks the used count in Term.recycle and Int_table.clear.
+  317f03631 and a8e195854 target simplification and omega. Their
+  new source fixtures matched, including expected failures. Both
+  tactics run from Lean's own IR here. Replicating those Rust passes
+  would require another implementation of each tactic.
+
+Index checks against d35ce77, eight domains, direct checks. The
+second export series reversed the initial order. The export medians
+were higher both times, by 3.2% and 1.7%. In the repeat median cycles
+fell from 30.20 to 29.67 billion, with kernel times within .2 ms.
+The checks prevent a false acceptance and apply only at the leaves.
+
+| Input | Pairs | Before min / median s | After min / median s | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lean | 5 | 2.236 / 2.281 | 2.190 / 2.225 | 105.36 → 105.45 | 1212 → 1201 |
+| Init NDJSON | 5 | 2.961 / 2.999 | 2.939 / 3.094 | 87.54 → 88.37 | 1361 → 1376 |
+| Init NDJSON | 7 | 2.925 / 2.982 | 2.947 / 3.034 | 88.03 → 88.34 | 1366 → 1352 |
