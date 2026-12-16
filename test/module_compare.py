@@ -58,3 +58,16 @@ with TemporaryDirectory() as tmp:
         assert len(lines) == len(cases), lines
         for line, (name, (_, _, expected)) in zip(lines, cases.items()):
             assert line.startswith(name + ': ') and expected in line, (expected, line)
+
+    # Keep every logical declaration identical while changing only the IR.
+    for suffix in ['.olean', '.olean.private', '.olean.server']:
+        shutil.copy(left / ('Body' + suffix), right)
+    for jobs in (1, 8):
+        assert compare(jobs, ['Body']).returncode == 0
+        bad = compare(jobs, ['Body'], '--ir')
+        assert bad.returncode == 1 and 'different IR for' in bad.stderr, bad
+    for suffix in ['.ir', '.ir.sig']:
+        shutil.copy(left / ('Body' + suffix), right)
+    assert compare(8, ['Body'], '--ir').returncode == 0
+    (right / 'Body.ir').unlink()
+    assert compare(8, ['Body'], '--ir').returncode != 0

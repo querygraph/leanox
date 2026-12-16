@@ -1,4 +1,4 @@
-"""Rebuild the source shell outside a verified compiler tree and use it."""
+"""Rebuild the source shell, have it compile itself, then use the result."""
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -15,40 +15,47 @@ build = HERE.parent / '_build/default'
 runner = build / 'tools/ir_run.exe'
 comparator = build / 'tools/compare_modules.exe'
 
+
+def compile_with(side, command, source):
+    shutil.copy(source, side)
+    p = run([*command, '-o', source.stem + '.olean', source.name], cwd=side,
+            env=dict(os.environ, LEAN_PATH=str(stage / side.name)),
+            capture_output=True, text=True, timeout=300)
+    if p.returncode:
+        raise AssertionError(p.stdout + p.stderr)
+    return p.stdout, p.stderr
+
+
+def check_pair(root, front, compiler, source, shell=None):
+    # Each generation has a separate search root. No compiler sees its
+    # own output or modifies the exact set of IR files in its input.
+    out = Outputs(root)
+    name = source.stem
+    expected = compile_with(out.theirs, ['lean'], source)
+    if shell is None:
+        _, text = front.compile(out.ours, name, source=source, leanox=True,
+                                compiler_ir=compiler, extra_env={'LEAN_PATH': str(compiler)})
+        actual = text, ''
+    else:
+        command = [runner, '-j', str(jobs), '--fuel', str(2**62 - 1), '-I', shell, '-I', compiler,
+                   '--init', 'Lean', '--entry', 'LeanOx.shell']
+        actual = compile_with(out.ours, command, source)
+    for a, b in zip(expected, actual):
+        compare(a, b)
+    out.compare_modules(comparator, jobs, [name])
+    if name == 'Run':
+        bootstrap_stage.compare_ir(root, comparator, jobs, [name])
+    run([build / 'bin/main.exe', 'check', '-j', str(jobs), '-I', out.ours, '-I', compiler,
+         out.ours / (name + '.olean')], check=True, env=dict(os.environ, LEANOX_CACHE='off'))
+    print(out.client(DATA / (name + '.use.lean')), end='', flush=True)
+    return out.ours
+
+
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
     front = Frontend(runner, root / 'front', installed_imports=False)
-    compiler = bootstrap_stage.compiler(stage, front.sources, front.import_graph(['Lean']))
-    out = Outputs(root)
-    # Run.ir must never become an additional input to the stage it tests.
+    compiler = bootstrap_stage.checked_compiler(stage, front, comparator, jobs)
     source = HERE.parent / 'tools/Run.lean'
-    messages = []
-    for side in [out.theirs, out.ours]:
-        _, text = front.compile(side, 'Run', source=source, leanox=side == out.ours,
-                                compiler_ir=compiler, extra_env={'LEAN_PATH': str(stage / side.name)})
-        messages.append(text)
-    compare(*messages)
-    out.compare_modules(comparator, jobs, ['Run'])
-    print(out.client(DATA / 'Run.use.lean'), end='')
-
-    # Compile the next module directly through the new shell, without Front.compile.
-    shell = [runner, '-j', str(jobs), '--fuel', str(2**62 - 1), '-I', out.ours, '-I', compiler,
-             '--init', 'Lean', '--entry', 'LeanOx.shell']
-    def compile_root(side, command):
-        shutil.copy(DATA / 'LeanRoot.lean', side)
-        p = run([*command, '-o', 'LeanRoot.olean', 'LeanRoot.lean'], cwd=side,
-                env=dict(os.environ, LEAN_PATH=str(stage / side.name)),
-                capture_output=True, text=True, timeout=300)
-        if p.returncode:
-            raise AssertionError(p.stdout + p.stderr)
-        return p.stdout, p.stderr
-
-    expected = compile_root(out.theirs, ['lean'])
-    actual = compile_root(out.ours, shell)
-    for a, b in zip(expected, actual):
-        compare(a, b)
-    out.compare_modules(comparator, jobs, ['LeanRoot'])
-    print(out.client(DATA / 'LeanRoot.use.lean'), end='')
-    for module in ['Run', 'LeanRoot']:
-        run([build / 'bin/main.exe', 'check', '-j', str(jobs), '-I', out.ours, '-I', compiler,
-             out.ours / (module + '.olean')], check=True, env=dict(os.environ, LEANOX_CACHE='off'))
+    seed = check_pair(root / 'seed', front, compiler, source)
+    rebuilt = check_pair(root / 'rebuilt', front, compiler, source, seed)
+    check_pair(root / 'client', front, compiler, DATA / 'LeanRoot.lean', rebuilt)

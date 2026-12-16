@@ -422,18 +422,21 @@ took 8,353 seconds including pauses for other measurements. The rebuilt
 compiler matched all ten examples (288 declarations). The 19 stock clients
 and all 43 uncached root checks passed on eight domains.
 
-`make bootstrap-shell JOBS=8 STAGE1=_build/bootstrap-clean-d6c6830`
-rebuilt Run.lean on the first stage. All 74 declarations matched.
-The new shell compiled LeanRoot.lean directly. Both declarations
-matched, both stock clients agreed and the two uncached checks passed
-on eight domains. The Front entry used to compile Run.lean still comes
-from stock Lean. The generated shell lives outside the compiler tree.
+The frozen d6c6830 runner rebuilt all 2,419 modules in 8,278 s
+in `_build/bootstrap-lean-stage2` using compiler IR from the first
+stage. All 212,738 declarations including proofs matched stock Lean.
+The 392,837 decoded IR declarations agree between both generations
+and the stock build. All 288 example declarations matched. All 19
+stock clients passed, as did all 43 uncached root checks on eight domains.
 
-The second stage is running in `_build/bootstrap-lean-stage2` with the
-frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 2,393 modules matched.
-Compare all proofs, run stock clients and check each generated root
-independently before calling the second stage complete.
+`make bootstrap-shell JOBS=8 STAGE1=_build/bootstrap-lean-stage2`
+rebuilt Run.lean on the second stage. The new shell then compiled
+itself. Both generations matched all 74 logical and 161 IR declarations.
+The second shell compiled LeanRoot.lean directly. Both declarations
+matched, stock clients agreed and all three uncached checks passed.
+The initial Front entry still comes from stock Lean. Generated shells
+live outside the compiler tree.
+
 The native OxCaml source frontend remains a separate coverage target.
 The comparison through Lake and LakeMain adds 165 sources for a total
 of 2,584. All 224,183 declarations and the ten examples (288 declarations)
@@ -454,6 +457,17 @@ matched all 224,237 declarations, and all 288 example declarations
 matched. All 21 stock clients and 50 distinct uncached root checks
 passed. Its manifest matches the full installed inventory. This is an
 extension of the isolated first stage. The second stage is separate.
+
+The isolated toolchain also matched all 420,772 decoded declarations
+in 2,588 separate IR files. LeanChecker, LeanExport and Leanc have
+no separate IR file.
+
+Rebuilt slean-kcheck at 98fae50df. Gruszka stayed at bdaa3bd.
+The slean Lake tests in cb17e01cf and 98fae50df compare against
+the stock 4.36 CLI. Next, run LakeMain from the compared tree on
+LeanOx and compare diagnostics and artifacts with stock Lake.
+Include the multiple-provider cases from 41d7b242c where the
+import kind determines which artifact hashes must agree.
 
 Rebuilt slean-kcheck at 8d06f4ea0. Gruszka stayed at bdaa3bd.
 The 891f5ee26 change generates Rust initializers for 52 Init modules

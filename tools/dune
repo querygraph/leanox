@@ -21,7 +21,7 @@
 
 (executable
  (name compare_modules)
- (modules compare_modules)
+ (modules compare_modules ir_compare)
  (libraries leanox))
 
 (executable

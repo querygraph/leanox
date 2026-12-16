@@ -1297,6 +1297,19 @@ independent modules continue.
 Each side imports the modules it wrote. `--installed Init` selects a
 shared base library and refuses a local copy that would shadow it.
 
+After comparing logical declarations the driver checks executable
+companions with `compare_modules --ir`. [Ir_compare](tools/ir_compare.ml)
+uses the same decoder as the evaluator on both trees. It compares
+ordered imports, exported symbols, initialization actions and every
+decoded function or extern in order. It ignores storage addresses,
+object sharing and fields the evaluator does not decode. This is a
+comparison of the interpreter's inputs. It executes no IR and does
+not establish correctness of either compiler. Files without a module
+header have no separate IR companion. A selected compiler stage
+undergoes the IR comparison again, including older manifests that
+predate the check. The negative test swaps executable code while
+preserving identical logical declarations.
+
 For a full-source comparison, [bootstrap_stage](test/bootstrap_stage.py)
 records the toolchain and a SHA-256 digest per module over both trees'
 sources, three object parts, IR and IR signature. The driver removes
@@ -1441,8 +1454,10 @@ library search root to the rebuilt tree for the examples. Only the small
 
 [bootstrap-shell](test/bootstrap_shell.py) reuses a verified Lean
 compiler tree. The stock-built Front entry invokes the rebuilt
-frontend on Run.lean. The resulting shell compiles LeanRoot.lean
-through `LeanOx.shell` without Front. Each compiler reads imports
+frontend on Run.lean. This shell compiles Run.lean into a fresh
+directory. The second shell then compiles LeanRoot.lean. Both calls
+use `LeanOx.shell` without Front. Each generation passes declaration,
+IR, uncached kernel and stock client checks before use. Each compiler reads imports
 from its own stage. Stock clients import both products and LeanOx
 checks each generated root with caching off. The shell is a module
 with a separate Run.ir, so its outputs stay outside the compiler tree.

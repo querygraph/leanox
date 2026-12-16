@@ -104,14 +104,16 @@ Once the library matches, the ten examples run on the rebuilt frontend
 IR. The independent native source frontend still covers a subset.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
-build. Allow more than an hour for a full bootstrap.
+build. Library modules with IR companions also undergo a separate
+comparison of the decoded code before the compiler uses the new tree. Allow more than an hour for a full bootstrap.
 These tests require Python 3.9 or later.
 
 Run `make bootstrap-shell JOBS=8` after `bootstrap-lean` to rebuild
 the source shell from [Run.lean](tools/Run.lean) with the compared
-frontend. The rebuilt shell then compiles a Lean module directly.
-Both outputs undergo declaration comparison, stock client tests and
-uncached kernel replay. Set `STAGE1=DIR` to select a different verified
+frontend. The resulting shell compiles itself and the second shell
+compiles LeanRoot directly. Both generations of the shell undergo
+comparison of their logical declarations and executable IR. Stock
+clients and uncached kernel replay check all three products. Set `STAGE1=DIR` to select a different verified
 Lean tree. The test uses a temporary directory.
 
 Run `make bootstrap-lean-stage2 JOBS=8` after `bootstrap-lean` to

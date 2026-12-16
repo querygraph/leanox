@@ -1,5 +1,26 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Compare compiler IR and rebuild the shell twice
+
+The frozen d6c6830 stage in _build/bootstrap-lean-stage2 finished.
+All 2,419 modules, 212,738 logical declarations, 288 example declarations,
+19 stock clients and 43 uncached eight-domain checks passed. Keep both
+stages intact. Separate --ir comparisons against stock and between
+stages matched 392,837 decoded declarations each. New source builds
+check companion IR before publishing a manifest and before selecting
+a compiler. Proof checking still runs with IR disabled.
+
+Run make bootstrap-shell STAGE1=_build/bootstrap-lean-stage2 JOBS=8.
+The stock Front entry builds Run, which builds itself and then the
+second shell builds LeanRoot. Both shells matched stock on 74 logical
+and 161 IR declarations. All three clients and kernel checks passed.
+Release tests, the mismatched and missing IR tests, Init.Prelude
+and make verified-modules verified-scheduler passed.
+
+Reviewed slean through 98fae50df and rebuilt slean-kcheck. Gruszka
+remains at bdaa3bd. Next compare LakeMain CLI behavior with stock
+Lake using _build/bootstrap-toolchain-isolated-3d7121d.
+
 ## 2026-12-16 · Rebuild and exercise the LeanOx shell
 
 Run `make bootstrap-shell STAGE1=_build/bootstrap-clean-d6c6830 JOBS=8`

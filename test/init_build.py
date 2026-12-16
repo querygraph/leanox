@@ -69,7 +69,7 @@ if args.check_inventory:
 compiler_ir = None
 if args.compiler_stage:
     try:
-        compiler_ir = bootstrap_stage.compiler(base, frontend.sources, frontend.import_graph(['Lean']))
+        compiler_ir = bootstrap_stage.checked_compiler(base, frontend, args.compare, args.jobs)
     except (OSError, ValueError) as error:
         parser.error(f'cannot load compiler from {base}: {error}')
     print(f'Rebuilding {len(graph)} modules with compiler IR from {compiler_ir}', flush=True)
@@ -128,6 +128,7 @@ if done != pending:
 
 if args.compare:
     outputs.compare_modules(args.compare, args.jobs, graph, headers=graph)
+    bootstrap_stage.compare_library_ir(out, args.compare, args.jobs, graph)
     if not args.installed:
         bootstrap_stage.record(out, frontend.sources, graph, prior)
 

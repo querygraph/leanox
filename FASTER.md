@@ -3831,3 +3831,18 @@ One-domain allocation fell from 346.52 to 344.26 million words.
 Interpreter steps per parse fell from about 3,450 to 3,318 on both
 workloads. Concurrent timings vary too much to infer a command-line
 speedup from these measurements.
+
+## Parallel comparison of executable IR (2026-12-16)
+
+Compared the two trees in the isolated 2,591-module toolchain build
+with `compare_modules --ir` during second-stage validation. All 420,772
+decoded declarations across 2,588 IR companions matched. LeanChecker,
+LeanExport and Leanc have no separate companion. The existing logical
+comparison still runs on all modules.
+
+Three alternating pairs took 4.40 / 4.46 s on one domain and
+1.31 / 1.65 s on eight (minimum / median). Median peak RSS rose
+from 44 MB to 312 MB. One-domain allocation was 570.60 million words.
+Each worker reads both module images and releases their decoded
+declarations when the pair is complete. This measures only the added
+comparison, which runs outside kernel replay.
