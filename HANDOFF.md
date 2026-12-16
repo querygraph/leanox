@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Measure startup from the linked IR
+
+The evaluator and ir_reach share Ir.iter_initializers. The scan uses
+actual actions and includes partial applications. Pass a module after
+the worker count for startup alone. Add --constants to include every
+lazy nullary definition. The Init comparison found 56 names at startup
+and 22,862 with constants. Profile executed constants next. See FASTER.md
+for timings and the comparison with slean 891f5ee26.
+
+Release @runtest, ir_link_test, ir_reach.py, ir_plugin.py and ir_eval.py
+passed. Eager frontend reports matched on one and eight domains. The
+census decoded 2,588 companions without failures. Of 99 open externs,
+only Lean.Dynlib.Symbol.runAsInit appears in the frontend graph.
+The frozen second stage passed 2,040 matches and continues separately.
+
 ## 2026-12-16 · Functions in verified modules
 
 The arrow converter supports OCaml callbacks and returned Lean

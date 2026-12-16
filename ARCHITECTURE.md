@@ -826,6 +826,33 @@ array, natural number, string, reference cell and machine word operations.
 Decoding took 3.7s on one domain and 0.43s on eight on the Apple Silicon
 machine in a single run each, before the loader also read export tables. The oracle alias runs the census.
 
+### Measuring startup dependencies
+
+[ir_reach](tools/ir_reach.ml) uses the runtime linker and
+`Ir.iter_initializers`. Marking a module before descending into imports
+handles shared dependencies and reentrant plugin loads. The evaluator
+owns the lock and runs each action. The analysis uses a private table
+and records action names without executing them. It rejects missing
+imports. A named initializer supplies a value for its declaration.
+An action without a separate initializer runs for its effect.
+
+```sh
+dune build --profile release tools/ir_reach.exe
+scan=_build/default/tools/ir_reach.exe
+lib=$(lean --print-libdir)
+"$scan" "$lib" 8
+"$scan" "$lib" 8 Lean
+"$scan" --constants "$lib" 8 Init
+```
+
+The default combines Lean startup with `Lean.Elab.runFrontend`.
+Giving a module alone selects its startup actions. Additional entry
+names include their owning modules. The graph follows direct calls,
+partial applications and exported Lean implementations of externs.
+Dynamic lookup by name can reach other functions. `--constants` also
+includes every nullary IR body in those modules, even unused ones.
+Workers decode separate modules and the caller merges their root lists.
+
 ### Running Lean IR
 
 [Ir_eval](lib/ir_eval.ml) links companions on separate domains and
@@ -1615,11 +1642,10 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 862 have a
+its IR instead. Of the installed library's 1,029 externs, 864 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 101 remain open. `tools/ir_reach` follows calls from Lean's
-front end and every initializer. Only `Lean.Dynlib.Symbol.runAsInit`
-remains unresolved in that closure without explicit plugin bindings.
+Lean code and 99 remain open. The default frontend scan finds only
+`Lean.Dynlib.Symbol.runAsInit` unresolved without explicit plugin bindings.
 
 [Ir_dynlib](lib/ir_dynlib.ml) owns the Unix loader handles. Each symbol
 retains its library. The [binding](lib/ir_dynlib_stubs.c) requests lazy,

@@ -19,6 +19,21 @@ type t = {
   inits : (string * string option) list;
 }
 
+(* Mark before descending so a diamond or a reentrant plugin load
+   cannot repeat an action. Startup and static analysis use the same
+   import order and the same interpretation of both init attributes. *)
+let iter_initializers ~modules ~started root f =
+  let rec start name =
+    if not (Hashtbl.mem started name) then begin
+      Hashtbl.add started name ();
+      Option.iter (fun md ->
+        List.iter start md.imports;
+        List.iter (fun (decl,init) ->
+          f ~decl ~action:(Option.value init ~default:decl) ~stores:(Option.is_some init))
+          md.inits) (Hashtbl.find_opt modules name)
+    end in
+  start root
+
 module Compacted = Decls (Olean_decode.Objects)
 
 (* Entries from one image share a name table and its lock. Publish a

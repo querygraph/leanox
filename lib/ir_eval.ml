@@ -252,34 +252,26 @@ and initialize_module m ~startup root =
       if not (is_ctor e) then "?"
       else try to_string (invoke m (lookup m "IO.Error.toString") [e]) with _ -> "?" in
     fail "initializer %s failed: %s" action text in
-  let rec start name =
-    if not (Hashtbl.mem p.started name) then begin
-      Hashtbl.replace p.started name ();
-      Option.iter (fun (md:Ir.t) ->
-        List.iter start md.imports;
-        List.iter (fun (decl,init) ->
-          let action = Option.value init ~default:decl in
-          (* EStateM.Result: ok (tag 0) or error (tag 1). *)
-          let r = invoke m (lookup m action) [unit] in
-          match if is_ctor r then tag r else -1 with
-          | 0 ->
-              let v = field r 0 in
-              if init <> None then begin
-                Mutex.protect p.values_lock (fun () -> Hashtbl.replace p.initialized decl v);
-                (match Hashtbl.find_opt m.fns decl with
-                 | Some f -> f.state <- Constant v
-                 | None -> ())
-              end
-          | 1 -> fail_with action (field r 0)
-          | _ -> fail "initializer %s returned a %s" action (kind r)) md.inits)
-        (Hashtbl.find_opt p.modules name)
-    end in
+  let run ~decl ~action ~stores =
+    (* EStateM.Result: ok (tag 0) or error (tag 1). *)
+    let r = invoke m (lookup m action) [unit] in
+    match if is_ctor r then tag r else -1 with
+    | 0 ->
+        let v = field r 0 in
+        if stores then begin
+          Mutex.protect p.values_lock (fun () -> Hashtbl.replace p.initialized decl v);
+          (match Hashtbl.find_opt m.fns decl with
+           | Some f -> f.state <- Constant v
+           | None -> ())
+        end
+    | 1 -> fail_with action (field r 0)
+    | _ -> fail "initializer %s returned a %s" action (kind r) in
   (* A plugin can load another plugin inside an initializer. Only the
      same task may reenter. [started] breaks recursive imports. *)
   Ir_sync.protect_recursive p.init_lock (fun () ->
     if startup then Atomic.set Ir_os.initializing true;
     Fun.protect ~finally:(fun () -> if startup then Atomic.set Ir_os.initializing false)
-      (fun () -> start root))
+      (fun () -> Ir.iter_initializers ~modules:p.modules ~started:p.started root run))
 
 let call m name args = invoke m (lookup m name) args
 

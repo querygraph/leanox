@@ -24,3 +24,25 @@ let () =
     assert (d.id = Ir.id entry);
     Iarray.iter (fun ds -> assert (Iarray.get ds i == d)) copies) m.decls;
   assert (Ir_eval.compiled_in program "No.such.function" = None)
+
+(* The root is already in progress when an imported action asks for
+   it again. The second branch must also skip the shared dependency. *)
+let () =
+  let modules = Hashtbl.create 4 and started = Hashtbl.create 4 in
+  let add module_name imports inits =
+    let md : Ir.t = {module_name; imports; inits; path=""; decls=[: :]; exports=[]} in
+    Hashtbl.add modules module_name md in
+  add "Base" [] ["counter",Some "seed"; "register",None];
+  add "Left" ["Base"] ["left",None];
+  add "Right" ["Base"] ["right",None];
+  add "Main" ["Left";"Right"] ["main",None];
+  let visit = Ir.iter_initializers ~modules ~started in
+  let events = ref [] in
+  let rec run ~decl ~action ~stores =
+    events := (decl,action,stores)::!events;
+    if action = "seed" then visit "Main" run in
+  visit "Main" run;
+  visit "Right" run;
+  assert (List.rev !events = [
+    "counter","seed",true; "register","register",false;
+    "left","left",false; "right","right",false; "main","main",false])

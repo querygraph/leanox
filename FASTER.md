@@ -3672,3 +3672,47 @@ investigate the variation. The entire linked probes' text sections
 matched byte for byte (`otool -t` excluding the filename). OxCaml
 eliminated the unused function converter. This comparison covers
 existing clients. The previous compiler rejected callbacks.
+
+## Initializer reachability (2026-12-16)
+
+slean 891f5ee26 generates Rust initializers for 52 more Init modules,
+including computed constants. The LeanOx evaluator runs explicit
+initialization actions at startup and computes nullary bodies on first
+use. To measure what eager compilation would include, run
+`tools/ir_reach.exe --constants "$(lean --print-libdir)" 8 Init`
+from the release build tree. Calls and partial applications both count.
+Counts are distinct names in a static graph, not execution frequencies.
+
+| Roots | Actions | Additional constants | Reached | Open |
+| --- | ---: | ---: | ---: | ---: |
+| Init | 1 | 0 | 56 | 0 |
+| Init with constants | 1 | 20,440 | 22,862 | 0 |
+| Lean | 5,173 | 0 | 181,458 | 0 |
+| Lean and runFrontend | 5,173 | 0 | 185,716 | 1 |
+| Lean and runFrontend with constants | 5,173 | 173,502 | 257,858 | 1 |
+
+The eager graph includes unused private constants. Its size argues
+for profiling which constants actually run before expanding AOT code.
+The Rust change selected modules. These figures cover the entire import
+closure and do not measure the size or speed of slean.
+
+Four alternating pairs compared the default scan with 294f3e4 during
+the second bootstrap. Times are minimum / median seconds. Ratios are
+median paired new/old. The old substring heuristic found 39,775 roots
+and 195,233 reachable names. The new scan starts at 5,174 roots, uses
+the evaluator's lazy linker and counts callers in the same traversal.
+Both found only Lean.Dynlib.Symbol.runAsInit open. The measurements
+include the change of roots and precede the final missing-import guard.
+
+| Domains | Before | After | Time | Instructions | Peak RSS |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | 8.40 / 10.395 | 3.70 / 4.725 | .449 | .350 | .820 |
+| 8 | 6.53 / 7.595 | 2.60 / 2.805 | .404 | .398 | .829 |
+
+Nine alternating pairs of `ir_run --init Lean --calls /dev/null`
+checked the effect of sharing the traversal. Both initialized 2,419
+modules and stored 618 values. At one domain the initialization phase
+went from .603 / .659 to .518 / .709 s (paired .968). At eight it went
+from .534 / .718 to .512 / .633 (.937). Whole-process instruction
+ratios were .998 and .985, RSS 1.000 and .999. The machine was busy,
+including some overlap between comparisons. No runtime speedup claim.

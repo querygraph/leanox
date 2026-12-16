@@ -421,7 +421,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 1,935 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 2,040 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
@@ -448,8 +448,14 @@ extension of the isolated first stage. The second stage is separate.
 Rebuilt slean-kcheck at 8d06f4ea0. Gruszka stayed at bdaa3bd.
 The 891f5ee26 change generates Rust initializers for 52 Init modules
 with computed constants. LeanOx already executes these from compiler
-IR. For native compilation, measure the initializer dependency closure
-including the functions captured by constants before generating code.
+IR. The new `ir_reach` follows the runtime's actual init attributes.
+Init startup reaches 56 names. Including all its nullary definitions
+and captured functions reaches 22,862. Lean startup plus runFrontend
+reaches 185,716 names, or 257,858 with all constants. Both frontend
+scans find the same one unresolved extern. Keep lazy evaluation and
+profile executed constants before expanding AOT generation. The scan
+took 2.805 s median on eight domains versus 7.595 with name matching
+and eager decoding (FASTER.md).
 Previously reviewed slean through 3f8e6b57c.
 The five new slean commits cover Lake and syntax bootstrapping.
 The setup-file change in a8ad876e6 preserves a header read from stdin

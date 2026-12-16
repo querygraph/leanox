@@ -21,3 +21,9 @@ val companions : string list -> string list
 val load : ?dirs:string list -> string -> t * Module_header.import list
 val decoded : t -> decl iarray
 val entries : string -> (string * int) list
+
+(** Visit imports before their users, marking each module in [started]
+    before descent. The caller owns or serializes access to [started]. *)
+val iter_initializers :
+  modules:(string,t) Hashtbl.t -> started:(string,unit) Hashtbl.t ->
+  string -> (decl:string -> action:string -> stores:bool -> unit) -> unit

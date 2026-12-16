@@ -1,81 +1,109 @@
-(* Which runtime functions does running Lean's own front end need?
-   Decode every IR companion below a directory in parallel, then follow
-   calls from the roots: the front end's entry and every module's
-   initializers and built-in registrations, which fill the registries the
-   front end looks its parsers and elaborators up in. An extern without
-   an OxCaml definition is followed into the Lean code exported under its
-   symbol, if any; otherwise it is open. Prints the reached open externs
-   by family and by how many reached functions call them. *)
+(* Static calls and captured functions reachable from a program and
+   its initializer actions. Dynamic lookup by name is outside this graph. *)
 open Leanox
 open Leanox_core
 
-(* Initializers and built-in registrations, by Lean's naming. *)
-let is_root name =
-  let has s = let n = String.length s and m = String.length name in
-    let rec go i = i + n <= m && (String.sub name i n = s || go (i+1)) in go 0 in
-  name = "Lean.Elab.runFrontend" || has "initFn" || has "_regBuiltin"
-  || has "declare_builtin" || has "addBuiltin" || has "._builtin"
-
 let family name =
-  match String.index_opt name '.' with
-  | None -> name
-  | Some _ ->
-      let parts = String.split_on_char '.' name in
-      (match parts with
-       | a :: b :: _ :: _ -> a ^ "." ^ b
-       | a :: _ -> a
-       | [] -> name)
+  match String.split_on_char '.' name with
+  | a :: b :: _ :: _ -> a ^ "." ^ b
+  | a :: _ -> a
+  | [] -> name
 
-let () =
-  let dir,jobs = match Array.to_list Sys.argv with
-    | [_;dir] -> dir,Parallel.capacity
-    | [_;dir;jobs] -> dir,int_of_string jobs
-    | _ -> failwith "usage: ir_reach DIR [JOBS]" in
-  let paths = Iarray.of_list (Ir.companions [dir]) in
-  let modules = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
-    fst (Ir.load (Iarray.get paths i))) in
-  let decls = Hashtbl.create 500_000 and exported = Hashtbl.create 1024 in
-  Iarray.iter (fun (m : Ir.t) ->
-    Iarray.iter (fun (d : Ir.decl) ->
-      if d.code <> None || not (Hashtbl.mem decls d.id) then Hashtbl.replace decls d.id d) (Ir.decoded m);
-    List.iter (fun (c,name) -> Hashtbl.replace exported c name) m.exports) modules;
-  let seen = Hashtbl.create 200_000 and open_ = Hashtbl.create 512 in
-  let queue = Queue.create () in
-  let visit name = if not (Hashtbl.mem seen name) then begin Hashtbl.add seen name (); Queue.add name queue end in
-  Hashtbl.iter (fun name _ -> if is_root name then visit name) decls;
-  let roots = Hashtbl.length seen in
-  while not (Queue.is_empty queue) do
-    let name = Queue.pop queue in
-    match Hashtbl.find_opt decls name with
-    | None -> Hashtbl.replace open_ name (1 + Option.value ~default:0 (Hashtbl.find_opt open_ name))
-    | Some d when d.code <> None -> List.iter (fun f ->
-        visit f;
-        if Hashtbl.mem open_ f then Hashtbl.replace open_ f (1 + Hashtbl.find open_ f)) (Ir.callees d)
-    | Some d ->
-        if Ir_runtime.resolve name = None then begin
-          match Option.bind d.symbol (Hashtbl.find_opt exported) with
-          | Some target when target <> name -> visit target
-          | _ -> Hashtbl.replace open_ name (Option.value ~default:0 (Hashtbl.find_opt open_ name))
-        end
-  done;
-  (* Count, for each open extern, the reached functions that call it. *)
-  let callers = Hashtbl.create 512 in
-  Hashtbl.iter (fun name () -> match Hashtbl.find_opt decls name with
-    | Some d when d.code <> None ->
-        List.iter (fun f -> if Hashtbl.mem open_ f then
-          Hashtbl.replace callers f (1 + Option.value ~default:0 (Hashtbl.find_opt callers f)))
-          (List.sort_uniq compare (Ir.callees d))
-    | _ -> ()) seen;
-  Printf.printf "%d roots, %d functions reached, %d open externs reached\n"
-    roots (Hashtbl.length seen) (Hashtbl.length open_);
+module Names = Set.Make(String)
+
+let report callers =
   let fams = Hashtbl.create 64 in
   Hashtbl.iter (fun name _ -> let f = family name in
-    Hashtbl.replace fams f (name :: Option.value ~default:[] (Hashtbl.find_opt fams f))) open_;
+    Hashtbl.replace fams f (name :: Option.value ~default:[] (Hashtbl.find_opt fams f))) callers;
   let ranked = Hashtbl.fold (fun f names acc -> (List.length names, f, names) :: acc) fams []
-    |> List.sort (fun (a,_,_) (b,_,_) -> compare b a) in
+    |> List.sort (fun (a,x,_) (b,y,_) -> if a=b then compare x y else compare b a) in
   print_endline "open externs by family:";
   List.iter (fun (n,f,names) ->
-    let names = List.sort (fun a b -> compare (Hashtbl.find_opt callers b) (Hashtbl.find_opt callers a)) names in
+    let count name = Names.cardinal (Hashtbl.find callers name) in
+    let names = List.sort (fun a b ->
+      let c = compare (count b) (count a) in if c=0 then compare a b else c) names in
     Printf.printf "  %4d %s: %s%s\n" n f
       (String.concat ", " (List.filteri (fun i _ -> i < 6) names))
       (if n > 6 then ", ..." else "")) ranked
+
+(* The evaluator computes nullary definitions on demand. Include them
+   separately when estimating the cost of compiling constants eagerly. *)
+let constants ~jobs (p:Ir_eval.program) started add =
+  let modules = Hashtbl.to_seq_keys started
+    |> Seq.map (Hashtbl.find p.modules) |> Iarray.of_seq in
+  let collect i =
+    let md : Ir.t = Iarray.get modules i in
+    Iarray.fold_left (fun names entry ->
+      let d = Ir.decode entry in
+      if Iarray.length d.params=0 && Option.is_some d.code then d.id::names
+      else names) [] md.decls in
+  let groups = Parallel.init ~jobs ~grain:1 (Iarray.length modules) collect in
+  Iarray.iter (List.iter add) groups
+
+let startup ~jobs ~eager (p:Ir_eval.program) root entries =
+  let started = Hashtbl.create 1024 and actions = ref 0 and values = ref 0 in
+  let roots = Hashtbl.create 1024 in
+  let add name = Hashtbl.replace roots name () in
+  let start name =
+    if not (Hashtbl.mem p.modules name) then failwith ("unknown module " ^ name);
+    Ir.iter_initializers ~modules:p.modules ~started name (fun ~decl:_ ~action ~stores ->
+      incr actions;
+      if stores then incr values;
+      add action) in
+  start root;
+  List.iter (fun entry ->
+    match Ir_eval.compiled_in p entry with
+    | None -> failwith ("unknown entry " ^ entry)
+    | Some owner -> start owner; add entry) entries;
+  (* A runner may use a partial library. Its missing imports cannot
+     count as inspected modules in a coverage report. *)
+  Hashtbl.iter (fun name () ->
+    if not (Hashtbl.mem p.modules name) then failwith ("missing import " ^ name)) started;
+  Printf.printf "%d modules, %d initialization actions, %d initialized values\n"
+    (Hashtbl.length started) !actions !values;
+  if eager then begin
+    let before = Hashtbl.length roots in
+    constants ~jobs p started add;
+    Printf.printf "%d additional constant roots\n" (Hashtbl.length roots - before)
+  end;
+  roots
+
+let reach p roots =
+  let seen = Hashtbl.create 200_000 and callers = Hashtbl.create 16 in
+  let rec visit name =
+    if not (Hashtbl.mem seen name) then begin
+      Hashtbl.add seen name ();
+      match Ir_eval.compiled_decl p name with
+      | Some ({code=Some _;_} as d) ->
+          List.iter (fun f ->
+            visit f;
+            (* Count a caller once, even for repeated calls in its body. *)
+            match Hashtbl.find_opt callers f with
+            | Some names -> Hashtbl.replace callers f (Names.add name names)
+            | None -> ()) (Ir.callees d)
+      | Some d when Ir_runtime.resolve name = None ->
+          (match Option.bind d.symbol (Hashtbl.find_opt p.exported) with
+           | Some target when target <> name -> visit target
+           | _ -> Hashtbl.add callers name Names.empty)
+      | Some _ -> ()
+      | None -> Hashtbl.add callers name Names.empty
+    end in
+  Hashtbl.iter (fun name () -> visit name) roots;
+  Printf.printf "%d roots, %d functions reached, %d open externs reached\n"
+    (Hashtbl.length roots) (Hashtbl.length seen) (Hashtbl.length callers);
+  report callers
+
+let () =
+  let eager = ref false and args = ref [] in
+  let usage = "ir_reach [--constants] DIR [JOBS [MODULE [ENTRY ...]]]" in
+  Arg.parse ["--constants",Arg.Set eager,"include lazy constants in the module closure"]
+    (fun arg -> args := arg :: !args) usage;
+  let dir,jobs,roots = match List.rev !args with
+    | [dir] -> dir,Parallel.capacity,[]
+    | dir::jobs::roots -> dir,int_of_string jobs,roots
+    | _ -> failwith usage in
+  let root,entries = match roots with
+    | [] -> "Lean",["Lean.Elab.runFrontend"]
+    | root::entries -> root,entries in
+  let p = Ir_eval.link_dirs ~jobs [dir] in
+  reach p (startup ~jobs ~eager:!eager p root entries)
