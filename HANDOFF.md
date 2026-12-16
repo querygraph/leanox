@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Keep direct frame stores and test the allocator
+
+Removed both immediate-result forwarding experiments and the
+optional-slot representation. See FASTER.md for counts and timings.
+The exhaustive jump test now checks the frame allocator against the
+same independent model. It passed with a 32k-word minor heap.
+
 ## 2026-12-16 · Check binder boundaries and metavariable keys
 
 Pulled and rebuilt Gruszka 757d777 and slean-kcheck 488e74392.

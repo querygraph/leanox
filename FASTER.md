@@ -4301,3 +4301,31 @@ Median RSS differed by at most 2 MB. The full pair of 1,500-element
 theorems took 25.729 and 25.527 s in single allocation runs, using
 4,440.70 and 4,440.37 million words. Both matched. The instruction
 savings are clearer than the change in frontend wall time.
+
+## 2026-12-16 · Measure immediate use of a binding
+
+On the two 250-element list proofs, a diagnostic build counted
+175.89 million bindings. The next instruction read the result in
+at least 98.23 million cases (jumps excluded). A branch read
+28.69 million and a return 8.73 million. Of 29.75 million immediate
+binary operand uses, 17.00 million took a literal from the binding.
+These are upper bounds for removing stores because later instructions
+can still read the same slot.
+
+Tried forwarding a result directly to its return or sole branch use.
+The resolver counted uses and the interpreter charged the second
+step after evaluating the expression. Three alternating pairs after
+warmup against df500bd, eight domains. Minimum/median seconds for
+the two lists were 5.173/5.189 → 5.212/5.278. Median instructions
+rose 70.71 → 72.80 billion and peak RSS 1103 → 1125 MB. Inlining
+the extra paths gave 5.170/5.179 → 5.593/5.601 and 71.42 → 76.87
+billion instructions. Discarded both.
+
+Retried int or_null operands with the newer frame allocator. Five
+pairs gave .131 s on both builds for benchClosure 550k on eight
+domains. Three list pairs with optional slots gave 5.173/5.176 →
+5.124/5.153 s. One-domain allocation was 1001.05 → 1000.15 million
+words. The eight-domain mapBench 120k median fell .821 → .772 s
+over four pairs but only .767 → .760 in a seven-pair repeat with
+identical median wall time and slightly more instructions. All proof
+bodies and map outputs agreed. Keep Ir.arg and the stronger tests.

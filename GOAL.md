@@ -513,10 +513,15 @@ during typeclass inference. Inlining expression dispatch at bindings
 reduced median instructions by 4.3% for the 250-element pair on
 eight domains. Frontend timing differences were within normal noise.
 
-Next measure how often an IR binding is consumed immediately by the
-following instruction. Bound the saving from avoiding the frame store
-and reload before changing the representation. Preserve exact fuel
-accounting, exceptions and the lifetime of dropped promises.
+Of 175.89 million bindings in the list benchmark, the next branch
+read 28.69 million and an immediate return read 8.73 million.
+Forwarding those results cost more than storing them. Optional
+frame indices also gave no consistent win. Keep the current layout.
+The allocator now shares the exhaustive operand test with jumps.
+
+Next profile the most frequent interpreted functions across both
+list elaboration and a standard library module. Check whether the
+same hot functions justify ahead-of-time compilation on both.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.
