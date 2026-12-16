@@ -104,13 +104,22 @@ let assign st mid v = st.mctx <- call st "Lean.assignExp" [st.mctx;mid;v]
 let size a = (to_varray a).Varray.length
 let element a i = Varray.get (to_varray a) i
 
+(* Both passes visit arguments outside in, then rebuild the spine
+   inside out. The caller has already handled an assigned head. *)
+let map_spine ctx visit e =
+  let rec loop e =
+    let a = visit (field e 1) in
+    let f = field e 0 in
+    let f' = if tag f = app then loop f else visit f in
+    rebuild_app ctx e f' a in
+  loop e
+
 (* Pass 1. Returns the result and whether pass 2 is needed. *)
 let direct st e =
   let level = level_visitor st in
   let normalized = Names.create 16 in
   let cache = Hashtbl.create 64 in
   let delayed = ref false in
-  let rebuild_app e f a = if same f (field e 0) && same a (field e 1) then e else call st "Lean.mkAppEx" [f;a] in
   let rec visit e =
     if not (has_mvar e) then e
     else if tag e = mvar then begin
@@ -127,18 +136,13 @@ let direct st e =
                 if same ls (field e 1) then e else call st "Lean.mkConstEx" [field e 0;ls]
             | 5 ->
                 let f = app_fn e in
-                if tag f <> mvar then nonmvar e
+                if tag f <> mvar then map_spine st.ctx visit e
                 else (match get (field f 0) with
                   | Some f' -> apply_beta st.ctx ~zeta:true f' (rev_args visit e)
-                  | None -> check (field f 0); nonmvar e)
-            | _ -> rebuild st.ctx e (List.map (fun (i,_) -> visit (field e i)) (children e)) in
+                  | None -> check (field f 0); map_spine st.ctx visit e)
+            | _ -> map_children st.ctx e 0 (fun _ child -> visit child) in
           Hashtbl.replace cache (address e) r;
           r
-  and nonmvar e =
-    let a = visit (field e 1) in
-    let f = field e 0 in
-    let f' = if tag f = app then nonmvar f else visit f in
-    rebuild_app e f' a
   and get mid =
     match assignment st mid with
     | None -> None
@@ -162,7 +166,6 @@ type binding = { depth : int; scope : int; value : value }
 
 let delayed st e =
   let subst = Names.create 16 in
-  let depth = ref 0 in
   let scopes = ref [Hashtbl.create 64] in
   let scope () = List.length !scopes - 1 in
   let result_scope = ref 0 in
@@ -170,7 +173,6 @@ let delayed st e =
   let resolvable_exprs = Hashtbl.create 64 in
   let resolvable_pending = Names.create 16 in
   let lifts = Hashtbl.create 16 in
-  let rebuild_app e f a = if same f (field e 0) && same a (field e 1) then e else call st "Lean.mkAppEx" [f;a] in
   let lift v d =
     let key = (address v,d) in
     match Hashtbl.find_opt lifts key with
@@ -205,7 +207,7 @@ let delayed st e =
           Hashtbl.replace resolvable_exprs (address e) r;
           r in
   let outer () = Names.length subst = 0 in
-  let rec visit e =
+  let rec visit depth e =
     if (not (has_fvar e) || outer ()) && not (expr_mvar e) then e
     else
       let k = tag e in
@@ -215,56 +217,51 @@ let delayed st e =
           | None -> e
           | Some b ->
               result_scope := max !result_scope b.scope;
-              let d = !depth - b.depth in
+              let d = depth - b.depth in
               if d = 0 then b.value else lift b.value d
       else
-        let key = (address e,!depth) in
+        let key = (address e,depth) in
         match Hashtbl.find_opt (List.hd !scopes) key with
         | Some (r,rs) -> result_scope := max !result_scope rs; r
         | None ->
             let saved = !result_scope in
             result_scope := 0;
-            let under d f = depth := !depth + d; let r = f () in depth := !depth - d; r in
-            let r = if k = app then visit_app e
-              else rebuild st.ctx e (List.map (fun (i,d) -> under d (fun () -> visit (field e i))) (children e)) in
+            let r = if k = app then visit_app depth e
+              else map_children st.ctx e depth visit in
             Hashtbl.replace (List.hd !scopes) key (r,!result_scope);
             result_scope := max saved !result_scope;
             r
-  and nonmvar e =
-    let a = visit (field e 1) in
-    let f = field e 0 in
-    let f' = if tag f = app then nonmvar f else visit f in
-    rebuild_app e f' a
-  and visit_app e =
+  and visit_app depth e =
+    let ordinary () = map_spine st.ctx (visit depth) e in
     let f = app_fn e in
-    if tag f <> mvar then nonmvar e
+    if tag f <> mvar then ordinary ()
     else match pending st (field f 0) with
-      | None -> nonmvar e
-      | Some (fvars,_) when size fvars > num_args e -> nonmvar e
+      | None -> ordinary ()
+      | Some (fvars,_) when size fvars > num_args e -> ordinary ()
       | Some (fvars,p) ->
-          if resolvable_pend p then substitute fvars p e
-          else (ignore (get p); nonmvar e)
-  and get mid =
+          if resolvable_pend p then substitute depth fvars p e
+          else (ignore (get depth p); ordinary ())
+  and get depth mid =
     match assignment st mid with
     | None -> None
-    | Some a when not (outer ()) -> Some (visit a)
+    | Some a when not (outer ()) -> Some (visit depth a)
     | Some a when Names.mem normalized mid -> Some a
     | Some a ->
         Names.replace normalized mid ();
-        let a' = visit a in
+        let a' = visit depth a in
         if not (same a' a) then assign st mid a';
         Some a'
-  and substitute fvars p e =
-    let args = rev_args visit e in
+  and substitute depth fvars p e =
+    let args = rev_args (visit depth) e in
     let n = size fvars in
     let extra = Array.length args - n in
     scopes := Hashtbl.create 16 :: !scopes;
     let names = Array.init n (fun i -> field (element fvars i) 0) in
     let saved = Array.map (Names.find_opt subst) names in
     Array.iteri (fun i x ->
-      Names.replace subst x {depth = !depth; scope = scope (); value = args.(Array.length args - 1 - i)}) names;
+      Names.replace subst x {depth; scope = scope (); value = args.(Array.length args - 1 - i)}) names;
     let v = match assignment st p with
-      | Some v -> visit v
+      | Some v -> visit depth v
       | None -> fail "instantiateMVars: pending metavariable is not assigned" in
     (match !scopes with
      | top :: (below :: _ as rest) ->
@@ -278,7 +275,7 @@ let delayed st e =
       | None -> Names.remove subst x
       | Some b -> Names.replace subst x b) names;
     apply_beta st.ctx ~zeta:true v (Array.sub args 0 extra) in
-  visit e
+  visit 0 e
 
 let resolve name : (context -> value list -> value option) option =
   match name with

@@ -336,8 +336,7 @@ public unsafe def identities (n : Nat) : String :=
   s!"{ptrAddrUnsafe a == ptrAddrUnsafe a} {ptrAddrUnsafe a != ptrAddrUnsafe b}"
 
 open Lean in
-/-- Expressions: Lean's natively implemented operations on terms, shown
-through a printer of our own (dbgToString is not implemented yet). -/
+/-- Render the binder indices and metadata explicitly after each operation. -/
 public def expressions (n : Nat) : String :=
   let rec pp : Expr → String
     | .bvar i => s!"#{i}"
@@ -368,6 +367,9 @@ public def expressions (n : Nat) : String :=
   let i1 := body.instantiate1 y
   let ir := body.instantiateRev subst
   let ia := lt.instantiate subst
+  -- The same projection uses #0 free in the value and bound in the body.
+  let shared := mkMData (MData.empty.insert `k (.ofNat n)) (mkProj `P 0 (mkApp (.bvar 1) (.bvar 0)))
+  let scopedLet := (mkLet `z shared shared shared).instantiate1 y
   let rr := body.instantiateRevRange 1 3 subst
   let ar := body.instantiateRange 0 2 subst
   let ab := ir.abstract #[x, m, y]
@@ -381,7 +383,7 @@ public def expressions (n : Nat) : String :=
   let ord := [e, lam, lt, md, body, i1, ir, mkSort .zero, mkNatLit 3, mkStrLit "a", x, y, m, f]
   let pairs := ord.flatMap fun a => ord.map fun b => (a.lt b, Expr.quickLt a b, a == b)
   s!"{pp e}\n{pp i1}\n{pp ir}\n{pp ia}\n{pp rr}\n{pp ar}\n{pp ab}\n{pp abr}\n" ++
-  s!"{pp lw}\n{pp lf}\n{(found.map pp)} {(foundExt.map pp)}\n{pp replaced}\n" ++
+  s!"{pp scopedLet}\n{pp lw}\n{pp lf}\n{(found.map pp)} {(foundExt.map pp)}\n{pp replaced}\n" ++
   s!"{e.hash} {lam.hash} {md.hash} {lt.approxDepth} {body.looseBVarRange} {e.hasFVar} {e.hasExprMVar} " ++
   s!"{lam == lam2} {lam.equal lam2} {lam.equal lam} {(lv == lv)} {(lv == .succ u)} " ++
   s!"{body.hasLooseBVar 1} {body.hasLooseBVar 9} {lam.hasLooseBVar 0} {e.hasLooseBVars} " ++
@@ -422,7 +424,9 @@ public def metavariables (n : Nat) : String :=
   let lv (s : String) : LMVarId := ⟨Name.mkSimple s⟩
   let nat := c "Nat"
   let mctx : MetavarContext := {}
+  let shared := mkProj `P 0 (mkApp (c "f") (fv "x1"))
   let eA := [
+    (m "scoped", mkLet `z nat shared (mkLambda `w .default nat shared)),
     (m "a", mkApp (c "f") (.mvar (m "b"))),
     (m "b", mkApp2 (c "k") (mkNatLit n) (.mvar (m "free"))),
     (m "g", mkLambda `x .default nat (mkLambda `y .default nat (mkApp2 (c "g") (.bvar 1) (.bvar 0)))),
@@ -436,6 +440,7 @@ public def metavariables (n : Nat) : String :=
                                          |>.insert (lv "v") (.max (.param `w) (.succ .zero)) }
   let d (fvars : Array Expr) (p : String) : DelayedMetavarAssignment := { fvars, mvarIdPending := m p }
   let mctx := { mctx with dAssignment := mctx.dAssignment.insert (m "d") (d #[fv "x1", fv "x2"] "p")
+                                        |>.insert (m "scopedDelay") (d #[fv "x1"] "scoped")
                                         |>.insert (m "d2") (d #[fv "x1"] "q")
                                         |>.insert (m "d3") (d #[fv "x1"] "lam")
                                         |>.insert (m "d4") (d #[fv "x1", fv "x2"] "p2") }
@@ -449,6 +454,7 @@ public def metavariables (n : Nat) : String :=
     mkLambda `z .default nat (mkApp2 (.mvar (m "d")) (.bvar 0) (mkApp (c "s") (.bvar 0))),
     mkApp (.mvar (m "d")) (c "only"),
     mkApp (.mvar (m "d2")) (c "u"),
+    mkLambda `outer .default nat (mkApp (.mvar (m "scopedDelay")) (.bvar 0)),
     mkApp2 (.mvar (m "d3")) (mkLambda `q .default nat (.bvar (n % 2))) (mkNatLit 5),
     mkLet `l nat (.mvar (m "a")) (mkApp (.bvar 0) (.mvar (m "b"))),
     mkProj `P 0 (mkMData MData.empty (.mvar (m "free"))),

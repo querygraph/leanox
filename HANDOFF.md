@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Share expression reconstruction across substitution passes
+
+The new child mapper carries depth as an argument. The direct and
+delayed assignment passes share spine rebuilding. The OCaml probe
+checks order, per-depth reuse and fresh caches. The Lean probe shares
+a projection between a let value and a body under additional binders.
+
+Release tests, Lake CLI and cache, AOT, profiles, both IR runners and
+verified modules passed. All 2,588 companions decoded. Balancing saved
+allocations across three pairs with mixed timing. See FASTER.md.
+Next measure the remaining replacement cache costs.
+
 ## 2026-12-16 · Share the verified module contract with slean
 
 Start with [VERIFIED-MODULES.md](VERIFIED-MODULES.md). The quota example

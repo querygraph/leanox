@@ -15,21 +15,41 @@ let binding (ctx:context) ~lambda source d b =
   let ctor = if lambda then "Lean.mkLambdaEx" else "Lean.mkForallEx" in
   ctx.call ctor [field source 0;d;b;of_int (byte source 8)]
 
-(* Rebuilding: a node whose children come back physically unchanged is
-   kept, so sharing and pointer equality survive a traversal. *)
-let rebuild (ctx:context) e children =
-  let f i = field e i in
-  let changed = List.exists2 (fun i c -> not (same (f i) c)) in
-  match tag e,children with
-  | 10,[x] -> if changed [1] children then ctx.call "Lean.mkMDataEx" [f 0;x] else e
-  | 11,[x] -> if changed [2] children then ctx.call "Lean.mkProjEx" [f 0;f 1;x] else e
-  | 5,[g;x] -> if changed [0;1] children then ctx.call "Lean.mkAppEx" [g;x] else e
-  | (6|7) as k,[d;b] ->
-      if changed [1;2] children then
-        binding ctx ~lambda:(k = lam) e d b
-      else e
-  | 8,[t;v;b] ->
-      if changed [1;2;3] children then ctx.call "Lean.mkLetEx" [f 0;t;v;b;of_int (byte e 8)] else e
+(* Keep the old node when its children are physically unchanged.
+   Application spines and kernel query results can supply these children
+   directly, without going through a general traversal. *)
+let rebuild_app (ctx:context) e g x =
+  if same g (field e 0) && same x (field e 1) then e
+  else ctx.call "Lean.mkAppEx" [g;x]
+
+let rebuild_let (ctx:context) e t v b =
+  if same t (field e 1) && same v (field e 2) && same b (field e 3) then e
+  else ctx.call "Lean.mkLetEx" [field e 0;t;v;b;of_int (byte e 8)]
+
+(* Visit left to right. Only the body of a binder sees another variable.
+   Keep results in locals instead of building a list at every node. *)
+let map_children (ctx:context) e depth visit =
+  let child i = visit depth (field e i) in
+  let body i = visit (depth + 1) (field e i) in
+  match tag e with
+  | 5 ->
+      let g = child 0 in
+      rebuild_app ctx e g (child 1)
+  | (6 | 7) as k ->
+      let d = child 1 in
+      let b = body 2 in
+      if same d (field e 1) && same b (field e 2) then e
+      else binding ctx ~lambda:(k = lam) e d b
+  | 8 ->
+      let t = child 1 in
+      let v = child 2 in
+      rebuild_let ctx e t v (body 3)
+  | 10 ->
+      let x = child 1 in
+      if same x (field e 1) then e else ctx.call "Lean.mkMDataEx" [field e 0;x]
+  | 11 ->
+      let x = child 2 in
+      if same x (field e 2) then e else ctx.call "Lean.mkProjEx" [field e 0;field e 1;x]
   | _ -> e
 
 (* The children of a node with the binder depth each one sits under. *)
@@ -37,22 +57,23 @@ let children e = match tag e with
   | 10 -> [1,0] | 11 -> [2,0] | 5 -> [0,0;1,0] | 6 | 7 -> [1,0;2,1] | 8 -> [1,0;2,0;3,1]
   | _ -> []
 
-(* replace_rec_fn: [f e offset] may answer for a subterm; otherwise its
-   children are replaced, under one more binder in a body. *)
+(* The root cannot reappear below itself. A shared subterm can occur
+   at several binder depths, each with its own replacement. *)
 let replace ctx f e =
-  let cache = Hashtbl.create 64 in
-  let rec go e offset =
-    let key = (address e,offset) in
+  let cache = Hashtbl.create 16 in
+  let rec descend e depth =
+    match f e depth with
+    | Some r -> r
+    | None -> map_children ctx e depth visit
+  and visit depth e =
+    let key = address e, depth in
     match Hashtbl.find_opt cache key with
     | Some r -> r
     | None ->
-        let r = match f e offset with
-          | Some r -> r
-          | None ->
-              rebuild ctx e (List.map (fun (i,d) -> go (field e i) (offset + d)) (children e)) in
-        Hashtbl.replace cache key r;
+        let r = descend e depth in
+        Hashtbl.add cache key r;
         r in
-  go e 0
+  descend e 0
 
 let mk_bvar (ctx:context) n = ctx.call "Lean.mkBVarEx" [of_z n]
 

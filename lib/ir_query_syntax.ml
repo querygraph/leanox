@@ -73,7 +73,7 @@ let encode s (ctx:context) name ~whnf root =
     | App (f,x) -> call "Lean.mkAppEx" [expr f;expr x]
     | Pi (d,b) -> Ir_expr.binding ctx ~lambda:false (source s.binders e) (expr d) (expr b)
     | Lam (d,b) -> Ir_expr.binding ctx ~lambda:true (source s.binders e) (expr d) (expr b)
-    | Let (d,v,b) -> Ir_expr.rebuild ctx (source s.binders e) [expr d;expr v;expr b]
+    | Let (d,v,b) -> Ir_expr.rebuild_let ctx (source s.binders e) (expr d) (expr v) (expr b)
     | Nat n -> call "Lean.mkLitEx" [obj 0 [|of_z n|]]
     | Str s -> call "Lean.mkLitEx" [obj 1 [|of_string s|]]
     | Proj (s,i,x) -> call "Lean.mkProjEx" [name s;of_int i;expr x] in

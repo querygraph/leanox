@@ -1892,6 +1892,11 @@ The persistent assignment map uses the derived hash of `MVarId`.
 Only private tables keyed by names can use the name hash directly.
 The [assignment probe](test/data/ir/Probe/Assignments.lean) mixes
 all three insertion paths and reads each result back.
+Replacement and both assignment passes share `map_children`, which
+visits children in order and passes the binder depth explicitly. Only
+the body of a lambda, forall or let increments it. Physical identity of
+all children preserves the parent. The assignment passes share a
+separate application walk that handles the arguments outside in.
 The traversal cache has one table per substitution scope; an entry records the outermost
 scope its result depends on, and moves down when a deeper scope ends. New
 expressions come from Lean's own exported constructors (`Lean.mkAppEx`

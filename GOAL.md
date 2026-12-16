@@ -559,9 +559,15 @@ structural and alpha equality, both orders, shared terms, binders
 and metadata against Lean in Probe.Equality. Forced hash collisions
 and a 50,000-application spine are covered by ir_expr_test.
 
-Next measure how often expression replacement and search allocate
-a cache without reusing a result. Keep binder depth in replacement
-keys and preserve callback order and multiplicity on shared terms.
+On Balancing, replacement had 16.55 million distinct node/depth
+visits across 513,892 calls. Rebuilding directly from child values
+and starting with smaller growing tables saved 135–158 million words.
+Both assignment passes now share the application walk. See FASTER.md.
+
+Next measure the costs of hashing, lookup and insertion for shared
+expression/depth pairs in replacement. Compare with a typed table
+only if the profile shows material cost. Keep callback order, binder
+scope and sharing observable in the probes.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

@@ -4547,3 +4547,30 @@ ran in AB, BA, AB order. All six outputs matched stock Lean on all
 Allocated words fell by 1.5% and every pair saved at least 182 million
 words. Execution time and instructions moved in both directions across
 pairs. There is no clear elapsed-time win.
+
+### Rebuild expressions without allocating lists of children
+
+Diagnostic build on Balancing, eight domains. Of 513,892 replacements,
+387,704 had no cache hits and 439,793 visited at most 32 distinct
+expression/depth pairs. The other traversals included 8,597 for_each
+calls with 1,007,437 cache hits and only 191 loose-variable searches.
+Retain memoization. Start replacement tables at 16 buckets, omit the
+root key and pass child values directly to the rebuilders.
+
+Release versus 070f7f7 on eight domains. Three interleaved pairs, with
+a warmup for lists. Times are minimum/median execution seconds. RSS is
+median peak MB. Every output matched the stock declarations.
+
+| Input | Before s | After s | RSS before / after | Paired time ratios | Paired instruction ratios |
+|---|---:|---:|---:|---|---|
+| Lists, interpreted | 5.059/5.119 | 5.110/5.191 | 1100 / 1098 | 1.078, 0.994, 1.014 | 1.002, 1.007, 0.983 |
+| Lists, compiled | 3.904/3.925 | 3.834/3.894 | 1090 / 1097 | 0.950, 0.992, 0.982 | 0.981, 0.987, 0.994 |
+| Balancing, compiled | 46.372/51.652 | 43.987/48.280 | 2796 / 2825 | 1.041, 0.847, 1.089 | 0.968, 0.963, 1.019 |
+
+A concurrent build overlapped the last Balancing candidate. All three
+Balancing pairs saved 135–158 million allocated words. Separate list
+runs on one domain reduced words from 905.14 to 901.40 million
+interpreted and 755.00 to 751.02 million compiled. Interpreter median
+wall time including startup was 5.92 s for both builds. Timings and peak
+RSS remain noisy. Only the compiled list runs consistently reduced
+both execution time and instructions.
