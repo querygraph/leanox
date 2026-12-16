@@ -111,12 +111,16 @@ let parameters a env line (cmd:Parser.command) vs =
      the receiver. For example DTreeMap.keysIter takes a map over one
      universe even though DTreeMap itself accepts two. Only transfer
      equalities forced by the receiver's type. *)
+  let method_decl owner part =
+    match Env.find env (owner ^ "." ^ part) with
+    | Some d when d.line < line -> Some d
+    | _ -> None in
   let constrain_methods id body owner levels =
     let method_ refname =
       match String.split_on_char '.' refname with
       | x::part::_ when x=id ->
-          (match Env.find env (owner ^ "." ^ part) with
-           | Some d when d.line < line ->
+          (match method_decl owner part with
+           | Some d ->
                let rec domains t = match t.node with
                  | Pi (ty,b) ->
                      (match spine ty with
@@ -166,6 +170,20 @@ let parameters a env line (cmd:Parser.command) vs =
           let bound j = if j<i then values.(i-1-j) else None in
           Option.iter (fun ty -> dependent := (x,ty)::!dependent) (binder_syntax ~bound dom)
       | _ -> ()) (collect 0 d.ty []) in
+  (* Recognize a method on a local whose type constructor is known.
+     The receiver can occur before or after the callback. *)
+  let method_call id =
+    if !omitted=[] then None else match String.split_on_char '.' id with
+    | [x;part] ->
+        (match List.assoc_opt x !functions with
+         | Some ty ->
+             (match fst (flatten [] ty) with
+              | Parser.Ref (owner,_) ->
+                  Option.bind (resolve owner) (fun n ->
+                    Option.map (fun d -> d,Some (n,x)) (method_decl n part))
+              | _ -> None)
+         | None -> None)
+    | _ -> None in
   let rec scan ?receiver ctx expected = function
     | Parser.Equality (x,y) as eq when !omitted<>[] || (cmd.scope.auto && not !ascription) ->
         (* A constructor argument can acquire its domain from the
@@ -203,9 +221,12 @@ let parameters a env line (cmd:Parser.command) vs =
                | _ -> () in
              Option.iter (fun t -> walk t args) (List.assoc_opt id !functions)
          | Ref (id,_) ->
-             (match Option.bind (resolve id) (Env.find env) with
+             let callee = match Option.bind (resolve id) (Env.find env) with
+               | Some d -> Some (d,None)
+               | None -> method_call id in
+             (match callee with
               | None -> ()
-              | Some d ->
+              | Some (d,self) ->
                   (* Parameters at the same universe in one application
                      share a level, including outParam arguments. *)
                   let levels = Hashtbl.create 4 in
@@ -223,15 +244,18 @@ let parameters a env line (cmd:Parser.command) vs =
                     constrain_methods id body d.name (List.map level d.params)) receiver;
                   let named,args = Parser.arguments args in
                   let earlier = ref [] in
-                  let rec visit ks ty labels named args = match ty.node with
-                    | Pi (dom,b) when args<>[] || named<>[] ->
+                  let rec visit self ks ty labels named args = match ty.node with
+                    | Pi (dom,b) when args<>[] || named<>[] || self<>None ->
                         let k,ks = Env.next_binder ks in
                         let given,labels,named = Parser.next_argument labels named in
-                        let next = visit ks b labels named in
-                        (match given,k,args with
-                         | None,(Implicit|Strict|Instance),_ | None,_,[] ->
+                        let next = visit self ks b labels named in
+                        (match given,k,args,self with
+                         | None,Explicit,_,Some (owner,x) when Constraints.head_name dom=Some owner ->
+                             earlier := Some (Parser.Ref (x,[]))::!earlier;
+                             visit None ks b labels named args
+                         | None,(Implicit|Strict|Instance),_,_ | None,_,[],_ ->
                              earlier := None::!earlier; next args
-                         | Some arg,_,rest | None,Explicit,arg::rest ->
+                         | Some arg,_,rest,_ | None,Explicit,arg::rest,_ ->
                           let dom = match dom.node with
                             | App ({node=Const (("outParam"|"semiOutParam"),_);_},t) -> t
                             | _ -> dom in
@@ -286,8 +310,9 @@ let parameters a env line (cmd:Parser.command) vs =
                            | _ -> ());
                           earlier := Some arg::!earlier; next rest)
                     | _ -> () in
-                  visit d.binders d.ty d.labels named args;
+                  visit self d.binders d.ty d.labels named args;
                   if !omitted<>[] then infer_domains d !earlier)
+         | Field (x,_) when !omitted<>[] -> scan ctx AnySort x
          | _ -> ())
     | _ -> () in
   let ctx = List.map (fun (name,_,_) -> name) vs in

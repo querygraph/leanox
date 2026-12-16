@@ -236,8 +236,9 @@ uses the supplied array comparator. Simplifying the premise closes
 LawfulEqCmp at line 55. The simplifier recovers implicit class
 arguments in LawfulBEqCmp.compare_eq_iff_beq at line 58. Class abbreviations
 and result-directed inference now get through the five inferInstanceAs
-instances starting at line 68. The next failure is the output universe
-of Vector.map on line 93. The
+instances starting at line 68. Dot notation now propagates the callback
+result universe through Vector.map. The next failure is the proof
+chain in compareLex_flatMap_flatMap on line 104. The
 SectionUniverses and Simplification regressions exercise both paths.
 
 Inline Verso terms now see parameters of

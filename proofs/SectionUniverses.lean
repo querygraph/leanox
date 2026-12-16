@@ -230,4 +230,16 @@ theorem keepProof (p : Prop) (h : p) : p := h
 theorem stableAt {n : Nat} (h : StableAt n) : StableAt n :=
   keepProof (Stable (atIndex 0)) h
 
+-- Resolve a callback's result sort through either receiver position.
+def Wrapper.mapFirst {α : Type u} {β : Type v} (x : Wrapper α) (f : α → β) : Wrapper β :=
+  ⟨f x.val⟩
+def Wrapper.mapLast {α : Type u} {β : Type v} (f : α → β) (x : Wrapper α) : Wrapper β :=
+  ⟨f x.val⟩
+
+theorem firstVal {α : Type u} {β} (x : Wrapper α) (f : α → β) :
+    (x.mapFirst f).val = f x.val := rfl
+
+theorem lastVal {α : Type u} {β} (x : Wrapper α) (f : α → β) :
+    (x.mapLast f).val = f x.val := rfl
+
 end SectionUniverses
