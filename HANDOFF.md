@@ -1,4 +1,19 @@
 # LeanOx development handoff
+## 2026-12-16 · Compare shared operands before reducing subtraction
+
+06a2718 fixes Batteries.Data.Char.Basic. The old checked compiler fails
+the new Work.denoteOffset case in LeanGrind at depth 8192.
+The updated interpreter matches all 12 fixture declarations and the
+stock client. The full Batteries module matches 110 logical and 36 IR
+declarations, with 122,775 checked. @runtest passed.
+
+In _build/mathlib436/real-6539a94, treeslog and audit4.log show 593
+matching modules and stock imports of 33 maximal roots. The original
+6539a94 checker predates the GoalUnsafe fix and fails on that declaration.
+Use currentchecker instead. See current-audit for 206,546 declarations
+accepted uncached on eight domains. nat.py continues on separate trees
+from 593 successes. See natbuild and natlog for the checked compiler run.
+
 ## 2026-12-16 · Preserve unsafe nested alias boundaries
 
 811f4da matches all 568 logical and 413 IR declarations of Aesop.Tree.Data
