@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:29 PST
+## Resume here · 2026-12-16 13:34 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -9,27 +9,23 @@ The verified native baseline e25ad51 covers 167 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Native source coverage
+### Record helper integration under test on Capitola
 
-e25ad51 is committed with 167 installed files passing and 22 complete
-interface manifests. No pending native experiments. Reproduce after
-a release build with `python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2 --batch-size 12`.
-Of nine extra probe passes below, five are covered (BuiltinSimprocs/Util,
-two Raw/Iterator modules, List/Defs and Monadic/Set). Next inspect
-$B/pass-check for Lean/Meta/Tactic/Grind/Order/OrderM and constructor
-injEq declarations. Also outstanding are _proof_1, mk.sizeOf_spec
-and the Std/Http/Data/Method private registration mismatch.
-
-The stock OrderM.Context structure has one Nat field. Inspect the
-five missing names with $B/eqtypes.lean on the installed OrderM.olean.
-The constructor has inj, injEq and sizeOf_spec. The structure has
-_sizeOf_1 and _sizeOf_inst. See Lean/Meta/Injective.lean and
-Lean/Meta/SizeOf.lean for the generators. Test general constructor
-support against unmodified sources. Keep the strict export comparison.
+Baseline 167. Worktree adds lib/record_helpers.ml, native.ml, olean_write.ml,
+test/stock.py. First sample used bundled prelude lacking SizeOf/propext.
+$B/records/Records.lean now imports Init explicitly. Parcel and Point
+passed 35 signatures (55552). rprobe1 matched OrderM but RawDef needed
+a dictionary for each indexed family. Session 45107 rprobe2 fixed both
+and verified 58 signatures (three universe normalizations). Session 90851
+runs frozen replay/bin/records2.exe --full --jobs 6 --workers 3
+--batch-size 12 in records2-full including three stricter body checks.
+Session 54668 release @runtest writes rtests2. Check both logs. Update
+GOAL and ARCHITECTURE on success. Morrobay was idle for LeanOx when
+checked via SSH, checkout 58f7c42, no remote changes.
 
 ### Mathlib comparison complete for this closure
 
-No live runs or uncommitted experiments. Session 79923 exited 0.
+No live Mathlib runs. Session 79923 exited 0.
 $B/finishwide.log and $B/complete2107/compared-library.json are the
 current evidence. Preserve complete2107/ours and complete2107/theirs.
 The manifest contains 1,703 Mathlib modules and 404 dependencies. All
