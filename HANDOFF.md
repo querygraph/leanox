@@ -1,27 +1,30 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:34 PST
+## Resume here · 2026-12-16 13:38 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-The verified native baseline e25ad51 covers 167 installed
+The verified native baseline 3cdbbe0 covers 169 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Record helper integration under test on Capitola
+### Native coverage and machines
 
-Baseline 167. Worktree adds lib/record_helpers.ml, native.ml, olean_write.ml,
-test/stock.py. First sample used bundled prelude lacking SizeOf/propext.
-$B/records/Records.lean now imports Init explicitly. Parcel and Point
-passed 35 signatures (55552). rprobe1 matched OrderM but RawDef needed
-a dictionary for each indexed family. Session 45107 rprobe2 fixed both
-and verified 58 signatures (three universe normalizations). Session 90851
-runs frozen replay/bin/records2.exe --full --jobs 6 --workers 3
---batch-size 12 in records2-full including three stricter body checks.
-Session 54668 release @runtest writes rtests2. Check both logs. Update
-GOAL and ARCHITECTURE on success. Morrobay was idle for LeanOx when
-checked via SSH, checkout 58f7c42, no remote changes.
+All 169 installed files passed on Capitola, with 25 complete interface
+manifests. No live coverage jobs or uncommitted experiments. Morrobay
+had no LeanOx job when checked over SSH and its ~/src/leanox was at
+58f7c42. No remote changes. These checks used Capitola only. The stock
+suite supports --shard INDEX/COUNT with a common batch size and plan.
+
+Of 2,250 remaining sources, the $B/ord-coverage.tsv scan compared with
+$B/full169 gives 1,932 parser failures, 226 parsed without declarations
+and 92 parsed with declarations. Seven of nine further probe passes
+below are now covered. Next inspect $B/pass-check for Grind/Order/Util
+and its missing instDecidableLEWeight._proof_1. Std/Http/Data/Method
+has a private name registration mismatch in $B/levels-check. Preserve
+strict checks. Reproduce after release build with
+`python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 6 --workers 3 --batch-size 12`.
 
 ### Mathlib comparison complete for this closure
 
@@ -62,6 +65,18 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Record helpers and 169 installed files
+
+3cdbbe0 implements inj and injEq for independent record fields and
+SizeOf functions, instances and specification theorems for nonrecursive
+module records. Type families get an indexed dictionary. Session 35009
+records3-full passed 169/169. Session 4662 rtests3 passed release
+@runtest. Session 89329 rdetail3 verified 79 signatures including
+three after universe normalization and three exact size bodies for
+OrderM.Context. Session 22649 rclient3.log replayed Records and Use
+(35 plus 3 declarations). The earlier MatchAltView readback regression
+was fixed by trimming trailing explicit binders with Env.cons.
 
 ## 2026-12-16 · 2,107 paired modules verified
 
