@@ -24,6 +24,13 @@ let emod a b = if Z.sign b = 0 then a else Z.erem a b
 
 let in_bounds a i = Z.sign i >= 0 && Z.lt i (Z.of_int a.Varray.length)
 
+(* Lean explicitly requests process lifetime for the entire graph.
+   Keep the root itself, including library handles nested in records. *)
+let roots : value list Atomic.t = Atomic.make []
+let rec retain v =
+  let old = Atomic.get roots in
+  if not (Atomic.compare_and_set roots old (v :: old)) then retain v
+
 let named name =
   let[@inline] nat1 f = unary (fun a -> of_z (f (to_z a))) in
   let[@inline] nat2 f = binary (fun a b -> of_z (f (to_z a) (to_z b))) in
@@ -94,7 +101,9 @@ let named name =
       let i = Z.to_int i and j = Z.to_int j in
       let x = Varray.get a i and y = Varray.get a j in
       of_varray (Varray.set (Varray.set a i y) j x))
-  | "Array.markLinear" | "Runtime.markPersistent" | "Runtime.markMultiThreaded" | "String.markLinear" ->
+  | "Runtime.markPersistent" -> unary (fun v -> retain v; v)
+  | "Runtime.forget" -> unary (fun v -> retain v; unit)
+  | "Array.markLinear" | "Runtime.markMultiThreaded" | "String.markLinear" ->
       unary Fun.id
   | "Array.propagateMark" | "String.propagateMark" -> binary (fun _ v -> v)
   | "ST.Prim.mkRef" -> unary of_ref

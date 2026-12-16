@@ -1,5 +1,28 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Unix dynamic libraries and process lifetime
+
+Checked the pinned Lean.LoadDynlib and slean d129492e0
+slean-frontend/src/cpp/dynlib.rs. Ir_dynlib loads globally and resolves
+symbols. A symbol holds the library. Runtime.markPersistent and
+Runtime.forget now retain the whole reachable graph for the process
+lifetime, including a nested handle. Repeated calls retaining large
+snapshots can increase memory in a long-running runner.
+
+Release @runtest and test/ir_eval.py passed. The loader probe matched
+stock Lean on macOS for 256 calls each on one and eight domains. A
+separate library with a destructor confirmed that collection while a
+symbol survived kept the handle open, collection after the symbol died
+closed it and a forgotten wrapper retained its library until exit.
+FASTER.md records the source compilation control. Linux remains untested.
+
+The census found 862 native or family implementations, 66 exports and
+101 open calls. From 39775 roots ir_reach visited 195233 functions.
+Only Lean.Dynlib.Symbol.runAsInit remains open in this closure. A native
+initializer returns a Lean IO result and may install native registrations.
+Neither is represented by calling an arbitrary symbol and ignoring its
+result. The interpreter still rejects that operation.
+
 ## 2026-12-16 · CPU, memory and interface records
 
 Compared slean d129492e0 uv/sys.rs and uv/net_addr.rs with Lean 4.36.

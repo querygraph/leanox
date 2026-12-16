@@ -93,6 +93,11 @@ with TemporaryDirectory() as tmp:
     compare_calls([(op, n) for op in ('sockets', 'timerOwned', 'blockingQueries') for n in arguments],
                   dict(os.environ, LEANOX_GC_TRACE='1'), owned=True)
     compare_calls(calls, os.environ)
+    library = Path(tmp) / 'libLeanOx Test.so'
+    run(['cc', '-shared', '-fPIC', '-x', 'c', '-', '-o', library], check=True,
+        text=True, input='int leanox_present(void) { return 42; }\n')
+    compare_calls([('libraryQueries', n) for n in arguments],
+                  dict(os.environ, LEANOX_TEST_LIBRARY=str(library)))
     system = [('systemQueries', n) for n in arguments]
     env = dict(os.environ, LEANOX_TEST_VALUE='a=b=c')
     env.pop('LEANOX_MISSING_VALUE', None)

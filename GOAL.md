@@ -237,21 +237,23 @@ Nat permits a checked machine-int interface. Proof strength still needs review. 
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 860 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 103 still open, Lean's own
-  front end reaches three (`tools/ir_reach`), all for dynamic library
-  loading, symbol lookup and initialization. The two Windows time zone
-  calls reproduce Lean's errors on Unix. Windows itself is untested.
+- With the pinned toolchain, 862 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 101 still open, Lean's own
+  front end reaches one (`tools/ir_reach`), `Lean.Dynlib.Symbol.runAsInit`.
+  Unix library loading and symbol lookup work. Native plugin initialization
+  and dispatch of arbitrary native externs still need an ABI bridge.
+  The two Windows time zone calls reproduce Lean's errors on Unix.
+  Windows itself is untested.
 - Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.
   Lean code handles root substitution and the static or shared choice.
   A C smoke test linked both ways and ran with static linking on macOS.
-  Of the remaining 103 externs, 82 are in `Lean.LLVM`.
+  Of the remaining 101 externs, 82 are in `Lean.LLVM`.
 - Twenty-three synchronous Unix operations in `Std.Internal.UV.System` cover
   process identity and priority, time, resource usage, working directories,
   executable paths, environment, host and account lookups, CPU inventory
   and memory. Process titles and environment updates remain open.
   Five hardware calls and `Std.Net.interfaceAddresses` use libuv from
-  the Lean toolchain. Without that archive 109 externs remain open.
+  the Lean toolchain. Without that archive 107 externs remain open.
 - A shared queue handles forward and reverse DNS and asynchronous
   random bytes. The oracle exercises local IPv4 and IPv6 addresses,
   malformed requests and the UInt64 request size limit. International

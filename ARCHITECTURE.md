@@ -1540,11 +1540,22 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 860 have a
+its IR instead. Of the installed library's 1,029 externs, 862 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 103 remain open. `tools/ir_reach` follows calls from Lean's
-front end and every initializer. The three open externs it reaches are
-`Lean.Dynlib.load`, `Lean.Dynlib.get?` and `Lean.Dynlib.Symbol.runAsInit`.
+Lean code and 101 remain open. `tools/ir_reach` follows calls from Lean's
+front end and every initializer. Only `Lean.Dynlib.Symbol.runAsInit`
+remains unresolved in that closure.
+
+[Ir_dynlib](lib/ir_dynlib.ml) owns the Unix loader handles. Each symbol
+retains its library. The [binding](lib/ir_dynlib_stubs.c) requests lazy,
+global loading and checks the loader error after lookup because a valid
+symbol can have address zero. Collection closes temporary handles.
+`Runtime.markPersistent` and `Runtime.forget` retain a process root, so a
+library reachable through a larger object stays loaded too. Rooting costs
+one list entry per call and retains the graph for the runner's lifetime.
+The loader does not call native function pointers. Lean native initializers
+return Lean heap objects and may register extensions with a native runtime.
+Those results and registrations still need translation into LeanOx.
 
 [Ir_ffi](lib/ir_ffi.ml) serves four private `Lean.Compiler.FFI` calls.
 At build time [Flags.lean](lib/ffi/Flags.lean) imports the pinned module

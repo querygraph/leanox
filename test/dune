@@ -454,3 +454,8 @@
  (name ir_moves_test)
  (modules ir_moves_test)
  (libraries leanox))
+
+(test
+ (name ir_lifetime_test)
+ (modules ir_lifetime_test)
+ (libraries leanox))

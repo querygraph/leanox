@@ -358,7 +358,7 @@ let resolve name =
     List.find_map (fun resolve -> resolve name)
       [resolve_named; resolve_object; Ir_expr.resolve; Ir_mvars.resolve;
        Ir_os.resolve; Ir_system.resolve; Ir_task.resolve; Ir_sync.resolve; Ir_async.resolve;
-       Ir_blocking.resolve; Ir_udp.resolve; Ir_region.resolve;
+       Ir_blocking.resolve; Ir_udp.resolve; Ir_dynlib.resolve; Ir_region.resolve;
        Ir_kernel.resolve; Ir_env.resolve; Ir_inductive.resolve; Ir_cadical.resolve] in
   match primitive name with
   | Some p -> Some (Ir_primitive.apply p)

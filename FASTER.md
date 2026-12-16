@@ -3215,3 +3215,20 @@ existing jobs drained, one warmup then 21 alternating pairs.
 
 The timing regression did not repeat. The new bindings add about
 0.2 MB to the runner. No DNS speedup claimed.
+
+## 2026-12-16 · Frontend control for process roots
+
+Compared the release runner with 6132df4 on Init.System.Promise.
+The frontend explicitly retains snapshots. The new runner honors
+that request and keeps a list entry per retained root. New bootstrap
+submissions were paused and existing jobs drained. One warmup per
+binary, five alternating pairs, cache off. Each output matched all
+28 declarations. Times and peak decimal MB are minima and medians.
+
+| domains | execution s | wall s | RSS MB | paired time | paired instructions |
+|---|---:|---:|---:|---:|---:|
+| 1 | .908/.930 → .906/.921 | 2.45/2.48 → 2.42/2.47 | 946/962 → 944/953 | 1.003 | .991 |
+| 8 | .904/.929 → .911/.933 | 1.84/1.85 → 1.84/1.86 | 952/967 → 963/969 | 1.012 | .995 |
+
+No clear timing change. This measures one compilation per process.
+Graphs explicitly retained across multiple compilations will accumulate.

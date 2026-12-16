@@ -556,5 +556,5 @@ let resolve name : (context -> value list -> value option) option =
   | "dbgTraceIfShared" -> then_call (fun _ -> function [_;a] -> a | _ -> fail "dbgTraceIfShared")
   | "Lean.profileit" -> then_call (fun ctx -> function
       | [_;_;f;_] -> ctx.apply f [unit] | _ -> fail "profileit")
-  | "Runtime.forget" | "Runtime.hold" -> constant unit
+  | "Runtime.hold" -> constant unit
   | _ -> None
