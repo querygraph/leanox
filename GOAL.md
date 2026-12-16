@@ -512,8 +512,14 @@ primitive diagnostic still differs from stock Lean.
 The static scan now measures the same root closure as execution.
 Leanc reaches no open externs. LeanExport reaches Dynlib.Symbol.runAsInit.
 LeanChecker also reaches runInitAttrs, implemented outside its imports.
-Next test replay on larger library modules and measure the remaining
-runtime costs. Keep IR disabled during proof checking.
+Larger replays exposed a shared mapping lifetime bug. Each importer
+now holds a reference through free. Distinct mapped files with the same
+key also retain independent identities across saves. The interpreter
+matched all ten verbose Std.Data.HashMap replay lines and exit status.
+Before these fixes, fresh Lean.Data.Trie replay matched stock output
+but took 74.24 s and 1.85 GB against 29.09 s and 378 MB in one run.
+Next profile allocations in fresh replay and separate kernel work from
+runtime conversion costs. Keep IR disabled during proof checking.
 
 Updated slean to d549cbb5d and rebuilt slean-kcheck. Gruszka remained
 at cba7bc4. slean d4d25c87c wakes the Lake monitor when jobs finish.

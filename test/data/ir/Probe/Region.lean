@@ -57,6 +57,25 @@ public unsafe def regionSave (n : Nat) : IO String := do
   let c ← Lean.CompactedRegion.save a `Probe.Saved v #[] none
   let _ ← Lean.CompactedRegion.save b `Probe.Saved (v.pair, shared) #[] (some c)
   let (w, r) ← Lean.CompactedRegion.read (α := Saved) a #[]
+  -- Another importer can release its mapping while ours is live.
+  let (_, other) ← Lean.CompactedRegion.read (α := Saved) a #[]
+  other.free
   let (p, _) ← Lean.CompactedRegion.read (α := List (Nat × String) × String) b #[r]
   IO.FS.removeDirAll dir
   return s!"{w.name} {w.nats} {w.ints} {w.text} {w.bytes.toList} {w.x} {w.pair} {w.flag} {p.1} {p.2}"
+
+/-- Separate files can request the same mapping address. Saving their
+    roots together must preserve both objects. -/
+public unsafe def regionIdentity (n : Nat) : IO String := do
+  let dir ← IO.FS.createTempDir
+  let a := dir / "a.olean"
+  let b := dir / "b.olean"
+  let out := dir / "out.olean"
+  let _ ← Lean.CompactedRegion.save a `Probe.Same (n, n+1) #[] none
+  let _ ← Lean.CompactedRegion.save b `Probe.Same (n, n+2) #[] none
+  let (x, _) ← Lean.CompactedRegion.read (α := Nat × Nat) a #[]
+  let (y, _) ← Lean.CompactedRegion.read (α := Nat × Nat) b #[]
+  let _ ← Lean.CompactedRegion.save out `Probe.Both (x, y) #[] none
+  let (z, _) ← Lean.CompactedRegion.read (α := (Nat × Nat) × (Nat × Nat)) out #[]
+  IO.FS.removeDirAll dir
+  return s!"{z.1} {z.2}"

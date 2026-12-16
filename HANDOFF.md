@@ -1,4 +1,27 @@
 # LeanOx development handoff
+## 2026-12-16 · Concurrent LeanChecker imports and compacted identities
+
+A replay of Std.Data.HashMap failed loading Init/Syntax.olean.server
+after a different task freed the public part. Ir_region now counts
+readers at publication and lookup. The last release retires the path.
+Ir_value.Region separates the serialized base used by pointers and GMP
+from the mapping identity used by caches, views and CompactedRegion.save.
+With two files saved under the same key, the old runner returned
+(7, 8) twice. The new runner and stock Lean return (7, 8) and (7, 9).
+
+The interpreter matched a successful ten-module stock HashMap replay.
+The checked runner completed repeated ten-module replays and matched
+all nine Lean.Data.Json lines. Stock leanchecker itself intermittently
+exited on SIGSEGV on these larger groups. Use the two-module embedded
+test and the deterministic read/read/free probe for regression coverage.
+Release runtest, embedded tools, checked AOT and Lake CLI, cache and
+codegen passed. The IR differential suite passed on rerun after one
+interfaceQueries snapshot mismatch. Its cause is unconfirmed.
+
+Profile fresh replay next. The pre-fix checked runner matched stock
+on Init.Data.Nat.Basic, Init.Data.List.Basic, Std.Data.HashMap.Basic
+and Lean.Data.Trie with --fresh. See GOAL.md for the Trie cost.
+
 ## 2026-12-16 · Embedded IR and LeanChecker replay
 
 Explicit roots now find non-module .olean code in search order.

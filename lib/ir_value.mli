@@ -4,7 +4,7 @@ type foreign = ..
    out, so the representation can change here alone (GOAL.md, redesign). *)
 type value : value non_float
 (* A loaded part of a compacted region, and the parts its pointers reach. *)
-and region = { part : Compact.part; deps : region list; }
+and region = private { part : Compact.part; deps : region list; identity_base : int }
 (* A closure's function: compiled, or supplied by the host. *)
 and target = Named of string | Host of (value list -> value)
 and varray = value Varray.t
@@ -21,6 +21,7 @@ type context = {
 val fail : ('a, unit, string, 'b) format4 -> 'a
 val kind : value -> string
 module Region : sig
+  val create : Compact.part -> region list -> region
   val pointer : region -> int64 -> value
 end
 module Varray = Varray

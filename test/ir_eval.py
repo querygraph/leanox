@@ -25,7 +25,7 @@ actions = ('refs files tasks channels lockKinds processes signals timers timerQu
            'blockingQueries resourceQueries hardwareQueries titleQueries interfaceQueries windowsQueries initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '
            'kernelDiagnostics kernelInductives kernelInductiveErrors kernelCancellation '
-           'kernelBudget kernelDepth kernelAnonymous inductiveAdds regionSave').split()
+           'kernelBudget kernelDepth kernelAnonymous inductiveAdds regionSave regionIdentity').split()
 arguments = (0, 7, 64, 41, 168, 300)
 
 

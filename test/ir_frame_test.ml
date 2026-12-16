@@ -202,11 +202,33 @@ let () =
     | _ -> assert false)
     [(-1,8); (1,-1); (max_int / 8 + 1,0); (1,max_int)]
 
-let mapped root =
+let with_part root f =
   let path = Filename.temp_file "primitive" ".olean" in
   Fun.protect ~finally:(fun () -> Sys.remove path) (fun () ->
     ignore (Ir_region.save ~path ~key:Ir_value.unit root None);
-    snd (Ir_region.read path []))
+    f path)
+
+let mapped root = with_part root (fun path ->
+  let _,v = Ir_region.read path [] in
+  Ir_region.release path;
+  v)
+
+(* The registry shares a live mapping and retires it on the last free.
+   A saved identity must never match a later load at the same path. *)
+let () =
+  let open Ir_value in
+  with_part (obj 0 [|unit|]) (fun path ->
+    let read () = address (snd (Ir_region.read path [])) in
+    let first = read () in
+    let second = read () in
+    Ir_region.release path;
+    let third = read () in
+    assert (first = second && second = third);
+    Ir_region.release path;
+    Ir_region.release path;
+    let reloaded = read () in
+    assert (first <> reloaded);
+    Ir_region.release path)
 
 (* IR offsets include object fields even when the scalar suffix lives
    in a separate block. Check both coordinate systems at each boundary. *)

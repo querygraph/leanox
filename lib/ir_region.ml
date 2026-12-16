@@ -8,26 +8,42 @@
    points into the parts loaded before it, its dependencies. *)
 open Ir_value
 
-(* Parts loaded in this process, by path, with their roots. *)
-let regions : (string,region * value) Hashtbl.t = Hashtbl.create 64
+(* Each read owns one reference until free. Concurrent importers can
+   release the same path independently while others load its dependents.
+   Only lookup and publication need the lock. Packed values themselves
+   retain the immutable mapping and its dependencies. *)
+type entry = { loaded : region * value; mutable readers : int }
+let regions : (string,entry) Hashtbl.t = Hashtbl.create 64
 let lock = Mutex.create ()
 
-let find path = Mutex.protect lock (fun () -> Hashtbl.find_opt regions path)
+let acquire path =
+  match Hashtbl.find_opt regions path with
+  | None -> None
+  | Some e -> e.readers <- e.readers + 1; Some e.loaded
+
+let release path = Mutex.protect lock (fun () ->
+  match Hashtbl.find_opt regions path with
+  | None -> ()
+  | Some e ->
+      e.readers <- e.readers - 1;
+      if e.readers = 0 then Hashtbl.remove regions path)
 
 let read path deps =
-  match find path with
-  | Some r -> r
+  match Mutex.protect lock (fun () -> acquire path) with
+  | Some loaded -> loaded
   | None ->
-      let deps = List.map (fun d -> match find d with
-        | Some (r,_) -> r
-        | None -> fail "%s: dependency region %s is not loaded" path d) deps in
       let part = Compact.part path in
-      let region = {part;deps} in
-      let r = region,Region.pointer region (Int64.of_int part.root) in
       Mutex.protect lock (fun () ->
-        match Hashtbl.find_opt regions path with
-        | Some r -> r
-        | None -> Hashtbl.replace regions path r; r)
+        match acquire path with
+        | Some loaded -> loaded
+        | None ->
+            let dependency d = match Hashtbl.find_opt regions d with
+              | Some e -> fst e.loaded
+              | None -> fail "%s: dependency region %s is not loaded" path d in
+            let region = Region.create part (List.map dependency deps) in
+            let loaded = region,Region.pointer region (Int64.of_int part.root) in
+            Hashtbl.add regions path {loaded;readers=1};
+            loaded)
 
 (* CompactedRegion: its path and root, then the usize fields size,
    baseAddr and bufferOffset, then isMemoryMapped. *)
@@ -124,6 +140,6 @@ let resolve name : (context -> value list -> value option) option =
   | "Lean.CompactedRegion.free" -> Some (fun _ -> function
       | [r] ->
           Some (Ir_os.result (fun () ->
-            Mutex.protect lock (fun () -> Hashtbl.remove regions (path_of r)); unit))
+            release (path_of r); unit))
       | _ -> None)
   | _ -> None

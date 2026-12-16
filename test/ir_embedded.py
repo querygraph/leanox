@@ -46,6 +46,8 @@ def check(runner, library=None):
             assert b'rejects the solution' in out and b'Nat.add' in out, out
 
         compare('LeanChecker', '-v', 'Init.Prelude')
+        # Independent replay tasks share imports and release them separately.
+        compare('LeanChecker', '-v', 'Init.Data.Nat.Basic', 'Init.Data.List.Basic')
         compare('LeanChecker', '--fresh', 'Init.Prelude')
         compare('Leanc', '--print-cflags')
         compare('Leanc', '--print-ldflags')

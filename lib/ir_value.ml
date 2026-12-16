@@ -18,7 +18,7 @@ type value = Lean_obj.t
    functions see it through [view]. *)
 and packed = { region : region; at : int }
 (* A loaded part, and the parts its pointers may also reach. *)
-and region = { part : Compact.part; deps : region list }
+and region = { part : Compact.part; deps : region list; identity_base : int }
 (* Heap values that Lean may compare by address carry an identity, zero
    until ptrAddrUnsafe first asks for it. *)
 and closure = { fn : target; arity : int; args : value iarray; mutable id : int [@atomic] }
@@ -143,6 +143,20 @@ let small what v =
 module Region = struct
   let max_ctor = L.max_ctor
 
+  (* The file base is derived from a key and can repeat. Reserve a
+     disjoint range per mapping, even across reloads, so caches and
+     compactors can keep identities without keeping mappings alive. *)
+  let next_base = Atomic.make 8
+
+  let rec create (part : Compact.part) deps =
+    let identity_base = Atomic.get next_base in
+    if part.limit > max_int - identity_base - 7 then
+      fail "compacted region identity space exhausted";
+    let next = (identity_base + part.limit + 7) land (-8) in
+    if Atomic.compare_and_set next_base identity_base next then
+      {part;deps;identity_base}
+    else create part deps
+
   let rec child r at = pointer r (Compact.i64 r.part.data at)
   and pointer r bits =
     if Int64.logand bits 1L = 1L then of_uint64 (Int64.shift_right_logical bits 1)
@@ -159,7 +173,8 @@ module Region = struct
       | None -> fail "pointer 0x%x outside its compacted regions" ptr
 
   let tag p = Compact.u8 p.region.part.data (p.at+7)
-  let address p = p.region.part.base + p.at
+  let logical p = p.region.part.base + p.at
+  let address p = p.region.identity_base + p.at
 
   (* Read and validate the whole layout once, even when a caller needs
      both the object fields and the scalar suffix. *)
@@ -170,7 +185,7 @@ module Region = struct
     let objects = Compact.u8 d (p.at+6) and size = Compact.u16 d (p.at+4) in
     let prefix = 8 + 8 * objects in
     if tag p > max_ctor || size < prefix || size > p.region.part.limit - p.at then
-      fail "invalid compacted constructor at 0x%x" (address p);
+      fail "invalid compacted constructor at 0x%x" (logical p);
     #{ objects; start = p.at + prefix; length = size - prefix }
 
   let object_at p i = child p.region (p.at+8+8*i)
@@ -189,7 +204,7 @@ module Region = struct
     let d = p.region.part.data in
     let len = Compact.word d (p.at+8) and cap = Compact.word d (p.at+16) in
     if len > cap || cap > (p.region.part.limit - p.at - header) / width then
-      fail "invalid compacted array at 0x%x" (address p);
+      fail "invalid compacted array at 0x%x" (logical p);
     len
 end
 
@@ -276,16 +291,15 @@ let same a b = a == b || match host a,host b with
    identity, so every view of one object is the same object to Lean. *)
 let unpack p t =
   let d = p.region.part.data and at = p.at in
-  let id = Region.address p in
   match t with
   | t when t <= Region.max_ctor ->
       let l = Region.layout p in
       let o = with_scalars t (Region.fields p l) (Region.scalars p l) in
-      if is_obj o then ignore (L.claim o id);
+      if is_obj o then ignore (L.claim o (Region.address p));
       o
   | 246 ->
       let n = Region.sized p 8 24 in
-      of_varray (Varray.frozen ~id n (fun i -> Region.child p.region (at+24+8*i)))
+      of_varray (Varray.frozen ~id:(Region.address p) n (fun i -> Region.child p.region (at+24+8*i)))
   | 248 ->
       let n = Region.sized p (Compact.u8 d (at+6)) 24 in
       (match Compact.u8 d (at+6) with
@@ -295,12 +309,12 @@ let unpack p t =
        | w -> fail "compacted scalar array of width %d" w)
   | 249 ->
       let n = Region.sized p 1 32 in
-      if n = 0 || Compact.u8 d (at+31+n) <> 0 then fail "invalid compacted string at 0x%x" id;
+      if n = 0 || Compact.u8 d (at+31+n) <> 0 then fail "invalid compacted string at 0x%x" (Region.logical p);
       of_string (Compact.sub d (at+32) (n-1))
-  | 250 -> bignum (Compact.bignum [p.region.part] id)
+  | 250 -> bignum (Compact.bignum [p.region.part] (Region.logical p))
   | 251 -> of_thunk (Lazy.from_val (Region.child p.region (at+8)))
   (* A view would copy a reference and lose its updates. *)
-  | t -> fail "unsupported compacted object kind %d at 0x%x" t id
+  | t -> fail "unsupported compacted object kind %d at 0x%x" t (Region.logical p)
 
 let view v = match host v with
   | Packed p -> unpack p (Region.tag p)
@@ -473,7 +487,7 @@ let rec classify v = match L.kind v with
    the same object (ptrEq, PtrSet, its caches), so equal addresses must
    mean interchangeable values. A heap value gets a fresh identity the
    first time it is asked, kept by compare-and-set when domains race;
-   its address is eight times that, aligned like a pointer. A small
+   its address is aligned as described below. A small
    scalar is its own boxed form, odd like Lean's. Strings, byte arrays,
    floats and big numbers cannot carry a field, so a weak table gives
    equal content one address while the copy it was first asked for

@@ -1446,7 +1446,11 @@ uses the same calling convention and trusts the requested signature.
 
 Compacted regions (`.olean` parts) are read in place, as Lean maps
 them. `Lean.CompactedRegion.read` ([Ir_region](lib/ir_region.ml)) loads a
-part once, mapped read-only, and returns its root as
+part read-only. Concurrent reads share the published mapping. Each
+read acquires one reference under the registry lock. Only the last
+free removes the path, so other tasks can still resolve dependencies.
+Packed values keep their mappings alive independently of the registry.
+The loader returns the root as
 `Ir_value.Packed`: a region and a byte offset. The evaluator reads a
 packed object's tag, fields and scalars straight from the bytes, a field
 being another packed object or a boxed scalar; nothing is decoded ahead.
@@ -1454,10 +1458,12 @@ Runtime functions receive their arguments through `Ir_value.view`, which
 decodes one level (a constructor with packed fields, a string, a big
 number, or an array read from the region until first updated); deeper
 reads go through `tag_of`/`field_of`/`u64_of`, which decode leaves and
-leave constructors packed. A packed object's address is its address in
-the region, so every read of one object is the same object to Lean
-(`Ir_value.same`, `ptrAddrUnsafe`); fresh addresses are 4 mod 8 so the
-two kinds never meet. A `.server` or `.private` part resolves pointers
+leave constructors packed. The file base resolves serialized pointers
+and may repeat across files with the same key. For `ptrAddrUnsafe`,
+caches and compaction, each mapping reserves its own aligned range
+once. The runtime identity is that base plus the object offset, even
+for an unpacked constructor or array view. These identities are 0 mod 8.
+Fresh heap addresses are 4 mod 8. A `.server` or `.private` part resolves pointers
 into the parts it depends on. Reading every part of `Init`, `Std` and
 `Lean` and walking their constant names takes 1.64 s on one domain and
 0.16 s on eight, with memory equal to the files; decoding everything

@@ -5095,3 +5095,26 @@ One-domain allocated words went from 95.16 to 95.19 million.
 The eight-domain timing differential changed direction. The serial
 median rose by 2–6 ms and instruction medians changed by at most
 0.11%. No ordinary companion speedup claim.
+
+## 2026-12-16 · Shared mappings during LeanChecker replay
+
+Compared the checked AOT runner before and after the region fixes with
+`-v Init.Data.List.Basic Init.Data.Nat.Basic`. Set both
+`LEANOX_MAX_DOMAINS` and `-j` to the stated budget. The task pool
+keeps at least one worker. Interleave pairs, reversing order each time,
+after a warmup pair per batch. Check stdout and exit status against
+stock. Times are minimum and median seconds. Peak RSS in decimal MB
+and allocated words in millions are medians from time -l and the
+OCaml runtime with OCAMLRUNPARAM=v=0x1000.
+
+| Budget | Pairs | Before | After | RSS before / after | Words before / after |
+|---|---:|---:|---:|---:|---:|
+| 1 | 6 | 1.54 / 1.580 | 1.52 / 1.565 | 182 / 182 | 147.13 / 147.11 |
+| 8 | 16 | 1.27 / 1.410 | 1.27 / 1.385 | 213 / 220 | 147.51 / 147.89 |
+
+The first six pairs at eight domains gave a 25 ms median loss and the
+next ten a 35 ms gain. Combined means were 1.3825 and 1.385 s.
+No reproducible wall-time change. At eight domains the new run allocated
+0.26% more words and mean peak RSS rose from 210 to 214 MB. Both builds
+ranged from about 196 to 221 MB. The old build could evict another
+reader's imports and fail outright on a larger replay.
