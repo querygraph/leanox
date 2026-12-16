@@ -144,7 +144,9 @@ sample starts a new interpreter. The probe alternates extension
 loading off and on and checks the module and constant counts.
 The reported phase times exclude IR linking and process startup.
 A separate run lists the ten slowest extension callbacks registered
-before import.
+before import. For scoped extensions the control column times the
+same traversal with identity conversion and a global entry counter.
+The fraction counts global entries out of all entries.
 
 `make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
 `Lake.All`, `Lake.CLI`, `Lake.Load`, `LeanIR`, `Leanc`, `LeanChecker`

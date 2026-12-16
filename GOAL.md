@@ -484,8 +484,10 @@ to 4.565 s. `make bench-lake-import JOBS=8` measures 1,233 modules
 and 124,130 constants. Finalization takes .802 s without extension
 initialization and 2.394 s with it. Of 214 profiled callbacks, the
 simplifier, parser and instance extensions account for 1.16 s.
-Next separate the common scoped import loop from their insertion
-costs. Keep initializer order and the state each entry sees.
+The traversal controls took about 11, 104 and 7 ms respectively.
+Next measure discrimination tree insertion, shared by the simplifier
+and instance extensions, alongside their persistent name maps.
+Keep initializer order and the state each entry sees.
 
 Rebuilt slean-kcheck at 8d06f4ea0. Gruszka stayed at bdaa3bd.
 The 891f5ee26 change generates Rust initializers for 52 Init modules

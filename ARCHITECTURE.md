@@ -1512,6 +1512,14 @@ compiled lakefile before and after a source change. This exercises
 configuration elaboration in the interpreter and cache compatibility
 in both directions.
 
+[ImportBench](tools/ImportBench.lean) measures the imports of a stock
+Lake configuration. A separate process times each registered extension
+callback and then runs Lean's scoped import loop on the finalized
+environment's imported entries. Its control descriptor retains the
+scoped namespace map, passes entries through unchanged and counts
+global entries. The control state is discarded. This avoids calling
+extension-specific initializers or insertions twice.
+
 `bootstrap-toolchain` compares the planned graph with the installed
 `.olean` inventory before starting compilation. The header parser
 keeps the ordered imports and Lean's `isModule` flag together.

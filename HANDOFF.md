@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Measure shared scoped extension traversal
+
+Run make bench-lake-import JOBS=8. ImportBench reuses Lean's own
+ScopedEnvExtension.addImportedFn on the imported arrays after
+finalization. A control descriptor counts global entries and leaves
+namespace grouping in place. The first profile found 71 scoped
+controls among 214 callbacks. The control was small relative to
+simp and instance registration. Measure DiscrTree.insertKeyValue
+and the persistent maps used by both before optimizing the common loop.
+
 ## 2026-12-16 · Keep mapped constructors in direct primitive calls
 
 Ir_eval uses Ir_value.leaf for direct primitives. The general extern

@@ -56,12 +56,24 @@ def main():
         print(mode, *(f'{label} {min(xs)}/{median(xs)}'
               for label, xs in zip(['read', 'finalize'], zip(*rows))))
 
-    if not callbacks:
-        sys.exit('no extension callbacks recorded')
-    timings = [(int(ns), name) for ns, name in (line.split(' ', 1) for line in callbacks)]
-    print(f'Separate profile of {len(timings)} extension callbacks, ten slowest')
-    for ns, name in sorted(timings, reverse=True)[:10]:
-        print(f'{ns / 1e6:8.2f} ms  {name}')
+    report(callbacks)
+
+
+def report(lines):
+    callbacks = []
+    loops = {}
+    for line in lines:
+        if line.startswith('loop '):
+            _, ns, count, total, name = line.split(' ', 4)
+            loops[name] = f'  control {int(ns) / 1e6:7.2f} ms  {count}/{total} global'
+        else:
+            ns, name = line.split(' ', 1)
+            callbacks.append((int(ns), name))
+    if not callbacks or not loops:
+        sys.exit('missing extension callback or traversal measurements')
+    print(f'Separate profile of {len(callbacks)} callbacks, {len(loops)} scoped controls')
+    for ns, name in sorted(callbacks, reverse=True)[:10]:
+        print(f'{ns / 1e6:8.2f} ms  {name}{loops.get(name, "")}')
 
 
 if __name__ == '__main__':

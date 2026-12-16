@@ -3974,3 +3974,23 @@ three use Lean.ScopedEnvExtension.addImportedFn. Entries are processed
 in order, and ofOLeanEntry receives the current accumulated state.
 Measure the shared traversal and per-extension inserts separately
 before attempting any parallelization.
+
+## 2026-12-16 · Scoped import controls
+
+One diagnostic profile on 308b7a8 with eight link domains measured
+214 real callbacks and 71 controls using the same scoped traversal.
+Times below are milliseconds. Controls run after finalization, with
+warm code and data. They include a global counter, namespace grouping
+and the upstream iteration, but omit the extension's own initial state,
+entry conversions, global insertions and finalizer. Use them to choose
+the next profiling target. Subtraction would give only an estimate.
+
+| Extension | Global / total entries | Real | Control |
+| --- | ---: | ---: | ---: |
+| Simplifier | 13526 / 13527 | 470.42 | 10.60 |
+| Parser | 44038 / 68697 | 377.36 | 104.45 |
+| Instances | 7094 / 7165 | 296.35 | 6.67 |
+
+The parser has 24,659 scoped entries. Its control still inserts those
+into the scoped map. For simp and instances the shared traversal
+accounts for little of the time. Both use discrimination trees.
