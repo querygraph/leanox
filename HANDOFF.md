@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Resume a suspended task directly on its worker
+
+Ir_task_pool owns the shared queue, the private queues and the
+sleepers. Ir_task supplies the handler for fresh work. A continuation
+has that handler already. One outstanding count protects idle detection
+and a fresh wakeup can pass to another sleeper before resumption.
+
+The original runner crashed twice on batches of 21 depth-eight
+task trees. The version that only removed the extra handler finished
+twelve such batches. The retained pool finished 48 in separate
+processes, all 1,008 answers equal to 6,561. This narrows the fault
+without establishing its cause. The oracle now compares a batch with
+stock Lean. The previously failing DTreeMap.Internal.Balancing also
+matched on all 356 declarations and replayed without errors.
+
+Repeated the budget and domain test 30 times at each of five domain
+limits (1, 2, 3, 8 and 10). Release tests and oracles passed, including
+all nine frontend proof comparisons. See FASTER.md for the paired runs.
+
 ## 2026-12-15 · Check cross-width arithmetic from the slean review
 
 Pulled slean 425d51c3d to 46b98a4fb and rebuilt slean-kcheck

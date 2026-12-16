@@ -1279,10 +1279,21 @@ fiber of its domain from waiting for that lock. Outside the pool (the
 main domain) a wait blocks. Every priority shares the pool. An unresolved
 promise that the collector reclaims resolves its result to `none`, as
 Lean's does when its last reference goes, at the next safe point.
-The pool distinguishes fresh work from a fiber resumption. A fresh
-job signals one sleeper because every worker can take it. A resumption
-goes into the originating worker's private queue and broadcasts on
-the shared condition so that worker cannot miss its wakeup.
+
+[Ir_task_pool](lib/ir_task_pool.ml) has a shared queue for new jobs
+and a queue per worker for suspended computations. A fresh job starts
+under a deep effect handler. A continuation already carries its handler,
+so the worker resumes it directly from the worker loop. The task and
+kernel budget travel with the continuation.
+
+Each sleeper has its own condition and a slot in a dense array. Under
+one mutex the pool removes either the last sleeper for fresh work or
+the specific owner for a resumption. In the latter case the last
+sleeper fills the vacated slot. If a continuation arrives while its
+worker is waking for fresh work, the worker passes that wakeup to
+another sleeper before resuming. No handler runs under the mutex.
+One counter covers both queued and running jobs so the promise
+collector cannot observe a gap as a worker takes a job.
 
 [Ir_task_call](lib/ir_task_call.mli) gives each top-level IR call
 one condition variable for its blocking caller. A cell captures the

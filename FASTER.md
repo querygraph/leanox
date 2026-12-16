@@ -2860,3 +2860,30 @@ The new comparison adds a check without a measurable instruction penalty.
 | ---: | ---: | ---: | ---: | ---: |
 | 1 | 2.87 / 3.725 | 2.64 / 3.145 | 13.502 → 13.508 | 90 → 91 |
 | 8 | 1.20 / 1.455 | 1.25 / 1.370 | 19.112 → 19.045 | 339 → 331 |
+
+## 2026-12-15 · Resume IR tasks on their owning domains
+
+A deep continuation carries the handler captured at suspension.
+Resuming it directly removes a redundant handler. Only one worker
+can resume that continuation, so wake just that worker. The original
+ad35ea2 runner crashed twice on the nested workload. For that row the
+baseline resumes directly and still broadcasts. It passed twelve
+stress runs. The final pool passed 48, each in a new process.
+
+Used release builds of `ir_run --calls` on the same Probe files,
+`LEANOX_MAX_DOMAINS=8` (seven pool workers), one warmup each and
+six alternating pairs. The caller count is the runner's `-j`.
+Mixed calls cycle through `tasks 0` to `tasks 47`. Each nested batch
+calls `nestedSum 8` 21 times, spawning 206,640 tasks. All outputs
+agreed. The run timer excludes linking and initialization. Wall time,
+retired instructions and peak RSS cover the whole process.
+
+| Work | Callers | Run min / median s | Median wall s | Median billion instructions | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1,000 mixed | 8 | 1.441 / 1.472 → 1.313 / 1.438 | 2.130 → 2.070 | 28.53 → 27.54 | 986 → 985 |
+| 360 mixed | 1 | 1.372 / 1.461 → 1.316 / 1.376 | 2.895 → 2.780 | 47.08 → 46.44 | 755 → 756 |
+| Nested, direct baseline | 8 | .792 / .801 → .733 / .755 | 1.455 → 1.395 | 18.47 → 18.14 | 892 → 891 |
+
+The eight-caller mixed timings overlap. On the nested workload
+all six pairs favored the new pool and the median involuntary context
+switch count fell from 146,542 to 136,017.

@@ -82,6 +82,15 @@ with TemporaryDirectory() as tmp:
                 expected.splitlines(keepends=True), result.stdout.splitlines(keepends=True),
                 fromfile='Lean', tofile=f'LeanOx (-j {jobs})')))
 
+    # A wide frontier of suspended parents exercises fiber resumption
+    # across collections. Each root spawns 9,840 descendants.
+    script.write_text('import Probe\n#eval IO.println (nestedSum 8)\n')
+    roots = 21
+    listing.write_text('nestedSum 8\n' * roots)
+    result = run([runner, '-j', '8', '-I', built, '-I', installed, '--calls', listing],
+                 text=True, capture_output=True, check=True, timeout=120)
+    assert result.stdout == stock() * roots, result.stdout
+
     # A symmetric bug can survive a round trip on one implementation.
     # Exchange compacted signed integers in both directions.
     def exchange(fn, path):

@@ -238,6 +238,11 @@ The proof covers range membership. Translation and execution are trusted.
   difference from the upstream reference behavior. Ordinary Lean IO
   errors remain values. The IR oracle checks failure isolation on
   one and eight domains.
+- Suspended IR jobs resume directly on their original worker. The
+  pool wakes that worker alone and tracks queued and running jobs
+  together. The task test checks domain identity and the kernel
+  budget through sixteen barriers. The IR oracle evaluates a batch of
+  21 task trees of depth eight with eight callers.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,

@@ -74,11 +74,8 @@ let on_fill c k =
     c.continuations <- k :: c.continuations; Mutex.unlock c.lock
   end else begin Mutex.unlock c.lock; k () end
 
-(* The pool: fresh jobs for any worker, and for each worker the fibers
-   that resume on it. *)
 type _ Effect.t += Await : cell -> unit Effect.t
-
-let workers = max 1 (Parallel.capacity - 1)
+let workers = Ir_task_pool.size
 
 (* Dropped promises. Lean resolves a promise to none when its last
    reference goes; here the collector tells. Unresolved promises are held
@@ -88,19 +85,14 @@ let workers = max 1 (Parallel.capacity - 1)
    reclaimed resolves to none. Collections are spaced so they take at most
    a tenth of the time; one put off runs later on the collector's domain,
    so a program that is stuck always gets one. *)
-let busy = Atomic.make 0
 let waiting = Atomic.make 0
-(* Jobs in the queues. A job counts as busy before it leaves its queue,
-   and a waiter stops counting only once its job is queued again, so
-   the three never all read as stuck while work remains. *)
-let queued = Atomic.make 0
 let promises : (promise Weak.t * cell) list ref = ref []
 (* Resolved entries leave at each collection, and whenever the table has
    doubled since it was last pruned. *)
 let pruned = ref 0 and entries = ref 0
 let promises_lock = Mutex.create ()
 
-let stuck () = Atomic.get busy = 0 && Atomic.get queued = 0 && Atomic.get waiting > 0
+let stuck () = Ir_task_pool.idle () && Atomic.get waiting > 0
 
 (* Resolve the promises the collector reclaimed; say whether there were any. *)
 let sweep () =
@@ -144,14 +136,6 @@ let request_collection () =
     if not (Atomic.exchange collector_started true) then ignore (collector ());
     Mutex.protect collector_lock (fun () -> requested := true; Condition.signal collector_wake)
   end
-let lock = Mutex.create ()
-let work = Condition.create ()
-let fresh : (unit -> unit) Queue.t = Queue.create ()
-let resumes = Array.init workers (fun _ -> Queue.create ())
-let started = Atomic.make false
-
-(* Which worker this domain is. *)
-let worker : int option Domain.DLS.key = Domain.DLS.new_key (fun () -> None)
 
 (* Kernel heartbeats belong to this job. Restore its count when
    resuming a fiber, even if other jobs ran on this domain meanwhile. *)
@@ -159,27 +143,9 @@ let ticks = Domain.DLS.new_key (fun () -> 0)
 let kernel_ticks () = Domain.DLS.get ticks
 let set_kernel_ticks n = Domain.DLS.set ticks n
 
-(* Any sleeper can take a fresh job. Only the original worker can
-   resume a fiber, so a signal to an arbitrary worker would lose it. *)
-type destination = Fresh | Resume of int
-
-let push destination job =
-  Mutex.protect lock (fun () ->
-    Atomic.incr queued;
-    match destination with
-    | Fresh -> Queue.push job fresh; Condition.signal work
-    | Resume i -> Queue.push job resumes.(i); Condition.broadcast work)
-
-let take queue = Atomic.incr busy; Atomic.decr queued; Queue.pop queue
-
-let rec next i =
-  if not (Queue.is_empty resumes.(i)) then take resumes.(i)
-  else if not (Queue.is_empty fresh) then take fresh
-  else (Condition.wait work lock; next i)
-
 (* A job runs as a fiber; when it awaits an unfinished cell, the rest of
    it waits on that cell and comes back to this worker. *)
-let fiber i job =
+let fiber worker job =
   Effect.Deep.match_with job () {
     retc = Fun.id;
     exnc = raise;
@@ -188,28 +154,12 @@ let fiber i job =
           let task = Domain.DLS.get current and used = kernel_ticks () in
           Atomic.incr waiting;
           on_fill c (fun () ->
-            push (Resume i) (fun () ->
+            Ir_task_pool.resume worker (fun () ->
               Domain.DLS.set current task;
               set_kernel_ticks used;
               Effect.Deep.continue k ());
             Atomic.decr waiting))
       | _ -> None }
-
-let start () =
-  if not (Atomic.exchange started true) then
-    for i = 0 to workers - 1 do
-      let spawn = (Domain.spawn [@alert "-do_not_spawn_domains"]) in
-      ignore (spawn (fun () ->
-        Domain.DLS.set worker (Some i);
-        while true do
-          Mutex.lock lock;
-          let job = next i in
-          Mutex.unlock lock;
-          fiber i job;
-          Atomic.decr busy;
-          request_collection ()
-        done))
-    done
 
 (* Run body as the job that fills c. Every priority shares the pool, so a
    dedicated task that blocks in the system holds one worker. *)
@@ -229,7 +179,8 @@ let submit c body =
           Failed e in
     Domain.DLS.set current None;
     fill c outcome in
-  start (); push Fresh job
+  Ir_task_pool.start ~fiber ~on_idle:request_collection;
+  Ir_task_pool.submit job
 
 (* End the wait while the filler still counts as busy. Otherwise the
    collector sees an idle pool between a signal and the caller waking.
@@ -249,7 +200,7 @@ let rec get c =
   | Failed e -> raise e
   | Pending ->
       let owner = call () in
-      if Domain.DLS.get worker <> None then begin
+      if Ir_task_pool.inside () then begin
         Ir_task_call.check owner;
         Effect.perform (Await c)
       end else block owner c;
