@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 12:47 PST
+## Resume here · 2026-12-16 12:51 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -9,31 +9,27 @@ The previous committed native baseline 16ef8ac covered 158 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Ordering integration under test
+### Ordering integration blocked on Match.Value
 
-The working tree now includes the revised ordering implementation,
-fixture and 163-module plan. Do not apply the saved prototype.
-@runtest passed, along with SectionUniverses replay of 1,419
-declarations with zero axioms at one and eight domains. The first
-draft lost to a generic instance in priority.lean. The new dispatch
-key uses expanded alias arguments and passes that test.
+Uncommitted lib/{application,native,synth_instance}.ml, proofs/SectionUniverses.lean
+and test/stock.py target 163 modules. Do not apply older prototypes.
+@runtest passed. SectionUniverses passed the stock oracle on one and eight
+domains with 1,419 declarations and zero axioms. Expanded alias dispatch
+passes priority.lean. All five additions passed five-check including 34
+ordering signatures. Of nine extra probe successes only BuiltinSimprocs/Util
+matched all exports. See pass-check and levels-check for seven missing
+auxiliary sets and Std/Http/Data/Method private name mismatch.
 
-- Current full suite 51619 uses replay/bin/priority.exe with 12 per
-  batch in priority-stock. Session 39381 runs just the five additions
-  in five-check. Session 48807 compares Lean/Meta/Match/Value on
-  priority and chain in match/*.log. Check this before committing.
-- Older 162-file build session 15216 writes ordering-stock. Match.Value
-  exhausted the kernel budget in this older build. Look for the first
-  leanox error before each group of FAILED entries. Do not increase fuel.
-- Of the nine new probe passes only BuiltinSimprocs/Util passed strict
-  checking and was added to test/stock.py. Finished pass-check and
-  levels-check expose missing auxiliary declarations in seven files,
-  including TreeMap.Raw.toList.eq_1 and List.values._f even after
-  universe normalization. Std/Http/Data/Method differs in private name
-  registrations. Preserve the strict tests. See passes.py and levels.py.
-
-Next verify regression tests, update GOAL.md and ARCHITECTURE.md,
-then commit code and add a separate handoff entry.
+Both full runs finished (priority-stock 51619 and ordering-stock 15216).
+Only the batch containing Lean/Meta/Match/Value failed. Standalone in
+$B/match, chain.log passes, priority.log exhausts 500,000 kernel steps.
+Removing just DecidableLT/LE fallback in scratch passes (nofamily.log).
+Keep the budget unchanged. children.log shows Std.Rio.instDecidableMemOfDecidableLT
+attempted for Bool equality. Next inspect candidate result matching before
+solving prerequisites. $B/diag is a scratch copy with tracing. Recheck
+Value, all additions, then run python3 -B test/stock.py _build/default/bin/main.exe
+--full --jobs 4 --workers 2 --batch-size 12. Update GOAL and ARCHITECTURE
+before committing the implementation. Only Mathlib below remains active.
 
 ### Coverage runs
 
@@ -41,7 +37,7 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 716 additional pairs logged as same.
+  modules to 2,107. 772 additional pairs logged as same.
   Last audited snapshot auditwide7.log has 1,588 matches, 133,132 logical
   and 148,122 IR declarations, 38 maximal roots, and 307,467 declarations
   checked uncached on eight domains. Let the driver finish its final
