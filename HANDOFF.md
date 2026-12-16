@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Unix process resources and Windows database diagnostics
+
+Compared slean 38b02f38d (`uv/system.rs`, `uv/sys.rs`, `io.rs`) with
+stock Lean 4.36.0. Its bundled libuv normalizes Darwin peak RSS to KiB.
+The process ID narrows to 32 bits, while priorities outside -20 through
+19 must fail before narrowing. The release IR oracle passed at one and
+eight domains. It compares all sixteen resource counters for monotonicity,
+checks priority reads, a same-value write, missing processes and invalid
+priorities, and compares both Windows database errors on Unix. Linux and
+actual priority changes were not exercised.
+
+The census decoded 2,588 companions with no failures. Of 1,029 externs
+850 are native or handled by family, 66 are exports and 113 remain open.
+From 39,775 roots the front end reaches only three missing dynamic library
+operations. With LEANOX_CADICAL=off it reaches thirteen. A native plugin
+needs a compatible runtime and initializer ABI, including object ownership
+and library lifetime. Loading a symbol alone would leave those obligations
+open.
+
 ## 2026-12-16 · Verified policy decisions
 
 Require readerReviewDenied alongside the two editor cases. The OCaml

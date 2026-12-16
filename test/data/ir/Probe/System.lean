@@ -1,5 +1,6 @@
 module
 public import Std.Internal.UV.System
+public import Std.Time.Zoned.Database.Windows
 
 open Std.Internal.UV.System
 
@@ -28,3 +29,41 @@ public def systemQueries (n : Nat) : IO String := do
   let tmp := hash (← osTmpdir)
   let clock := (← hrtime) >= start
   return s!"{pid} {parent} {path} {dir} {failed} {decide clock} {names} {host} {home} {tmp} {value} {pairs}"
+
+private def counters (r : RUsage) : Array UInt64 :=
+  #[r.userTime, r.systemTime, r.maxRSS, r.ixRSS, r.idRSS, r.isRSS, r.minFlt,
+    r.majFlt, r.nSwap, r.inBlock, r.outBlock, r.msgSent, r.msgRecv, r.signals,
+    r.voluntaryCS, r.involuntaryCS]
+
+private def outcome (action : IO Unit) : IO String := do
+  try
+    action
+    return "ok"
+  catch e => return toString e
+
+-- Only set the current process to its existing priority. Use an impossible
+-- PID to compare argument validation with failure in the system call.
+public def resourceQueries (n : Nat) : IO String := do
+  let before ← getrusage
+  let start ← uptime
+  let p ← osGetPriority 0
+  let self ← osGetPriority (← osGetPid)
+  let narrowed ← osGetPriority (n.toUInt64 <<< 32)
+  let same ← outcome (osSetPriority 0 p)
+  let missing := (2147483647 : UInt64)
+  let read ← outcome (discard (osGetPriority missing))
+  let mut writes := #[]
+  for level in #[-21, -20, 19, 20, 4294967296, -4294967296] do
+    writes := writes.push (← outcome (osSetPriority missing level))
+  let elapsed := (← uptime) >= start
+  let after ← getrusage
+  let monotone := ((counters before).zip (counters after)).all fun (a,b) => a <= b
+  return s!"{p == self && p == narrowed} {same} {read} {writes} {decide elapsed} {after.maxRSS != 0} {monotone}"
+
+open Std.Time.Database.Windows
+
+public def windowsQueries (n : Nat) : IO String := do
+  let time := n.toInt64
+  let transition ← outcome (discard (getNextTransition "UTC" time (n == 0)))
+  let zone ← outcome (discard (getLocalTimeZoneIdentifierAt time))
+  return s!"{transition} {zone}"

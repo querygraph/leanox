@@ -943,7 +943,14 @@ task counter.
 same operations as `IO`. Environment and account queries read the
 current process on each call. Group records carry an unboxed 64-bit
 ID after the name and members, while user records have optional boxed
-IDs. The [IR probe](test/data/ir/Probe/System.lean) compares per-process
+IDs. The [Unix resource calls](lib/ir_resource_stubs.c) return the
+sixteen UInt64 fields of `RUsage` as one scalar block, with CPU times
+in milliseconds and peak RSS in KiB. Priority calls follow Lean 4.36
+in narrowing the process ID to 32 bits and checking the signed priority
+before narrowing it. On Unix, direct calls to the Windows time zone
+database return Lean's two operation-specific invalid argument errors.
+
+The [IR probe](test/data/ir/Probe/System.lean) compares per-process
 facts against Lean's other APIs inside each runner, then compares
 stable observations between the runners.
 
@@ -1501,11 +1508,11 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 844 have a
+its IR instead. Of the installed library's 1,029 externs, 850 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 119 remain open. `tools/ir_reach` follows calls from Lean's
-front end and every initializer. It reaches five open externs, three for
-dynamic libraries and two for Windows time zones.
+Lean code and 113 remain open. `tools/ir_reach` follows calls from Lean's
+front end and every initializer. The three open externs it reaches are
+`Lean.Dynlib.load`, `Lean.Dynlib.get?` and `Lean.Dynlib.Symbol.runAsInit`.
 
 [Ir_cadical](lib/cadical/ir_cadical.ml) translates Lean's signed words
 and solver operations. Each [solver](lib/cadical/solver.ml) owns a

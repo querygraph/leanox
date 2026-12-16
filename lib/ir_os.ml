@@ -36,9 +36,9 @@ let with_u32 tag fields n =
 
 (* The IO.Error for an errno, with the constructor and details Lean's
    runtime gives it. Some constructors name the file. *)
-let io_error ?file e =
+let io_error ?file ?message e =
   let kind,code,details = lean_io_error e in
-  let details = of_string details in
+  let details = of_string (Option.value message ~default:details) in
   let fields = match kind with
     | 10 | 11 -> [|of_string (Option.value file ~default:""); details|]
     | 0 | 12 | 13 | 14 | 15 | 16 -> [|option file; details|]

@@ -3,6 +3,21 @@
 open Ir_value
 
 external uname : unit -> string array = "leanox_uname"
+external uptime : unit -> int = "leanox_uptime"
+external usage : unit -> bytes = "leanox_getrusage"
+external get_priority : int -> int = "leanox_getpriority"
+external set_priority : int -> int -> unit = "leanox_setpriority"
+
+(* Lean 4.36 narrows a process ID to pid_t before libuv sees it.
+   The signed priority, in contrast, must be checked before narrowing. *)
+let pid v = Int32.to_int (Int64.to_int32 (to_uint64 v))
+
+let change_priority process priority =
+  let n = to_uint64 priority in
+  if n < -20L || n > 19L then
+    raise (Unix.Unix_error (Unix.EINVAL, "setpriority", ""));
+  set_priority (pid process) (Int64.to_int n);
+  unit
 
 let passwd () =
   try Unix.getpwuid (Unix.geteuid ()) with
@@ -49,6 +64,11 @@ let group gid =
       Bytes.set_int64_le scalar 0 (Int64.of_int (id g.gr_gid));
       Ir_os.some (with_scalars 0 fields scalar)
 
+(* The Windows database can be called directly on Unix. These two
+   diagnostics are the Unix runtime's observable IO.Error values. *)
+let windows_only message =
+  obj 1 [|Ir_os.io_error ~message Unix.EINVAL|]
+
 let resolve name : (context -> value list -> value option) option =
   let query f = Some (fun _ -> function
     | [] -> Some (Ir_os.result f)
@@ -57,6 +77,13 @@ let resolve name : (context -> value list -> value option) option =
     | [x] -> Some (Ir_os.result (fun () -> f x))
     | _ -> None) in
   match name with
+  | "Std.Internal.UV.System.uptime" -> query (fun () -> of_int (uptime ()))
+  | "Std.Internal.UV.System.getrusage" -> query (fun () -> with_scalars 0 [||] (usage ()))
+  | "Std.Internal.UV.System.osGetPriority" ->
+      unary (fun p -> of_uint64 (Int64.of_int (get_priority (pid p))))
+  | "Std.Internal.UV.System.osSetPriority" -> Some (fun _ -> function
+      | [p;n] -> Some (Ir_os.result (fun () -> change_priority p n))
+      | _ -> None)
   | "Std.Internal.UV.System.osGetPid" -> query (fun () -> of_int (Unix.getpid ()))
   | "Std.Internal.UV.System.osGetPpid" -> query (fun () -> of_int (Unix.getppid ()))
   | "Std.Internal.UV.System.hrtime" -> query (fun () -> of_int (Ir_os.mono_nanos ()))
@@ -68,4 +95,12 @@ let resolve name : (context -> value list -> value option) option =
   | "Std.Internal.UV.System.osGetGroup" -> unary group
   | "Std.Internal.UV.System.osEnviron" -> query environment
   | "Std.Internal.UV.System.osGetenv" -> unary (fun k -> Ir_os.option (Sys.getenv_opt (to_string k)))
+  | "Std.Time.Database.Windows.getNextTransition" when Sys.unix ->
+      Some (fun _ -> function
+        | [_;_;_] -> Some (windows_only "failed to get timezone, its windows only.")
+        | _ -> None)
+  | "Std.Time.Database.Windows.getLocalTimeZoneIdentifierAt" when Sys.unix ->
+      Some (fun _ -> function
+        | [_] -> Some (windows_only "timezone retrieval is Windows-only")
+        | _ -> None)
   | _ -> None

@@ -237,14 +237,15 @@ Nat permits a checked machine-int interface. Proof strength still needs review. 
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 844 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 119 still open, Lean's own
-  front end reaches five (`tools/ir_reach`). Three load native libraries
-  and invoke initializers, and two query Windows time zones.
-- Fourteen Unix system operations in `Std.Internal.UV.System` cover
-  process identity, time, working directories, executable paths,
-  environment, host and account lookups. The remaining system APIs
-  include resource statistics and process settings.
+- With the pinned toolchain, 850 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 113 still open, Lean's own
+  front end reaches three (`tools/ir_reach`), all for dynamic library
+  loading, symbol lookup and initialization. The two Windows time zone
+  calls reproduce Lean's errors on Unix. Windows itself is untested.
+- Eighteen synchronous Unix operations in `Std.Internal.UV.System` cover
+  process identity and priority, time, resource usage, working directories,
+  executable paths, environment, host and account lookups. CPU inventory,
+  system memory, process titles and environment updates remain open.
 - A shared queue handles forward and reverse DNS and asynchronous
   random bytes. The oracle exercises local IPv4 and IPv6 addresses,
   malformed requests and the UInt64 request size limit. International
@@ -257,7 +258,7 @@ data and general parameterized inductives remain open at this boundary.
   incremental solving, cancellation from another domain and reuse.
   Lean imports a LeanOx-built module that uses `bv_decide +uf` to prove
   congruence over bit vectors. The checker still works without the SAT
-  library. That build has 15 reachable open externs.
+  library. That build has 13 reachable open externs.
 - The kernel bridge now answers `Kernel.check` (used by `grind` through
   `checkWithKernel`), `Kernel.whnf` and `Kernel.isDefEq`. The IR oracle
   compares dependent binders, local contexts and expression metadata
@@ -403,8 +404,9 @@ at 3e395ad. The next scheduling question comes from slean 3e5a66683.
 Each of our concurrent source jobs can start a full set of domains.
 Across four simultaneous compilers, a two-domain cap saved 28% of
 instructions and 10% of summed peak RSS but raised median batch time
-from 10.47 to 11.79 s under load. Keep the current default and measure
-how much repeated linking a shared compiler could avoid (FASTER.md).
+from 10.47 to 11.79 s under load. Keep the current default. Saving the
+link index halved empty startup time but left HashMap compilation flat
+(FASTER.md). A shared compiler would also need to amortize initialization.
 
 Reviewed 16 slean commits through e2c976ddb. Gruszka stayed at
 3e395ad. Following slean's bceaecf6c bootstrap, a full LeanOx IR
