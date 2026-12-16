@@ -1541,6 +1541,10 @@ including a row for each failure. Only the work list is deduplicated.
 The ordered import lists keep external and repeated dependencies,
 including both implicit imports of Init. A missing header or a parser
 error fails the build. Independent modules run in separate processes.
+After a compilation failure, the driver compares successful branches
+and previously verified dependencies. It excludes failed and blocked
+jobs even when their files remain from a previous build. Only complete
+builds can publish a stage or run clients.
 
 With `AOT=1`, the Make source targets pass Dune's checked executable
 to the same driver. [The generation rule](tools/aot/checked/dune)

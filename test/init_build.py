@@ -144,14 +144,17 @@ with ThreadPoolExecutor(args.jobs) as pool:
 
 print(f'{len(done)} of {len(pending)} modules matched Lean compiler output, {len(failed)} failed, '
       f'{time.monotonic() - start:.0f}s on {args.jobs} processes', flush=True)
+# A failed branch can coexist with silent differences on another branch.
+# Only successful jobs release dependents, so this subset is closed under
+# local imports. Never compare stale artifacts from blocked or failed jobs.
+completed = graph.keys() if done == pending else done.union(prior)
+if args.compare and completed:
+    outputs.compare_modules(args.compare, args.jobs, completed, headers=graph)
+    bootstrap_stage.compare_ir(out, args.compare, args.jobs, completed)
 if done != pending:
     sys.exit(1)
-
-if args.compare:
-    outputs.compare_modules(args.compare, args.jobs, graph, headers=graph)
-    bootstrap_stage.compare_ir(out, args.compare, args.jobs, graph)
-    if not args.installed:
-        bootstrap_stage.record(out, frontend.sources, graph, prior)
+if args.compare and not args.installed:
+    bootstrap_stage.record(out, frontend.sources, graph, prior)
 
 # Exercise the same source as a stock client and as a compiled module.
 # Loading the new compiler requires the entire Lean initialization tree.

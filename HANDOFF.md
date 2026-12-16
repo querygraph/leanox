@@ -1,4 +1,17 @@
 # LeanOx development handoff
+## 2026-12-16 · Compare completed branches after a source failure
+
+With --compare, init_build.py now compares declarations and IR for
+successful modules even if another branch failed. A three-module probe
+first built both inputs and their common importer. After introducing a
+type error in one input, the driver compared only the other input and
+exited with failure. The stale importer stayed out of both comparisons.
+
+The already running 6539a94 build predates this driver change. A separate
+snapshot of its first 106 completed modules matched 4,170 logical and
+19,440 IR declarations. The uncached Mathlib.Init check passed on four
+domains. The full build remains the authoritative comparison.
+
 ## 2026-12-16 · Check wide constants after import
 
 The ir-options oracle now compares direct UInt64 reads with evalConst
