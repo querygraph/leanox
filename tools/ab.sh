@@ -58,4 +58,17 @@ print(module, jobs, "workers,", pairs, "pairs,", "direct" if cache_off else "war
 print("minimum/median    total s, load s, kernel s, cycles G, instructions G, peak MB")
 for name, samples in results.items():
     print(name, *(f"{min(xs):.4f}/{median(xs):.4f}" for xs in zip(*samples)))
+
+# Keep runs from each round together, including rounds that ran B first.
+# A best run on one build can coincide with a busy run on the other.
+def display(ratio):
+    return "n/a" if ratio is None else f"{ratio:.3f}"
+
+
+for label, column in (("total", 0), ("instructions", 4)):
+    ratios = [x[column] / y[column] if min(x[column], y[column]) > 0 else None
+              for x, y in zip(results["A"], results["B"])]
+    valid = [r for r in ratios if r is not None]
+    print(f"{label} A/B by round", *(display(r) for r in ratios),
+          "median", display(median(valid) if valid else None))
 PY

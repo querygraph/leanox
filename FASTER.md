@@ -2777,3 +2777,40 @@ Minor words fell from 199.50 to 167.13 million on mapBench 100000,
 154.19 to 137.79 million on kernelBinders 12000, 149.16 to 137.65
 million on scramble 500000 and 108.91 to 99.90 million on frameCalls
 500000.
+
+## 2026-12-15 · Meeting an earlier abbreviation during conversion
+
+Pulled and rebuilt slean 425d51c3d. Gruszka stayed at 3e395ad.
+Of 30 new slean commits, 7319dd97f changed the kernel's lazy delta
+comparison. Its reported motivating example was a CFSG certificate.
+We tested the mechanism independently on a small typed environment.
+The same review found two changes that need no parallel change here.
+LeanOx already closes a module descriptor after mapping (5cffc3c74)
+and its compact writer emits GMP objects without interning them by
+numeric value (8ff5d1a20).
+
+In [delta_test.ml](test/delta_test.ml), one side starts at an
+abbreviation application and the other unfolds to it one step later.
+The underlying definitions have equal heights. Against 7258ad5,
+checking either direction with a fresh worker fell from 12 to 8 steps
+at depth 4 and 264 to 8 at depth 256. A change of argument still
+fails with a type mismatch. The whole store test runs on one and
+eight domains. The old one-domain checker and new eight-domain checker
+agreed on status and diagnostics for all 223 small non-performance
+Arena exports and the nine repository exports.
+
+Inspired by slean ac7096c4b, `tools/ab.sh` now also prints the total
+time and instruction ratios for each matched pair and their medians.
+A/B above one favors B. The ordinary minimum and median columns
+remain. On the M1 Max with the store cache disabled, warmed both
+release binaries once, then alternated order. Times in seconds and
+peak RSS in decimal MB. Instructions in billions.
+
+| Root | Domains | Pairs | Before min / median | After min / median | Paired time A/B | Median instructions | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lean | 8 | 6 | 2.225 / 2.303 | 2.194 / 2.285 | 1.011 | 104.64 → 104.63 | 1206 → 1201 |
+| Std | 1 | 5 | 8.714 / 8.991 | 8.919 / 9.006 | .997 | 74.12 → 73.91 | 468 → 468 |
+| Init | 8 | 6 | .859 / .944 | .835 / .903 | 1.027 | 44.52 → 44.37 | 598 → 590 |
+
+Timings on whole libraries are within normal variation. The reason
+to keep this change is the constant work on the constructed chain.

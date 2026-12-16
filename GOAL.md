@@ -110,6 +110,12 @@ output across the 64-bit boundary. Both agree with Lean. The next
 eleven through 56015c282 merged frontend crates and enabled more
 direct calls. LeanOx already resolves named IR calls once. All twenty
 slean kernel fixtures agreed. Gruszka is unchanged.
+The next 30 commits through 425d51c3d included 7319dd97f on
+abbreviations in lazy delta reduction. With that change a comparison
+through 256 equal-height definitions takes eight kernel steps in each
+direction, down from 264. The full Lean comparison on eight domains
+was near parity. All 232 small export diagnostics and exit codes
+agreed. See [FASTER.md](FASTER.md) for the interleaved measurements.
 
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
@@ -305,7 +311,8 @@ Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
 The joint source comparison reached `Lean.Elab.Parallel`, induction,
 arithmetic simplification and extensionality. Extend the tactic
-coverage through `Lean.Elab.Tactic.BVDecide`. Compare
+coverage through `Lean.Elab.Tactic.BVDecide`. Its dependency tree adds
+196 modules. The full `Lean` root adds 691 to the current 1,728. Compare
 proofs, run stock Lean clients against each build and check the
 generated roots independently.
 The regular frontend suite compares proof terms for all nine fixtures.

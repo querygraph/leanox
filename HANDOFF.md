@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Meet earlier abbreviation applications in lazy delta reduction
+
+Reviewed the 30 slean changes up to 425d51c3d and rebuilt its release
+checker. Gruszka remains at 3e395ad. Applied the idea from 7319dd97f
+to our own bounded comparison history. A typed chain of 256 aliases
+now takes eight steps in either direction, down from 264 against
+7258ad5. Distinct arguments still fail on one and eight domains.
+The original CFSG workload remains unmeasured here.
+
+All 232 small export results and diagnostics agreed across the old
+one-domain and new eight-domain builds. Release tests and the oracle
+passed. Whole-library times stayed close. FASTER.md records them and
+the paired ratios now printed by tools/ab.sh, inspired by ac7096c4b.
+
 ## 2026-12-15 · Compare parallel elaboration and tactics
 
 The e97b399 evaluator built the next 15 modules in 115 s on eight

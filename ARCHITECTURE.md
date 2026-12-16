@@ -247,6 +247,14 @@ kernel remembers the attempt and continues ordinary conversion.
 Different branches can give the same result on the selected input.
 [The recursor test](test/recursor_test.ml) covers both outcomes.
 
+During lazy delta reduction, each side can remember applications it
+unfolded, including abbreviations. If the opposite side reaches that
+exact interned value, the two reductions meet. If only the heads
+match, the kernel still compares the arguments. The short history is
+local to one comparison. Forgetting an entry only loses an opportunity
+to stop early. The [delta test](test/delta_test.ml) exercises both
+directions and a mismatch with the same head.
+
 `relevant` skips arguments unused by a definition and proofs whose
 propositions are already compared. A value that is certainly data
 needs no type lookup for proof irrelevance (`surely_data`). The kernel

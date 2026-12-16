@@ -185,6 +185,11 @@
  (deps (glob_files data/*.ndjson)))
 
 (test
+ (name delta_test)
+ (modules delta_test)
+ (libraries leanox))
+
+(test
  (name block_test)
  (modules block_test)
  (libraries leanox)

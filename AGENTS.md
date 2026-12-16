@@ -53,6 +53,8 @@ both the beautiful version and the fast one.
   on it (see `SHARED.md`, where the bound came in far below the estimate).
 - Compare like with like: interleaved runs, minimum and median
   (`tools/ab.sh`); a single run on a busy machine varies by about 6%.
+  Inspect the paired time and instruction ratios too. Each ratio
+  compares the two builds in the same round.
 - Each checkpoint is a code commit and a separate `HANDOFF.md` entry; keep
   `ARCHITECTURE.md` current.
 - Never enable IR during proof checking; no logical fallback bodies for

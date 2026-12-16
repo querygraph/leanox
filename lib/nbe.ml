@@ -1621,11 +1621,10 @@ and proposition w e doms =
    same definition on both sides. *)
 and lazy_delta w t s = delta_loop w t s []
 
-(* While one side is unfolded through regular definitions, up to four
-   of its earlier forms are kept, each with the side it came from. When
-   the other side lands on the head of one of them, that form reduces
-   to the side it came from, so equal arguments settle the comparison
-   (nano-lean's met_past, as slean has it). *)
+(* Keep earlier applications of regular definitions and abbreviations
+   with the side that unfolded them. If the opposite side reaches that
+   same value, transitivity settles the comparison. A matching head
+   alone only justifies comparing arguments (nano-lean and slean). *)
 and delta_loop w t s past =
   let o = nat_offset w t s in
   if o >= 0 then o = 1 else
@@ -1640,7 +1639,7 @@ and delta_loop w t s past =
       t = s || (match quick w t s with
         | 1 -> true | 0 -> false | _ -> delta_loop w t s past) in
     let keep right v d past =
-      if d > 0 && d < max_int && tag w v = vapp && List.length past < 4 then (right,v) :: past else past in
+      if d > 0 && tag w v = vapp && List.length past < 4 then (right,v) :: past else past in
     if ds < 0 then next (whnf_core w (unfold w t)) s past
     else if dt < 0 then next t (whnf_core w (unfold w s)) past
     else if dt > ds then next (whnf_core w (unfold w t)) s (keep false t dt past)
@@ -1655,11 +1654,9 @@ and delta_loop w t s past =
 and met_past w t s past =
   List.exists (fun (right,p) ->
     let cur = if right then t else s in
-    tag w cur = vapp && vc w cur = vc w p
-    && (let f = va w cur and g = va w p in
-        tag w f = vconst && tag w g = vconst && va w f = va w g && list_eq w (vb w f) (vb w g))
-    && untried w cur p
-    && (attempt w 1024 (fun () -> same_args w cur p) = 1 || (tried w cur p; false))) past
+    cur = p ||
+    (same_head w cur p && untried w cur p &&
+     (attempt w 1024 (fun () -> same_args w cur p) = 1 || (tried w cur p; false)))) past
 
 and untried w t s = Int_table.find w.equal (min t s) (max t s) 1 < 0
 and tried w t s = Int_table.add w.equal (min t s) (max t s) 1 0
