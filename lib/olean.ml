@@ -124,7 +124,8 @@ let index ~jobs ?(release_after_decode=false) ?(include_extra=fun _ -> false)
         if full && slot.header.safety <> Unsafe &&
            (not slot.internal ||
             (slot.header.safety = Safe && include_extra n) ||
-            (include_defaults && String.ends_with ~suffix:"._default" n &&
+            (include_defaults && (String.ends_with ~suffix:"._default" n ||
+                                  String.ends_with ~suffix:"._inherited_default" n) &&
              not (String.starts_with ~prefix:"_private." n)) ||
             (* import all exposes the private logical declarations.
                Compiler-only partial workers are not extra roots. If a

@@ -284,6 +284,12 @@ inputs are known unlocks Init.Data.Format.Instances. Nine public
 signatures agree, one after universe normalization. Five bodies match
 exactly including String.toFormat. The product matcher remains open.
 
+Imported inherited record literals and updates pass a stock-built diamond
+fixture with nine matching signatures, a matching constructor body and
+a rejected conflicting assignment. This does not yet parse source
+`extends`. Int, UInt, SInt and BitVec order packages next require
+tactic defaults stored as Lean.Syntax in the flattened constructor.
+
 A focused build of eight 40-constructor enums deriving DecidableEq on
 Capitola took 0.35 s median on eight domains, down from 1.00 s at
 c8d3c5b. Median peak RSS fell from 510 to 269 MB. Four interleaved

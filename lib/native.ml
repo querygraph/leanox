@@ -395,58 +395,8 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
         (match List.find_opt (fun (_,x) -> x==expected) ctx with
          | Some (id,_) -> fail "record literal requires a structure, found type variable %s" id
          | None -> ());
-        let d,us,params = Inductive.ind_head c expected in
-        let names = match Env.fields c.env d.name with
-          | Some names -> names
-          | None -> fail "no structure metadata for %s" d.name in
-        let seen = Hashtbl.create 8 in
-        List.iter (fun (n,v) ->
-          if not (List.mem n names) then fail "unknown field %s of %s" n d.name;
-          if Hashtbl.mem seen n then fail "duplicate field %s" n;
-          Hashtbl.add seen n v) fields;
-        (* A method implementation with bare parameters lists only its
-           explicit arguments. Recover the other binders from its projection. *)
-        let method_body name v = match v with
-          | Parser.Lambda (false,_,None,_) | Parser.Apply _ ->
-              let rec insert kinds (v:Parser.term) : Parser.term = match kinds,v with
-                | (Implicit|Strict)::ks,Apply _ ->
-                    Lambda (false,"$implicit",None,insert ks v)
-                | (Implicit|Strict|Instance as k)::ks,Lambda (false,_,None,_) ->
-                    Lambda (k=Instance,"$implicit",None,insert ks v)
-                | Explicit::ks,Lambda (false,id,None,b) ->
-                    Lambda (false,id,None,insert ks b)
-                | _ -> v in
-              (match Env.find c.env (d.name ^ "." ^ name) with
-               | Some proj -> insert (List.drop (List.length params+1) proj.binders) v
-               | None -> v)
-          | _ -> v in
-        let given _ name dom = match Hashtbl.find_opt seen name with
-          | Some v -> Some (check dom (method_body name v))
-          | None -> Option.map (fun x ->
-              Recursor.app c (d.name ^ "." ^ name) us (params @ [x])) base in
-        let ctor = lookup c (d.name ^ ".mk") in
-        let kinds = List.drop (List.length params) ctor.binders in
-        let kind i = Option.value ~default:Explicit (List.nth_opt kinds i) in
-        let missing name dom =
-          let i = Option.get (List.find_index ((=) name) names) in
-          if kind i = Instance then Application.instance c ctx dom
-          else fail "missing field %s of %s" name d.name in
-        (* Resolve omitted implicit fields together with later dependent
-           arguments, as for anonymous constructors. Updates and defaults
-           supply values of their own and must retain priority. *)
-        let rec infer_fields hidden kinds = function
-          | [] -> hidden
-          | name::rest ->
-              let k,ks = next_binder kinds in
-              if Hashtbl.mem seen name then infer_fields hidden ks rest
-              else k<>Explicit && Env.find c.env (Structure_fields.default_name d.name name)=None
-                   && infer_fields (hidden || k=Implicit || k=Strict) ks rest in
-        if base=None && List.length fields < List.length names && infer_fields false kinds names then
-          let args = List.filter_map (fun name ->
-            Option.map (fun v -> Parser.Named (name,method_body name v))
-              (Hashtbl.find_opt seen name)) names in
-          global (Some expected) ctor.name us args
-        else Structure_fields.fill c d.name us params names ~given ~missing in
+        Structure_literal.build c ctx ~check ~global:(fun ty -> global ty)
+          expected base fields in
       (match collection with
        | None -> literal ()
        | Some value ->

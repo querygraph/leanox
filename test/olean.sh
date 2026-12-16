@@ -167,6 +167,9 @@ EOF
 lean "$tmp/src/Delayed.lean"
 "$checker" build -j 2 --oracle -R "$tmp/src" -I "$lib" -o "$tmp/delayed" "$tmp/src/Delayed.lean"
 
+# Build the parent hierarchy with Lean and consume its imported metadata.
+sh inheritance.sh "$checker" "$tmp" "$lib"
+
 # A name is data even if the corresponding constant has no checked term.
 cat > "$tmp/src/Quoted.lean" <<'EOF'
 module

@@ -7,8 +7,13 @@ open Type_checker
 
 let default_name owner field = owner ^ "." ^ field ^ "._default"
 
-let fill c owner us params names ~given ~missing =
-  let ctor = lookup c (owner ^ ".mk") in
+let default env ~inherited owner name =
+  match Env.find env (default_name owner name) with
+  | None when inherited -> Env.find env (owner ^ "." ^ name ^ "._inherited_default")
+  | result -> result
+
+let fill ?flat c owner us params names ~given ~missing =
+  let ctor = match flat with Some d -> d | None -> lookup c (owner ^ ".mk") in
   let ty = Recursor.specialize_params c ctor us params in
   let fields,_ = Inductive.bind c (List.length names) ty in
   let by_name = Hashtbl.create 16 and by_id = Ids.create 16 in
@@ -31,7 +36,7 @@ let fill c owner us params names ~given ~missing =
         let value = match given i name dom with
           | Some v -> v
           | None ->
-              match Env.find c.env (default_name owner name) with
+              match default c.env ~inherited:(Option.is_some flat) owner name with
               | Some ({kind=Definition (_,v);_} as d) when d.line<c.decl.line ->
                   let args = params @ List.map get (List.drop (List.length params) d.labels) in
                   let result = List.fold_left (fun fn arg -> match fn.node with
@@ -45,7 +50,10 @@ let fill c owner us params names ~given ~missing =
         expect c value dom;
         Hashtbl.replace values name (Some value);
         value in
-  Recursor.app c ctor.name us (params @ List.map get names)
+  let args = params @ List.map get names in
+  match flat,ctor.kind with
+  | Some _,Definition (_,v) -> beta c.a (apply_levels c ctor us v) args
+  | _ -> Recursor.app c ctor.name us args
 
 (* During field inference, later fields with explicit types can already
    supply values. Their locals cannot escape into the inferred type. *)
