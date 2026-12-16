@@ -1,4 +1,13 @@
 # LeanOx development handoff
+## 2026-12-16 · Infer callback universes through local methods
+
+a8a05b3 passes @runtest. The firstVal fixture failed on 75ff5ba.
+Both receiver positions now pass stock kernel replay at one and
+eight domains with 1,388 declarations and no axioms. Vector reaches
+compareLex_flatMap_flatMap on line 104. Its Eq.trans application
+is synthesized without a target while the outer eq_of_compare
+projection is still learning the comparator.
+
 ## 2026-12-16 · Infer explicit types from dependent results
 
 75ff5ba passes @runtest and stock replay of 1,384 declarations at
