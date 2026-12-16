@@ -1143,6 +1143,10 @@ integer inequalities and remainders. The bootstrap driver's
 trees and also compiles the client with each frontend. The module
 comparison then checks the generated proofs. The Make target checks
 the resulting LeanOx module with the store cache disabled.
+`make bootstrap-declaration` adds `Lean.Elab.Declaration` and the
+mutual recursion example. The driver builds all examples before
+running the `--client` files, so the declaration client can import
+the examples from the two generated trees.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

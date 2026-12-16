@@ -2718,12 +2718,17 @@ instructions as Gruszka even with packing included.
 
 ## 2026-12-15 · Interpreter sample during the declaration build
 
-Sampled the release IR runner compiling `Lean.Meta.WrapInstance` in
-the staged source build with macOS `sample` for 12 s at 2 ms intervals.
-The collapsed top-of-stack counts were 845 in `Ir_eval.body`, 614
-in `Ir_eval.expr` and 126 in `Ir_frame.transfer`. Array creation
-accounted for another 225 across *all* call sites. These are samples
-from one busy part of a build with concurrent compilers, so they
-cannot predict an end-to-end speedup. They support keeping the current
-direct argument transfer and profiling dispatch across more modules
-before changing the frame layout again.
+Sampled the release IR runner during the staged source build with
+macOS `sample` for 12 s at 2 ms intervals per module. Counts give
+the number of samples with that function at the top of the stack.
+Array creation includes all call sites.
+
+| Module | `Ir_eval.body` | `Ir_eval.expr` | `Ir_frame.transfer` | `uniform_array_make` |
+| --- | ---: | ---: | ---: | ---: |
+| Lean.Meta.WrapInstance | 845 | 614 | 126 | 225 |
+| Lean.Elab.MutualDef | 1,048 | 777 | 152 | 306 |
+
+Both samples point to the interpreter loop as the next place to
+measure. They cannot predict an end-to-end speedup. Keep the current
+direct argument transfer while comparing dispatch changes on whole
+modules.

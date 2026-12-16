@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compile declarations and import a mutual recursion example
+
+The e65f35f runner extended the staged Omega comparison after verifying
+the prior 1,595 pairs against their source and artifact trees. All 101
+new modules through `Lean.Elab.Declaration` matched in 436 s on eight
+processes. Both views of all 1,696 modules agreed on 172,908 full
+declarations. Fifteen library roots passed uncached on eight domains.
+The Declaration root reaches 114,627 declarations.
+
+`make bootstrap-declaration JOBS=8` rebuilds from source. The driver
+now compiles examples before running clients that import them. Tested
+that path on copies of the staged trees by rebuilding `Init.Prelude`
+and running all ten clients and both examples. The examples agreed on
+68 declarations and checked uncached. The leaf counter reaches 128,582
+declarations and its theorem uses no axioms. FASTER.md compares the
+two interpreter samples. Structure and Deriving add 17 modules next.
+
 ## 2026-12-15 · Compare declarations in every frontend fixture
 
 The regular oracle and the bootstrap now share one comparison of

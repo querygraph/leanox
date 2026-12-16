@@ -70,6 +70,9 @@ names and `simp only` on a goal and a hypothesis.
 `make bootstrap-omega JOBS=8` reaches 1,595 modules. It also runs
 `omega` with both frontends and compares the generated proofs of
 chunk bounds, integer inequalities and modular arithmetic.
+`make bootstrap-declaration JOBS=8` reaches 1,696 modules. Both
+frontends compile a mutually recursive leaf counter. Stock Lean
+imports both results and uses the theorem about counting a pair.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.

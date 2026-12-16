@@ -8,6 +8,7 @@
 By default every module is built from source, including Init.
 --compare checks the declarations of successful builds before running clients.
 --example also compiles a client with both frontends and compares its declarations.
+--client runs stock Lean on both trees and may import compiled examples.
 """
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
@@ -91,13 +92,13 @@ if len(done) != len(graph):
 
 if args.compare:
     outputs.compare_modules(args.compare, args.jobs, done)
-for client in args.client:
-    print(outputs.client(client), end='')
 
-# Compare the proof terms produced by the two tactic executions as
-# well as checking that stock Lean can use either dependency tree.
+# Exercise the same source as a stock client and as a compiled module.
 for module, source in examples.items():
     print(outputs.client(source), end='')
     outputs.check(frontend, module, source=source)
 if args.compare and examples:
     outputs.compare_modules(args.compare, args.jobs, examples)
+
+for client in args.client:
+    print(outputs.client(client), end='')
