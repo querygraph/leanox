@@ -24,12 +24,22 @@ with TemporaryDirectory() as tmp:
 public meta import Lean
 public import Lean
 public meta section
+initialize wideWord : UInt64 ← pure 0xfedcba9876543210
+def highBit : UInt64 := 0x8000000000000000
 register_option checkInit : Bool := { defValue := true }
 ''', "cannot evaluate `[init]` declaration 'checkInit' in the same module"),
         ('UseOption', '''module
 meta import LocalOption
 import LocalOption
 meta section
+open Lean Elab Command
+run_cmd do
+  let env ← getEnv
+  let opts ← getOptions
+  for (name, expected) in [(`wideWord, wideWord), (`highBit, highBit)] do
+    match unsafe env.evalConst UInt64 opts name with
+    | .ok n => unless n == expected do throwError "wrong word for {name}"
+    | .error msg => throwError msg
 ''', 'option value: false'),
     ]:
         src = root / (name + '.lean')

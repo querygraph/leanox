@@ -1,4 +1,16 @@
 # LeanOx development handoff
+## 2026-12-16 · Check wide constants after import
+
+The ir-options oracle now compares direct UInt64 reads with evalConst
+for an initialized value and an ordinary definition with the high bit
+set. Both the interpreter and checked compiler matched stock Lean on
+the two modules and all five declarations.
+
+The independent Mathlib.Data.Real.Basic build uses the frozen 6539a94
+runner in _build/mathlib436/real-6539a94. Its build.log captures compiler
+output, comparisons, stock imports and the final uncached check in order.
+A successful module line alone only establishes compiler output parity.
+
 ## 2026-12-16 · Unsafe higher-order fields in Batteries and Mathlib arithmetic
 
 Both compilers reject the safe variant of the Hidden fixture. Their
