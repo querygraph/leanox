@@ -1,4 +1,18 @@
 # LeanOx development handoff
+## 2026-12-16 · Preserve unsafe nested alias boundaries
+
+811f4da matches all 568 logical and 413 IR declarations of Aesop.Tree.Data
+in an isolated interpreter retry. The ir-family fixture compares 67
+declarations with Lean and replays 66,217 at one and eight domains.
+The safe Hidden rejection still passes. Stock Lean generates ten nested
+recursors in GoalUnsafe, none for ST.Ref or Nonempty.
+
+In _build/mathlib436/real-6539a94, audit3.log confirms stock imports and
+203,287 declarations checked across the 562-module subset. trees.py
+continues from a clone of that subset with a rebuilt checked frontend.
+Inspect treeslog for downstream failures. Do not count a separate
+interpreter retry as a successful checked compiler build.
+
 ## 2026-12-16 · Resolve imported initializers by identity
 
 55a3fe3 fixes the three Aesop frontend failures. The old suffix search
