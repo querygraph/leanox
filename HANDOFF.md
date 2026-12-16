@@ -1,4 +1,15 @@
 # LeanOx development handoff
+## 2026-12-16 · Native implicit binders and focused show
+
+7eb0271 passes @runtest. Stock Lean replay of SectionUniverses passed
+with 1,335 declarations, zero axioms and one and eight domains. The
+native parser now parses all 23 commands of Init.Data.Ord.Vector.
+The first remaining error moved to line 46. The build cannot match
+Array.compare_eq_compare_toList against a goal comparing vectors.
+See vector/diaglog under _build/mathlib436/real-6539a94. The constraint
+collector first chooses a vector and ignores the later valid projection.
+The 147-module native suite is running separately in binder-stock.
+
 ## 2026-12-16 · All 964 modules and downstream complex proofs
 
 ae4e86f adds MathlibComplex. In _build/mathlib436/real-6539a94 the
