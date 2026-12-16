@@ -1147,6 +1147,12 @@ the resulting LeanOx module with the store cache disabled.
 mutual recursion example. The driver builds all examples before
 running the `--client` files, so the declaration client can import
 the examples from the two generated trees.
+`make bootstrap-deriving` adds `Lean.Elab.Structure` and
+`Lean.Elab.Deriving`. The [example](test/data/front/LeanDeriving.lean)
+extends a chunk with a worker number, proves that moving work preserves
+the chunk and derives instances for both structures. The
+[client](test/data/front/LeanDeriving.use.lean) uses the equality proof,
+checks the inherited fields through JSON and tests ordering and hashing.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

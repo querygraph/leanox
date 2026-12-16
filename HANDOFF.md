@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Structures and deriving
+
+At f442bc5, revalidated the sources and artifact copies for 1,696
+pairs, then built all 17 additional modules in 116 s on eight processes.
+Ordered public and full comparisons agreed on 1,713 modules and 173,553
+full declarations. The new assignment example matched 91 declarations,
+including the derived instances. All three examples matched 159 in total.
+Eleven stock clients agreed against the two trees. The 17 generated roots
+and three examples passed uncached on eight domains. The assignment
+example reaches 119,866 declarations. `make bootstrap-deriving JOBS=8`
+rebuilds this comparison from source.
+
 ## 2026-12-15 · Compile declarations and import a mutual recursion example
 
 The e65f35f runner extended the staged Omega comparison after verifying

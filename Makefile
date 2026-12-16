@@ -32,7 +32,8 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_OMEGA = bootstrap-omega bootstrap-declaration
+WITH_DECLARATION = bootstrap-declaration bootstrap-deriving
+WITH_OMEGA = bootstrap-omega $(WITH_DECLARATION)
 WITH_SIMP = bootstrap-simp $(WITH_OMEGA)
 WITH_FRONTEND = bootstrap-frontend $(WITH_SIMP)
 WITH_COMMAND = bootstrap-command $(WITH_FRONTEND)
@@ -70,9 +71,12 @@ $(WITH_SIMP): EXTRA_ROOTS += Lean.Elab.BuiltinCommand Lean.Elab.Tactic.Simp
 $(WITH_SIMP): CLIENTS += LeanSimp
 $(WITH_OMEGA): EXTRA_ROOTS += Lean.Elab.Tactic.Omega
 $(WITH_OMEGA): SOURCE_EXAMPLES += LeanOmega
-bootstrap-declaration: EXTRA_ROOTS += Lean.Elab.Declaration
-bootstrap-declaration: SOURCE_EXAMPLES += LeanDeclaration
-bootstrap-declaration: CLIENTS += LeanDeclaration
+$(WITH_DECLARATION): EXTRA_ROOTS += Lean.Elab.Declaration
+$(WITH_DECLARATION): SOURCE_EXAMPLES += LeanDeclaration
+$(WITH_DECLARATION): CLIENTS += LeanDeclaration
+bootstrap-deriving: EXTRA_ROOTS += Lean.Elab.Structure Lean.Elab.Deriving
+bootstrap-deriving: SOURCE_EXAMPLES += LeanDeriving
+bootstrap-deriving: CLIENTS += LeanDeriving
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \

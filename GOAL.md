@@ -295,11 +295,11 @@ The proof covers range membership. Translation and execution are trusted.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab.Declaration`.
-Following `lean --deps` from `Lean` adds 723 modules to this tree.
-The next 17 modules reach `Lean.Elab.Structure` and `Lean.Elab.Deriving`.
-Compare generated instances on a structure, run stock Lean clients
-against each build and check the generated roots independently.
+The joint source comparison reached `Lean.Elab.Structure` and
+`Lean.Elab.Deriving`. Extend the tactic coverage through induction,
+arithmetic simplification and `Lean.Elab.Tactic.BVDecide`. Compare
+proofs, run stock Lean clients against each build and check the
+generated roots independently.
 The regular frontend suite compares proof terms for all seven fixtures.
 The WrapInstance and MutualDef profiles point to interpreter dispatch
 ahead of argument transfer. See FASTER.md. Investigate the intermittent
@@ -465,6 +465,13 @@ frontend stall seen in the first combined build if it recurs.
    and passed the same checks. Stock Lean checked the generated mutual
    recursors and rewrote with the imported theorem about leaf counts.
    Rebuild with `make bootstrap-declaration JOBS=8`.
+   At f442bc5, all 17 further modules through `Lean.Elab.Structure`
+   and `Lean.Elab.Deriving` matched in 116 s on eight processes.
+   Both views of 1,713 modules agreed on 173,553 full declarations.
+   All seventeen library roots and three examples passed uncached
+   checks on eight domains. Stock Lean used the generated equality,
+   ordering, hash and JSON instances of an inherited structure.
+   Rebuild with `make bootstrap-deriving JOBS=8`.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as
