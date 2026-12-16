@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 12:57 PST
+## Resume here · 2026-12-16 13:02 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -9,20 +9,20 @@ The verified native baseline 8e5d4eb covers 163 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Next native coverage work
+### Equation theorem integration in progress
 
-The release tests and full installed suite passed. No open ordering
-experiment. Do not reapply any saved ordering patches. Reproduce after
-a release build with `python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2 --batch-size 12` in the normal Lean environment.
-Only the Mathlib expansion below is running. Check wide.log for FAILED
-or DIFFERENT and check free disk space before starting another corpus.
-
-Of the nine extra probe passes below, BuiltinSimprocs/Util is now covered.
-Next inspect $B/pass-check and $B/levels-check. Seven files lack generated
-declarations such as TreeMap.Raw.toList.eq_1 and List.values._f. Start
-with equation theorem generation and compare against the installed module
-with --names --all. Std/Http/Data/Method has a private name mismatch.
-Keep strict comparison enabled. No compilation speed work yet.
+Uncommitted lib/simple_equation.ml plus native, type_checker and equation.
+Stock Lean.Meta.mkSimpleEqThm opens body lambdas. Exposed bodies use
+name.eq_1, hidden definitions use Scope.private_name on that name.
+See $B/equations.lean for stock manifests. First release built. Session 59709 failed both Raw.Iterator modules on
+declaration kind (eq-stock). Stock keeps these proofs in public data
+even for hidden bodies, confirmed via eqkind.lean. Revised build 52102 completed but copy failed. Retried 61410, eq2-stock:
+imported equations match, local ones have beta redexes on RHS. Session
+35054 runs release @runtest (eq-tests). Session 44581 waits on its PID
+94754 then adds Equation.reduce_type on RHS in simple_equation.ml, builds
+and repeats both comparisons in eqbuild3 and eq3-stock. Check both before
+adding the Raw.Iterator files to test/stock.py with --names --levels --all.
+Review dedup and run full suite. Mathlib still running.
 
 ### Coverage runs
 
@@ -30,7 +30,7 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 844 additional pairs logged as same.
+  modules to 2,107. 907 additional pairs logged as same.
   Last audited snapshot auditwide7.log has 1,588 matches, 133,132 logical
   and 148,122 IR declarations, 38 maximal roots, and 307,467 declarations
   checked uncached on eight domains. Let the driver finish its final
