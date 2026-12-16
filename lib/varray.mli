@@ -16,5 +16,6 @@ val to_array : 'a t -> 'a array
 (** The caller checks indices against the version's length. *)
 val get : 'a t -> int -> 'a
 val set : 'a t -> int -> 'a -> 'a t
+val swap : 'a t -> int -> int -> 'a t
 val push : 'a t -> 'a -> 'a t
 val pop : 'a t -> 'a t

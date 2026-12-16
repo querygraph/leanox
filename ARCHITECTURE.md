@@ -975,14 +975,19 @@ without locking. A pop changes only the visible length. The first
 update or snapshot under the lock materializes the full backing store,
 even through a shorter view. Publication follows successful decoding.
 A failed read releases the lock so another operation can retry.
-[Array tests](test/varray_test.ml) exercise shortened views, failed
-reads and concurrent first updates. The root counts the differences recorded
-against its buffer, and once they reach the array's length the next
-update copies instead, as Lean copies a shared array: any version is then
-at most about n steps from its buffer, and copies cost O(1) per update
-amortized. Without that bound, old versions of `PersistentHashMap` nodes
-(32 slots) sat 40,000 differences away and initializing `Lean` took
-80 s; it takes 0.55 s. Strings and byte arrays still copy on update.
+
+Each edit records its inverse. An assignment saves the displaced
+value. A swap saves just the indices, since reversing the path swaps
+the same pair again. Both use one lock acquisition and one version
+transition. The root counts edits against the buffer. After as many
+edits as the buffer's capacity (at least four), the next edit starts
+a new family. This bounds a reversal by the capacity and amortizes
+the copy over the preceding edits. [Array tests](test/varray_test.ml)
+cover shortened views, failed reads, concurrent first updates and
+reversals through mixed assignments and swaps. Without that bound,
+old versions of `PersistentHashMap` nodes (32 slots) sat 40,000
+differences away and initializing `Lean` took 80 s. The bound
+brought that down to 0.55 s. Strings and byte arrays still copy on update.
 
 [Ir_runtime](lib/ir_runtime.ml) resolves extern functions over these values.
 A family chooses its operation during resolution, so an operation it
@@ -1817,9 +1822,9 @@ _build/default/tools/ir_run.exe -I "$(lean --print-libdir)" Nat.toSuperscriptStr
 `ir_run` links the given directories and runs one function, or with
 `--calls FILE` one call per line on separate domains. Arguments are natural
 numbers or strings with a leading quote. [The oracle test](test/ir_eval.py)
-builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares 351 calls
-with standard Lean byte for byte on one and on eight domains. The probe
-covers loops and ranges, lists, arrays and sorting, Unicode strings,
+builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares the
+output of each batch byte for byte with stock Lean on one and eight domains. The probe
+covers loops and ranges, lists, array insertion and sorting, Unicode strings,
 machine words and hashing, `Std.HashMap` and `Std.TreeMap`, JSON printing
 and parsing, `Except` and `Option`, names, derived `Repr`, `BEq`, `Hashable`
 and `Ord` instances, references in `IO`, thunks and closures.

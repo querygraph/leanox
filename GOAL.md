@@ -499,9 +499,11 @@ host checks. Classifying blocks from their headers cut median
 finalization from 2.369 to 2.228 s in four alternating pairs.
 Eight-domain HashMap.Basic compilation went from 4.293 to 4.148 s.
 Frames account for 23.4% of allocation with extensions. The largest
-increase over core imports came from Array.insertIdx.loop. Measure
-a single reversible swap for persistent arrays. Keep initializer
-order and the state each entry sees.
+increase over core imports came from Array.insertIdx.loop. A single
+reversible swap now takes one lock and saves two indices. The
+median for eight simultaneous insertion workloads fell from
+206 to 170 ms. Import allocation fell from 564.55 to 520.25
+million words, with the same initializer order and step count.
 
 Frozen runtime arrays now preserve the original extent when a
 shorter version first materializes the shared buffer. A failed

@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Record swaps as reversible edits
+
+Both swap primitives use Varray.swap. A swap reverses itself under
+the family lock. An assignment restores the saved value. The update
+helper shares the history bound and copy path. Keep both callbacks
+inline. The compiled benchmark allocates 33.28 million words with
+them and 38.48 million without. See FASTER.md for alternating runs.
+The array tests read every saved version after mixed swaps and writes.
+The IR test compares repeated insertion with stock Lean.
+
 ## 2026-12-16 · Classify runtime values by header
 
 A constructor's identity word distinguishes it from an ordinary host

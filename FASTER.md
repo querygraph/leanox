@@ -4060,3 +4060,50 @@ The largest increase by function was Array.insertIdx.loop at 8.76
 million words. Each iteration except the last swaps neighbors. The
 primitive currently takes the array family lock four times and
 creates two versions. Measure a reversible swap under one lock.
+
+## One reversible edit for Array.swap (2026-12-16)
+
+Array.insertIdx pushes a value and moves it left with adjacent swaps.
+Each swap used two reads, two writes and four lock acquisitions. The
+inverse now records the two indices. In an early version each ordinary
+store allocated callbacks before locking. On arm64 the initial nursery
+reservation grew from 64 to 208 bytes. Moving the inlined edit inside
+the buffer callback brought it down to 56 bytes. That version still
+left one closure per store. In 24 compiled pairs the median went
+from 338.5 to 340.5 ms. On mapBench 120k on eight domains the
+median rose from .785 to .816 s. Dropped this version.
+
+Inlining the two buffer callbacks removes those closures. The same
+compiled 100k input returned 2729021. The eight pairs in the main
+workspace took 331/338.5 → 328/332 ms, 3.359 → 3.289 billion median
+instructions and 54.87 → 54.71 MB median peak RSS. Allocated words
+fell from 38.829 to 33.283 million. The earlier compiled binary
+predates the host check change. This benchmark uses Varray directly.
+
+Release runners against 50ff1d1, alternating after one warmup apiece.
+Minimum/median execution seconds, median whole-process instructions
+in billions and peak RSS in decimal MB. The insertion probe keeps the
+seed and the last two array versions and prints all three. The eight
+calls start at 1400 and increment the input once per domain. Output
+and step counts matched. Import timing covers reading and finalization
+with only the link phase parallel, as above.
+
+| Work | Domains | Pairs | Before | After | Instructions | Peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| insertions 2400 | 1 | 5 | .296/.297 | .244/.245 | 11.47 → 10.59 | 739 → 725 |
+| insertions 1400 | 8 | 5 | .166/.206 | .159/.170 | 18.63 → 16.17 | 938 → 917 |
+| mapBench 180k | 1 | 7 | .729/.737 | .722/.734 | 15.61 → 15.58 | 707 → 707 |
+| mapBench 120k | 8 | 7 | .809/.822 | .786/.805 | 58.03 → 57.79 | 1058 → 1055 |
+| Init + Lake, extensions | 8 | 4 | 2.683/2.715 | 2.565/2.593 | 43.08 → 41.39 | 1285 → 1242 |
+| Init + Lake, core | 1 | 4 | 1.158/1.178 | 1.156/1.184 | 24.57 → 24.52 | 1029 → 1028 |
+| Std.Data.HashMap.Basic | 8 | 4 | 4.050/4.245 | 3.936/3.943 | 71.33 → 71.26 | 1117 → 1116 |
+
+Every compiler run matched all 94 declarations. The compiler's
+instruction difference was small, so treat its wall time difference
+with caution. Core import was within 6 ms at the median, faster
+in three pairs and 29 ms slower in one. With extensions, import
+improved in all four pairs. A single-domain run with extensions
+used 520.25 million words, down from 564.55 million for the same
+98,057,761 steps. The eight-domain insertion result is the median
+of five pairs with overlapping ranges. Its median whole-process
+instruction count fell 13%.

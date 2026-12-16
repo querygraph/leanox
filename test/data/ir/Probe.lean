@@ -56,6 +56,16 @@ public def arrays (n : Nat) : String :=
   let a := (Array.range n).map (· * 7 % 13)
   toString (a.qsort (· < ·)) ++ toString (a.foldl (· + ·) 0) ++ toString (a.filter (· > 5)).size
 
+-- insertIdx moves the new value left by adjacent swaps. Read a
+-- previous version after both the insertions and a final exchange.
+public def insertions (n : Nat) : String := Id.run do
+  let seed := (Array.range 7).push n
+  let mut a := seed
+  for i in [:n] do
+    a := a.insertIdx! (i / 2) i
+  let b := a.swapIfInBounds 0 (a.size - 1)
+  return s!"{b.swapIfInBounds b.size 0} {a} {seed}"
+
 -- Repeated singleton appends exercise both the array primitive and
 -- the fold generated inside flatMapM. The saved seed must stay intact.
 public def repeatedAppend (n : Nat) : String := Id.run do

@@ -13,7 +13,25 @@ let check_prefix use =
 let () =
   check_prefix (fun a -> assert (to_array a = [|0;1|]));
   check_prefix (fun a -> assert (to_array (push a 5) = [|0;1;5|]));
-  check_prefix (fun a -> assert (to_array (set a 1 7) = [|0;7|]))
+  check_prefix (fun a -> assert (to_array (set a 1 7) = [|0;7|]));
+  check_prefix (fun a -> assert (to_array (swap a 1 0) = [|1;0|]))
+
+(* Reroot through a mixture of assignments and swaps, across the point
+   where an update starts a new buffer. Keep every earlier version. *)
+let () =
+  let versions = Array.make 17 (empty (), [||]) in
+  versions.(0) <- of_array [|0;1;2|], [|0;1;2|];
+  for n = 1 to 16 do
+    let prev, model = versions.(n-1) in
+    let i = n mod 3 in
+    versions.(n) <-
+      if n mod 4 = 0 then set prev 1 n, [|model.(0);n;model.(2)|]
+      else swap prev 0 i, Array.init 3 (fun j ->
+        model.(if j = 0 then i else if j = i then 0 else j))
+  done;
+  let check (v, model) = assert (to_array v = model) in
+  Array.iter check versions;
+  for i = 16 downto 0 do check versions.(i) done
 
 (* A failed read cannot strand the family lock. *)
 let () =
@@ -41,11 +59,11 @@ let () =
   let whole = frozen 32 Fun.id in
   let prefix = pop whole in
   let left = set prefix 0 100 in
-  let right = set left 0 200 in
+  let right = swap left 0 1 in
   let check i =
     for n = 0 to 999 do
       let a = if (i+n) mod 2 = 0 then left else right in
-      assert (get a 0 = (if a == left then 100 else 200));
+      assert (get a 0 = (if a == left then 100 else 1));
       let b = push prefix i in
       assert (get b 31 = i);
       assert (get whole 31 = 31);

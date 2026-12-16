@@ -100,9 +100,7 @@ let named name =
   | "Array.swap" | "Array.swapIfInBounds" -> ternary (fun v i j ->
       let a = to_varray v and i = to_z i and j = to_z j in
       if not (in_bounds a i && in_bounds a j) then v else
-      let i = Z.to_int i and j = Z.to_int j in
-      let x = Varray.get a i and y = Varray.get a j in
-      of_varray (Varray.set (Varray.set a i y) j x))
+      of_varray (Varray.swap a (Z.to_int i) (Z.to_int j)))
   | "Runtime.markPersistent" -> unary (fun v -> retain v; v)
   | "Runtime.forget" -> unary (fun v -> retain v; unit)
   | "Array.markLinear" | "Runtime.markMultiThreaded" | "String.markLinear" ->
