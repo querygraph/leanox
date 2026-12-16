@@ -1,4 +1,16 @@
 # LeanOx development handoff
+## 2026-12-16 · Specialize section sorts per declaration
+
+8e5c53f passes @runtest and stock replay of 1,356 declarations with
+no axioms at one and eight domains. projected-stock passed all 147
+installed modules before the change. sort-stock repeats that suite.
+Vector line 52 now needs an implicit lambda in the method body and
+must respect the named Array comparator before matching the goal.
+
+Under _build/mathlib436/real-6539a94, auditwide3.log records 1,176
+matching modules through 20 roots and an uncached eight-domain check
+of 265,701 declarations. The 2,107-module comparison continues.
+
 ## 2026-12-16 · Keep incompatible implicit arguments open
 
 b9dd2d6 reaches Init.Data.Ord.Vector line 52. The previous runner failed
