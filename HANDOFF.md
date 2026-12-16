@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Match the joint source closure through Std
+
+Revalidated the 882 prior successes against Lean's installed sources
+and the two build trees. The remaining 285 matched in 1,046 seconds
+on eight processes with the 21fa522 runner. No retries in this stage.
+The 1,167 total counts distinct modules across the stages. Timings
+exclude dependency discovery and earlier stages.
+
+Stock Lean agreed on all three clients. The new one tests a simp proof
+on bit vectors, leap days and IPv4. The uncached checker passed Init,
+Std.Data.HashSet, Std.Data.TreeSet, Std.Data and Std at eight domains.
+The last root has 111,901 declarations, four axioms and 1,029
+inductives or quotients. Use make bootstrap-std JOBS=8 for a fresh
+build. The next source target is Lean.Data.
+
 ## 2026-12-15 · Restore timeout precedence and report constructor errors in scope
 
 The previous checkpoint's focused recursion test passed, but the full

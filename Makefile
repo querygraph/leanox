@@ -19,7 +19,7 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-STD_TESTS = std-collections std-lemmas std-sets bootstrap-sets bootstrap-data
+STD_TESTS = std-collections std-lemmas std-sets bootstrap-sets bootstrap-data bootstrap-std
 .PHONY: $(STD_TESTS)
 STD_ROOTS = $(STD_BASE) Std.Data.HashSet$(SET_SUFFIX) Std.Data.TreeSet$(SET_SUFFIX) $(STD_EXTRA)
 std-collections: SET_SUFFIX = .Basic
@@ -28,9 +28,11 @@ std-lemmas: SET_SUFFIX = .Lemmas
 std-lemmas: CLIENTS = StdSetLemmas
 std-sets bootstrap-sets: CLIENTS = StdSetRoots
 std-collections std-lemmas std-sets: STD_EXTERNAL = --installed Init
-bootstrap-sets bootstrap-data: STD_BASE = Init
+bootstrap-sets bootstrap-data bootstrap-std: STD_BASE = Init
 bootstrap-data: STD_EXTRA = Std.Data
 bootstrap-data: CLIENTS = StdSetRoots StdData
+bootstrap-std: STD_EXTRA = Std.Data Std
+bootstrap-std: CLIENTS = StdSetRoots StdData Std
 $(STD_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \

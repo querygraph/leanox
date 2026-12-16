@@ -240,11 +240,12 @@ source builds and Lean replays its 12 declarations, including
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-Extend the combined source build through `Std`, including the SAT
-solver, bit-vector tactics, time, networking and asynchronous IO.
-Run stock Lean clients against each build and check the generated
-roots independently. Investigate the intermittent frontend stall
-seen in the first combined build.
+The joint source comparison reached `Std`. Next extend it to
+`Lean.Data`, including JSON, persistent collections and language
+server data. Run stock Lean clients against each build and check
+the generated roots independently. Profile interpreter calls on
+the longer modules. Investigate the intermittent frontend stall
+seen in the first combined build if it recurs.
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
    (nested too), casesOn, evalConst, quotients and read-only kernel queries.
@@ -337,6 +338,15 @@ seen in the first combined build.
    Stock Lean agreed on both the set and data clients. The standalone
    checker accepted all 92,454 declarations reachable from the new
    root with no cache. `make bootstrap-data` runs the complete build.
+   All 285 additional modules through `Std` matched in 1,046 s with
+   eight build processes. The combined 1,167 comprise 668 `Init`
+   and 499 `Std` modules. This was a staged comparison using 4df2dbe
+   for the first 825 and 21fa522 for the remaining 342. Stock Lean
+   agreed on all three clients, including the bit-vector proof,
+   calendar and network tests. The eight-domain uncached checker
+   accepted all five generated roots. The `Std` closure alone had
+   111,901 declarations and zero errors. `make bootstrap-std`
+   reproduces the full test from source.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

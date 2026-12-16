@@ -1006,6 +1006,11 @@ The latter checks that two extensional maps agree on repeated keys,
 parses integers from a byte slice and proves signed parsing correct
 for decimal representations of natural numbers. The standalone
 checker reads each resulting root with the store cache disabled.
+`make bootstrap-std` adds `Std` and a [third client](test/data/front/Std.use.lean).
+It proves a bit-vector identity using a simplifier lemma from `BVDecide`,
+checks calendar arithmetic across a leap day and exercises IPv4
+round-tripping and rejection. Each client imports the corresponding
+build in a fresh stock Lean process.
 
 The optional [slean comparison](test/slean_kernel.py) uses source
 fixtures from a local checkout. Lean 4.36.0 supplies the expected

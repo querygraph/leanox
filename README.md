@@ -50,7 +50,9 @@ set imports and tests iteration, equivalence and range queries.
 bringing the total to 825 source modules, and checks all three roots.
 `make bootstrap-data JOBS=8` extends the build to all 882 modules
 through `Std.Data`. A second client checks maps, byte slices and
-signed number parsing. Allow more than an hour for either bootstrap.
+signed number parsing. `make bootstrap-std JOBS=8` builds all 1,167
+modules for `Init` and `Std`. A third client uses calendar arithmetic,
+IPv4 and bit vectors. Allow more than an hour for a full bootstrap.
 These tests require Python 3.9 or later.
 
 `make slean-kernel` compares Lean and LeanOx on twenty source fixtures
