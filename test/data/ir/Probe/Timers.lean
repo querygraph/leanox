@@ -58,3 +58,34 @@ public def timers (n : Nat) : IO String := do
     if ← IO.hasFinished t then return (← IO.wait t).isSome else return false
   let silent := [← fired r3.result?, ← fired s.result?, ← fired s2.result?, ← fired c.result?]
   return s!"{r.isSome} {sameAfter} {fresh} {silent} {reset}"
+
+-- Keep far-future alarms on the queue across a short wakeup. Converting
+-- the timeout to a machine int, or multiplying it in one, loses deadlines.
+public def timerQueue (n : Nat) : IO String := do
+  let mut timers := #[]
+  for ms in #[2^43, 2^62, 2^63, 2^64 - 1] ++ Array.replicate n 600000 do
+    let t ← Timer.mk ms.toUInt64 false
+    timers := timers.push (t, ← t.next)
+  for (t,_) in timers do t.reset
+  let short ← Timer.mk 2 false
+  let ready ← IO.wait (← short.next).result?
+  let mut pending := true
+  for (t,p) in timers do
+    if ← IO.hasFinished p.result? then pending := false
+    t.stop
+  return s!"{ready.isSome} {pending}"
+
+-- Cancel between requests, miss several periods, and ask for another tick.
+public def timerResume (n : Nat) : IO String := do
+  let t ← Timer.mk (n % 3).toUInt64 true
+  let waitTick : IO Bool := do
+    let p ← t.next
+    return (← IO.wait p.result?).isSome
+  let first ← waitTick
+  t.cancel
+  IO.sleep 10
+  let second ← waitTick
+  t.reset
+  let third ← waitTick
+  t.stop
+  return s!"{first} {second} {third}"

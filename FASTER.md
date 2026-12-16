@@ -3112,3 +3112,50 @@ rose from 448 to 581 ms and execution from 4.252 to 4.319 s. A smaller
 index rebuilding the tables on launch took 5.27 s versus 5.18 s.
 The memory reduction is interesting, but the elapsed times do not
 justify a second loading path and a new trusted file format.
+
+## 2026-12-16 · Split due alarms from the timer queue
+
+Compared 72f0a3f with Ir_loop and Ir_timer on macOS, Lean 4.36.0 and
+release OxCaml. A call starts N one-shot 600,000 ms timers, calls next
+on each, resets all, then stops all. The wait variant also schedules and
+waits for a zero-delay timer between reset and stop. All calls in a batch
+share one loop. The private probe and logs are in _build/bench/ir-timers.
+The release runners loaded Init and Std/Internal/UV. One warmup preceded
+nine alternating pairs, or 25 pairs for the small wait case. New source
+build submissions were suspended during the comparison and resumed after.
+
+Execution times below are minimum/median milliseconds excluding link and
+initialization. Ratios are medians of the paired candidate/baseline runs.
+Instructions cover the whole process.
+
+| Domains | Calls × N | Wait | Before | After | Time ratio | Instruction ratio |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | 2 × 1024 | yes | 21/36 | 8/8 | .222 | .802 |
+| 8 | 8 × 512 | yes | 313/363 | 46/58 | .174 | .472 |
+| 8 | 48 × 1 | yes | 34/71 | 7/55 | .758 | .783 |
+| 8 | 8 × 1024 | no | 646/695 | 45/48 | .069 | .152 |
+| 8 | 200 × 1 | no | 13/15 | 12/13 | .867 | .993 |
+
+For 8 × 1024, median whole-process wall time fell from 770 to 110 ms
+and peak RSS from 145.5 to 142.5 MB. Removing the repeated scans under
+the event-loop lock is the main change. The effect is workload specific.
+Short waits sometimes cause the dropped-promise collector to run. The
+small wait timings moved in both directions in early runs, so treat
+the final 25 pairs as a check for regressions, not a stable speedup.
+
+A separate OCaml harness armed, reset and stopped 1024 timers on each
+domain. It sampled Gc.quick_stat across a full collection with the
+worker pool still alive, counting minor plus major minus promoted words.
+In seven alternating pairs, minimum/median allocation in decimal MB went
+from 14.36/19.99 to 2.62/2.62 at one domain and from 2491/2933 to
+27.65/27.79 at eight. The old loop rebuilt its map on every wakeup,
+so actual allocations depended heavily on the number of wakeups.
+
+TCP control on eight domains. Five pairs of eight concurrent socket
+probes gave 143/247 to 222/234 ms, paired time and instruction ratios
+1.021 and 1.036. After submissions resumed, using only Init and Std,
+15 pairs gave 16/61 to 36/67 ms. Increasing the batch to 128 calls
+gave 80/115 to 80/107 ms over ten pairs. A further 36 alternating
+pairs of 128 calls with LEANOX_GC_TRACE=1 gave 79/119 to 68/120 ms,
+paired ratios .987 and 1.023. Each run triggered one full collection
+for dropped promises. There is no clear TCP timing change.

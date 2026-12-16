@@ -53,6 +53,7 @@ module Ir_task_call = Ir_task_call
 module Ir_expr = Ir_expr
 module Ir_mvars = Ir_mvars
 module Ir_async = Ir_async
+module Ir_timer = Ir_timer
 module Ir_region = Ir_region
 module Ir_kernel = Ir_kernel
 module Ir_objects = Ir_objects

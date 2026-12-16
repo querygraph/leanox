@@ -2,7 +2,7 @@
    The socket lock serializes cancellation and the nonblocking read,
    including callbacks the event loop has already taken off its queue. *)
 open Ir_value
-module Loop = Ir_async
+module Socket_io = Ir_async
 
 type option_kind = Ttl | Multicast_ttl | Multicast_loop
 external sendto : Unix.file_descr -> string -> Unix.sockaddr option -> unit = "leanox_udp_send"
@@ -54,47 +54,46 @@ let send s data dest =
     | Some _,true -> error Unix.EISCONN
     | None,true -> ()
     | Some addr,false -> ignore (open_for s addr));
-  let data = Loop.payload (to_array data) in
-  Loop.async (fun p ->
+  let data = Socket_io.payload (to_array data) in
+  Socket_io.async (fun p ->
     (* A queued retry owns the socket until its datagram is sent. *)
     let rec write () =
       let fd = descriptor s in
       match sendto fd data dest with
-      | () -> Loop.settle p (Loop.except_ok unit)
-      | exception Unix.Unix_error (e,_,_) when Loop.blocked e -> Loop.watch Loop.writers fd write
-      | exception Unix.Unix_error (e,_,_) -> Loop.settle p (Loop.failure e) in
+      | () -> Socket_io.settle p (Socket_io.except_ok unit)
+      | exception Unix.Unix_error (e,_,_) when Socket_io.blocked e -> Ir_loop.watch_write fd write
+      | exception Unix.Unix_error (e,_,_) -> Socket_io.settle p (Socket_io.failure e) in
     write ())
 
 let read s f =
   if Option.is_some s.reading then error Unix.EALREADY;
   let fd = bound s any in
-  Loop.async (fun p ->
+  Socket_io.async (fun p ->
     let rec ready () =
       let result = Mutex.protect s.lock (fun () ->
         match s.reading with
         | Some current when current == p ->
             let finish v = s.reading <- None; Some v in
             (match f fd with
-             | v -> finish (Loop.except_ok v)
-             | exception Unix.Unix_error (e,_,_) when Loop.blocked e ->
-                 Loop.watch Loop.readers fd ready; None
-             | exception Unix.Unix_error (e,_,_) -> finish (Loop.failure e))
+             | v -> finish (Socket_io.except_ok v)
+             | exception Unix.Unix_error (e,_,_) when Socket_io.blocked e ->
+                 Ir_loop.watch_read fd ready; None
+             | exception Unix.Unix_error (e,_,_) -> finish (Socket_io.failure e))
         | _ -> None) in
-      Option.iter (Loop.settle p) result in
+      Option.iter (Socket_io.settle p) result in
     s.reading <- Some p;
-    Loop.watch Loop.readers fd ready)
+    Ir_loop.watch_read fd ready)
 
 let recv size fd =
   (* The UDP length field is 16 bits. MSG_TRUNC reports any discarded suffix. *)
   let buf = Bytes.create (Z.to_int (Z.min (to_z size) (Z.of_int 65535))) in
   let n,src = receive fd buf in
-  obj 0 [|of_bytes (Bytes.sub_string buf 0 n); Ir_os.some (Loop.of_sockaddr src)|]
+  obj 0 [|of_bytes (Bytes.sub_string buf 0 n); Ir_os.some (Socket_io.of_sockaddr src)|]
 
 let cancel s =
   if Option.is_some s.reading then begin
     s.reading <- None;
-    Loop.unwatch Loop.readers (descriptor s);
-    Loop.poke ()
+    Ir_loop.cancel_read (descriptor s)
   end;
   unit
 
@@ -113,8 +112,8 @@ let resolve name : (context -> value list -> value option) option =
   let prefix = "Std.Internal.UV.UDP.Socket." in
   if not (String.starts_with ~prefix name) then None else
   let bad () = fail "%s: unexpected arguments" name in
-  let addr = Loop.to_sockaddr name in
-  let ip v = Loop.inet_addr name (tag v) (field v 0) in
+  let addr = Socket_io.to_sockaddr name in
+  let ip v = Socket_io.inet_addr name (tag v) (field v 0) in
   let method_ f = Some (fun _ -> function
     | v::args -> (match to_foreign v with
         | Datagram s ->
@@ -135,8 +134,8 @@ let resolve name : (context -> value list -> value option) option =
   | "connect" -> one (fun s a ->
       if s.connected then error Unix.EISCONN;
       let a = addr a in Unix.connect (open_for s a) a; s.connected <- true; unit)
-  | "getSockName" -> zero (fun s -> Loop.of_sockaddr (Unix.getsockname (descriptor s)))
-  | "getPeerName" -> zero (fun s -> Loop.of_sockaddr (Unix.getpeername (descriptor s)))
+  | "getSockName" -> zero (fun s -> Socket_io.of_sockaddr (Unix.getsockname (descriptor s)))
+  | "getPeerName" -> zero (fun s -> Socket_io.of_sockaddr (Unix.getpeername (descriptor s)))
   | "send" -> method_ (fun s -> function
       | [data;dest] -> send s data (Option.map addr (to_option dest))
       | _ -> bad ())

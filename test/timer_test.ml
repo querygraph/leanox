@@ -1,43 +1,61 @@
-(* Model the gap between removing a due alarm from the event loop and
-   running its callback. No waits or assumptions about thread speed. *)
+(* Detach a callback before a competing operation, then deliver it late.
+   One timer per test makes a single outstanding alarm sufficient. *)
 open Leanox
-open Ir_async
 
-let take_callback t =
-  let key = Option.get t.alarm in
-  Mutex.protect lock (fun () ->
-    let callback = Alarms.find key !alarms in
-    alarms := Alarms.remove key !alarms;
-    callback)
+module Clock = struct
+  type alarm = Z.t * int
+  let time = ref Z.zero
+  let now () = !time
+  let deadline = fst
+  let sequence = ref 0
+  let queued = ref None
+  let at time fire =
+    assert (!queued = None);
+    incr sequence;
+    let key = time,!sequence in
+    queued := Some (key,fun () -> fire key);
+    key
+  let disarm key = match !queued with
+    | Some (k,_) when k = key -> queued := None
+    | _ -> ()
+  let current () = fst (Option.get !queued)
+  let take () =
+    let _,fire = Option.get !queued in
+    queued := None;
+    fire
+end
 
-let timer repeating =
-  {ms=60_000;repeating;phase=Initial;promise=None;alarm=None}
+module Timer = Ir_timer.Make (Clock)
+open Timer
 
-let current t alarm p =
-  if t.phase <> Running || t.alarm <> alarm || not (Ir_task.pending p.Ir_task.result)
-  then failwith "stale callback changed the current timer"
+let pending (p : Ir_task.promise) = Ir_task.pending p.result
 
 let () =
-  let t = timer false in
+  let t = create (Z.of_int 60_000) false in
   let p = next t in
-  let old = take_callback t in
+  let old = Clock.take () in
   reset t;
-  let replacement = t.alarm in
+  let replacement = Clock.current () in
   old ();
-  current t replacement p;
-  let old = take_callback t in
+  assert (Clock.current () = replacement && next t == p && pending p);
+  let old = Clock.take () in
   cancel t;
-  let p = next t in
-  let replacement = t.alarm in
+  let fresh = next t in
+  let replacement = Clock.current () in
   old ();
-  current t replacement p;
-  let due = take_callback t in
-  due ();
-  if t.phase <> Finished || Ir_task.pending p.result then
-    failwith "current callback did not resolve its promise";
-  let t = timer true in
-  ignore (next t);
-  let old = take_callback t in
+  assert (Clock.current () = replacement && fresh != p && pending fresh);
+  Clock.take () ();
+  assert (not (pending fresh) && next t == fresh);
+  let t = create Z.zero true in
+  let first = next t in
+  assert (Clock.deadline (Clock.current ()) = Z.zero);
+  Clock.take () ();
+  assert (not (pending first) && !Clock.queued = None);
+  (* Skip many unobserved periods and retain the one-millisecond phase. *)
+  Clock.time := Z.of_int 10_500_000;
+  let second = next t in
+  assert (Clock.deadline (Clock.current ()) = Z.of_int 11_000_000);
+  let old = Clock.take () in
   stop t;
   old ();
-  if t.alarm <> None then failwith "stale callback restarted a stopped timer"
+  assert (!Clock.queued = None && pending second)

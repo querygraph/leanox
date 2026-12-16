@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Ordered alarms and repeating timers
+
+72f0a3f raised Z.Overflow on a live UInt64 timeout and rebuilt the
+entire future queue on each event-loop wake. Ir_loop now splits off
+due deadlines. Only earlier alarms poke the nonblocking pipe. Ir_timer
+pairs the active promise and key in one constructor under a per-timer
+lock. As in slean's uv/timer.rs at 38b02f38d, zero-period repeaters use
+a 1 ms period and a timer with no outstanding promise need not be kept
+alive by the loop. LeanOx skips idle ticks arithmetically on demand.
+
+Release @runtest and test/ir_eval.py passed. The clock functor exercises
+stale callbacks without sleeping. Lean probes checked wide timeouts,
+resume after missed ticks, reset, cancellation, and TCP and UDP traffic
+on one and eight domains. See FASTER.md for the 8,192-timer queue
+measurement (695 to 48 ms median), the small cases and socket controls.
+The isolated bootstrap resumed on its original binaries.
+
 ## 2026-12-16 · Toolchain-specific compiler flags
 
 Reviewed slean 38b02f38d's config.rs and slean-leanc. LeanOx captures

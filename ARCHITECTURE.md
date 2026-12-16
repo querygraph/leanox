@@ -1397,18 +1397,34 @@ other domain runs, so an `IO.Ref` made by an initializer is one object
 everywhere. Lean's `Lean.Environment` imports 804 modules with 106
 initialized values, initialized in 14 ms.
 
-[Ir_async](lib/ir_async.ml) implements Lean's event loop
-(`Std.Internal.UV`). One domain waits in `select` on watched descriptors
-and a wake pipe, with the nearest alarm as timeout. Its callbacks only
-resolve promises. Lean code waits for those promises on the task pool.
-The loop removes due alarms under its own lock and runs the callbacks
-after releasing it. A timer callback checks its alarm key under the
-timer lock before resolving a promise or rearming the timer. Resetting,
-stopping or restarting the timer can invalidate a queued callback.
-The [timer probe](test/data/ir/Probe/Timers.lean) checks reset while
-a one-shot timer is running. If the original deadline has already
-passed, reset may legitimately do nothing. The probe repeats only
-those missed trials and reports an error after three misses.
+[Ir_loop](lib/ir_loop.ml) runs Lean's event loop on one domain.
+It waits in `select` on watched descriptors and a nonblocking wake pipe.
+Alarms are ordered by exact nanosecond deadlines and positive sequence
+numbers. Only an earlier alarm needs to wake the loop. A full pipe
+already guarantees a wakeup, so writers holding a socket or timer lock
+never wait for the reader. The loop splits its map immediately before
+the first possible deadline after now, then runs the due callbacks in
+order outside the queue lock. The one-day cap on individual waits keeps
+the OS timeout representable even for a UInt64 millisecond timer.
+
+[Ir_timer](lib/ir_timer.ml) gives each timer its own lock. Its armed
+state pairs the current alarm key with a promise. Only a callback with
+the current key can fire. Reset, cancellation and stop invalidate the
+previous key even after the loop has detached that callback. The timer
+publishes the result before another caller can request the next tick.
+Promise observers enqueue work or wake waiters. Lean code runs off the
+loop domain.
+
+An idle repeating timer remembers its next deadline. The loop holds no
+reference to it. On the next request, one remainder operation skips
+missed periods. A zero-period repeating timer starts immediately and
+then ticks at one millisecond. The [clock test](test/timer_test.ml)
+instantiates the same functor with a manually advanced clock, so stale
+callbacks and missed periods can be tested deterministically. The
+[Lean probe](test/data/ir/Probe/Timers.lean) compares actual behavior
+with stock Lean, including a short timer among very distant deadlines.
+
+[Ir_async](lib/ir_async.ml) adapts TCP operations and socket values.
 TCP sockets use nonblocking descriptors. Each waiting operation registers
 a one-shot watcher that resolves its promise.
 
