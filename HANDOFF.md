@@ -1,4 +1,20 @@
 # LeanOx development handoff
+## 2026-12-16 · Installation queries and dependency coverage
+
+81059e5 exposes --print-prefix and --print-libdir through Lean's own
+shell options. test/ir_main.py passed with the frozen checked natrunner,
+including both queries together, --run, diagnostics and client imports.
+The reported paths are relative to the binary, independent of LEAN_PATH.
+
+In _build/mathlib436/real-6539a94, wider.py finds the 13 maximal roots
+covering all 404 dependencies outside Mathlib. foreign.py copied 285
+successful dependencies from the Real comparison and started the other
+119 in packages/. Inspect foreign.log and natlog. union.py takes only
+completed modules from both runs and audits their combined imports
+through a separate symlink tree. The first 711 matched in joint.log.
+Use the existing checked binaries and rerun union.py as coverage grows.
+The 933 modules in this union are a subset of the full 9,117.
+
 ## 2026-12-16 · Audit partial Mathlib builds automatically
 
 95ec80a enables --audit-partial in make bootstrap-mathlib. @runtest
