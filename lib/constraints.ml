@@ -170,11 +170,18 @@ let rec collect s pattern actual =
                      let rec result t = match t.node with
                        | Lam (_,b) -> result b
                        | _ -> head_name t in
-                     if result body=Some a then begin
-                       tick s.c;
-                       let v = beta s.c.a (apply_levels s.c d us body) args in
-                       if head_name v=Some a then collect s pattern v
-                     end
+                     (* A method can hide the matching head inside
+                        the dictionary's implementation. *)
+                     (match result body with
+                      | None ->
+                          (match Equation.projection ~reduce:true s.c f args with
+                           | Some v when head_name v=Some a -> collect s pattern v
+                           | _ -> ())
+                      | Some n when n=a ->
+                          tick s.c;
+                          let v = beta s.c.a (apply_levels s.c d us body) args in
+                          if head_name v=Some a then collect s pattern v
+                      | _ -> ())
                  | _ -> ())
             | _ -> ())
        | _ -> collect s p x; collect s q y)

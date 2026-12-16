@@ -622,6 +622,14 @@ files = [
      "Lean.Expr.hasSorry", "Lean.Expr.hasSyntheticSorry", "Lean.Expr.hasNonSyntheticSorry",
      "Lean.Declaration.hasSorry", "Lean.Declaration.hasSyntheticSorry",
      "Lean.Declaration.hasNonSyntheticSorry", "--bodies", "Lean.Expr.isSorry"),
+    ("Init/Data/Ord/Vector", "--names",
+     *members("Vector", "compareLex instOrd compareLex_eq_compareLex_toArray "
+              "compareLex_eq_compareLex_toList compare_eq_compare_toArray compare_eq_compare_toList "
+              "instReflCmpCompareLex instLawfulEqCmpCompareLex instLawfulBEqCmpCompareLex "
+              "instOrientedCmpCompareLex instTransCmpCompareLex instReflOrd instLawfulEqOrd "
+              "instLawfulBEqOrd instOrientedOrd instTransOrd compareLex_append_append "
+              "compare_append_append compareLex_map_map compare_map_map "
+              "compareLex_flatMap_flatMap compare_flatMap_flatMap")),
 ]
 
 def report(path):

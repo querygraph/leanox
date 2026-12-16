@@ -121,8 +121,9 @@ let reduce c ~replace (d:Env.decl) ~all goal =
 (* Reduce a projection on a visible constructor one step. In particular
    keep the head of the returned field available for the next simp rule.
    Full whnf can unfold an array operation past its lemmas. *)
-let projection c f args =
+let projection ?(reduce=false) c f args =
   let select owner i target rest =
+    let target = if reduce then whnf c target else target in
     match spine target with
     | {node=Const (name,_);_},fields ->
         (match (lookup c name).kind with

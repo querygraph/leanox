@@ -91,15 +91,16 @@ let close_decl a vs binders ty value =
     fail "unclosed local variable";
   binders,ty,value
 
+let rec iter_params f = function
+  | Level.Zero -> ()
+  | Param p -> f p
+  | Succ u -> iter_params f u
+  | Max (u,v) | Imax (u,v) -> iter_params f u; iter_params f v
+
 let universes scope explicit collect =
   if scope.Scope.universes = [] then explicit else
   let used = Hashtbl.create 4 in
-  let rec level = function
-    | Level.Zero -> ()
-    | Param s -> Hashtbl.replace used s ()
-    | Succ u -> level u
-    | Max (u,v) | Imax (u,v) -> level u; level v in
-  collect level;
+  collect (iter_params (fun p -> Hashtbl.replace used p ()));
   explicit @ List.filter (Hashtbl.mem used) scope.universes
 
 let iter_levels level =
@@ -116,6 +117,22 @@ let iter_levels level =
       | _ -> ()
     end in
   visit
+
+(* Lean generalizes the inferred universes of a theorem's open
+   signature before adding the section telescope. Named universes
+   stay in declaration order. *)
+let theorem_levels declared scope ty =
+  let fixed p = List.mem p declared && not (Constraints.flexible p) in
+  let named,inferred = List.partition fixed scope.Scope.universes in
+  match inferred with
+  | [] | [_] -> scope
+  | _ ->
+      let seen = ref [] in
+      let record p =
+        if List.mem p inferred && not (List.mem p !seen) then seen := p::!seen in
+      iter_levels (iter_params record) ty;
+      let rest = List.filter (fun p -> not (List.mem p !seen)) inferred in
+      {scope with universes=named @ List.rev_append !seen rest}
 
 let parameters scope explicit ty value =
   universes scope explicit (fun level ->

@@ -228,18 +228,16 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 487 of 2,419 modules.
-Init.Data.Ord.Vector parses all 23 declarations. Implicit inference
-can now defer an incompatible vector and use its array projection.
-The ReflCmp instance at line 52 now infers n from a partial application
-and specializes the section sort for cmp. ReflCmp.compare_self now
-uses the supplied array comparator. Simplifying the premise closes
-LawfulEqCmp at line 55. The simplifier recovers implicit class
-arguments in LawfulBEqCmp.compare_eq_iff_beq at line 58. Class abbreviations
-and result-directed inference now get through the five inferInstanceAs
-instances starting at line 68. Dot notation now propagates the callback
-result universe through Vector.map. The next failure is the proof
-chain in compareLex_flatMap_flatMap on line 104. The
-SectionUniverses and Simplification regressions exercise both paths.
+The installed build suite now includes 148 modules. LeanOx builds the
+unmodified Init.Data.Ord.Vector source and stock Lean replays all 22
+declarations. All signatures and ten name registrations agree on one
+and eight domains. This covers comparison instances, append, map
+and flatMap proofs. The distinction between 23 parsed commands and
+22 declarations includes the section variable command.
+
+Next expand the native frontend beyond this suite. Of 487 parsed files,
+260 contain declarations. Check more of these against installed modules
+while extending the syntax and elaborator for the remaining files.
 
 Inline Verso terms now see parameters of
 the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
@@ -478,9 +476,9 @@ the uncached checker accepted its 239,037 declarations including imports.
 Next compare the 2,107-module closure adding category theory, primes,
 topology, finite types, determinants, polynomials and complex analysis.
 This run reuses the 964 modules and builds 1,143 more on both sides.
-The latest audited subset has 1,366 matches with 111,394 logical and
-138,903 IR declarations. Stock Lean imported all 21 maximal roots from
-both trees. Uncached checking accepted 285,744 declarations.
+The latest audited subset has 1,503 matches with 124,267 logical and
+144,590 IR declarations. Stock Lean imported all 33 maximal roots from
+both trees. Uncached checking accepted 298,611 declarations.
 The Mathlib driver now accepts an explicit prior
 comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 

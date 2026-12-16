@@ -283,7 +283,7 @@ let rec needs_context expected args ty = match args,ty.node with
   | [],Pi (dom,_) -> optional dom
   | _ -> false
 
-let elaborate ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
+let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
   let symbolic = function Parser.Ref ("_",[]) -> true | _ -> false in
   (* A projected polymorphic theorem has a synthesized lambda head.
      Instantiate its universe parameters along with its telescope. *)
@@ -334,6 +334,9 @@ let elaborate ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed 
          | Strict,None,[] when named=[] && not complete -> finish ()
          | (Implicit|Strict),_,_ -> push Hidden receiver args
          | (Explicit|Instance),Some (owner,v),_ when head_name dom = Some owner ->
+             (* A partial expected type may contain unsolved slots.
+                Keep the receiver's concrete arguments authoritative. *)
+             if hint then collect s dom (infer c true v);
              push (Given v) None args
          | Instance,_,_ -> push Dictionary receiver args
          | Explicit,_,arg::rest -> push (supply arg) receiver rest
@@ -454,7 +457,11 @@ let elaborate ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed 
          | None ->
              (match synth [] arg with
               | v -> learn x dom v
-              | exception Failure _ when c.fuel>0 && (match dom.node with Pi _ -> true | _ -> false) ->
+              | exception Failure _ when c.fuel>0 &&
+                  (match dom.node,arg with
+                   | Pi _,_ -> true
+                   | _,Parser.Apply _ -> check_hint<>None && head_name dom=Some "Eq"
+                   | _ -> false) ->
                   delayed := (x,dom,arg)::!delayed
               | exception Failure _ when c.fuel>0 && (match arg with Ref _ -> true | _ -> false) ->
                   (* A later argument can supply the expected type for
@@ -493,7 +500,16 @@ let elaborate ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed 
   List.iter (fun (x,dom,arg) ->
     let us = delayed_levels s x in
     let target = Matcher.replace c s.values (apply_levels c d us dom) in
-    learn x dom (check_arg x target arg)) (List.rev !delayed);
+    let v = match check_hint with
+      | Some f when head_name dom=Some "Eq" ->
+          (* A chain can learn one endpoint from the outer goal and
+             the other from the receiver. No temporary slot may escape. *)
+          let proof = f target arg in
+          if List.exists (fun x -> Matcher.occurs x proof) s.vars then
+            fail "unresolved argument in equality proof";
+          proof
+      | _ -> check_arg x target arg in
+    learn x dom v) (List.rev !delayed);
   (* In a do bind the surrounding monad is known before the action
      result type. Use it only for a still-unknown result constructor.
      Concrete source monads must stay intact for MonadLiftT. *)

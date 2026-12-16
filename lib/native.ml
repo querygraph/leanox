@@ -51,7 +51,7 @@ let name_expr c id =
           Recursor.app c "Lean.Name.num" [] [p;v])
       (const c "Lean.Name.anonymous") parts
 
-let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root ?call ?(hints=[]) scope c ctx expected syntax =
+let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pending ?root ?call ?(hints=[]) scope c ctx expected syntax =
   let probe hints = elab ~hints scope c ctx in
   let elaborate ?(fixed=fixed) = elab ?lift ~macro ~fixed in
   let recursive_call ?receiver c info check args =
@@ -100,7 +100,8 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
           List.map (fun p -> Level.Param p) d.params
       | _ -> us in
     let synth hints = elab ?call ~hints c ctx None in
-    let apply ?(synth=synth) d = Application.elaborate ~ascribe c ctx ~synth ~check ~expected ?monad ?residual
+    let check_hint ty t = elaborate ~hint:true ?call scope c ctx (Some ty) t in
+    let apply ?(synth=synth) d = Application.elaborate ~hint ~check_hint ~ascribe c ctx ~synth ~check ~expected ?monad ?residual
         ?receiver ~complete ~explicit d us args in
     match name,args with
     | ("HAppend.hAppend" | "HDiv.hDiv"),[x;y] when not explicit && us=[] && receiver=None ->
@@ -645,7 +646,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
            apply (elab ~hints ?call c ctx None head)
        | _ -> apply (synth head) in
       (match expected with
-       | Some t when monad=None -> Application.coerce c ctx t v
+       | Some t when monad=None && not hint -> Application.coerce c ctx t v
        | _ -> v)
   | Lambda (is_instance,s,ty,body) ->
       let goal = Option.map (pi c) expected in
@@ -954,6 +955,7 @@ let rec elab ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false) ?residual ?pe
        | None -> fail "no matching assumption")
 
 let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
+  let declared = cmd.scope.universes in
   let cmd,vs,equations = Auto_bound.parameters a env line cmd vs in
   let name = cmd.name and params = cmd.params @ cmd.scope.universes in
   if Names.mem name env.names then fail "duplicate declaration %s" name;
@@ -1043,8 +1045,9 @@ let declaration ~origin ~fuel ~old_type a env line vs (cmd : Parser.command) =
         let binders = if kinds=[] then prefix else
           prefix @ List.init (List.length names - List.length prefix) (fun _ -> Explicit) @ kinds in
         names @ tail,binders in
+  let scope = if theorem then Section.theorem_levels declared cmd.scope ty else cmd.scope in
   let binders,ty,value = Section.close_decl a vs binders ty value in
-  let params = Section.parameters cmd.scope cmd.params ty value in
+  let params = Section.parameters scope cmd.params ty value in
   let kind = match cmd.kind,value with
     | "axiom",None -> Axiom
     | "theorem",Some v -> Theorem v

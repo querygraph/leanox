@@ -242,4 +242,13 @@ theorem firstVal {α : Type u} {β} (x : Wrapper α) (f : α → β) :
 theorem lastVal {α : Type u} {β} (x : Wrapper α) (f : α → β) :
     (x.mapLast f).val = f x.val := rfl
 
+class ZeroTest {α : Type u} (test : α → α → Nat) : Prop where
+  self {x : α} : test x x = 0
+  reflect {x y : α} : test x y = 0 → x = y
+
+theorem reflected {α : Type u} {β : Type v} (f : α → β)
+    {src : α → α → Nat} {dst : β → β → Nat} [ZeroTest src] [ZeroTest dst]
+    (hf : ∀ a b, dst (f a) (f b) = src a b) {a b : α} (h : f a = f b) : a = b :=
+  ZeroTest.reflect ((hf a b).symm.trans (h ▸ ZeroTest.self))
+
 end SectionUniverses
