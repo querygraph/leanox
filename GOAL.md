@@ -466,6 +466,21 @@ The isolated toolchain also matched all 420,772 decoded declarations
 in 2,588 separate IR files. LeanChecker, LeanExport and Leanc have
 no separate IR file.
 
+Rebuilt slean-kcheck at c6dc5e614. Gruszka stayed at bdaa3bd.
+The slean changes in 6869cda34 and 7cdf989b0 remove the fallback
+to compiled IR for their standard library. The tool drivers now run
+import initializers from Rust (312e830fc). LeanOx walks the actual
+imports. Both the linker and plugin tests stop at the first failed
+initializer. Inspired by a903538bf, the IR suite evaluates wide
+bitvector expressions and Boolean formulas with Std on one and
+eight domains. Both outputs match stock Lean. The two frontends
+agreed on all twenty slean kernel fixtures at c6dc5e614.
+
+Next profile fast_kernel_own_terms. During concurrent testing the
+two 1,500-element lists took 33.7 s with the interpreted frontend
+and 2.2 s with stock Lean. Separate fixed import cost from growth
+with the number of numerals before choosing an optimization.
+
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.
 Stock Lake and LeanOx can each restore an earlier dependency version

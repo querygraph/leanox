@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Compare bitvector evaluation and initializer failures
+
+Reviewed slean through c6dc5e614 and rebuilt slean-kcheck. Gruszka
+remained at bdaa3bd. The one/eight-domain IR comparison now evaluates
+the same terms whose hashes it checks, plus division by zero and
+shared operands. The plugin oracle checks that a second action never
+runs after a failure. The linker test also checks that a failure
+stops the next import. All three passed. The source fixture
+fast_kernel_own_terms is a candidate for profiling, see GOAL.md.
+
 ## 2026-12-16 · Record swaps as reversible edits
 
 Both swap primitives use Varray.swap. A swap reverses itself under

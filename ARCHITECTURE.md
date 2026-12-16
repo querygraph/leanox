@@ -835,6 +835,9 @@ owns the lock and runs each action. The analysis uses a private table
 and records action names without executing them. It rejects missing
 imports. A named initializer supplies a value for its declaration.
 An action without a separate initializer runs for its effect.
+The [linker test](test/ir_link_test.ml) reenters a shared import
+and separately raises in its first action. No later action, sibling
+or parent may run after the failure.
 
 ```sh
 dune build --profile release tools/ir_reach.exe
@@ -1760,6 +1763,8 @@ loader. The symbol must belong to that handle. The evaluator calls the
 module's compiled IR initializer and shares its results with the host.
 The [oracle](test/ir_plugin.py) checks the order of nested loads, a
 shared registry, repeated calls after failure and concurrent requests.
+The broken plugin records a second event if initialization ever
+continues past the error. Neither execution may record it.
 LeanOx cannot call a native-only initializer or import a native heap
 object. No mapping is inferred from a symbol's spelling.
 
@@ -1828,6 +1833,12 @@ covers loops and ranges, lists, array insertion and sorting, Unicode strings,
 machine words and hashing, `Std.HashMap` and `Std.TreeMap`, JSON printing
 and parsing, `Except` and `Option`, names, derived `Repr`, `BEq`, `Hashable`
 and `Ord` instances, references in `IO`, thunks and closures.
+The [bitvector probe](test/data/ir/Probe/Bitvectors.lean) compares
+hashes and the results of Std's memoizing evaluator on the same
+expression trees. A 70-bit assignment for a 65-bit variable tests
+truncation. The 130-bit expressions include shared operands, shifts
+beyond the width and zero divisors. Logical evaluation includes
+all four gates and both branches of a conditional.
 The [channel probe](test/data/ir/Probe/Channels.lean) creates the
 waiters before closing each channel. An empty channel wakes pending
 receivers with `none`. A full buffer rejects the pending send and

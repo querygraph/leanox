@@ -55,4 +55,14 @@ let () =
   visit "Right" run;
   assert (List.rev !events = [
     "counter","seed",true; "register","register",false;
-    "left","left",false; "right","right",false; "main","main",false])
+    "left","left",false; "right","right",false; "main","main",false]);
+
+  (* A failed import must stop both its own actions and the parent
+     before the next sibling starts. *)
+  Hashtbl.clear started;
+  events := [];
+  let reject ~decl ~action ~stores =
+    events := (decl,action,stores)::!events;
+    if action = "seed" then raise Exit in
+  (match visit "Main" reject with exception Exit -> () | () -> assert false);
+  assert (!events = ["counter","seed",true])
