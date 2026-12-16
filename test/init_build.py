@@ -17,7 +17,7 @@ from pathlib import Path
 import sys
 import time
 
-from frontend_oracle import Frontend, Outputs
+from frontend_oracle import CompileFailure, Frontend, Outputs
 
 parser = ArgumentParser(description=__doc__)
 parser.add_argument('runner')
@@ -43,15 +43,7 @@ for lib in args.installed:
 frontend = Frontend(args.runner, out / 'front')
 outputs = Outputs(out)
 
-
-graph = {}
-pending = list(args.roots)
-while pending:
-    module = pending.pop()
-    if module not in graph:
-        deps = [m for m in frontend.imports(module) if m.split('.')[0] not in args.installed]
-        graph[module] = deps
-        pending.extend(deps)
+graph = frontend.import_graph(args.roots, args.installed)
 
 examples = {}
 for source in args.example:
@@ -62,7 +54,8 @@ for source in args.example:
         parser.error(f'missing example {source}')
     examples[module] = source
 
-order = TopologicalSorter(graph)
+# External imports stay in the header check but have no build job.
+order = TopologicalSorter({m: [d for d in deps if d in graph] for m, deps in graph.items()})
 order.prepare()
 done, failed, running = set(), set(), {}
 start = time.monotonic()
@@ -77,21 +70,22 @@ with ThreadPoolExecutor(args.jobs) as pool:
             m = running.pop(future)
             try:
                 lean_s, ox_s = future.result()
-            except AssertionError as error:
+            except (CompileFailure, AssertionError) as error:
                 failed.add(m)
-                print(f'{m} DIFFERENT\n{str(error)[:2000]}', flush=True)
+                kind = 'FAILED' if isinstance(error, CompileFailure) else 'DIFFERENT'
+                print(f'{m} {kind}\n{str(error)[:2000]}', flush=True)
             else:
                 order.done(m)
                 done.add(m)
                 print(f'{m} lean {lean_s:.1f}s leanox {ox_s:.1f}s same', flush=True)
 
-print(f'{len(done)} of {len(graph)} modules matched Lean compiler output, {len(failed)} different, '
+print(f'{len(done)} of {len(graph)} modules matched Lean compiler output, {len(failed)} failed, '
       f'{time.monotonic() - start:.0f}s on {args.jobs} processes', flush=True)
 if len(done) != len(graph):
     sys.exit(1)
 
 if args.compare:
-    outputs.compare_modules(args.compare, args.jobs, done)
+    outputs.compare_modules(args.compare, args.jobs, done, imports=graph)
 
 # Exercise the same source as a stock client and as a compiled module.
 for module, source in examples.items():

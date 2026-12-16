@@ -20,8 +20,8 @@ def build(root, name, source):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def compare(jobs, names):
-    return run([sys.argv[1], str(jobs), left, right], input=''.join(m + '\n' for m in names),
+def compare(jobs, names, *flags):
+    return run([sys.argv[1], str(jobs), left, right, *flags], input=''.join(m + '\n' for m in names),
                text=True, capture_output=True)
 
 
@@ -47,6 +47,11 @@ with TemporaryDirectory() as tmp:
     for jobs in (1, 8):
         good = compare(jobs, ['Agree'])
         assert good.returncode == 0, good.stderr
+        # Ordinary and meta Init are both implicit, even when Init is external.
+        planned = compare(jobs, ['Agree\tInit\tInit'], '--imports')
+        assert planned.returncode == 0, planned.stderr
+        missing = compare(jobs, ['Agree\tInit'], '--imports')
+        assert missing.returncode == 1 and 'scheduled imports' in missing.stderr, missing
         bad = compare(jobs, cases)
         assert bad.returncode == 1, bad
         lines = bad.stderr.splitlines()

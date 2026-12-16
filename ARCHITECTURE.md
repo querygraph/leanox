@@ -1102,9 +1102,13 @@ generated recursors, rewrites with the imported theorem and reduces
 a concrete tree.
 
 [The library build](test/init_build.py) uses the same
-[front-end comparison](test/frontend_oracle.py). The pinned Lean
-parser supplies direct imports through `lean --deps`. Independent
-modules run in separate processes. A module becomes available to its
+[front-end comparison](test/frontend_oracle.py). One invocation of
+`lean --deps-json --stdin` reads all newly discovered headers in
+each round with Lake's parser. Only the work list is deduplicated.
+The ordered import lists keep external and repeated dependencies,
+including both implicit imports of Init. A missing header or a parser
+error fails the build. Independent modules run in separate processes.
+A module becomes available to its
 dependents after both compilers succeed and their messages agree.
 Each side imports the modules it wrote. `--installed Init` selects a
 shared base library and refuses a local copy that would shadow it.
@@ -1191,7 +1195,12 @@ reruns the computation.
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use
 the same toolchain and sources. Once both finish, the driver supplies
-their sorted list of module names. Each domain compares one pair at
+their sorted list of module names. With `--imports` each line also
+contains the expected direct dependency names separated by tabs.
+The comparator checks them against the reference module before
+comparing both compiled headers, including the flags. This catches a
+schedule that missed an edge even if an installed module happened to
+satisfy both compilers. Each domain compares one pair at
 a time, using private decoders. The coordinator reports discrepancies
 in module order. [Olean_compare](lib/olean_compare.ml) checks the public
 and full views, including imports, declaration names in order, safety,

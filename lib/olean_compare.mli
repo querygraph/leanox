@@ -1,3 +1,4 @@
-(* Compare public and full declarations. Return the number of full
-   declarations, or raise Failure with the first differing field. *)
-val check : string -> string -> int
+(* Compare public and full declarations and, when supplied, check the
+   build's direct import list against the reference header. Return the
+   number of full declarations, or raise Failure on the first difference. *)
+val check : ?imports:string list -> string -> string -> int

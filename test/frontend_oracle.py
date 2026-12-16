@@ -1,14 +1,20 @@
 """Run Lean and the LeanOx IR frontend on isolated copies of a module."""
 from difflib import unified_diff
 from pathlib import Path
-from subprocess import run
+from subprocess import PIPE, run
+import json
 import os
 import shutil
+import signal
 import time
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / 'data/front'
 TOOLCHAIN = HERE.parent / 'lean-toolchain'
+
+
+class CompileFailure(RuntimeError):
+    """A compiler failed to run to completion or to write its output."""
 
 
 def stem(module):
@@ -44,15 +50,29 @@ class Frontend:
         # bv_decide locates its LRAT solver next to lean, or on PATH.
         self.path = os.pathsep.join((str(prefix / 'bin'), os.environ['PATH']))
 
-    def imports(self, module):
-        # Use Lean's header parser, including implicit and meta imports.
-        source = self.sources / (stem(module) + '.lean')
-        deps = run(['lean', '--deps', source], cwd=self.sources, text=True,
-                   env=dict(os.environ, PATH=self.path, LEAN_PATH=str(self.installed)),
-                   capture_output=True, check=True)
-        for obj in deps.stdout.splitlines():
-            path = Path(obj).relative_to(self.installed)
-            yield '.'.join(path.with_suffix('').parts)
+    def import_graph(self, roots, installed=()):
+        """Use Lake's header parser on one frontier at a time, including meta imports."""
+        graph = {}
+        pending = set(roots)
+        while pending:
+            modules = sorted(pending)
+            pending.clear()
+            paths = ''.join(stem(m) + '.lean\n' for m in modules)
+            result = run(['lean', '--deps-json', '--stdin'], cwd=self.sources, text=True,
+                         env=dict(os.environ, PATH=self.path, LEAN_PATH=str(self.installed)),
+                         input=paths, stdout=PIPE, check=True)
+            # Lean returns an entry for every path, even on a header error.
+            rows = json.loads(result.stdout)['imports']
+            if len(rows) != len(modules):
+                raise ValueError(f'got {len(rows)} headers for {len(modules)} modules')
+            for module, row in zip(modules, rows):
+                if row['errors']:
+                    raise ValueError(module + ': ' + '\n'.join(row['errors']))
+                # Keep external edges for the comparison with the .olean header.
+                graph[module] = [dep['module'] for dep in row['result']['imports']]
+                pending.update(m for m in graph[module] if m.partition('.')[0] not in installed)
+            pending.difference_update(graph)
+        return graph
 
     def compile(self, directory, module, *, leanox, source=None, timeout=None, expect_error=None,
                 extra_env=None):
@@ -68,6 +88,8 @@ class Frontend:
             env.update(LEANOX_FILE=src, LEANOX_OLEAN=obj, LEANOX_MODULE=module)
         else:
             cmd = ['lean', '-o', obj, src]
+        # A previous attempt in the same tree must not count as success.
+        (directory / obj).unlink(missing_ok=True)
         start = time.monotonic()
         result = run(cmd, cwd=directory, env=env, text=True, capture_output=True, timeout=timeout)
         elapsed = time.monotonic() - start
@@ -76,8 +98,13 @@ class Frontend:
         stdout = result.stdout
         reject = expect_error is not None
         code = 1 if reject and not leanox else 0
-        if result.returncode != code or (not reject and not (directory / obj).is_file()):
-            raise AssertionError(f'{module} ({cmd[0]})\n{stdout}{result.stderr}')
+        status = result.returncode
+        if status != code:
+            reason = (f'signal {-status} ({signal.strsignal(-status)})' if status < 0
+                      else f'exit {status}, expected {code}')
+            raise CompileFailure(f'{module} ({cmd[0]}) {reason}\n{stdout}{result.stderr}')
+        if not reject and not (directory / obj).is_file():
+            raise CompileFailure(f'{module} ({cmd[0]}) missing {obj}\n{stdout}{result.stderr}')
         if leanox:
             marker = 'failed\n' if reject else '\n'
             if stdout != marker and not stdout.endswith('\n' + marker):
@@ -105,10 +132,13 @@ class Outputs:
         compare(expected, actual)
         return lean_s, ox_s
 
-    def compare_modules(self, comparator, jobs, names):
+    def compare_modules(self, comparator, jobs, names, *, imports=None):
         """Check public and full declarations, including proof terms."""
-        run([comparator, str(jobs), self.theirs, self.ours],
-            input=''.join(m + '\n' for m in sorted(names)), text=True, check=True)
+        command = [comparator, str(jobs), self.theirs, self.ours]
+        if imports is not None:
+            command.append('--imports')
+        lines = (m if imports is None else '\t'.join([m, *imports[m]]) for m in sorted(names))
+        run(command, input=''.join(line + '\n' for line in lines), text=True, check=True)
 
     def client(self, source):
         def use(directory):

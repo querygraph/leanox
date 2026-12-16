@@ -316,6 +316,9 @@ coverage through `Lean.Elab.Tactic.BVDecide`. Its dependency tree adds
 proofs, run stock Lean clients against each build and check the
 generated roots independently.
 The regular frontend suite compares proof terms for all nine fixtures.
+The bootstrap now checks the planned dependencies against the emitted
+headers. Planning the full Lean tree took .882 s median, down from
+94.380 s on the development Mac during a source build.
 Instruction dispatch still leads the Induction profile. Investigate
 the intermittent frontend stall seen in the first combined build if it
 recurs.

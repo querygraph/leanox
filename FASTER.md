@@ -2836,3 +2836,27 @@ Each accepted the input. The checkers report different declaration
 counts, so compare time to check the input as a whole. On raw Init,
 LeanOx retired 2.5 times as many instructions as Gruszka. This
 remains the larger performance gap.
+
+## 2026-12-15 · Batch bootstrap headers
+
+Compared the previous `lean --deps` loop at ad35ea2 with
+`lean --deps-json --stdin` on each newly discovered group of files.
+Both use the pinned 4.36.0 toolchain. All 2,419 ordered lists and
+10,523 import entries agreed in every round, including repeated names.
+Four alternating pairs during the BVDecide source build took
+92.694 / 94.380 s minimum / median for the original planner and
+.820 / .882 s for the new one. This measures discovery only. A separate
+run per version used 54 / 57 MB peak RSS. With Init external, six
+alternating pairs on the 20-module collection example took .809 / .833
+and .317 / .327 s respectively.
+
+Checking the planned edges against the reference headers passed on
+all 1,728 earlier module pairs. Sampled every fifteenth module for
+six alternating pairs after warmup (116 modules, 10,978 declarations).
+The same source build was running, so the timing spread is substantial.
+The new comparison adds a check without a measurable instruction penalty.
+
+| Domains | Old min / median s | With headers min / median s | Median billion instructions | Median peak MB |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.87 / 3.725 | 2.64 / 3.145 | 13.502 → 13.508 | 90 → 91 |
+| 8 | 1.20 / 1.455 | 1.25 / 1.370 | 19.112 → 19.045 | 339 → 331 |

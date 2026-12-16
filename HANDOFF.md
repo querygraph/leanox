@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Batch import discovery and verify the schedule
+
+The pinned Lean parser now processes groups of source headers.
+All 10,523 direct import names agreed with the per-file scan across
+2,419 modules. FASTER.md records four alternating full scans.
+The comparator also rejected a missing meta import on one and eight
+domains and checked all 1,728 previous module pairs.
+
+An initial collection run hit SIGBUS while starting a worker job for
+DTreeMap.Internal.Balancing. Rebuilding it alone matched all 356
+declarations. The subsequent four-process run matched all 20 modules
+and 3,183 declarations. Both roots passed independent checks. The
+driver now distinguishes process and output failures from differences
+and rejects stale output. A separate nested-task stress test also
+exposed failures in the original runner.
+
 ## 2026-12-15 · Recheck the two input formats against Rust
 
 Six rotating rounds on eight workers with LeanOx 281ee2d, slean

@@ -43,8 +43,12 @@ let check_view left right =
        x.domains <> y.domains || x.body_binders <> y.body_binders then differs "binder metadata";
     if not (Env.same_kind x.kind y.kind) then differs "body or declaration metadata") left.constants
 
-let check reference candidate =
+let check ?imports reference candidate =
   let left = read reference and right = read candidate in
+  Option.iter (fun expected ->
+    if left.imports <> expected then
+      fail "scheduled imports [%s] differ from reference [%s]"
+        (String.concat ", " expected) (String.concat ", " left.imports)) imports;
   if left.modular <> right.modular then fail "module mode differs";
   let view label f =
     try check_view (f left) (f right)
