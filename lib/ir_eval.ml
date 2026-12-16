@@ -8,7 +8,7 @@ module Frame = Ir_frame
 
 type program = {
   (* Declarations by name, decoded once when first asked for. *)
-  decls : (string,Ir.entry) Hashtbl.t;
+  decls : Ir_index.t;
   (* C symbol to the Lean definition exported under it. *)
   exported : (string,string) Hashtbl.t;
   (* Modules by name. *)
@@ -34,16 +34,11 @@ let link ?(dirs=[]) ?(plugins=[]) ~jobs paths : program =
   let paths = Iarray.of_list paths in
   let modules = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
     fst (Ir.load ~dirs (Iarray.get paths i))) in
-  let decls = Hashtbl.create (1 lsl 19) and exported = Hashtbl.create 256 in
+  let decls = Ir_index.build modules and exported = Hashtbl.create 256 in
   let by_name = Hashtbl.create 1024 in
   Iarray.iter (fun (m:Ir.t) ->
     Hashtbl.replace by_name m.module_name m;
-    List.iter (fun (symbol,name) -> Hashtbl.replace exported symbol name) m.exports;
-    Iarray.iter (fun (d:Ir.entry) ->
-      (* Specializations can repeat across modules with identical bodies. *)
-      let id = Ir.id d in
-      if not (Hashtbl.mem decls id) then Hashtbl.add decls id d)
-      m.decls) modules;
+    List.iter (fun (symbol,name) -> Hashtbl.replace exported symbol name) m.exports) modules;
   let linked name = match Hashtbl.find_opt by_name name with
     | None -> false
     | Some md -> Sys.file_exists (Filename.chop_suffix md.path ".ir" ^ ".olean") in
@@ -82,15 +77,15 @@ let here program =
 let initialized_value p name =
   Mutex.protect p.values_lock (fun () -> Hashtbl.find_opt p.initialized name)
 
-let compiled_in p name = Option.map Ir.owner (Hashtbl.find_opt p.decls name)
-let compiled_decl p name = Option.map Ir.decode (Hashtbl.find_opt p.decls name)
+let compiled_in p name = Option.map Ir.owner (Ir_index.find_opt p.decls name)
+let compiled_decl p name = Option.map Ir.decode (Ir_index.find_opt p.decls name)
 
 let find_decl p name = match compiled_decl p name with
   | Some _ as d -> d
   | None -> Mutex.protect p.defined_lock (fun () -> Hashtbl.find_opt p.defined name)
 
 let define p (d:Ir.decl) =
-  if not (Hashtbl.mem p.decls d.id) then
+  if not (Ir_index.mem p.decls d.id) then
     Mutex.protect p.defined_lock (fun () ->
       match Hashtbl.find_opt p.defined d.id with
       | None -> Hashtbl.add p.defined d.id d

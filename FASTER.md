@@ -3846,3 +3846,61 @@ from 44 MB to 312 MB. One-domain allocation was 570.60 million words.
 Each worker reads both module images and releases their decoded
 declarations when the pair is complete. This measures only the added
 comparison, which runs outside kernel replay.
+
+## 2026-12-16 · A read-only index of IR declarations
+
+Compared release runners against e7c2f95. The linker knows the number
+of entries up front. A slot can point straight to an entry containing
+its own name. OxCaml's non_float bound lets the abstract entry type
+appear in a nullable array. The builder keeps the first occurrence of
+each name. The lookup and insertion paths share the same probe.
+
+Linked the pinned Lean 4.36.0 library and Front with an empty calls
+file. The compilation rows run Front.compile and include link, Lean
+initialization and process exit. One warmup per binary, then alternating
+pairs. Time is minimum / median seconds. Instructions and peak RSS are
+whole-process medians in billions and decimal MB.
+
+| Work | Domains | Pairs | Before | After | Instructions | Peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Link | 8 | 6 | .406 / .411 | .297 / .306 | 7.90 → 7.12 | 720 → 712 |
+| Link | 1 | 4 | .996 / 1.002 | .922 / .931 | 7.87 → 7.47 | 641 → 637 |
+| Init.System.Promise | 8 | 4 | 1.76 / 1.81 | 1.69 / 1.71 | 24.71 → 24.05 | 964 → 952 |
+| Std.Data.HashMap.Basic | 8 | 3 | 5.12 / 5.15 | 5.09 / 5.16 | 78.06 → 77.77 | 1129 → 1119 |
+
+Both modules matched stock Lean on every compilation (28 and 94
+declarations). One-domain allocated words fell from 72.89 to 72.28
+million. Initialization consumed part of the saving (.439 → .483 s
+median for Promise and .448 → .482 s for HashMap). Treat the larger
+module as even. A separate experiment skipping the logical constant
+index when reading attributes saved instructions but moved median
+eight-domain linking from .416 to .438 s over five pairs. Dropped it.
+
+### Lake startup and configuration
+
+Run `python3 -B tools/bench_lake.py 8 BEFORE AFTER` with release
+ir_run executables, or give one path to compare one and eight domains.
+Three alternating rounds check the version and setup-file output against
+stock Lake. Each round clears the workspace cache, then repeats setup
+and checks that the compiled configuration was reused. The module
+has no imports requiring package builds. Each timing includes startup
+and exit. Minimum / median seconds on eight link domains follow.
+
+| Command | Stock | Before | After |
+| --- | ---: | ---: | ---: |
+| --version | .037 / .038 | .971 / .987 | .897 / .901 |
+| Cached setup | .595 / .596 | 4.095 / 4.149 | 4.093 / 4.168 |
+| Fresh setup | .666 / .669 | 4.810 / 4.836 | 4.748 / 4.761 |
+
+Version and fresh setup improved in all three pairs.
+The cached case is even. Both Lean configuration paths call
+`Lake.importModulesUsingCache` with extension loading enabled.
+That cache lives only for the duration of a single process.
+
+A separate control replaced the Lean configuration with a TOML
+package named demo and a Demo library. After one warmup, three
+alternating runs of setup-file took .139 / .147 s stock,
+1.056 / 1.062 s before and .992 / 1.009 s after. The roughly
+three-second difference to cached Lean setup includes environment
+loading, applying the compiled lakefile and reading its configuration.
+Profile those operations separately before optimizing any one of them.

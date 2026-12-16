@@ -339,6 +339,10 @@ higher-kinded parameters remain open at this boundary.
   1.267 to .982 s. HashMap.Basic including startup went from 5.775
   to 5.530 s in six alternating pairs. Full uncached Lean checks
   remained near parity. See [FASTER.md](FASTER.md).
+- The frozen declaration index now holds direct nullable references
+  to the entries. Six alternating pairs reduced eight-domain median
+  link time from .411 to .306 s. Init.System.Promise improved from
+  1.81 to 1.71 s overall. HashMap.Basic remained even.
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,
@@ -470,8 +474,11 @@ multiple-provider cases from 41d7b242c exercise the difference
 between public imports and import all. Both sides invoke stock
 Lean for package compilation. Stock Lake and LakeMain running
 on LeanOx each reused a lakefile.olean produced by the other,
-then invalidated it after a package rename. Next measure Lake
-startup and configuration elaboration separately from child jobs.
+then invalidated it after a package rename. With the
+new index eight-domain Lake startup takes .901 s median. The same
+setup-file command takes 1.009 s with TOML, 4.168 s with a cached
+Lean configuration and 4.761 s with a fresh one. Next profile the
+environment import and extension work shared by both Lean paths.
 
 Rebuilt slean-kcheck at 8d06f4ea0. Gruszka stayed at bdaa3bd.
 The 891f5ee26 change generates Rust initializers for 52 Init modules

@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Index linked IR by direct entry references
+
+Ir_index builds a read-only table in link order. The OxCaml non_float
+bound on Ir.entry permits unboxed nullable slots. Tests cover the empty
+index, both orders of duplicate loads and eight-domain shared decoding.
+Release @runtest, @test/lake-cli, ir_link_test and ir_reach.py passed.
+The latter reached 185,716 functions starting from the Lean startup
+actions and runFrontend, with one open plugin initializer.
+
+See FASTER.md for alternating pairs against e7c2f95. Eight-domain
+median linking fell from .411 to .306 s, with a smaller overall
+gain compiling Promise. HashMap was flat. Kept the full logical
+reader. Run python3 -B tools/bench_lake.py 8 _build/default/tools/ir_run.exe
+to compare stock, serial and parallel. Next isolate the extra time in
+cached Lean lakefiles compared with TOML. Both fresh and cached paths
+load the environment with extensions in Lake/Load/Lean/Elab.lean.
+
 ## 2026-12-16 · Run LakeMain on the evaluator
 
 Run the release Dune alias @test/lake-cli for installed IR, or

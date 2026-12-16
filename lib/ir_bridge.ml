@@ -172,7 +172,7 @@ let rec encode t c ty term =
       let slot (_,(_,l,generic)) = match l with
         | Scalar ty when not generic -> Some ty | _ -> None in
       (match ctors,relevant with
-       | _ when Hashtbl.mem t.machine.program.decls (ctor ^ "._override") ->
+       | _ when Ir_index.mem t.machine.program.decls (ctor ^ "._override") ->
            (* A type with computed fields builds its values in Lean code. *)
            Ir_eval.call t.machine (ctor ^ "._override")
              (List.map (fun (x,(dom,_,_)) -> encode t c dom x) relevant)

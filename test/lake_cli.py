@@ -68,13 +68,22 @@ def exercise(root, command, env):
     return results, artifacts
 
 
-def configuration(root, writer, reader, env):
-    """Make each implementation consume the other's compiled lakefile."""
+def configure(root, package):
+    (root / 'lakefile.lean').write_text(
+        f'import Lake\nopen Lake DSL\npackage {package}\nlean_lib Demo\n')
+
+
+def demo(root):
     root.mkdir()
     shutil.copy(TOOLCHAIN, root)
     (root / 'Demo.lean').write_text('def two := 2\n')
-    source = root / 'lakefile.lean'
-    cache = root / '.lake/config/0/lakefile.olean'
+    configure(root, 'demo')
+    return root / '.lake/config/0/lakefile.olean'
+
+
+def configuration(root, writer, reader, env):
+    """Make each implementation consume the other's compiled lakefile."""
+    cache = demo(root)
 
     def setup(command, package):
         p = run([*command, 'setup-file', 'Demo.lean'], cwd=root, text=True,
@@ -82,32 +91,35 @@ def configuration(root, writer, reader, env):
         assert json.loads(p.stdout)['package'] == package, p
         return p.stdout, p.stderr
 
-    def configure(package):
-        source.write_text(f'import Lake\nopen Lake DSL\npackage {package}\nlean_lib Demo\n')
-
     def stamp():
         st = cache.stat()
         return st.st_ino, st.st_mtime_ns
 
-    configure('demo')
     cold = setup(writer, 'demo')
     before = stamp()
     warm = setup(reader, 'demo')
     assert stamp() == before, 'recompiled an unchanged lakefile'
-    configure('changed')
+    configure(root, 'changed')
     changed = setup(reader, 'changed')
     assert stamp() != before, 'retained stale lakefile'
     return cold, warm, changed
 
 
-def check(runner, lib=None):
+def toolchain():
     prefix = Path(run(['lean', '--print-prefix'], text=True, capture_output=True,
                       check=True).stdout.strip())
-    if lib is None:
-        lib = prefix / "lib/lean"
     env = dict(os.environ, LEAN_SYSROOT=str(prefix), LAKE_HOME=str(prefix), LEAN_PATH='')
-    command = [Path(runner).resolve(), '-I', lib.resolve(), '--init', 'LakeMain',
-               '--fuel', str(2**62 - 1), '--entry', 'main']
+    return prefix, env
+
+
+def lake_main(runner, lib, *options):
+    return [Path(runner).resolve(), *options, '-I', lib.resolve(), '--init', 'LakeMain',
+            '--fuel', str(2**62 - 1), '--entry', 'main']
+
+
+def check(runner, lib=None):
+    prefix, env = toolchain()
+    command = lake_main(runner, lib or prefix / 'lib/lean')
     with TemporaryDirectory() as tmp:
         # setup-file reports absolute paths. Reuse the location with no build state.
         root = Path(tmp) / 'project'

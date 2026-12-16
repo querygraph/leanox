@@ -1,7 +1,7 @@
 include module type of Ir_decl
 
 (** An indexed declaration. All readers share the first successful decode. *)
-type entry
+type entry : value mod non_float
 val id : entry -> string
 val owner : entry -> string
 val decode : entry -> decl

@@ -856,8 +856,13 @@ Workers decode separate modules and the caller merges their root lists.
 ### Running Lean IR
 
 [Ir_eval](lib/ir_eval.ml) links companions on separate domains and
-merges their indexes in path order. The first occurrence of a repeated
-specialization determines both the code and its owning module. Each
+merges their declarations in path order. [Ir_index](lib/ir_index.ml)
+counts the entries once, then fills a power-of-two array of nullable
+entry references. Each entry already holds its key. Linear probing
+stops at the matching name or the first vacant slot. At least half
+the slots stay vacant, and the interface permits no mutation after
+construction. The first occurrence of a repeated specialization
+determines both the code and its owning module. Each
 entry carries its address and a reference to its module's decoder.
 The module lock protects its shared name table. On a cache miss the
 reader takes that lock, checks the entry again and atomically publishes
@@ -867,7 +872,8 @@ retried. Later readers need one lookup and an atomic read.
 The file image stays mapped while the program uses it. Each machine
 resolves the shared declarations for its own domain and keeps its own
 step budget and evaluated constants. The [link test](test/ir_link_test.ml)
-checks physical sharing across readers of `Init.Prelude`.
+checks physical sharing across readers of `Init.Prelude` and checks
+both link orders for two independent loads of its declarations.
 
 [Ir_code](lib/ir_code.ml) resolves a function the first time that
 machine calls it. Callee names become direct references, `inc` is

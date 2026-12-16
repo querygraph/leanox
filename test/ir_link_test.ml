@@ -14,6 +14,16 @@ let () =
   let server = Ir.entries (main ^ ".server") in
   let private_ = Ir.entries (main ^ ".private") in
   assert (public <> server && server <> private_ && public <> private_);
+  (* Distinct loads give different entries for equal names. Whichever
+     module comes first must supply every lookup, including collisions. *)
+  let second = fst (Ir.load ~dirs:[dir] path) in
+  let check_first first last =
+    let index = Ir_index.build [:first;last:] in
+    Iarray.iter (fun e ->
+      assert (Option.get (Ir_index.find_opt index (Ir.id e)) == e)) first.decls in
+  check_first m second;
+  check_first second m;
+  assert (not (Ir_index.mem (Ir_index.build [::]) "missing"));
   let copies = Leanox_core.Parallel.init ~jobs:8 ~grain:1 8 (fun _ ->
     Iarray.map (fun e ->
       let id = Ir.id e in
