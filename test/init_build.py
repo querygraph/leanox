@@ -7,6 +7,7 @@
 --installed reuses a complete top-level library from the pinned toolchain.
 By default every module is built from source, including Init.
 --compare checks the declarations of successful builds before running clients.
+--example also compiles a client with both frontends and compares its declarations.
 """
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
@@ -25,6 +26,7 @@ parser.add_argument('jobs', type=int)
 parser.add_argument('roots', nargs='+')
 parser.add_argument('--installed', action='append', default=[], metavar='LIBRARY')
 parser.add_argument('--client', type=Path, action='append', default=[])
+parser.add_argument('--example', type=Path, action='append', default=[])
 parser.add_argument('--compare', type=Path, help='compare_modules executable for checking both outputs')
 args = parser.parse_args()
 
@@ -50,6 +52,15 @@ while pending:
         deps = [m for m in frontend.imports(module) if m.split('.')[0] not in args.installed]
         graph[module] = deps
         pending.extend(deps)
+
+examples = {}
+for source in args.example:
+    module = source.stem
+    if not module.isidentifier() or module in graph or module in examples:
+        parser.error(f'expected a fresh example module name, got {module}')
+    if not source.is_file():
+        parser.error(f'missing example {source}')
+    examples[module] = source
 
 order = TopologicalSorter(graph)
 order.prepare()
@@ -78,8 +89,21 @@ print(f'{len(done)} of {len(graph)} modules matched Lean compiler output, {len(f
       f'{time.monotonic() - start:.0f}s on {args.jobs} processes', flush=True)
 if len(done) != len(graph):
     sys.exit(1)
-if args.compare:
-    run([args.compare, str(args.jobs), outputs.theirs, outputs.ours],
-        input=''.join(m + '\n' for m in sorted(done)), text=True, check=True)
+
+
+def compare_modules(names):
+    if args.compare and names:
+        run([args.compare, str(args.jobs), outputs.theirs, outputs.ours],
+            input=''.join(m + '\n' for m in sorted(names)), text=True, check=True)
+
+
+compare_modules(done)
 for client in args.client:
     print(outputs.client(client), end='')
+
+# Compare the proof terms produced by the two tactic executions as
+# well as checking that stock Lean can use either dependency tree.
+for module, source in examples.items():
+    print(outputs.client(source), end='')
+    outputs.check(frontend, module, source=source)
+compare_modules(examples)

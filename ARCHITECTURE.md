@@ -1116,6 +1116,13 @@ The [simp client](test/data/front/LeanSimp.use.lean) for
 `Lean.Elab.Tactic.Simp`. It exports a definition, opens a theorem
 for a single example and runs `simp only` on a goal and a hypothesis.
 Both builds must reduce the exported definition to the same value.
+The [arithmetic client](test/data/front/LeanOmega.lean) for
+`make bootstrap-omega` exercises `omega` on natural division,
+integer inequalities and remainders. The bootstrap driver's
+`--example` option runs a stock client against both dependency
+trees and also compiles the client with each frontend. The module
+comparison then checks the generated proofs. The Make target checks
+the resulting LeanOx module with the store cache disabled.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

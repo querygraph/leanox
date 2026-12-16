@@ -23,7 +23,8 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_FRONTEND = bootstrap-frontend bootstrap-simp
+WITH_SIMP = bootstrap-simp bootstrap-omega
+WITH_FRONTEND = bootstrap-frontend $(WITH_SIMP)
 WITH_COMMAND = bootstrap-command $(WITH_FRONTEND)
 WITH_PARSER = bootstrap-parser $(WITH_COMMAND)
 WITH_LEAN_DATA = bootstrap-lean-data $(WITH_PARSER)
@@ -55,14 +56,17 @@ $(WITH_COMMAND): EXTRA_ROOTS += Lean.Elab.Command
 $(WITH_COMMAND): CLIENTS += LeanCommand
 $(WITH_FRONTEND): EXTRA_ROOTS += Lean.Elab.Frontend
 $(WITH_FRONTEND): CLIENTS += LeanFrontend
-bootstrap-simp: EXTRA_ROOTS += Lean.Elab.BuiltinCommand Lean.Elab.Tactic.Simp
-bootstrap-simp: CLIENTS += LeanSimp
+$(WITH_SIMP): EXTRA_ROOTS += Lean.Elab.BuiltinCommand Lean.Elab.Tactic.Simp
+$(WITH_SIMP): CLIENTS += LeanSimp
+bootstrap-omega: EXTRA_ROOTS += Lean.Elab.Tactic.Omega
+bootstrap-omega: SOURCE_EXAMPLES += LeanOmega
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
 	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) --compare _build/default/tools/compare_modules.exe \
-	  $(foreach c,$(CLIENTS),--client test/data/front/$(c).use.lean)
-	for module in $(SOURCE_ROOTS); do \
+	  $(foreach c,$(CLIENTS),--client test/data/front/$(c).use.lean) \
+	  $(foreach c,$(SOURCE_EXAMPLES),--example test/data/front/$(c).lean)
+	for module in $(SOURCE_ROOTS) $(SOURCE_EXAMPLES); do \
 	  path=$$(echo "$$module" | tr . /); \
 	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/$@/ours \
 	    -I "$$(lean --print-libdir)" "_build/$@/ours/$$path.olean" || exit 1; \

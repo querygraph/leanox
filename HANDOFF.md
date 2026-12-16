@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Run omega with both frontends and compare proofs
+
+The d406c1f runner extended the staged comparison from 1,574 verified
+pairs through `Lean.Elab.Tactic.Omega`. All 21 new modules matched in
+336 s on eight processes. Both ordered views agreed on 1,595 pairs
+and 166,555 full declarations. All fourteen generated library roots
+passed uncached checks on eight domains.
+
+Ten stock clients agreed. The new `--example` option also builds the
+arithmetic client with each frontend, so we compare actual proofs of
+chunk bounds, integer inequalities and a modular identity. The six
+declarations matched. Its generated closure checked 118,105 declarations
+with no errors. Exercised the driver on a copy of the staged trees by
+rebuilding Init.Prelude and running both simp and omega clients.
+
+Reproduce from scratch with `make bootstrap-omega JOBS=8`. The next
+closure through `Lean.Elab.Declaration` adds 101 modules.
+
 ## 2026-12-15 · Check a running timer before judging reset
 
 An eight-domain oracle run disagreed on one reset duration. Stock

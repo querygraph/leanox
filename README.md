@@ -67,6 +67,9 @@ client elaborates a definition and proves the result.
 diagnostics and declaration visibility across incremental edits.
 `make bootstrap-simp JOBS=8` reaches 1,574 modules and tests scoped
 names and `simp only` on a goal and a hypothesis.
+`make bootstrap-omega JOBS=8` reaches 1,595 modules. It also runs
+`omega` with both frontends and compares the generated proofs of
+chunk bounds, integer inequalities and modular arithmetic.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.
