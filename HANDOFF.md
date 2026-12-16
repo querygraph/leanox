@@ -1,19 +1,19 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 15:16 PST
+## Resume here · 2026-12-16 15:22 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 404 distinct installed files with stock dependencies.
+Native tests cover 405 distinct installed files with stock dependencies.
 The parser reads 489/2,419 sources, 262 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-407fde7 passed the main 179 (60 Init, 48 Std, 71 Lean).
-See $B/prio40-{full,tests,olean}. dc896c1 passed the 225 import
-modules ($B/prio39-facades). 33 main modules check full public
+a0f130b passed the main 180 (61 Init, 48 Std, 71 Lean).
+See $B/prio45-{full,tests,olean}. dc896c1 passed the 225 import
+modules ($B/prio39-facades). 34 main modules check full public
 manifests and SInt checks the full private manifest with an empty
 public view. Stock dependencies remain.
 Capitola ran both suites. Morrobay was at 58f7c42 with
@@ -21,18 +21,18 @@ no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,015 remaining files,
-1,930 fail parsing and 84 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,014 remaining files,
+1,930 fail parsing and 83 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next try Init/Control/Lawful/MonadLift/Basic. At line 29 the
-monadLift_pure field applies inst.monadLift to pure a. $B/prio42-MonadLift-package
-shows Pure.pure being synthesized without an expected type, only u
-known. Investigate passing the known input family of a partially
-resolved application to its argument (see Application.elaborate
-delayed arguments and ?monad). Just stripping semiOutParam on the
-actual side did not fix this in prio41. Both probes reverted.
+Next try Init/Control/Reader. At line 34, ReaderT ρ m supplies
+a type constructor to Alternative. Auto_bound currently skips the
+partial application and misses ρ. The one-line $B/reader46.patch
+(reverted after the probe) gets to ReaderT.failure at the same line
+($B/prio46-Reader). Investigate implicit lambda insertion on the
+polymorphic field before widening the scan. Other leads in
+$B/prio43-{Empty,Conjunctive,Monad}-extras.
 $B/prio39-Operations-package has Int vs Nat in ofScientific.
 At Init/Data/BitVec/Package.lean line 32, no_index is an annotation
 (Lean/Elab/BuiltinNotation.lean:551). Preserve its effect on simp
@@ -90,6 +90,20 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Lawful monad lifts and proof projections
+
+a0f130b passed release @runtest, test/olean.sh and the 180-module suite.
+Init/Control/Lawful/MonadLift/Basic replayed all 16 declarations.
+All public signatures, ten generated definition bodies and four
+registrations in each view match. The union of full180 and facades225
+has 405 distinct paths. No change to the import-only suite.
+Six uncached alternating pairs on Capitola (prio40 to prio45) for
+120 proposition structures gave 129/132 to 127/129 ms minimum/median
+on six domains and 162/164 to 160/162 ms on one. Median peak RSS was
+90.1 to 89.5 and 49.6 to 49.1 MiB. For 1,200 method calls, six domains
+gave 135/137 to 133/138 ms and one gave 195/199 to 196/200 ms.
+Median peak RSS was 93.3 to 92.7 and 56.2 to 56.4 MiB. Treat as noise.
 
 ## 2026-12-16 · Receiver types under abbreviations
 
