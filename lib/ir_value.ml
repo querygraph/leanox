@@ -69,10 +69,11 @@ let fail = Compact.fail
 
 module L = Lean_obj
 
-(* The host value V is, or [Not_host]: the one cast to [L.host], after
-   the check that justifies it. *)
-let[@inline] host (v : value) : L.host =
-  if L.is_block v && L.is_host v then (L.obj v : L.host) else Not_host
+(* Both [host] and [leaf] rule out immediates before [host_block]
+   inspects a header. Keep the one cast to [L.host] beside its check. *)
+let[@inline] host_block (v : value) : L.host =
+  if L.is_host v then (L.obj v : L.host) else Not_host
+let[@inline] host v = if L.is_int v then Not_host else host_block v
 let[@inline] of_host (h : L.host) : value = L.repr h
 (* A constructor built here: a block of a constructor's tag that is not a
    host value. *)
@@ -260,36 +261,38 @@ let same a b = a == b || match host a,host b with
 (* A compacted object as the value runtime functions expect, one level
    deep: its fields stay compacted. It keeps the object's address as its
    identity, so every view of one object is the same object to Lean. *)
+let unpack p t =
+  let d = p.region.part.data and at = p.at in
+  let id = Region.address p in
+  match t with
+  | t when t <= Region.max_ctor ->
+      let n,_ = Region.shape p in
+      let off,len = Region.scalars p in
+      let o = with_scalars t (Array.init n (fun i -> Region.child p.region (at+8+8*i)))
+          (Bytes.unsafe_of_string (Compact.sub d off len)) in
+      if is_obj o then ignore (L.claim o id);
+      o
+  | 246 ->
+      let n = Region.sized p 8 24 in
+      of_varray (Varray.frozen ~id n (fun i -> Region.child p.region (at+24+8*i)))
+  | 248 ->
+      let n = Region.sized p (Compact.u8 d (at+6)) 24 in
+      (match Compact.u8 d (at+6) with
+       | 1 -> of_bytes (Compact.sub d (at+24) n)
+       | 8 -> of_array (Array.init n (fun i ->
+           of_float (Int64.float_of_bits (Compact.i64 d (at+24+8*i)))))
+       | w -> fail "compacted scalar array of width %d" w)
+  | 249 ->
+      let n = Region.sized p 1 32 in
+      if n = 0 || Compact.u8 d (at+31+n) <> 0 then fail "invalid compacted string at 0x%x" id;
+      of_string (Compact.sub d (at+32) (n-1))
+  | 250 -> bignum (Compact.bignum [p.region.part] id)
+  | 251 -> of_thunk (Lazy.from_val (Region.child p.region (at+8)))
+  (* A view would copy a reference and lose its updates. *)
+  | t -> fail "unsupported compacted object kind %d at 0x%x" t id
+
 let view v = match host v with
-  | Packed p ->
-      let d = p.region.part.data and at = p.at in
-      let id = Region.address p in
-      (match Region.tag p with
-       | t when t <= Region.max_ctor ->
-           let n,_ = Region.shape p in
-           let off,len = Region.scalars p in
-           let o = with_scalars t (Array.init n (fun i -> Region.child p.region (at+8+8*i)))
-               (Bytes.unsafe_of_string (Compact.sub d off len)) in
-           if is_obj o then ignore (L.claim o id);
-           o
-       | 246 ->
-           let n = Region.sized p 8 24 in
-           of_varray (Varray.frozen ~id n (fun i -> Region.child p.region (at+24+8*i)))
-       | 248 ->
-           let n = Region.sized p (Compact.u8 d (at+6)) 24 in
-           (match Compact.u8 d (at+6) with
-            | 1 -> of_bytes (Compact.sub d (at+24) n)
-            | 8 -> of_array (Array.init n (fun i ->
-                of_float (Int64.float_of_bits (Compact.i64 d (at+24+8*i)))))
-            | w -> fail "compacted scalar array of width %d" w)
-       | 249 ->
-           let n = Region.sized p 1 32 in
-           if n = 0 || Compact.u8 d (at+31+n) <> 0 then fail "invalid compacted string at 0x%x" id;
-           of_string (Compact.sub d (at+32) (n-1))
-       | 250 -> bignum (Compact.bignum [p.region.part] id)
-       | 251 -> of_thunk (Lazy.from_val (Region.child p.region (at+8)))
-       (* A view would copy a reference and lose its updates. *)
-       | t -> fail "unsupported compacted object kind %d at 0x%x" t id)
+  | Packed p -> unpack p (Region.tag p)
   | _ -> v
 
 (* Constructors read alike whether built here or compacted. A scalar is
@@ -319,9 +322,12 @@ let[@inline] field v i =
     | _ -> fail "expected a constructor, found a %s" (kind v)
 (* A field ready to read: one that is a compacted leaf (a string, a big
    number, an array) comes decoded; a constructor stays where it lies. *)
-let leaf v = match host v with
-  | Packed p when Region.tag p > Region.max_ctor -> view v
+let[@inline never] block_leaf v = match host_block v with
+  | Packed p ->
+      let t = Region.tag p in
+      if t <= Region.max_ctor then v else unpack p t
   | _ -> v
+let[@inline] leaf v = if L.is_int v then v else block_leaf v
 let field_of v i = leaf (field v i)
 let fields v =
   if is_obj v then Array.init (L.objects v) (L.field v)

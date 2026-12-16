@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Share the mapped leaf decoder
+
+Inline the immediate test alone. The interpreter and generated code
+reuse the same block reader, passing a mapped leaf's tag to the decoder.
+The frame regression now covers a 129-bit mapped Nat. Release tests,
+Lake checks, IR census and reachability, interpreted and compiled
+stock comparisons and verified modules passed. FASTER.md records
+the dropped full-inline trial, allocation samples and paired timings.
+
 ## 2026-12-16 · Link independent IR programs and run postponed codegen
 
 `--root` uses the same parallel discovery queue as .olean loading.

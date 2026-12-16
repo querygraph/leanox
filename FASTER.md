@@ -4613,3 +4613,48 @@ and 4.905/4.909 s after. On eight domains they took 0.827/0.835 s and
 0.817/0.842 s. Paired before/after time ratios were 1.023, 0.993, 1.028
 and 0.981, 1.022, 0.995 respectively. Instruction ratios stayed within
 0.4% of one. Eight-domain peak RSS medians were 585 and 584 MB.
+
+## Which IR arguments need decoding? · 2026-12-16
+
+Instrumented f0928cf in a separate release build. Each domain counted
+calls to `leaf` and `field_of` separately during interpreted Front.compile
+with eight domains. These counts include initialization. Decodes count
+mapped objects above the constructor tag range, including strings and
+arrays. Reading a constructor in place does not count as a decode.
+
+| Input | Primitive arguments | Immediate | Decodes | Field reads through field_of | Decodes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Two lists of 250 | 109,490,786 | 71.4% | 771,089 | 4,165,141 | 436,388 |
+| Std.Data.HashMap.Basic | 87,109,611 | 67.0% | 638,123 | 2,383,476 | 304,268 |
+| Lean.Elab.Tactic.Decide | 189,347,936 | 66.7% | 1,416,252 | 4,754,397 | 978,691 |
+| Std.Data.DTreeMap.Internal.Balancing | 1,795,737,364 | 71.9% | 2,539,903 | 182,750,518 | 9,691,787 |
+
+Inlining the full leaf reader even after sharing the tag with the
+decoder added 611 KB to the compiled runner. On the two lists the
+first measured interpreter pair went from 68.34 to 73.06 billion
+instructions. Stopped that trial early.
+
+Instead inline just the immediate check and share one block reader
+across primitive operands. The compiled executable grew by 50,016
+bytes (0.31%). Release builds against f0928cf, one warmup, alternating
+pairs. Minimum/median execution seconds and median whole-process
+instructions in billions. The loop outputs and step counts agreed.
+
+| Work | Domains | Pairs | Before | After | Instructions before / after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| benchClosure 1.6M | 1 | 5 | .311/.312 | .286/.286 | 4.368 / 4.058 |
+| benchClosure 550k | 8 | 5 | .114/.115 | .105/.107 | 11.968 / 11.114 |
+| mapBench 120k | 8 | 5 | .801/.839 | .797/.841 | 53.189 / 51.520 |
+| Two lists of 250, interpreted | 8 | 3 | 5.044/5.072 | 4.953/4.985 | 68.334 / 67.355 |
+| Two lists of 250, compiled | 8 | 3 | 3.898/3.921 | 3.812/3.814 | 52.942 / 51.618 |
+
+Repeating mapBench with reversed starting order for eight more pairs
+gave .755/.806 and .709/.790 with 53.216 and 51.382 billion instructions.
+The first series showed no clear wall time change. Peak RSS medians
+differed by at most 8 MB across the paired tests. One-domain list
+allocations were 902.1 vs 900.8 million words interpreted and 750.4 vs
+751.0 million compiled. A single eight-domain Balancing comparison
+retired 891.3 vs 873.5 billion instructions, allocated 11.637 vs 11.645
+billion words and peaked at 2.75 vs 2.82 GB. No timing or memory win
+inferred from that pair. Both list declarations and all 356 Balancing
+declarations matched stock Lean each time.

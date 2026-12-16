@@ -580,10 +580,12 @@ the compiled runner. The shell now accepts frontend options after
 file operands. Both shell generations matched again on stage two.
 
 The Balancing sample showed limited cost in the replacement cache.
-Next profile `Ir_value.leaf` by caller and representation. Measure
-how often reading a field needs decoding and whether repeated tests
-of the same compacted constructor can be avoided. Preserve lazy
-decoding, mapped identity and diagnostics.
+Across four frontend probes 67–72% of primitive operands are immediate.
+Inlining only that check lowered eight-domain median list proof times
+from 5.072 to 4.985 s interpreted and 3.921 to 3.814 s compiled.
+See FASTER.md for the map repeat and allocation measurements. Next
+measure the cost of validating mapped constructor layouts separately
+from resolving their child pointers.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.
