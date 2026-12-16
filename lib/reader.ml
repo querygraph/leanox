@@ -41,7 +41,7 @@ let at line f =
   try f () with
   | Failure s | Yojson.Json_error s | Invalid_argument s -> fail "line %d: %s" line s
 
-let load ~jobs next =
+let load ~jobs fill =
   let add_name,name,name_id = table "name" and add_level,level,_ = table "level"
   and add_expr,expr,expr_id = table "expression" in
   add_name 0 ""; add_level 0 Level.Zero;
@@ -181,7 +181,7 @@ let load ~jobs next =
          | _ -> fail "unknown declaration %s" k)
     | _ -> fail "ambiguous record"
   in
-  Record.iter ~jobs next (fun line r ->
+  Record_stream.iter ~jobs fill (fun line r ->
     at line (fun () -> match r with
       | Record.Json x -> consume line x
       | Invalid s -> fail "%s" s
@@ -193,20 +193,13 @@ let load ~jobs next =
   if !decls = [] then fail "no declarations";
   Env.of_list ~last_id:a.next (List.rev !decls)
 
-let read ~jobs ic = load ~jobs (fun () -> In_channel.input_line ic)
+let read ~jobs ic = load ~jobs (Record_stream.channel ic)
 
 let file ~jobs path = In_channel.with_open_bin path (read ~jobs)
 
 (* The resident builder compares exact prelude bytes and decodes the
    same snapshot, even when the file is being replaced concurrently. *)
-let of_string ~jobs text =
-  let pos = ref 0 and len = String.length text in
-  load ~jobs (fun () ->
-    if !pos >= len then None else
-    let start = !pos in
-    let stop = Option.value ~default:len (String.index_from_opt text start '\n') in
-    pos := stop+1;
-    Some (String.sub text start (stop-start)))
+let of_string ~jobs text = load ~jobs (Record_stream.string text)
 
 (* LeanExport shares alpha-equivalent types. Read each constant's own
    binder information separately when freezing the standalone prelude. *)

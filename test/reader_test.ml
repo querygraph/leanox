@@ -91,3 +91,30 @@ let () =
   match Reader.of_string ~jobs:8 duplicate with
   | exception Failure msg when msg = "line 4099: duplicate expression id 4097" -> ()
   | _ -> failwith "lost out-of-order expression id"
+
+(* A channel can end a read just before, on or just after a newline.
+   Keep a final unterminated record and allow a single long line to
+   span many blocks. Include an empty record to check line numbers. *)
+let () =
+  let size = Record_stream.block_size in
+  let check jobs text =
+    let collect fill =
+      let lines = ref [] in
+      Record_stream.iter ~jobs fill (fun n record -> lines := (n,record) :: !lines);
+      List.rev !lines in
+    let path = Filename.temp_file "export" ".ndjson" in
+    Fun.protect ~finally:(fun () -> Sys.remove path) (fun () ->
+      Out_channel.with_open_bin path (fun oc -> output_string oc text);
+      let expected = In_channel.with_open_bin path (fun ic ->
+        In_channel.input_lines ic |> List.mapi (fun i s -> i+1,Record.decode s)) in
+      let channel = In_channel.with_open_bin path (fun ic -> collect (Record_stream.channel ic)) in
+      if channel <> expected || collect (Record_stream.string text) <> expected then
+        failwith "export block boundary changed a record")
+  in
+  let literal n = "\"" ^ String.make (n-2) 'x' ^ "\"" in
+  List.iter (fun jobs ->
+    List.iter (fun n ->
+      let s = literal n ^ "\n\n" ^ literal (size*3) ^ "\r\n" ^ {|{"ie":1,"sort":0}|} in
+      check jobs s;
+      check jobs (s ^ "\n"))
+      [size-1; size; size+1]) [1;8]

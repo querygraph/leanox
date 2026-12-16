@@ -1,12 +1,12 @@
 (library
  (name leanox_core)
- (modules level term env record parallel reader)
+ (modules level term env record record_stream parallel reader)
  (ocamlopt_flags (:standard -O3))
  (libraries yojson zarith))
 
 (library
  (name leanox)
- (modules (:standard \ level term env record parallel reader))
+ (modules (:standard \ level term env record record_stream parallel reader))
  (flags (:standard -open Leanox_core))
  (ocamlopt_flags (:standard -O3))
  (foreign_stubs (language c) (names compact_stubs ir_os_stubs lean_obj_stubs))

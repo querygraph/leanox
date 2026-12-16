@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Split export lines on worker domains
+
+Record_stream owns the input and hands the same bounded batch of
+record-aligned buffers to the pool for each read. It reuses the
+buffers after the join. Results reach Reader in source order. The
+file and string inputs share the scheduler. Tests cover records much
+longer than a block, blank lines and the last record without a newline.
+
+Against 2794220, eight-domain Init took 3.01 s median after 4.08 s.
+Std took 5.32 s after 6.97 s. At one domain Init went from 9.03 to
+8.70 s. Peak RSS fell in all three comparisons. See FASTER.md for
+the two prototype comparisons and Std's small instruction increase.
+The packed Init and Std stores were identical. Both release suites
+passed. Next, share the sign check between both compacted Nat readers.
+The malformed negative Nat found while following up on slean's
+unsafe fixture was rejected only by the whole-module path.
+
 ## 2026-12-15 · Exchange wide integers and resolve anonymous constants
 
 The slean 77ec0492d review supplied two more failing inputs. Compacted

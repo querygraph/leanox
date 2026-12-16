@@ -2043,3 +2043,50 @@ digest 22a9511d01032ff70e5ccb247e3ed22a3e2689bee058a8482b3c6fab13f22787
 over 58,547 source declarations. LeanOx reports 59,979 including
 constructors and recursors. Conversion to Susz was outside the timer.
 The export gap remains substantial, especially in the reader.
+
+## Let workers find the export lines, 2026-12-15
+
+The parallel chunk reader in slean 77ec0492d assigns byte ranges to
+workers. In LeanOx a coordinator still called input_line 6,495,296
+times on the Arena Init export. An input-only probe counted 528 MB
+of allocations just to read and discard those lines. Reading 1 MiB
+at a time and counting newlines took under half as long in three
+trials on a busy machine. The probe measures an opportunity in input
+handling and does not model parsing or resolution.
+
+Tried two rounds of three readers, rotating the order within each
+round. Six runs per variant on eight domains, three on one. Every
+reader produced 59,979 declarations. The copied-block version ran in
+both rounds as a control. Times are minimum / median read seconds.
+Peak MB is the eight-domain median RSS. Heap MB counts allocated
+bytes at one domain, where the counter sees all allocation.
+
+| Reader | Eight domains | Peak MB | One domain | Heap MB |
+| --- | ---: | ---: | ---: | ---: |
+| Coordinator reads lines | 2.895 / 2.950 | 799 | 4.856 / 4.881 | 3431 |
+| Copy each block | 2.209 / 2.311 | 878 | 4.369 / 4.373 | 3782 |
+| Decode by offsets in each copy | 2.325 / 2.382 | 875 | 4.511 / 4.527 | 3699 |
+| Copy each block, repeated | 2.298 / 2.311 | 878 | 4.400 / 4.410 | 3782 |
+| Reuse buffers, lists of records | 1.998 / 2.029 | 764 | 4.421 / 4.424 | 3436 |
+| Reuse buffers, arrays of records | 1.872 / 1.928 | 789 | 4.358 / 4.373 | 3408 |
+
+Kept the last version. The coordinator reads each 16 KiB block
+through the end of its last record. Workers find the lines and
+decode them into private arrays. Reuse waits for the entire batch
+to finish, including on a consumer error. The parser itself stays
+unchanged. The packed Init and Std snapshots matched byte for byte.
+
+Complete checks against 2794220 with tools/ab.sh, release builds
+and alternating pairs. Times are the internal minimum / median totals.
+Packing remains in the kernel phase.
+
+| Export | Domains | Pairs | Before | After | Median load s | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Init | 1 | 3 | 8.990 / 9.034 | 8.585 / 8.702 | 4.812 → 4.458 | 87.20 → 84.29 | 1119 → 1069 |
+| Init | 8 | 7 | 3.982 / 4.080 | 2.873 / 3.010 | 2.988 → 1.868 | 88.96 → 88.12 | 1373 → 1361 |
+| Std | 8 | 4 | 6.807 / 6.965 | 5.275 / 5.322 | 4.870 → 3.230 | 161.87 → 162.53 | 2207 → 2174 |
+
+Std used about 0.4% more instructions. The gain comes from moving
+the scan off the coordinator. One domain also benefits from fewer
+channel operations. The 16 KiB target bounds the normal read size.
+A long record stays intact, even if it spans many times that size.

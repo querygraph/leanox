@@ -5,7 +5,7 @@ The design follows slean's separate term store, checker, build scheduling and re
 | slean area | Leanox implementation | Status |
 | --- | --- | --- |
 | slean-term | `lib/term.ml`, `lib/level.ml` | Shared expression DAG, universe substitution, closed instantiation and abstraction |
-| slean-export, slean-ndjson | `lib/record.ml`, `lib/reader.ml`, `lib/export.ml`, `lib/emit.ml` | Format 3.x reader, sparse references, optimized canonical application records and parallel 3.1 writer |
+| slean-export, slean-ndjson | `lib/record.ml`, `lib/record_stream.ml`, `lib/reader.ml`, `lib/export.ml`, `lib/emit.ml` | Format 3.x reader, sparse references, typed applications and binders and parallel 3.1 writer |
 | slean-olean | `lib/compact.ml`, `lib/olean_decode.ml`, `lib/olean.ml`, `lib/olean_extensions.ml`, `lib/imports.ml` | Read compacted module parts, decode kernel declarations and order their dependencies |
 | slean-olean, slean-term | `lib/compact_write.ml`, `lib/lean_hash.ml`, `lib/olean_encode.ml`, `lib/olean_write.ml` | Encode ordinary and multipart binary modules and validate the staged output |
 | slean-kernel (nbe) | `lib/nbe.ml`, `lib/store_recursor.ml`, `lib/store.ml`, `lib/ints.ml`, `lib/int_table.ml`, `lib/memo_cache.ml` | Evaluation kernel for definitions, theorems, opaque constants and axioms. See The evaluation kernel |
@@ -26,7 +26,18 @@ The design follows slean's separate term store, checker, build scheduling and re
 ## Parallelism
 
 1. Native lexing identifies commands. Parsing uses a bounded set of domains. A syntactic dependency walk assigns each command a rank above every earlier declaration it references. Shadowed names can impose unnecessary ordering. Each layer elaborates against an immutable environment, then the coordinator publishes the new declarations. Each command has a disjoint sequence of term ids. The checker still enforces source visibility.
-2. [Record.iter](lib/record.ml) reads up to 16,384 export lines into a reusable buffer. Workers decode blocks of 256 lines. Canonical applications and binders become typed records directly. Other layouts go through the JSON parser. Both paths share binder construction and metadata handling. The coordinator resolves the previous batch in file order, then helps decode the current one. Only the coordinator writes the term arena and the id tables. Each dense prefix grows by fixed-size pages. Sparse ids use hash tables and metadata wrappers share the underlying expression. The first error is reported in file order. Dune uses the same reader for the bundled prelude and primitive reference.
+2. [Record_stream](lib/record_stream.mli) reads exports from channels
+   and strings. The coordinator fills up to 64 reusable buffers, each
+   ending at the first newline at or beyond 16 KiB or at end of input.
+   Workers split lines and decode records in private arrays. The buffers
+   are read-only until all workers join. [Record](lib/record.ml) decodes
+   canonical applications and binders directly and uses JSON for other
+   layouts. [Reader](lib/reader.ml) resolves the previous batch in file
+   order while workers decode the current one. Only this coordinator
+   writes the term arena and id tables. Dense ids use fixed-size pages,
+   sparse ids use hash tables and metadata wrappers share the underlying
+   expression. The first error is reported in source order. Dune uses
+   the same reader for the bundled prelude and primitive reference.
 3. Kernel jobs read a frozen name map and immutable array. An atomic fetch-and-add assigns chunks dynamically. The caller also participates. The coordinator joins workers and gathers results in original order. Work is bounded by the requested domain count and the runtime recommendation. Single chunks stay on the calling domain.
 4. The writer batches 64 declaration groups at a time. Mutual groups remain intact. Each batch has independent interning tables and a disjoint arithmetic progression of ids. The coordinator flushes results in order, retaining at most twice the requested domain count of completed batches at once. This trades some sharing across batches for deterministic parallel encoding.
 5. The library uses `Domain.spawn` at one boundary because callbacks use libraries without OxCaml portability annotations. Callbacks must not mutate shared data. The kernel’s reduction caches and scratch arenas are local to a single job. This convention still requires code review.

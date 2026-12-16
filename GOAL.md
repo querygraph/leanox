@@ -96,10 +96,12 @@ constant lookup and compacted integers larger than 64 KiB. Gruszka
 remained at 3e395ad. See the kernel coverage notes below.
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
-paged id tables then brought
-the Init export from 5.58 to 4.05 s median at eight domains and
-12.33 to 9.12 s at one. At eight domains, peak memory fell from
-1,801 to 1,391 MB. Reading still takes 2.91 s of the 4.05 s.
+paged id tables then took Init from 5.58 to 4.05 s median on eight
+domains and 12.33 to 9.12 s on one. At eight domains, peak memory
+fell from 1,801 to 1,391 MB. Workers now split records in reusable
+buffers. Against 2794220, eight-domain Init checks went from 4.08 to
+3.01 s and Std from 6.97 to 5.32 s. Reading still takes 1.87 s of
+the 3.01 s on Init. These series use the internal checker timer.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial
