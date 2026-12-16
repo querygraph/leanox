@@ -62,27 +62,36 @@ with TemporaryDirectory() as tmp:
     calls.append(('cadicalCancel', 14))
     calls.append(('contended', 8))
     script = Path(tmp) / 'Run.lean'
-    script.write_text('import Probe\nimport Probe.Wide\n' + ''.join(
-        f'#eval IO.println ({f} {n})\n' if f in pure else f'#eval do IO.println (← {f} {n})\n'
-        for f, n in calls))
-
-    def stock():
-        return run(['lean', script], text=True, capture_output=True, check=True, timeout=120,
-                   cwd=package, env={**os.environ, 'LEAN_PATH': str(built)}).stdout
-
-    expected = stock()
-    assert expected.count('\n') >= len(calls), expected
-
     listing = Path(tmp) / 'calls.txt'
-    listing.write_text(''.join(f'{f} {n}\n' for f, n in calls))
-    for jobs in ('1', '8'):
-        result = run([runner, '-j', jobs, '-I', built, '-I', installed, '--calls', listing],
-                     text=True, capture_output=True, timeout=600)
-        assert result.returncode == 0, result.stdout + result.stderr
-        if result.stdout != expected:
-            raise AssertionError(''.join(unified_diff(
-                expected.splitlines(keepends=True), result.stdout.splitlines(keepends=True),
-                fromfile='Lean', tofile=f'LeanOx (-j {jobs})')))
+
+    def stock(env=os.environ):
+        return run(['lean', script], text=True, capture_output=True, check=True, timeout=120,
+                   cwd=package, env={**env, 'LEAN_PATH': str(built)}).stdout
+
+    def compare_calls(batch, env):
+        script.write_text('import Probe\nimport Probe.Wide\n' + ''.join(
+            f'#eval IO.println ({f} {n})\n' if f in pure else f'#eval do IO.println (← {f} {n})\n'
+            for f, n in batch))
+        expected = stock(env)
+        assert expected.count('\n') >= len(batch), expected
+        listing.write_text(''.join(f'{f} {n}\n' for f, n in batch))
+        for jobs in ('1', '8'):
+            result = run([runner, '-j', jobs, '-I', built, '-I', installed, '--calls', listing],
+                         text=True, capture_output=True, timeout=600, env=env)
+            assert result.returncode == 0, result.stdout + result.stderr
+            if result.stdout != expected:
+                raise AssertionError(''.join(unified_diff(
+                    expected.splitlines(keepends=True), result.stdout.splitlines(keepends=True),
+                    fromfile='Lean', tofile=f'LeanOx (-j {jobs})')))
+
+    compare_calls(calls, os.environ)
+    system = [('systemQueries', n) for n in arguments]
+    env = dict(os.environ, LEANOX_TEST_VALUE='a=b=c')
+    env.pop('LEANOX_MISSING_VALUE', None)
+    for path in ('', tmp + '///'):
+        compare_calls(system, dict(env, TMPDIR=path))
+    env.pop('TMPDIR', None)
+    compare_calls(system, dict(env, TMP=tmp, TEMP='/'))
 
     # Replacing the runner during a long build must not break IO.appPath.
     probe = Path(tmp) / 'runner'

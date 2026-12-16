@@ -1,0 +1,71 @@
+(* Synchronous Std.Internal.UV.System queries on Unix. Like IO, they
+   observe the calling process at the time the action runs. *)
+open Ir_value
+
+external uname : unit -> string array = "leanox_uname"
+
+let passwd () =
+  try Unix.getpwuid (Unix.geteuid ()) with
+  | Not_found -> raise (Unix.Unix_error (Unix.ENOENT, "getpwuid", ""))
+
+let home () = match Sys.getenv_opt "HOME" with
+  | Some path -> path
+  | None -> (passwd ()).pw_dir
+
+(* libuv accepts an empty value and removes exactly one trailing slash
+   from a non-root path. *)
+let temp () =
+  let path = List.find_map Sys.getenv_opt ["TMPDIR"; "TMP"; "TEMP"; "TEMPDIR"]
+    |> Option.value ~default:"/tmp" in
+  let n = String.length path in
+  if n > 1 && path.[n-1] = '/' then String.sub path 0 (n-1) else path
+
+let environment () =
+  let pair text =
+    match String.index_opt text '=' with
+    | None -> None
+    | Some i ->
+        let key = String.sub text 0 i in
+        let value = String.sub text (i+1) (String.length text-i-1) in
+        Some (obj 0 [|of_string key; of_string value|]) in
+  Unix.environment () |> Array.to_list |> List.filter_map pair |> Array.of_list |> of_array
+
+(* uid_t and gid_t are unsigned 32-bit values on the supported Unix hosts.
+   Lean represents the optional IDs as objects, the group's ID as a raw word. *)
+let id n = n land 0xffff_ffff
+
+let user () =
+  let p = passwd () in
+  let some = Ir_os.some in
+  obj 0 [|of_string p.pw_name; some (of_int (id p.pw_uid)); some (of_int (id p.pw_gid));
+          some (of_string p.pw_shell); some (of_string p.pw_dir)|]
+
+let group gid =
+  match Unix.getgrgid (id (Int64.to_int (to_uint64 gid))) with
+  | exception Not_found -> unit
+  | g ->
+      let fields = [|of_string g.gr_name; of_array (Array.map of_string g.gr_mem)|] in
+      let scalar = Bytes.create 8 in
+      Bytes.set_int64_le scalar 0 (Int64.of_int (id g.gr_gid));
+      Ir_os.some (with_scalars 0 fields scalar)
+
+let resolve name : (context -> value list -> value option) option =
+  let query f = Some (fun _ -> function
+    | [] -> Some (Ir_os.result f)
+    | _ -> None) in
+  let unary f = Some (fun _ -> function
+    | [x] -> Some (Ir_os.result (fun () -> f x))
+    | _ -> None) in
+  match name with
+  | "Std.Internal.UV.System.osGetPid" -> query (fun () -> of_int (Unix.getpid ()))
+  | "Std.Internal.UV.System.osGetPpid" -> query (fun () -> of_int (Unix.getppid ()))
+  | "Std.Internal.UV.System.hrtime" -> query (fun () -> of_int (Ir_os.mono_nanos ()))
+  | "Std.Internal.UV.System.osUname" -> query (fun () -> obj 0 (Array.map of_string (uname ())))
+  | "Std.Internal.UV.System.osGetHostname" -> query (fun () -> of_string (Unix.gethostname ()))
+  | "Std.Internal.UV.System.osHomedir" -> query (fun () -> of_string (home ()))
+  | "Std.Internal.UV.System.osTmpdir" -> query (fun () -> of_string (temp ()))
+  | "Std.Internal.UV.System.osGetPasswd" -> query user
+  | "Std.Internal.UV.System.osGetGroup" -> unary group
+  | "Std.Internal.UV.System.osEnviron" -> query environment
+  | "Std.Internal.UV.System.osGetenv" -> unary (fun k -> Ir_os.option (Sys.getenv_opt (to_string k)))
+  | _ -> None

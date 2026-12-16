@@ -190,11 +190,23 @@ value leanox_flock(value fd, value how, value block) {
   caml_uerror("flock", Nothing);
 }
 
+static void system_name(struct utsname *u) {
+  if (uname(u) != 0) caml_uerror("uname", Nothing);
+}
+
+/* Field order of Std.Internal.UV.System.UnameInfo. */
+value leanox_uname(value unit) {
+  struct utsname u;
+  system_name(&u);
+  const char *fields[] = {u.sysname, u.release, u.version, u.machine, NULL};
+  return caml_copy_string_array(fields);
+}
+
 /* The target triple of this machine, in the form Lean reports it. */
 value leanox_target(value unit) {
   struct utsname u;
   char buf[600];
-  uname(&u);
+  system_name(&u);
 #if defined(__APPLE__)
   snprintf(buf, sizeof buf, "%s-apple-darwin%s", u.machine, u.release);
 #elif defined(__linux__)

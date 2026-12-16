@@ -236,10 +236,14 @@ machine-int interface. Proof strength still needs review. Recursive
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 812 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 151 still open, Lean's own
+- With the pinned toolchain, 826 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 137 still open, Lean's own
   front end reaches five (`tools/ir_reach`). Three load native libraries
   and invoke initializers, and two query Windows time zones.
+- Fourteen Unix system operations in `Std.Internal.UV.System` cover
+  process identity, time, working directories, executable paths,
+  environment, host and account lookups. The remaining system APIs
+  include resource statistics, process settings and asynchronous randomness.
 - The runtime now covers all 47 CaDiCaL externs. The IR oracle checks
   incremental solving, cancellation from another domain and reuse.
   Lean imports a LeanOx-built module that uses `bv_decide +uf` to prove
@@ -371,7 +375,8 @@ to compile the full library a second time. Compare
 proofs, run stock clients and check each generated root independently.
 The native OxCaml source frontend remains a separate coverage target.
 The comparison through Lake and LakeMain adds 165 sources for a total
-of 2,584. That run started before the import isolation change below.
+of 2,584. All 224,183 declarations matched. The example, client and
+root checks are still running. That run started before import isolation.
 The next full build should check Lake under isolation too.
 `make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
 seven modules and checks the entire installed inventory (2,591 names).

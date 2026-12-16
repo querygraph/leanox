@@ -9,6 +9,7 @@ public import Probe.KernelBench
 public import Probe.Locks
 public import Probe.Primitive
 public import Probe.Region
+public import Probe.System
 public import Probe.Timers
 public import Probe.Words
 public import Probe.WordBench

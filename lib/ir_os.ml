@@ -438,10 +438,10 @@ let resolve name : (context -> value list -> value option) option =
       obj 0 [|opened (Unix.openfile p [O_RDWR;O_CLOEXEC] 0o600); of_string p|])))
   | "IO.FS.createTempDir" -> Some (fun _ _ -> ok (result (fun () ->
       of_string (Filename.temp_dir "tmp." ""))))
-  | "IO.currentDir" | "IO.Process.getCurrentDir" ->
+  | "IO.currentDir" | "IO.Process.getCurrentDir" | "Std.Internal.UV.System.cwd" ->
       Some (fun _ _ -> ok (result (fun () -> of_string (Unix.getcwd ()))))
-  | "IO.Process.setCurrentDir" -> path_io (fun p _ -> Unix.chdir p; unit)
-  | "IO.appPath" -> constant app_path
+  | "IO.Process.setCurrentDir" | "Std.Internal.UV.System.chdir" -> path_io (fun p _ -> Unix.chdir p; unit)
+  | "IO.appPath" | "Std.Internal.UV.System.exePath" -> constant app_path
   (* The process and its environment. *)
   | "IO.getEnv" -> Some (fun _ -> function [v] -> ok (option (Sys.getenv_opt (to_string v))) | _ -> None)
   | "IO.Process.spawn" -> Some (fun _ -> function

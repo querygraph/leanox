@@ -938,6 +938,15 @@ adds its own without touching the value type. The general IO heartbeat
 counter changes only when explicitly set. The kernel keeps a separate
 task counter.
 
+[Ir_system](lib/ir_system.ml) serves synchronous Unix queries from
+`Std.Internal.UV.System`. Paths, clocks and error conversion use the
+same operations as `IO`. Environment and account queries read the
+current process on each call. Group records carry an unboxed 64-bit
+ID after the name and members, while user records have optional boxed
+IDs. The [IR probe](test/data/ir/Probe/System.lean) compares per-process
+facts against Lean's other APIs inside each runner, then compares
+stable observations between the runners.
+
 [Decode](lib/decode.ml) is the one decoder of Lean's `Name`, `Level`,
 `Expr` and `ConstantInfo` into kernel declarations, a functor over a view
 of Lean objects. `Olean_decode` applies it to compacted objects addressed
@@ -1467,9 +1476,9 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 812 have a
+its IR instead. Of the installed library's 1,029 externs, 826 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 151 remain open. `tools/ir_reach` follows calls from Lean's
+Lean code and 137 remain open. `tools/ir_reach` follows calls from Lean's
 front end and every initializer. It reaches five open externs, three for
 dynamic libraries and two for Windows time zones.
 

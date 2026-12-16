@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Fourteen more Unix system externs
+
+Std.Internal.UV.System now shares the IO path operations. Ir_system
+implements synchronous process, account, clock, environment and OS
+queries. The release IR oracle passed on one and eight domains, including
+an empty TMPDIR, repeated trailing slashes, TMP fallback, embedded equals
+in an environment value and group IDs with high bits set. The census
+decoded all 2,588 companions. 826 native + 66 exported leaves 137 open.
+The frontend still reaches the same three Dynlib and two Windows calls.
+
+Three alternating eight-domain map pairs on top of both source builds
+reproduced all outputs and 97,695,042 steps. Run min / median seconds
+.953 / 1.334 → .955 / 1.090, peak MB 911 / 938 → 905 / 911. Contention
+dominates those timings. No speedup claim.
+
+The Lake run matched all 224,183 declarations across 2,584 modules.
+Its follow-on examples, clients and kernel checks have to pass before
+the queued toolchain extension begins. That extension uses the frozen
+6f01d2a driver and binaries, independently of these runtime changes.
+
 ## 2026-12-15 · Account for the complete installed module inventory
 
 bootstrap-toolchain extends bootstrap-lake with five roots. Lean's
