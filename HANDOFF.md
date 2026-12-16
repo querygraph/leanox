@@ -1,33 +1,32 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:07 PST
+## Resume here · 2026-12-16 13:11 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-The verified native baseline 8e5d4eb covers 163 installed
+The verified native baseline 1a7467d covers 166 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Equation theorem integration in progress
+### Next native coverage work
 
-Uncommitted lib/simple_equation.ml plus native, type_checker and equation.
-Stock Lean.Meta.mkSimpleEqThm opens body lambdas. Exposed bodies use
-name.eq_1, hidden definitions use Scope.private_name on that name.
-See $B/equations.lean for stock manifests. Release tests before RHS reduction passed (35054). Session 44581
-eq3-stock passed both Std/Data/{DTreeMap,TreeMap}/Raw/Iterator
-files via eqcheck.py (21 signatures, 9 equations, two level normalizations).
-Revision eq3 full 88092 logged failures on HashMap, HashSet and DHashMap
-IteratorLemmas caused by private equations referencing Std.Iter.map.
-Stock $B/eqvis/EqVis.lean establishes private equations retain even
-private references. New eq4 checks generated private equations fully in
-the complete environment, and independently validates public signatures.
-Session 14076 passed release @runtest including private and exposure
-edits on 1/4 domains. EqVis passed stock replay (vis4) and all four
-signatures. Current full suite 97170 runs replay/bin/eq4.exe --full
---jobs 4 --workers 2 --batch-size 12 in eq4-full. Verify 165 passes.
-eq3-full finished. ARCHITECTURE drafted. Refresh GOAL after results.
-Snapshot audit 58113 passed. Main expansion still live.
+1a7467d is committed. No uncommitted frontend experiments. Only the
+Mathlib expansion below is live. Verify wide.log for FAILED or DIFFERENT
+and free disk before another large run. The native suite passed in two
+parts (165 plus Monadic/Set). To run the new 166-file plan together use
+`python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2 --batch-size 12`
+after a release build with the 5.4.0+ox switch.
+
+Of the nine further probe passes below, BuiltinSimprocs/Util,
+both Raw/Iterator modules and Monadic/Set now pass strict comparison.
+Next inspect Std/Data/Internal/List/Defs in $B/levels-check.
+Stock exports 15 declarations versus 9. Both keys and values need
+_f, _sunfold and _unsafe_rec. Inspect stock using
+`lean --run "$B/eqtypes.lean" "$(lean --print-libdir)/Std/Data/Internal/List/Defs.olean"`.
+Compare with the structural recursion elaborator. Keep --names --all
+and the kernel checks. The other gaps in pass-check include mk.injEq,
+mk.sizeOf_spec, _proof_1 and the Method private name mismatch.
 
 ### Coverage runs
 
@@ -35,7 +34,7 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 953 additional pairs logged as same.
+  modules to 2,107. 994 additional pairs logged as same.
   Last audited snapshot auditwide8.log has 1,911 matches, 167,527 logical
   and 162,450 IR declarations, 41 maximal roots, and 342,416 declarations
   checked uncached on eight domains. Let the driver finish its final
@@ -58,6 +57,22 @@ handles before restarting anything. Check the logs even if handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Simple equation proofs and 166 installed modules
+
+1a7467d implements the simple lambda telescope case for public module
+theorems using rw and simp. Private equation names can mention private
+dependencies. Check their proofs and types in the full environment.
+Session 14076 passed release @runtest including clean vs incremental
+comparison on one and four domains after exposure edits. The EqVis
+fixture passed stock replay and four signatures.
+
+Full eq4-full (97170) passed 165/165. Monadic/Set was added afterwards
+and passed separately on four and eight domains (eq4-set, eq4-strict).
+Session 13913 eq4-body2 reran all three additions against the new
+Stock.lean --equations check. All 27 signatures matched, two after
+universe normalization. All 11 equation bodies matched exactly.
+The earlier eq3-full private import failures are resolved.
 
 ## 2026-12-16 · 1,911 Mathlib pairs
 
