@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:45 PST
+## Resume here · 2026-12-16 13:51 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
@@ -11,11 +11,11 @@ The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-No live tests. Capitola ran both suites. Morrobay was at 58f7c42 with
+No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-3cdbbe0 passed the main 169 ($B/full169), with 25 complete public
+d10f563 passed the main 169 ($B/full169), with 25 complete public
 manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
 and STOCK_BATCH=12 and 20 respectively. Of 2,025 remaining files,
@@ -23,12 +23,16 @@ and STOCK_BATCH=12 and 20 respectively. Of 2,025 remaining files,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next inspect Lean/Meta/WrapInstance.lean for inferInstanceAs. Stock
-Lean/Meta/Tactic/Grind/Order/Util exports instDecidableLEWeight._proof_1
-with type forall a b, Bool.Reflects ... ($B/eqtypes.lean). Std/Http/Data/Method
-lacks private protected Method.ctorIdx._impl ($B/levels-check). See
-Lean/Meta/Constructions/CtorIdx.lean for the unsafe getObjTagNat helper
-and builtin exclusions. Preserve safety boundaries and strict tests.
+Next generalize lib/record_helpers.ml sizes to enumerations. Connect
+to the no-projections branch in lib/native.ml, generated name scheduling,
+instance publication and lib/olean_write.ml capture. Use Std/Http/Data/Method
+as a strict --names --all probe ($B/tagprobe.py). The saved output
+$B/tag-out and reference differ by 47 public names ($B/tag-tag-out.names
+and $B/tag-lean.names). Besides 40 sizeOf_spec theorems and the two size
+definitions, implement ofNat, ofNat_ctorIdx, instToString.match_1 and
+instDecidableEqMethod._proof_{1,2}. Keep Method out of totals until complete.
+For Grind/Order/Util inspect Lean/Meta/WrapInstance.lean for inferInstanceAs.
+The missing instDecidableLEWeight._proof_1 proves Bool.Reflects.
 
 ### Mathlib comparison complete for this closure
 
@@ -69,6 +73,17 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Constructor runtime export
+
+d10f563 passed release @runtest ($B/tag1-tests), test/olean.sh ($B/tag1-olean)
+and all 169 stock modules ($B/tag1-full, frozen tag1.exe). Seventeen
+unsafe tag bodies matched exactly. The kernel rejected TagChoice.ctorIdx._impl
+and accepted TagChoice.ctorIdx. Both public and private views export
+the unsafe implementation. No implemented_by dispatch added. Method matched
+45 public and 45 private registrations and all 103 emitted signatures
+($B/tagprobe.log, $B/tag-103.log). Full manifest still fails. The 225
+facade results are from the prior checkpoint.
 
 ## 2026-12-16 · Verified 225 import modules
 
