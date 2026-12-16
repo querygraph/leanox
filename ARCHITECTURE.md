@@ -1136,6 +1136,16 @@ declaration whose module the program does not have, the same way, and
 gives the declaration the value (`context.set_initialized`), as module
 initialization does for the program's own modules.
 
+The [source runner](tools/Run.lean) calls Lean's shell with the run
+option set. Its `runMain` extern uses the same environment lookup as
+`evalConst`. If the requested declaration is missing, an unrelated
+linked definition such as Lake's `main` cannot supply it. Lean checks
+the source signature before emitting IR. The interpreter passes the
+argument list when present, followed by the world token. Successful
+`Unit` and `PUnit` results already represent exit status zero. An IO
+error prints Lean's diagnostic and returns one. The CLI's named entry
+uses the same calling convention and trusts the requested signature.
+
 Compacted regions (`.olean` parts) are read in place, as Lean maps
 them. `Lean.CompactedRegion.read` ([Ir_region](lib/ir_region.ml)) loads a
 part once, mapped read-only, and returns its root as

@@ -1,0 +1,44 @@
+"""Compare the installed Lean shell on stock Lean and the OxCaml IR interpreter."""
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+import os
+import shutil
+import sys
+
+runner = Path(sys.argv[1]).resolve()
+test = Path(__file__).resolve().parent
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    shutil.copy(test.parent / 'lean-toolchain', root)
+    shutil.copy(test.parent / 'tools/Run.lean', root)
+    lib = run(['lean', '--print-libdir'], cwd=root, text=True, capture_output=True,
+              check=True).stdout.strip()
+
+    def invoke(*args):
+        return run(args, cwd=root, text=True, capture_output=True, timeout=180,
+                   env=dict(os.environ, LEAN_PATH=os.pathsep.join([tmp, lib])))
+
+    build = invoke('lean', '-o', 'Run.olean', 'Run.lean')
+    assert not build.returncode, build
+    command = [runner, '-I', root, '-I', lib, '--init', 'Lean', '--entry', 'LeanOx.run']
+    args = ['Example.lean', 'a b', '', 'λ', '--flag']
+    for source, code in [
+        ('def main : IO UInt32 := pure 4294967295', 255),
+        ('def main (xs : List String) : IO UInt32 := do IO.println xs; return 37', 37),
+        ('def main : IO Unit := IO.println "unit"', 0),
+        ('def main (xs : List String) : IO Unit := IO.println xs.reverse', 0),
+        ('def main : IO PUnit := pure .unit', 0),
+        ('def main (_ : List String) : IO PUnit := pure .unit', 0),
+        ('def main : IO Unit := throw (IO.userError "rejected")', 1),
+        # LakeMain.main is linked but is absent from this environment.
+        ('def unrelated := 42', 1),
+    ]:
+        (root / args[0]).write_text(source + '\n')
+        oracle = invoke('lean', '--run', *args)
+        assert oracle.returncode == code, oracle
+        actual = invoke(*command, *args)
+        assert actual.returncode == code, actual
+        assert actual.stdout == oracle.stdout, (actual, oracle)
+        assert actual.stderr == oracle.stderr, (actual, oracle)
+    print('Lean --run agrees on both arities, all result types, IO errors and missing main')

@@ -3308,3 +3308,20 @@ mapBench and fell from 975.133 to 972.928 million for the frontend.
 Instrumented frontend time rose from 4.256 / 4.262 to 4.570 / 4.623 s.
 The small allocation saving and mixed timings do not justify maintaining
 two representations. Removed the experiment and kept the branch tests.
+
+## 2026-12-16 · IR binding profile
+
+A temporary build counted resolved expressions by kind and successor
+with atomic counters on entry to Let and Tail. Ran Front.compile with
+one domain on Std.Data.HashMap.Basic including initialization and nested
+calls. All 94 declarations matched Lean. Instrumentation and concurrent
+bootstrap work make this a frequency profile only.
+
+Of 143,773,249 bindings, 78,757,240 (54.8%) led directly to another
+binding, 13,969,996 led to a dead slot clear and 51,046,013 to other
+instructions. There were also 13,703,219 tail expressions. Field reads
+accounted for 33,888,741 bindings, binary primitives 29,156,655 and
+literals 25,558,476. A loop over consecutive bindings could avoid at
+most 78.8 million trips through general instruction dispatch. Preserve
+the exact fuel check at each instruction, exceptions and slot lifetimes.
+No individual expression kind covers a majority of bindings.

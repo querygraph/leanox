@@ -40,12 +40,39 @@ let invoke ~fuel program fn args =
   let result = Ir_eval.call m fn values in
   render result,fuel - m.fuel
 
+type request =
+  | Entry of string * string list
+  | Calls of string list iarray
+
+let request entry calls rest = match entry,calls,rest with
+  | Some (name::args),None,[] -> Entry (name,args)
+  | None,Some file,[] ->
+      In_channel.with_open_text file In_channel.input_lines
+      |> List.filter (fun l -> String.trim l <> "")
+      |> List.map (fun l -> List.filter ((<>) "") (String.split_on_char ' ' l))
+      |> Iarray.of_list |> fun lines -> Calls lines
+  | None,None,(_::_ as call) -> Calls [:call:]
+  | _ -> prerr_endline "expected one function, --entry NAME [ARGS...] or --calls FILE"; exit 1
+
+let run_entry ~fuel program name args =
+  let run () =
+    let d = match Ir_eval.compiled_decl program name with
+      | Some d -> d | None -> failwith ("unknown entry " ^ name) in
+    let m = Ir_eval.machine ~fuel program in
+    let argv = Ir_value.to_list (List.map Ir_value.of_string args) in
+    Ir_env.execute_main (Ir_eval.call m) name d argv |> Ir_value.to_int in
+  match Ir_task_call.run run with
+  | status -> exit status
+  | exception Failure msg -> prerr_endline msg; exit 1
+  | exception Stack_overflow -> prerr_endline "stack overflow"; exit 1
+
 (* With --calls, each line of the file is one call. Calls run on separate
    domains over the shared program and print in input order. A failed
    call prints its error and the others continue. *)
 let main () =
   let dirs = ref [] and jobs = ref Parallel.capacity and fuel = ref 100_000_000 in
   let rest = ref [] and calls = ref None and inits = ref [] in
+  let entry = ref None in
   let plugins = ref [] and library = ref "" and symbol = ref "" in
   Arg.parse ["--plugin-ir",Arg.Tuple [Arg.Set_string library; Arg.Set_string symbol;
                Arg.String (fun name -> plugins := (!library,!symbol,name) :: !plugins)],
@@ -53,37 +80,36 @@ let main () =
              "-I",Arg.String (fun d -> dirs := d :: !dirs),"DIR compiled modules";
              "-j",Arg.Set_int jobs,"N domains";
              "--fuel",Arg.Set_int fuel,"N step budget for each call";
+             "--entry",Arg.Rest_all (fun xs -> entry := Some xs),
+             "NAME [ARGS...] run a List String → IO UInt32 entry and exit with its status";
              "--calls",Arg.String (fun f -> calls := Some f),"FILE one call per line";
              "--init",Arg.String (fun m -> inits := m :: !inits),
              "MODULE initialize MODULE first, as a program linking it does (e.g. Lean for the front end)"]
-    (fun a -> rest := a :: !rest) "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE)";
+    (fun a -> rest := a :: !rest) "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE | --entry NAME [ARGS...])";
+  let request = request !entry !calls (List.rev !rest) in
   let start = Unix.gettimeofday () in
   let program = Ir_eval.link_dirs ~plugins:!plugins ~jobs:!jobs (List.rev !dirs) in
   let linked = Unix.gettimeofday () in
-  let init_program lines =
+  let init_program () =
     (* The modules of the called functions, with their imports, are
        initialized first, on this domain. *)
     let m = Ir_eval.machine ~fuel:max_int program in
     List.iter (fun name ->
       if not (Hashtbl.mem program.Ir_eval.modules name) then failwith ("unknown module " ^ name);
       Ir_eval.initialize m name) (List.rev !inits);
-    Iarray.iter (function
-      | fn::_ -> Option.iter (Ir_eval.initialize m) (Ir_eval.compiled_in program fn)
-      | [] -> ()) lines in
-  let lines = match !calls,List.rev !rest with
-    | Some file,[] ->
-        List.filter (fun l -> String.trim l <> "")
-          (In_channel.with_open_text file In_channel.input_lines)
-        |> List.map (fun l -> List.filter ((<>) "") (String.split_on_char ' ' l))
-    | None,(_::_ as call) -> [call]
-    | _ -> failwith "expected one function or --calls FILE" in
-  let lines = Iarray.of_list lines in
-  (try Ir_task_call.run (fun () -> init_program lines)
+    let start fn = Option.iter (Ir_eval.initialize m) (Ir_eval.compiled_in program fn) in
+    match request with
+    | Entry (name,_) -> start name
+    | Calls lines -> Iarray.iter (function fn::_ -> start fn | [] -> ()) lines in
+  (try Ir_task_call.run init_program
    with Failure msg -> print_endline ("error: " ^ msg); exit 1);
   let initialized = Unix.gettimeofday () in
   if Sys.getenv_opt "LEANOX_INIT_COUNT" <> None then
     Printf.eprintf "initialized %d modules, %d values\n%!" (Hashtbl.length program.Ir_eval.started)
       (Hashtbl.length program.Ir_eval.initialized);
+  let lines = match request with
+    | Entry (name,args) -> run_entry ~fuel:!fuel program name args
+    | Calls lines -> lines in
   let results = Parallel.init ~jobs:!jobs ~grain:1 (Iarray.length lines) (fun i ->
     match Iarray.get lines i with
     | fn::args ->

@@ -43,13 +43,15 @@ let define (ctx:context) env name_value =
             let a = to_varray (view (Lazy.force modules)) in
             i >= 0 && i < a.Varray.length && D.name decoder (Varray.get a i) = m in
   let fetched = Hashtbl.create 64 in
-  let rec visit name value =
-    if not (Hashtbl.mem fetched name) && not (compiled name value) then
+  let rec visit id value =
+    if not (Hashtbl.mem fetched id) && not (compiled id value) then
       match to_option (ctx.call find_interp [env;value]) with
+      (* A previous environment may have installed an unrelated root. *)
+      | None when id = name -> raise (Unknown name)
       | None -> ()
       | Some d ->
           let d = Decls.decl () (D.name decoder) d in
-          Hashtbl.add fetched name d;
+          Hashtbl.add fetched id d;
           List.iter (fun f -> Option.iter (visit f) (Hashtbl.find_opt names f)) (Ir.callees d) in
   visit name name_value;
   let renamed = Hashtbl.create 8 in
@@ -78,6 +80,13 @@ let eval_const (ctx:context) env name_value =
       let n = Iarray.length d.params in
       obj 1 [|if n = 0 then ctx.call name [] else closure (Named name) n []|]
 
+(* Decode EStateM.Result at the boundary of an interpreted IO action. *)
+let io_value action r =
+  match if is_ctor r then tag r else -1 with
+  | 0 -> field r 0
+  | 1 -> raise (Ir_os.Lean_error (field r 0))
+  | _ -> fail "%s returned a %s" action (kind r)
+
 (* Lean.runInit: run the initializer of an imported declaration whose
    module the program was not compiled with, and give the declaration
    its value, as the program does for its own modules. *)
@@ -86,18 +95,35 @@ let run_init (ctx:context) env decl init =
   | exception Unknown name -> raise (Ir_os.Lean_error (Ir_os.user_error ("unknown declaration '" ^ name ^ "'")))
   | name,d ->
       let action = if Iarray.length d.params = 0 then ctx.call name [] else closure (Named name) (Iarray.length d.params) [] in
-      (* EStateM.Result: ok (tag 0) or error (tag 1). *)
-      let r = ctx.apply action [unit] in
-      match if is_ctor r then tag r else -1 with
-      | 0 ->
-          let names = Hashtbl.create 4 in
-          let decoder = D.{ctx=();table=Term.Ids.create 8;on_name=Hashtbl.replace names} in
-          ctx.set_initialized (D.name decoder decl) (field r 0)
-      | 1 -> raise (Ir_os.Lean_error (field r 0))
-      | _ -> fail "initializer %s returned a %s" name (kind r)
+      let v = io_value ("initializer " ^ name) (ctx.apply action [unit]) in
+      let decoder = D.{ctx=();table=Term.Ids.create 8;on_name=(fun _ _ -> ())} in
+      ctx.set_initialized (D.name decoder decl) v
+
+(* Lean.Compiler.LCNF checks main's type before emitting IR. The world
+   token is always last. Unit and PUnit both have the representation
+   of exit code zero, so all three result types share the same path. *)
+let execute_main call name (d:Ir.decl) args =
+  let actual = match Iarray.length d.params with
+    | 1 -> [unit]
+    | 2 -> [args;unit]
+    | _ -> fail "invalid IR arity for main" in
+  let r = call name actual in
+  try io_value "main" r with
+  | Ir_os.Lean_error error ->
+      let msg = call "IO.Error.toString" [error] in
+      Printf.eprintf "uncaught exception: %s\n%!" (to_string msg);
+      of_int 1
+
+let run_main (ctx:context) env args =
+  let main = ctx.call "Lean.Name.mkSimple" [of_string "main"] in
+  match define ctx env main with
+  | exception Unknown _ -> fail "(interpreter) unknown declaration 'main'"
+  | name,d -> execute_main ctx.call name d args
 
 let resolve name : (context -> value list -> value option) option =
   match name with
+  | "_private.Lean.Shell.0.Lean.runMain" -> Some (fun ctx -> function
+      | [env;_opts;args] -> Some (run_main ctx env args) | _ -> None)
   | "Lean.runInit" -> Some (fun ctx -> function
       | [env;_opts;decl;init] -> Some (Ir_os.result (fun () -> run_init ctx env decl init; unit))
       | _ -> None)

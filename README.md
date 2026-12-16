@@ -154,6 +154,25 @@ Only execute trusted IR and libraries. The Unix IR runtime can load
 shared libraries and look up symbols. Library constructors may run
 during loading. Kernel replay never executes IR.
 
+To run a trusted Lean source file in the OxCaml interpreter, build the
+[shell entry](tools/Run.lean) once with the pinned Lean compiler.
+
+```sh
+opam exec --switch=5.4.0+ox -- dune build --profile release tools/ir_run.exe
+mkdir -p _build/shell
+(cd tools && lean -o ../_build/shell/Run.olean Run.lean)
+lib=$(lean --print-libdir)
+LEAN_PATH="$lib" _build/default/tools/ir_run.exe -I _build/shell -I "$lib" \
+  --init Lean --entry LeanOx.run Example.lean 'first argument' --flag
+```
+
+`--entry NAME` calls a trusted `List String → IO UInt32` function.
+It forwards every subsequent argument literally and returns the program's
+exit status without the usual timing summary. The runner trusts the
+entry signature. `LeanOx.run` uses Lean's own shell to elaborate the file
+and run its `main`. Add project imports to `LEAN_PATH` as needed.
+Programs using unresolved runtime externs still fail.
+
 For a plugin built from Lean, supply the compiled modules with `-I`
 and pair each initializer with its module. For example, a host function
 `runHost` that calls `Lean.loadPlugin` on `libExample.so` can run with

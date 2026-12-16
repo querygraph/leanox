@@ -1,5 +1,28 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Run source programs through Lean's shell
+
+The trusted IR runner accepts --entry NAME followed by literal argv.
+See README.md for tools/Run.lean. The shell calls runMain with the
+newly elaborated environment. A missing main cannot accidentally run
+the linked LakeMain entry. Proof replay has no path into this runner.
+
+Release @runtest, test/ir_main.py (eight stock --run comparisons),
+test/ir_plugin.py, test/ir_eval.py and all fourteen test/front_end.py
+fixtures (2,861 declarations) passed. The census decoded 2,588
+companions without failures. 863 externs have native or family support,
+66 have exported implementations and 100 remain open.
+
+Updated and rebuilt slean-kcheck b5a345d3d and gruszka bdaa3bd.
+Gruszka 0.3.6 packages the cache sizing measured in FASTER.md.
+slean 29b85399e checks spent heartbeats and remaining native stack.
+Our task-local budget already charges previous checks. Exhaustion
+and Stack_overflow surface as kernel errors. The counters and stack
+models differ. See FASTER.md for the new IR binding profile.
+
+The isolated toolchain extension matched 172 of 172 modules. Its
+remaining gates and the separate second-stage run are still pending.
+
 ## 2026-12-16 · Case dispatch measurements and regression coverage
 
 Retained the linear interpreter after six alternating pairs. See

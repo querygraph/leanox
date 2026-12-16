@@ -237,8 +237,8 @@ Nat permits a checked machine-int interface. Proof strength still needs review. 
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 862 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 101 still open, Lean's own
+- With the pinned toolchain, 863 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 100 still open, Lean's own
   front end reaches one (`tools/ir_reach`), `Lean.Dynlib.Symbol.runAsInit`.
   Unix library loading and symbol lookup work. With explicit
   `--plugin-ir LIB SYMBOL MODULE` bindings, the runner can initialize
@@ -250,13 +250,16 @@ data and general parameterized inductives remain open at this boundary.
 - Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.
   Lean code handles root substitution and the static or shared choice.
   A C smoke test linked both ways and ran with static linking on macOS.
-  Of the remaining 101 externs, 82 are in `Lean.LLVM`.
+  Of the remaining 100 externs, 82 are in `Lean.LLVM`.
+- The [shell entry](tools/Run.lean) executes trusted Lean source through
+  `Lean.shellMain`. The runtime loads `main` from the resulting environment.
+  The full shell option parser and its process limits remain open.
 - Twenty-three synchronous Unix operations in `Std.Internal.UV.System` cover
   process identity and priority, time, resource usage, working directories,
   executable paths, environment, host and account lookups, CPU inventory
   and memory. Process titles and environment updates remain open.
   Five hardware calls and `Std.Net.interfaceAddresses` use libuv from
-  the Lean toolchain. Without that archive 107 externs remain open.
+  the Lean toolchain. Without that archive 106 externs remain open.
 - A shared queue handles forward and reverse DNS and asynchronous
   random bytes. The oracle exercises local IPv4 and IPv6 addresses,
   malformed requests and the UInt64 request size limit. International
@@ -452,8 +455,9 @@ headers. Planning the full Lean tree took .882 s median, down from
 94.380 s on the development Mac during a source build.
 Instruction dispatch still leads the Induction profile. Direct case
 tables failed to improve frontend time consistently (see FASTER.md).
-Focus the next profile on binding evaluation, which accounts for
-138.6 million of 207.7 million steps on Std.Data.HashMap.Basic. Investigate
+The binding profile found 78.8 million direct transitions from one
+binding to another on Std.Data.HashMap.Basic. Measure a loop over
+consecutive bindings with unchanged fuel and slot lifetimes. Investigate
 the intermittent frontend stall seen in the first combined build if it
 recurs.
 
