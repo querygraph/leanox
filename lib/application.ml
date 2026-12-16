@@ -306,6 +306,13 @@ let rec needs_context expected args ty = match args,ty.node with
   | [],Pi (dom,_) -> optional dom
   | _ -> false
 
+(* Lean.Elab.App.typeMatchesBaseName stops at the first matching
+   namespace. Keep the exposed pattern for parameter inference and
+   check the receiver against the declared domain in the final pass. *)
+let rec receiver_domain c owner dom =
+  if head_name dom = Some owner then Some dom
+  else Option.bind (Synth_instance.unfold c dom) (receiver_domain c owner)
+
 let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
   let symbolic = function Parser.Ref ("_",[]) -> true | _ -> false in
   (* A projected polymorphic theorem has a synthesized lambda head.
@@ -337,10 +344,10 @@ let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?
     | Pi (dom,body) ->
         let k,ks = next_binder kinds in
         let given,labels,named = Parser.next_argument labels named in
-        let push ?known arg receiver args =
+        let push ?known ?(pattern=dom) arg receiver args =
           let x = variable s dom in
           (match known with Some v -> collect s x v | None -> ());
-          schedule ((x,dom,arg)::acc) (inst c.a body x) ks labels receiver named args in
+          schedule ((x,pattern,arg)::acc) (inst c.a body x) ks labels receiver named args in
         let supply t = if symbolic t then Hidden else Syntax t in
         (match given with
          | Some (Parser.Apply _ as t) when expected<>None &&
@@ -352,15 +359,19 @@ let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?
               | exception Failure _ when c.fuel>0 -> push (Syntax t) receiver args)
          | Some t -> push (supply t) receiver args
          | None ->
+         let matched = match k,receiver with
+           | (Explicit|Instance),Some (owner,v) ->
+               Option.map (fun pattern -> pattern,v) (receiver_domain c owner dom)
+           | _ -> None in
+         match matched with
+         | Some (pattern,v) ->
+             if hint then collect s pattern (infer c true v);
+             push ~pattern (Given v) None args
+         | None ->
          match k,receiver,args with
          | _,None,[] when named=[] && complete && remaining > 0 && arity ty <= remaining -> finish ()
          | Strict,None,[] when named=[] && not complete -> finish ()
          | (Implicit|Strict),_,_ -> push Hidden receiver args
-         | (Explicit|Instance),Some (owner,v),_ when head_name dom = Some owner ->
-             (* A partial expected type may contain unsolved slots.
-                Keep the receiver's concrete arguments authoritative. *)
-             if hint then collect s dom (infer c true v);
-             push (Given v) None args
          | Instance,_,_ -> push Dictionary receiver args
          | Explicit,_,arg::rest -> push (supply arg) receiver rest
          | Explicit,None,[] when complete -> push Goal None []

@@ -678,6 +678,7 @@ files = [
     ("Init/Data/Int/Package", "--names-instances", "--all"),
     ("Init/Data/UInt/Package", "--names-instances", "--all"),
     ("Init/Data/SInt/Package", "--names-instances", "--private-only"),
+    ("Lean/Elab/Tactic/Grind/Anchor", "--names", "--all"),
 ]
 
 def report(path):

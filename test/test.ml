@@ -501,6 +501,22 @@ theorem selected (x : Nat) : tagged (marker 1) x = x + 1 := by simp
       let deps = Env.dependencies (Env.Names.find "selected" env.names) in
       require (List.mem "nextTag" deps && not (List.mem "firstTag" deps))
         "simp ignored nested literal discrimination") [1;8]);
+  (* Expose the receiver's parameters in their underlying order. *)
+  with_input {|
+abbrev Flipped (α β : Type) := Prod β α
+abbrev PairView (α β : Type) := Flipped α β
+def Prod.pickRight {α β : Type} (_n : Nat) (p : PairView α β) : α := p.2
+theorem throughAlias (p : Bool × Nat) : p.pickRight 1 = p.2 := rfl
+|} (fun file ->
+    List.iter (fun jobs ->
+      let env = native jobs file in
+      require (Iarray.for_all Option.is_none (Kernel.run ~jobs ~fuel:500000 env))
+        "receiver under two abbreviations") [1;8]);
+  rejects {|
+def Plain := Nat
+def Nat.takePlain (x : Plain) : Nat := x
+def invalid (x : Nat) := x.takePlain
+|};
   let bridge = {|
 class Bridge.{u, v} (F : Type u → Type v) where
   run : F PUnit
