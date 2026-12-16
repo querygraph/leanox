@@ -1,5 +1,35 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Check generated declarations through Lean.Parser
+
+Pulled slean 313a2b657 to d76565a21 (11 commits) and rebuilt the
+release checker. Gruszka stayed at 3e395ad. All 20 selected kernel
+fixtures matched. The array append regression from 1fc68eae1 showed
+linear growth here. Added repeatedAppend to the IR comparison.
+See FASTER.md for new eight-worker results and the image cache review.
+
+The source comparison in 9b2714c56 and its name diagnostics in
+de3031245 prompted a parallel comparison of our two generated module
+trees. Reuse the decoder and structural equality for types, bodies,
+proofs and rules. Preserve module order in diagnostics. The new
+oracle caught changed public and private definitions, types, names
+and declaration order. Release @runtest and @oracle passed.
+
+Extended the verified 1,421-module trees with the same pinned runner
+(4bb23d0). All four new modules matched in 37 s. Six clients agreed,
+including parser reprinting and rejection. All nine generated roots
+passed uncached checks with eight domains. Lean.Parser reaches 88,969
+declarations. The new comparator matched all 153,657 full declarations
+in 1,425 modules on one and eight domains, also checking public views.
+This comparison excludes extension state, IR and expression metadata
+erased by decoding.
+
+Rebuild with `make bootstrap-parser JOBS=8`. A fresh smaller comparison
+using the current runner and installed Init passed all 20 set modules,
+3,183 declarations, the client and both generated roots. A three-second
+sample of Std.Data.DTreeMap.Internal.Operations again found Ir_eval.body
+and Ir_eval.expr hottest. The Lean.Elab.Command closure adds 90 modules.
+
 ## 2026-12-15 · Integer links for checking exports
 
 Follow slean-ndjson's use of compact links. One reader checks the ids,

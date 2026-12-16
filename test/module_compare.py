@@ -1,0 +1,55 @@
+"""The generated module check must locate differences even if both files compile."""
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+import shutil
+import sys
+
+
+def build(root, name, source):
+    file = root / (name + '.lean')
+    # Stock Lean can emit both orders of independent axioms in
+    # the same map order. LeanOx's native writer preserves source order.
+    if name == 'Order':
+        file.write_text(source.replace('public ', '') + '\n')
+        run([sys.argv[2], 'build', '-o', root, file], capture_output=True, check=True)
+        return
+    file.write_text('module\n' + source + '\n')
+    result = run(['lean', '-o', file.with_suffix('.olean'), file], cwd=root,
+                 text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def compare(jobs, names):
+    return run([sys.argv[1], str(jobs), left, right], input=''.join(m + '\n' for m in names),
+               text=True, capture_output=True)
+
+
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    shutil.copy(Path(__file__).resolve().parents[1] / 'lean-toolchain', root)
+    left, right = root / 'reference', root / 'candidate'
+    left.mkdir()
+    right.mkdir()
+    a, b = 'public axiom A : Nat', 'public axiom B : Nat'
+    cases = {
+        'Body': ('public def f := 2', 'public def f := 3', 'f differs in body'),
+        'PrivateBody': ('def f := 2', 'def f := 3', 'full view'),
+        'Types': (a, 'public axiom A : Bool', 'A differs in type'),
+        'Order': (a + '\n' + b, b + '\n' + a, 'declaration 1 is A vs B'),
+        'Keys': (a, b, 'only in reference [A], only in candidate [B]'),
+    }
+    for name, (source, changed, _) in cases.items():
+        build(left, name, source)
+        build(right, name, changed)
+    build(left, 'Agree', a)
+    build(right, 'Agree', a)
+    for jobs in (1, 8):
+        good = compare(jobs, ['Agree'])
+        assert good.returncode == 0, good.stderr
+        bad = compare(jobs, cases)
+        assert bad.returncode == 1, bad
+        lines = bad.stderr.splitlines()
+        assert len(lines) == len(cases), lines
+        for line, (name, (_, _, expected)) in zip(lines, cases.items()):
+            assert line.startswith(name + ': ') and expected in line, (expected, line)

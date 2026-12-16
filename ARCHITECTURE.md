@@ -1069,6 +1069,24 @@ file offset after a Greek letter and a supplementary Unicode character
 into an LSP position. It checks the UTF-16 column and the inverse UTF-8
 offset after JSON-RPC serialization. Inserting that column into a name
 trie changes the longest matching prefix only in the new version.
+The [parser client](test/data/front/LeanParser.use.lean) for
+`make bootstrap-parser` parses and reprints terms, tactics and commands.
+It also checks rejection of incomplete input and trailing tokens.
+
+**Comparing generated modules.** slean's `xtask core-modules` inspired
+[compare_modules](tools/compare_modules.ml). The two source builds use
+the same toolchain and sources. Once both finish, the driver supplies
+their sorted list of module names. Each domain compares one pair at
+a time, using private decoders. The coordinator reports discrepancies
+in module order. [Olean_compare](lib/olean_compare.ml) checks the public
+and full views, including imports, declaration names in order, safety,
+universe parameters, binder metadata retained by the decoder, types,
+bodies, proofs and recursor rules. It shows sample names found on only
+one side or the first position that changed. The count includes the
+full view once per module. The check compares decoded terms, so
+alpha-renaming and erased expression metadata can agree. Extensions
+and IR are outside this comparison. Stock clients and independent
+kernel checks still run.
 
 The optional [slean comparison](test/slean_kernel.py) uses source
 fixtures from a local checkout. Lean 4.36.0 supplies the expected

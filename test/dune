@@ -151,6 +151,11 @@
  (deps store_indices.py data/eta-struct-major-and.ndjson)
  (action (run python3 store_indices.py %{bin:leanox})))
 
+(rule
+ (alias oracle)
+ (deps module_compare.py ../lean-toolchain)
+ (action (run python3 module_compare.py %{exe:../tools/compare_modules.exe} %{bin:leanox})))
+
 (test
  (name export_store_test)
  (modules export_store_test)

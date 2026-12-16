@@ -19,7 +19,8 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_ENVIRONMENT = bootstrap-environment bootstrap-lean-data
+WITH_LEAN_DATA = bootstrap-lean-data bootstrap-parser
+WITH_ENVIRONMENT = bootstrap-environment $(WITH_LEAN_DATA)
 WITH_STD = bootstrap-std $(WITH_ENVIRONMENT)
 WITH_STD_DATA = bootstrap-data $(WITH_STD)
 BOOTSTRAPS = bootstrap-sets $(WITH_STD_DATA)
@@ -39,12 +40,15 @@ $(WITH_STD): EXTRA_ROOTS += Std
 $(WITH_STD): CLIENTS += Std
 $(WITH_ENVIRONMENT): EXTRA_ROOTS += Lean.Data.Json Lean.Environment
 $(WITH_ENVIRONMENT): CLIENTS += LeanEnvironment
-bootstrap-lean-data: EXTRA_ROOTS += Lean.Data
-bootstrap-lean-data: CLIENTS += LeanData
+$(WITH_LEAN_DATA): EXTRA_ROOTS += Lean.Data
+$(WITH_LEAN_DATA): CLIENTS += LeanData
+bootstrap-parser: EXTRA_ROOTS += Lean.Parser
+bootstrap-parser: CLIENTS += LeanParser
 $(SOURCE_TESTS):
-	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe
+	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
-	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) $(foreach c,$(CLIENTS),--client test/data/front/$(c).use.lean)
+	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) --compare _build/default/tools/compare_modules.exe \
+	  $(foreach c,$(CLIENTS),--client test/data/front/$(c).use.lean)
 	for module in $(SOURCE_ROOTS); do \
 	  path=$$(echo "$$module" | tr . /); \
 	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/$@/ours \

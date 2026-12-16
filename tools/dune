@@ -20,6 +20,11 @@
  (libraries leanox_core unix))
 
 (executable
+ (name compare_modules)
+ (modules compare_modules)
+ (libraries leanox))
+
+(executable
  (name check_headers)
  (modules check_headers)
  (libraries leanox unix))

@@ -14,6 +14,7 @@ module Matcher = Matcher
 module Native = Native
 module Natural = Natural
 module Olean = Olean
+module Olean_compare = Olean_compare
 module Olean_store = Olean_store
 module Store_cache = Store_cache
 module Store = struct

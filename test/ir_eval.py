@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
-pure = ('sumTo ranges digits arrays lists big strings chars words scramble mapBench hashing json '
+pure = ('sumTo ranges digits arrays repeatedAppend lists big strings chars words scramble mapBench hashing json '
         'options names structures thunks frameCalls primitiveCalls integerObjects signedWords wordEdges floats '
         'runtimeMisc identities expressions '
         'printed metavariables').split()
@@ -37,6 +37,7 @@ with TemporaryDirectory() as tmp:
                     check=True).stdout.strip()
 
     calls = [(f, n) for f in pure + actions for n in arguments]
+    calls.append(('repeatedAppend', 8192))
     calls.append(('cadicalCancel', 14))
     script = Path(tmp) / 'Run.lean'
     script.write_text('import Probe\n' + ''.join(

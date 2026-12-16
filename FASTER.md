@@ -2459,3 +2459,42 @@ The installed-module result favors LeanOx. The export remains the
 larger performance opportunity. LeanOx retired about four times as
 many instructions as slean there. The two NDJSON checks read the
 same file. Gruszka read the packed form, excluding packing time.
+
+## 2026-12-15 · Compact export links and slean d76565a21
+
+Same machine, files, warm-up and rotation as the previous table.
+The 19:00 pull advanced slean by eleven commits. Rebuilt slean-kcheck
+with the locked dependencies. Gruszka remained at 3e395ad.
+
+| Input | Checker | Declarations reported | Wall min / median s | Median peak MB | Median instructions, B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Lean modules | LeanOx | 212,552 | 2.250 / 2.280 | 1211 | 104.61 |
+| Lean modules | slean d76565a21 | 204,450 | 3.140 / 3.290 | 1924 | 96.84 |
+| Init NDJSON | LeanOx | 59,979 | 1.880 / 1.925 | 995 | 76.61 |
+| Init NDJSON | slean d76565a21 | 58,547 | .700 / .725 | 728 | 21.56 |
+| Init Susz | Gruszka 3e395ad | — | .480 / .480 | 321 | 22.32 |
+
+Gruszka starts with the packed file. LeanOx's export now uses the
+integer links seen in slean-ndjson. Most records take three words
+inline on a page. Only reachable terms get frozen. Retaining the
+compact graph lets the checker report even unresolved names.
+The gap on raw NDJSON is still 2.66×. In five separate paired runs
+against 4bb23d0, Init load including packing took 1.183 s median.
+That alone exceeds slean's total. A useful next experiment is to
+measure time and allocation by record class and the interval workers
+spend waiting for resolution.
+
+The upstream image lookup in f664522df skips import discovery on
+a hit. LeanOx already consults its validated manifest first in
+`Store_cache.load`. The import-image change concerns the front end.
+Avoid using a checker cache as an executable environment.
+
+In 1fc68eae1 slean fixed copying the whole array on repeated list
+appends. LeanOx's `Varray.push` extends the backing array in place
+between growths while preserving old versions. On one domain,
+`repeatedAppend` in the IR probe ran 10.33 billion instructions at
+zero iterations including startup. At 10k, 20k, 40k and 80k iterations
+the totals were 10.57, 10.77, 11.16 and 11.96 billion. Doubling the
+input roughly doubled the additional work. The original seed, final
+size, last element and length after `flatMapM` agreed with Lean.
+Keep the general array operation.

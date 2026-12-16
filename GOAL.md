@@ -83,11 +83,11 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx took 2.390 s
-median and slean 313a2b657 took 3.380 s. They reported 212,552 and
+the installed Lean modules with proofs deferred, LeanOx took 2.280 s
+median and slean d76565a21 took 3.290 s. They reported 212,552 and
 204,450 declarations respectively. An earlier LeanOx build (79985fc)
 took 1.470 s with its mapped store. On the Init export LeanOx took
-3.030 s and slean .710 s on NDJSON. Gruszka 3e395ad took .495 s on
+1.925 s and slean .725 s on NDJSON. Gruszka 3e395ad took .480 s on
 packed Susz, excluding packing. These are launch-to-exit wall times.
 The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
@@ -98,8 +98,13 @@ prompted checks of indices before packing, inductive timeouts,
 kernel limits and diagnostics. See the kernel coverage notes below.
 The next 16 commits through 313a2b657 extended the nested projection
 test and turned off region rollback after severe recomputation on
-large proofs. Keep sharing within each proof. The rebuilt slean
-accepted 204,450 declarations on installed Lean. Gruszka is unchanged.
+large proofs. Keep sharing within each proof. The next 11 through
+d76565a21 added module comparison, faster image hits and in-place
+list appends. LeanOx now checks both generated module views. Its
+store cache already tries a validated hit before loading the import
+graph. The repeated singleton append probe grew linearly through
+80,000 elements with versioned arrays. Gruszka is unchanged.
+
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
 paged id tables then took Init from 5.58 to 4.05 s median on eight
@@ -257,8 +262,8 @@ source builds and Lean replays its 12 declarations, including
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Data` including the language
-server data types. Next extend it through `Lean.Parser`. Run stock Lean
+The joint source comparison reached `Lean.Parser`. The next 90
+modules reach `Lean.Elab.Command`. Compare generated declarations, run stock Lean
 clients against each build and check the generated roots independently.
 Profile IR evaluation and argument handling on the longer modules. Investigate the intermittent frontend stall
 seen in the first combined build if it recurs.
@@ -383,6 +388,13 @@ seen in the first combined build if it recurs.
    99,059 declarations. `make bootstrap-lean-data JOBS=8` rebuilds
    the comparison from source. Long modules still dominate elapsed
    time. `Lean.Elab.DocString` took 114.2 s against 4.4 s for Lean.
+   Four more modules through `Lean.Parser` matched in 37 s. Across
+   both source trees all 1,425 modules agreed on public and full
+   declarations including proofs. The full views contained 153,657
+   declarations. Six clients agreed, including parser round trips
+   and invalid input. The nine generated roots passed uncached
+   checks on eight domains. The parser root reaches 88,969 declarations.
+   Run `make bootstrap-parser JOBS=8` to reproduce from source.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

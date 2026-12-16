@@ -45,6 +45,15 @@ public def arrays (n : Nat) : String :=
   let a := (Array.range n).map (· * 7 % 13)
   toString (a.qsort (· < ·)) ++ toString (a.foldl (· + ·) 0) ++ toString (a.filter (· > 5)).size
 
+-- Repeated singleton appends exercise both the array primitive and
+-- the fold generated inside flatMapM. The saved seed must stay intact.
+public def repeatedAppend (n : Nat) : String := Id.run do
+  let seed := #[n]
+  let mut a := seed
+  for i in [0:n] do a := a.appendList [i]
+  let ds := (List.range n).flatMapM (m := Id) fun d => pure [d]
+  return s!"{seed} {a.size} {a.back!} {ds.length}"
+
 public def lists (n : Nat) : String :=
   let xs := (List.range n).map fun i => (i, s!"v{i}")
   toString (xs.reverse.take 3) ++ toString (xs.lookup 2) ++ String.intercalate "," (xs.map (·.2))

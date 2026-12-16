@@ -6,11 +6,13 @@
 
 --installed reuses a complete top-level library from the pinned toolchain.
 By default every module is built from source, including Init.
+--compare checks the declarations of successful builds before running clients.
 """
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
 from graphlib import TopologicalSorter
 from pathlib import Path
+from subprocess import run
 import sys
 import time
 
@@ -23,6 +25,7 @@ parser.add_argument('jobs', type=int)
 parser.add_argument('roots', nargs='+')
 parser.add_argument('--installed', action='append', default=[], metavar='LIBRARY')
 parser.add_argument('--client', type=Path, action='append', default=[])
+parser.add_argument('--compare', type=Path, help='compare_modules executable for checking both outputs')
 args = parser.parse_args()
 
 if args.jobs < 1:
@@ -71,9 +74,12 @@ with ThreadPoolExecutor(args.jobs) as pool:
                 done.add(m)
                 print(f'{m} lean {lean_s:.1f}s leanox {ox_s:.1f}s same', flush=True)
 
-print(f'{len(done)} of {len(graph)} modules equal to Lean, {len(failed)} different, '
+print(f'{len(done)} of {len(graph)} modules matched Lean compiler output, {len(failed)} different, '
       f'{time.monotonic() - start:.0f}s on {args.jobs} processes', flush=True)
 if len(done) != len(graph):
     sys.exit(1)
+if args.compare:
+    run([args.compare, str(args.jobs), outputs.theirs, outputs.ours],
+        input=''.join(m + '\n' for m in sorted(done)), text=True, check=True)
 for client in args.client:
     print(outputs.client(client), end='')
