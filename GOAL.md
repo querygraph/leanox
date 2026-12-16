@@ -345,11 +345,11 @@ The proof covers range membership. Translation and execution are trusted.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab.Tactic`.
-Extend it through `Lean.Elab`, which adds 54 modules
-to the current 2,178. The full `Lean` root adds 241. Compare
-proofs, run stock Lean clients against each build and check the
-generated roots independently.
+The joint source comparison reached `Lean.Elab`. Extend the current
+2,232 modules through `Lean.Meta` (nine more), then `Lean.Compiler`
+(another 98). There are 187 modules left to reach the `Lean` root.
+Compare proofs, run stock Lean clients against each build and check
+the generated roots independently.
 The regular frontend suite compares proof terms for all twelve fixtures.
 The bootstrap now checks the planned dependencies against the emitted
 headers. Planning the full Lean tree took .882 s median, down from
@@ -565,6 +565,16 @@ recurs.
    use no axioms. Run `make bootstrap-all-tactics JOBS=8` for a fresh
    comparison or add `EXTEND=_build/bootstrap-grind` to reuse the
    recorded Grind stage.
+   At 303a2f4 extended the staged builds through `Lean.Elab`. All
+   54 additional modules matched in 385 s on eight processes during
+   the release tests. Across 2,232 module pairs, 9,700 direct imports
+   and 200,593 full declarations agreed. The new example uses
+   `proofs/Scheduler.lean` directly, the same source Dune compiles
+   into the example's OxCaml bindings. The eight examples agreed
+   on 285 declarations. All 17 stock clients matched. All 37 roots
+   passed uncached checks on eight domains. Run
+   `make bootstrap-elab JOBS=8 EXTEND=_build/bootstrap-all-tactics`
+   to repeat this stage, or omit `EXTEND` for a fresh build.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

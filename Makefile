@@ -32,7 +32,8 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_GRIND = bootstrap-grind bootstrap-all-tactics
+WITH_ALL_TACTICS = bootstrap-all-tactics bootstrap-elab
+WITH_GRIND = bootstrap-grind $(WITH_ALL_TACTICS)
 WITH_BVDECIDE = bootstrap-bvdecide $(WITH_GRIND)
 WITH_TACTICS = bootstrap-tactics $(WITH_BVDECIDE)
 WITH_DERIVING = bootstrap-deriving $(WITH_TACTICS)
@@ -74,29 +75,32 @@ $(WITH_FRONTEND): CLIENTS += LeanFrontend
 $(WITH_SIMP): EXTRA_ROOTS += Lean.Elab.BuiltinCommand Lean.Elab.Tactic.Simp
 $(WITH_SIMP): CLIENTS += LeanSimp
 $(WITH_OMEGA): EXTRA_ROOTS += Lean.Elab.Tactic.Omega
-$(WITH_OMEGA): SOURCE_EXAMPLES += LeanOmega
+$(WITH_OMEGA): SOURCE_EXAMPLES += test/data/front/LeanOmega.lean
 $(WITH_DECLARATION): EXTRA_ROOTS += Lean.Elab.Declaration
-$(WITH_DECLARATION): SOURCE_EXAMPLES += LeanDeclaration
+$(WITH_DECLARATION): SOURCE_EXAMPLES += test/data/front/LeanDeclaration.lean
 $(WITH_DERIVING): EXTRA_ROOTS += Lean.Elab.Structure Lean.Elab.Deriving
-$(WITH_DERIVING): SOURCE_EXAMPLES += LeanDeriving
+$(WITH_DERIVING): SOURCE_EXAMPLES += test/data/front/LeanDeriving.lean
 $(WITH_TACTICS): EXTRA_ROOTS += Lean.Elab.Parallel Lean.Elab.Tactic.Induction \
   Lean.Elab.Tactic.SimpArith Lean.Elab.Tactic.RCases Lean.Elab.Tactic.Ext \
   Lean.Elab.Tactic.Calc Lean.Elab.Tactic.Decide Lean.Elab.Tactic.Simpa
-$(WITH_TACTICS): SOURCE_EXAMPLES += LeanTactics
+$(WITH_TACTICS): SOURCE_EXAMPLES += test/data/front/LeanTactics.lean
 $(WITH_BVDECIDE): EXTRA_ROOTS += Lean.Elab.Tactic.BVDecide
-$(WITH_BVDECIDE): SOURCE_EXAMPLES += Sat
+$(WITH_BVDECIDE): SOURCE_EXAMPLES += test/data/front/Sat.lean
 $(WITH_GRIND): EXTRA_ROOTS += Lean.Elab.Tactic.Grind
-$(WITH_GRIND): SOURCE_EXAMPLES += LeanGrind
-bootstrap-all-tactics: EXTRA_ROOTS += Lean.Elab.Tactic
-bootstrap-all-tactics: SOURCE_EXAMPLES += LeanAllTactics
+$(WITH_GRIND): SOURCE_EXAMPLES += test/data/front/LeanGrind.lean
+$(WITH_ALL_TACTICS): EXTRA_ROOTS += Lean.Elab.Tactic
+$(WITH_ALL_TACTICS): SOURCE_EXAMPLES += test/data/front/LeanAllTactics.lean
+bootstrap-elab: EXTRA_ROOTS += Lean.Elab
+bootstrap-elab: SOURCE_EXAMPLES += proofs/Scheduler.lean
+EXAMPLE_NAMES = $(basename $(notdir $(SOURCE_EXAMPLES)))
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
 	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) --compare _build/default/tools/compare_modules.exe \
 	  $(if $(EXTEND),--extend "$(EXTEND)") \
-	  $(foreach c,$(CLIENTS) $(SOURCE_EXAMPLES),--client test/data/front/$(c).use.lean) \
-	  $(foreach c,$(SOURCE_EXAMPLES),--example test/data/front/$(c).lean)
-	for module in $(SOURCE_ROOTS) $(SOURCE_EXAMPLES); do \
+	  $(foreach c,$(CLIENTS) $(EXAMPLE_NAMES),--client test/data/front/$(c).use.lean) \
+	  $(foreach source,$(SOURCE_EXAMPLES),--example $(source))
+	for module in $(SOURCE_ROOTS) $(EXAMPLE_NAMES); do \
 	  path=$$(echo "$$module" | tr . /); \
 	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/$@/ours \
 	    -I "$$(lean --print-libdir)" "_build/$@/ours/$$path.olean" || exit 1; \

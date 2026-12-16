@@ -1256,6 +1256,15 @@ The [cache example](test/data/front/LeanAllTactics.lean) uses
 `split`, `solve_by_elim`, `injection` and a focused `conv` rewrite.
 Its [client](test/data/front/LeanAllTactics.use.lean) evaluates a hit
 and a miss, uses the two-job theorem and lists the proof dependencies.
+`make bootstrap-elab` adds `Lean.Elab` and compiles
+[Scheduler.lean](proofs/Scheduler.lean), the same source that Dune
+uses to generate the OxCaml bindings. The bootstrap takes example
+paths directly and derives client and module names from each filename.
+Stock Lean [imports the scheduler](test/data/front/Scheduler.use.lean)
+from each build. It checks the three demo ranges and proves that
+the worker owning a live index is unique. The client reports
+`propext` for coverage and `propext` and `Quot.sound` for ownership
+and disjointness.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

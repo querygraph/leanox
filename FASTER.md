@@ -2986,3 +2986,11 @@ times, total 36,480), cycle through `tasks 0` to `tasks 47`, or repeat
 The nested case split three pairs each way, with a median paired
 before/after ratio of 1.0005. Its allocation samples overlap. These
 measure the IR runtime. They say nothing about kernel throughput.
+
+With the 303a2f4 release runner used for the Lean.Elab bootstrap,
+repeated the nested test at twice the batch size after the build
+finished. Six alternating pairs of 42 calls gave 1.421 / 1.484 →
+1.373 / 1.454 s of execution and 1.995 → 1.950 s median wall time.
+Median peak RSS was 969 → 926 MB, estimated allocation 138.0 → 138.7
+million words and retired instructions 22.80 → 22.11 billion.
+The time ranges still overlap.

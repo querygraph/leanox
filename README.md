@@ -89,6 +89,8 @@ offsets using `grind`.
 `make bootstrap-all-tactics JOBS=8` reaches 2,178 modules through
 `Lean.Elab.Tactic`. Its example proves that adding a valid cache
 entry preserves the result of every job.
+`make bootstrap-elab JOBS=8` reaches 2,232 modules and compiles the
+[scheduler proof](proofs/Scheduler.lean) used by the OxCaml demo.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.
@@ -316,6 +318,14 @@ The host checks the positive chunk size and dispatches the work. The
 proof covers the range arithmetic. The compiler, runtime, worker
 execution and sum remain trusted. The module links directly with Zarith
 and needs no Lean process at runtime.
+
+For a cross-check, `make bootstrap-elab` compiles that same file with
+both frontends. A [Lean client](test/data/front/Scheduler.use.lean)
+imports each result and proves that the demo's plan is
+`[(0, 4), (4, 8), (8, 10)]`. It also uses the imported theorems to
+prove that each valid index has a unique owner and lists the axioms
+the proofs depend on.
+This longer test is optional for running the demo.
 
 To use your own definitions, export monomorphic functions with distinct
 final names made of ASCII letters, digits, underscores or apostrophes.

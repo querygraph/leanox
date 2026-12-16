@@ -1,5 +1,27 @@
 # LeanOx development handoff
 
+## 2026-12-15 · One scheduler source for the OxCaml demo and Lean.Elab
+
+With 303a2f4, ran make bootstrap-elab JOBS=8 with
+EXTEND=_build/bootstrap-all-tactics. The 2,178 earlier pairs kept
+their digests. The 54 new modules matched in 385 s on eight processes
+while other tests ran. Across the 2,232 pairs, all 9,700 direct
+imports and 200,593 full declarations matched. The eight examples
+matched on 285 declarations, all 17 stock clients agreed and all
+37 roots passed uncached checks on eight domains.
+
+The bootstrap now accepts example paths so it can compile the same
+proofs/Scheduler.lean that generates Plan for the demo. Stock Lean
+imports both versions and proves that each live index has a unique
+owner. The demo prints 10 26 19 => 55. The separate comparison using
+installed imports also matched all twelve scheduler declarations.
+The previous 19 build plans are unchanged.
+
+The release tests and oracle suite passed, including the comparison
+of 10,642 counts and ranges. The twenty slean source fixtures passed
+again on the final runtime at bd489c740. Next, Lean.Meta adds nine
+modules. Lean.Compiler adds another 98.
+
 ## 2026-12-15 · Share each lock retry and publish task outcomes atomically
 
 Ir_task_cell unifies a waiting or running task's callbacks with its
