@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Account for the complete installed module inventory
+
+bootstrap-toolchain extends bootstrap-lake with five roots. Lean's
+header parser finds exactly the 2,591 installed .olean names, including
+three legacy programs that have no separate IR. Both reuse and recording
+check the output layout against the source header. Ten stage tests passed.
+
+The pilot under _build/bench/toolchain-pilot used installed dependencies.
+It first lacked LeanExport/Parse and Lake.olean in its partial search
+tree. After supplying both, all seven additional modules matched stock
+Lean including 54 declarations. All five roots checked uncached with
+four domains. Stock Lean imported both generated LeanCheckers and replayed
+the LeanRoot example from _build/bootstrap-lean. A separate init_build.py
+run compared Leanc and LeanIR with 25 declarations. This still leaves
+the complete bootstrap-toolchain source comparison to run after the Lake
+stage. Keep the clean Lean rebuild and its second stage independent.
+
 ## 2026-12-15 · Optional values in verified modules
 
 The library boundary derives OCaml option codecs in both directions.

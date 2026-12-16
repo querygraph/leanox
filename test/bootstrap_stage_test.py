@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from frontend_oracle import Header, check_inventory
 from bootstrap_stage import MANIFEST, PARTS, compiler, extend, record
 
 
@@ -20,10 +21,10 @@ class Stage(unittest.TestCase):
             for suffix in PARTS:
                 (d / ('A' + suffix)).write_text('module' if suffix == '.lean' else side + suffix)
             (d / 'Example.olean').write_text('unrelated')
-        record(self.base, self.src, {'A': []}, {})
+        record(self.base, self.src, {'A': Header()}, {})
 
     def reuse(self):
-        return extend(self.base, self.out, self.src, {'A': [], 'B': ['A']})
+        return extend(self.base, self.out, self.src, {'A': Header(), 'B': Header(('A',))})
 
     def test_copy_only_library(self):
         prior = self.reuse()
@@ -34,7 +35,7 @@ class Stage(unittest.TestCase):
             self.assertEqual((d / 'A.ir').read_text(), side + '.ir')
         (self.out / 'ours/A.ir').write_text('changed')
         with self.assertRaisesRegex(ValueError, 'during the build'):
-            record(self.out, self.src, {'A': []}, prior)
+            record(self.out, self.src, {'A': Header()}, prior)
         self.assertFalse((self.out / MANIFEST).exists())
         self.assertEqual((self.base / 'ours/A.ir').read_text(), 'ours.ir')
 
@@ -48,10 +49,41 @@ class Stage(unittest.TestCase):
             d.mkdir()
             for suffix in PARTS:
                 (d / ('Version' + suffix)).write_text('module' if suffix == '.lean' else side + suffix)
-        graph = {'Lake.Version': []}
+        graph = {'Lake.Version': Header()}
         record(self.base, self.src, graph, {})
         extend(self.base, self.out, self.src, graph)
         self.assertEqual((self.out / 'ours/Lake/Version.ir').read_text(), 'ours.ir')
+
+    def test_single_file_output(self):
+        graph = {'Tool': Header(is_module=False)}
+        (self.src / 'Tool.lean').write_text('import Init')
+        for side in ('ours', 'theirs'):
+            d = self.base / side
+            (d / 'Tool.lean').write_text('import Init')
+            (d / 'Tool.olean').write_text(side)
+        record(self.base, self.src, graph, {})
+        extend(self.base, self.out, self.src, graph)
+        self.assertEqual((self.out / 'ours/Tool.olean').read_text(), 'ours')
+        for root in (self.base, self.out):
+            stale = root / 'ours/Tool.ir'
+            stale.write_text('stale')
+            with self.assertRaisesRegex(ValueError, 'unexpected companion'):
+                extend(self.base, self.out, self.src, graph)
+            stale.unlink()
+        (self.base / 'theirs/Tool.olean').write_text('changed')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            extend(self.base, self.out, self.src, graph)
+
+    def test_inventory(self):
+        library = self.base / 'installed'
+        (library / 'Lake').mkdir(parents=True)
+        (library / 'Lake/All.olean').touch()
+        (library / 'Lake/All.olean.private').touch()
+        check_inventory(library, {'Lake.All': Header()})
+        with self.assertRaisesRegex(ValueError, 'missing sources.*Lake.All'):
+            check_inventory(library, {})
+        with self.assertRaisesRegex(ValueError, 'uninstalled sources.*Extra'):
+            check_inventory(library, {'Lake.All': Header(), 'Extra': Header()})
 
     def test_edited_or_missing_product(self):
         (self.base / 'theirs/A.olean.private').write_text('different')
@@ -67,17 +99,17 @@ class Stage(unittest.TestCase):
             self.reuse()
 
     def test_dependencies(self):
-        for graph in ({'B': []}, {'B': [], 'A': ['B']}):
+        for graph in ({'B': Header()}, {'B': Header(), 'A': Header(('B',))}):
             with self.assertRaises(ValueError):
                 extend(self.base, self.out, self.src, graph)
         self.assertFalse(self.out.exists())
 
     def test_compiler_requires_complete_library(self):
         with self.assertRaisesRegex(ValueError, 'Lean import closure'):
-            compiler(self.base, self.src, {'A': [], 'Lean': ['A']})
+            compiler(self.base, self.src, {'A': Header(), 'Lean': Header(('A',))})
 
     def test_compiler_checks_exact_ir_tree(self):
-        graph = {'Lean': ['A'], 'A': []}
+        graph = {'Lean': Header(('A',)), 'A': Header()}
         (self.src / 'Lean.lean').write_text('module')
         for side in ('ours', 'theirs'):
             for suffix in PARTS:

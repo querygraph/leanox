@@ -1334,6 +1334,15 @@ module names. [The client](test/data/front/LakeProjects.use.lean)
 loads a TOML library target, rejects a duplicate key and exercises
 the CLI version command.
 
+`bootstrap-toolchain` compares the planned graph with the installed
+`.olean` inventory before starting compilation. The header parser
+keeps the ordered imports and Lean's `isModule` flag together.
+The flag determines the required stage products. A source using
+`module` requires all companions. A legacy source embeds its data
+in one `.olean`, and stale companions fail stage validation.
+[The replay client](test/data/front/Toolchain.use.lean) loads the
+generated LeanChecker and uses its kernel replay on LeanRoot.
+
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use
 the same toolchain and sources. Once both finish, the driver supplies

@@ -120,6 +120,13 @@ version command. Full source builds restrict the LeanOx frontend's
 imports to its output tree. The executable IR used to run the
 compiler has a separate search path.
 
+`make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
+`Lake.All`, `Lake.CLI`, `Lake.Load`, `LeanIR`, `Leanc`, `LeanChecker`
+and `LeanExport`. It requires the source graph to match all 2,591 installed
+module names in Lean 4.36.0. A stock Lean client imports the generated
+LeanChecker and replays the declarations of the LeanRoot example.
+Omit `EXTEND` to build from scratch.
+
 To extend a previous full-source comparison, run
 `make bootstrap-all-tactics JOBS=8 EXTEND=_build/bootstrap-grind`.
 The driver checks and copies the recorded library files, builds the

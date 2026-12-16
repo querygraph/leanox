@@ -21,13 +21,15 @@ import sys
 import time
 
 import bootstrap_stage
-from frontend_oracle import CompileFailure, Frontend, Outputs
+from frontend_oracle import CompileFailure, Frontend, Outputs, check_inventory
 
 parser = ArgumentParser(description=__doc__)
 parser.add_argument('runner')
 parser.add_argument('out', type=Path)
 parser.add_argument('jobs', type=int)
 parser.add_argument('roots', nargs='+')
+parser.add_argument('--check-inventory', action='store_true',
+                    help='require every .olean module in the pinned toolchain')
 parser.add_argument('--installed', action='append', default=[], metavar='LIBRARY')
 parser.add_argument('--client', type=Path, action='append', default=[])
 parser.add_argument('--example', type=Path, action='append', default=[])
@@ -61,6 +63,8 @@ frontend = Frontend(args.runner, out / 'front', installed_imports=bool(args.inst
 outputs = Outputs(out)
 
 graph = frontend.import_graph(args.roots, args.installed)
+if args.check_inventory:
+    check_inventory(frontend.installed, graph)
 
 compiler_ir = None
 if args.compiler_stage:
@@ -91,8 +95,8 @@ if args.extend:
 # External and previously compared imports stay in the header check
 # but have no build job.
 pending = graph.keys() - prior
-order = TopologicalSorter({m: [d for d in deps if d in pending]
-                           for m, deps in graph.items() if m in pending})
+order = TopologicalSorter({m: [d for d in header.imports if d in pending]
+                           for m, header in graph.items() if m in pending})
 order.prepare()
 done, failed, running = set(), set(), {}
 start = time.monotonic()
@@ -122,7 +126,7 @@ if done != pending:
     sys.exit(1)
 
 if args.compare:
-    outputs.compare_modules(args.compare, args.jobs, graph, imports=graph)
+    outputs.compare_modules(args.compare, args.jobs, graph, headers=graph)
     if not args.installed:
         bootstrap_stage.record(out, frontend.sources, graph, prior)
 

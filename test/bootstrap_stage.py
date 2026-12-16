@@ -15,7 +15,7 @@ MANIFEST = 'compared-library.json'
 PARTS = ('.lean', *LIBRARY_OUTPUTS)
 
 
-def fingerprint(root, sources, module, *, copy_from=None):
+def fingerprint(root, sources, module, header, *, copy_from=None):
     """Check the actual destination files before any compiler reads them."""
     prefix = stem(module)
     source = (sources / source_path(module)).read_bytes()
@@ -24,6 +24,12 @@ def fingerprint(root, sources, module, *, copy_from=None):
         for suffix in PARTS:
             relative = Path(side) / (prefix + suffix)
             path = root / relative
+            # Files without a module header embed everything in the .olean.
+            # Never let a missing companion downgrade an ordinary module.
+            if not header.is_module and suffix not in ('.lean', '.olean'):
+                if path.exists() or (copy_from is not None and (copy_from / relative).exists()):
+                    raise ValueError(f'unexpected companion for {module}: {relative}')
+                continue
             if copy_from is not None:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(copy_from / relative, path)
@@ -40,7 +46,7 @@ def record(root, sources, graph, prior):
     """Publish only after both compilers and the declaration comparison pass."""
     modules = {}
     for m in sorted(graph):
-        modules[m] = fingerprint(root, sources, m)
+        modules[m] = fingerprint(root, sources, m, graph[m])
         if m in prior and modules[m] != prior[m]:
             raise ValueError(f'{m} changed during the build')
     stage = dict(toolchain=TOOLCHAIN.read_text(), modules=modules)
@@ -59,10 +65,10 @@ def manifest(base):
     return prior
 
 
-def verify(base, sources, prior, *, destination=None):
+def verify(base, sources, graph, prior, *, destination=None):
+    root, source = (base, None) if destination is None else (destination, base)
     for m, expected in prior.items():
-        actual = (fingerprint(base, sources, m) if destination is None else
-                  fingerprint(destination, sources, m, copy_from=base))
+        actual = fingerprint(root, sources, m, graph[m], copy_from=source)
         if actual != expected:
             raise ValueError(f'{base}: {m} changed since the comparison')
 
@@ -73,11 +79,11 @@ def compiler(base, sources, lean_graph):
     if 'Lean' not in lean_graph or prior.keys() != lean_graph.keys():
         raise ValueError(f'{base} must contain exactly the Lean import closure')
     library = base / 'ours'
-    expected = {library / (stem(m) + '.ir') for m in lean_graph}
+    expected = {library / (stem(m) + '.ir') for m, h in lean_graph.items() if h.is_module}
     for path in library.rglob('*.ir'):
         if path not in expected:
             raise ValueError(f'uncompared compiler IR: {path}')
-    verify(base, sources, prior)
+    verify(base, sources, lean_graph, prior)
     return library
 
 
@@ -86,7 +92,7 @@ def extend(base, root, sources, graph):
     if not prior.keys() <= graph.keys():
         raise ValueError(f'{base} must be a nonempty subset of this build')
     for m in prior:
-        if not set(graph[m]) <= prior.keys():
+        if not set(graph[m].imports) <= prior.keys():
             raise ValueError(f'{base} is missing dependencies of {m}')
-    verify(base, sources, prior, destination=root)
+    verify(base, sources, graph, prior, destination=root)
     return prior

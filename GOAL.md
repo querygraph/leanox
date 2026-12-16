@@ -373,6 +373,12 @@ The native OxCaml source frontend remains a separate coverage target.
 The comparison through Lake and LakeMain adds 165 sources for a total
 of 2,584. That run started before the import isolation change below.
 The next full build should check Lake under isolation too.
+`make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
+seven modules and checks the entire installed inventory (2,591 names).
+An installed-dependency pilot matched all seven and their 54 declarations.
+The five extra roots passed uncached four-domain kernel checks. Rebuilt
+LeanChecker replayed the compared LeanRoot example in stock Lean.
+The combined source run and its independent root checks remain open.
 
 Reviewed 16 slean commits through e2c976ddb. Gruszka stayed at
 3e395ad. Following slean's bceaecf6c bootstrap, a full LeanOx IR

@@ -1,4 +1,5 @@
 """Run Lean and the LeanOx IR frontend on isolated copies of a module."""
+from dataclasses import dataclass
 from difflib import unified_diff
 from pathlib import Path
 from subprocess import PIPE, run
@@ -12,6 +13,20 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE / 'data/front'
 TOOLCHAIN = HERE.parent / 'lean-toolchain'
 LIBRARY_OUTPUTS = ('.olean', '.olean.server', '.olean.private', '.ir.sig', '.ir')
+
+
+@dataclass(frozen=True)
+class Header:
+    imports: tuple[str, ...] = ()
+    is_module: bool = True
+
+
+def check_inventory(library, graph):
+    installed = {'.'.join(p.relative_to(library).with_suffix('').parts)
+                 for p in library.rglob('*.olean')}
+    if installed != graph.keys():
+        raise ValueError(f'missing sources: {sorted(installed - graph.keys())}, '
+                         f'uninstalled sources: {sorted(graph.keys() - installed)}')
 
 
 class CompileFailure(RuntimeError):
@@ -77,8 +92,10 @@ class Frontend:
                 if row['errors']:
                     raise ValueError(module + ': ' + '\n'.join(row['errors']))
                 # Keep external edges for the comparison with the .olean header.
-                graph[module] = [dep['module'] for dep in row['result']['imports']]
-                pending.update(m for m in graph[module] if m.partition('.')[0] not in installed)
+                header = row['result']
+                deps = tuple(dep['module'] for dep in header['imports'])
+                graph[module] = Header(deps, header['isModule'])
+                pending.update(m for m in deps if m.partition('.')[0] not in installed)
             pending.difference_update(graph)
         return graph
 
@@ -144,12 +161,12 @@ class Outputs:
         compare(expected, actual)
         return lean_s, ox_s
 
-    def compare_modules(self, comparator, jobs, names, *, imports=None):
+    def compare_modules(self, comparator, jobs, names, *, headers=None):
         """Check public and full declarations, including proof terms."""
         command = [comparator, str(jobs), self.theirs, self.ours]
-        if imports is not None:
+        if headers is not None:
             command.append('--imports')
-        lines = (m if imports is None else '\t'.join([m, *imports[m]]) for m in sorted(names))
+        lines = (m if headers is None else '\t'.join([m, *headers[m].imports]) for m in sorted(names))
         run(command, input=''.join(line + '\n' for line in lines), text=True, check=True)
 
     def client(self, source):
