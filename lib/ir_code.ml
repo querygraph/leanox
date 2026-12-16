@@ -104,6 +104,8 @@ let resolve ~lookup ~arity ~compiled (d:Ir.decl) body =
     | Proj (i,x) -> Field (i,var sc x)
     | UProj (i,x) -> Scalar (Ir.scalar_byte_offset i 0,USize,var sc x)
     | SProj (n,off,x) -> Scalar (Ir.scalar_byte_offset n off,t,var sc x)
+    | Box (ty,x) when needs_box ty -> Unary (box ty,Ir.Var (var sc x))
+    | Unbox x when needs_box t -> Scalar (0,t,var sc x)
     | Box (_,x) | Unbox x -> Copy (var sc x)
     (* Every value counts as shared, so a reset never yields a cell. *)
     | IsShared _ -> Value (of_bool true)

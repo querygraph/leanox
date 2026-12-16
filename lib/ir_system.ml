@@ -60,10 +60,12 @@ let update key value =
    Lean represents the optional IDs as objects, the group's ID as a raw word. *)
 let id n = n land 0xffff_ffff
 
+let boxed_word n = box_uint64 (Int64.of_int n)
+
 let user () =
   let p = passwd () in
   let some = Ir_os.some in
-  obj 0 [|of_string p.pw_name; some (of_int (id p.pw_uid)); some (of_int (id p.pw_gid));
+  obj 0 [|of_string p.pw_name; some (boxed_word (id p.pw_uid)); some (boxed_word (id p.pw_gid));
           some (of_string p.pw_shell); some (of_string p.pw_dir)|]
 
 let group gid =
@@ -91,14 +93,14 @@ let resolve name : (context -> value list -> value option) option =
     | [x;y] -> Some (Ir_os.result (fun () -> f x y))
     | _ -> None) in
   match name with
-  | "Std.Internal.UV.System.uptime" -> query (fun () -> of_int (uptime ()))
+  | "Std.Internal.UV.System.uptime" -> query (fun () -> boxed_word (uptime ()))
   | "Std.Internal.UV.System.getrusage" -> query (fun () -> with_scalars 0 [||] (usage ()))
   | "Std.Internal.UV.System.osGetPriority" ->
-      unary (fun p -> of_uint64 (Int64.of_int (get_priority (pid p))))
+      unary (fun p -> boxed_word (get_priority (pid p)))
   | "Std.Internal.UV.System.osSetPriority" -> binary change_priority
-  | "Std.Internal.UV.System.osGetPid" -> query (fun () -> of_int (Unix.getpid ()))
-  | "Std.Internal.UV.System.osGetPpid" -> query (fun () -> of_int (Unix.getppid ()))
-  | "Std.Internal.UV.System.hrtime" -> query (fun () -> of_int (Ir_os.mono_nanos ()))
+  | "Std.Internal.UV.System.osGetPid" -> query (fun () -> boxed_word (Unix.getpid ()))
+  | "Std.Internal.UV.System.osGetPpid" -> query (fun () -> boxed_word (Unix.getppid ()))
+  | "Std.Internal.UV.System.hrtime" -> query (fun () -> boxed_word (Ir_os.mono_nanos ()))
   | "Std.Internal.UV.System.osUname" -> query (fun () -> obj 0 (Array.map of_string (uname ())))
   | "Std.Internal.UV.System.osGetHostname" -> query (fun () -> of_string (Unix.gethostname ()))
   | "Std.Internal.UV.System.osHomedir" -> query (fun () -> of_string (home ()))

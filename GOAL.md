@@ -436,10 +436,11 @@ higher-kinded parameters remain open at this boundary.
 
 **Coverage first.** Defer compilation speed work until full coverage.
 Mathlib v4.36.0 has 8,713 reachable Mathlib sources plus 404 dependency
-modules. All 52,497 import edges matched at one and eight workers. With
-the same-module initializer fix, all 93 modules through Mathlib.Init
-matched in a staged comparison. Stock clients exposed a widget registry
-serialization issue despite matching declarations. A wider source run
+modules. All 52,497 import edges matched at one and eight workers. A fresh
+Mathlib.Init build with package options matched 3,798 declarations and
+18,417 IR declarations across 93 modules. Stock Lean imported the
+rebuilt widget registry and checked a client using a tactic analysis
+option, `lemma` and `Type*`. A wider source run
 reached an unsafe recursive inductive in Batteries.Data.MLList.Basic.
 Keep stock imports and the independent kernel check in the coverage gate.
 

@@ -25,7 +25,7 @@ external get_title : unit -> string = "leanox_get_process_title"
 external set_title : string -> unit = "leanox_set_process_title"
 
 let resolve ~query ~string_arg name =
-  let memory read = query (fun () -> of_uint64 (read ())) in
+  let memory read = query (fun () -> box_uint64 (read ())) in
   match name with
   | "Std.Internal.UV.System.getProcessTitle" -> query (fun () -> of_string (get_title ()))
   | "Std.Internal.UV.System.setProcessTitle" -> string_arg (fun s -> set_title s; unit)

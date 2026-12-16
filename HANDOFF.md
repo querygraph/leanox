@@ -1,4 +1,18 @@
 # LeanOx development handoff
+## 2026-12-16 · Preserve boxed scalars across compiled module boundaries
+
+Lean's widget registry persists pairs keyed by UInt64. Compiling the
+hash as an immediate caused stock Lean to crash on import. Wide scalar
+boxes now follow Lean's constructor layout in the interpreter and
+checked emitter. The runtime oracle exchanges compacted word and float
+lists in both directions, and Mathlib comparisons import every requested
+root in stock Lean. Rebuild old outputs before using them as dependencies.
+
+The fresh six-worker interpreter run in _build/mathlib436/box-init3
+matched all 93 Mathlib.Init modules and the stock client. The standalone
+IR oracle passed on one and eight domains. The later refactor shares
+initializer publication between linked and dynamically loaded modules.
+
 ## 2026-12-16 · Mathlib source builds and same-module option initialization
 
 Mathlib fc4f59e577feb1a4956671bc04ac18aaaf8cd842 and the packages pinned

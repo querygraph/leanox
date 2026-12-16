@@ -17,15 +17,24 @@ private def describeInts (xs : Array Int) : IO String := do
   unless xs == small ++ wideValues do throw <| IO.userError "compacted integer mismatch"
   return toString (xs.extract 0 small.size)
 
+/- Values stored in polymorphic containers have Lean's boxed layout.
+   Include both small and high-bit-set words, and check floating bits. -/
+private abbrev Payload := Array Int × List UInt64 × List USize × List Float × List Float32
+
+private def describePayload (p : Payload) : IO String := do
+  let (xs, words, sizes, doubles, singles) := p
+  return s!"{← describeInts xs} {words} {sizes} {doubles.map Float.toBits} {singles.map Float32.toBits}"
+
 /- Each runtime reads a file written by the other. -/
 public unsafe def writeInts (path : String) : IO String := do
   let xs := signedValues 0 ++ signedValues 7 ++ wideValues
-  let _ ← Lean.CompactedRegion.save path `Probe.Ints xs #[] none
-  describeInts xs
+  let p : Payload := (xs, [0, 7, 2^64 - 1], [1, 2^63], [-0.0, 1.5], [0.25, -3.5])
+  let _ ← Lean.CompactedRegion.save path `Probe.Ints p #[] none
+  describePayload p
 
 public unsafe def readInts (path : String) : IO String := do
-  let (xs, _) ← Lean.CompactedRegion.read (α := Array Int) path #[]
-  describeInts xs
+  let (p, _) ← Lean.CompactedRegion.read (α := Payload) path #[]
+  describePayload p
 
 structure Saved where
   name : Lean.Name

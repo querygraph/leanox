@@ -1093,6 +1093,16 @@ constructor blocks are the wide ones described above. This lets
 `Ir_value.value` is abstract with the kind `value non_float`, so
 arrays of values are pointer arrays.
 
+Lean's IR distinguishes an unboxed scalar from the object passed
+through a polymorphic function or saved in an environment extension.
+On a 64-bit target `UInt64`, `USize`, `Float` and `Float32` boxes are
+zero-tag constructors containing a scalar word. The interpreter and
+checked emitter share `Ir_value.needs_box`. A direct call reads the
+declared result representation. Initializer publication and `evalConst`
+exchange boxed objects. For example, a widget's hash in a pair needs a
+box even if the number fits in an immediate. The compacted region oracle
+passes lists of all four types between Lean and LeanOx in both directions.
+
 `Ir_value.Integer` owns the signed interpretation. Lean stores a small
 `Int` as an unsigned 32-bit pattern. The same scalar means −1 as an
 `Int` and 4294967295 as a `Nat`. The positive `Int` 4294967295 has a

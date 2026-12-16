@@ -1,8 +1,8 @@
 (* Runtime values for executable Lean IR. OxCaml's collector owns all
    storage, so the reference count statements of the IR are ignored and
-   every value is treated as shared: updates copy. A boxed scalar, a big
-   number, a constructor without fields, an unboxed machine word and an
-   erased argument are all one integer, as in Lean's tagged pointers. *)
+   every value is treated as shared: updates copy. Small naturals,
+   nullary constructor tags and erased arguments are immediate.
+   Wide scalar boxes preserve Lean's constructor layout. *)
 
 (* Runtime objects owned by the host, such as file handles. Each module
    that needs one adds its own case. *)
@@ -437,6 +437,26 @@ let set_scalar x off (t:Ir.ty) v =
         | _ -> fail "unsupported scalar field write")
     | _ -> fail "unsupported scalar field write" in
   L.set_scalar o off width bits
+
+(* Lean stores wide boxed scalars in a tag-zero constructor. The
+   distinction survives polymorphic code and CompactedRegion.save,
+   even when the number would fit in a tagged immediate. *)
+let needs_box : Ir.ty -> bool = function
+  | UInt64 | USize | Float | Float32 -> true
+  | _ -> false
+
+let box_uint64 bits =
+  let result = L.ctor 0 [||] 1 in
+  L.set_word_at result 0 bits;
+  result
+
+let box t v =
+  if not (needs_box t) then v else
+  let result = L.ctor 0 [||] 1 in
+  set_scalar result 0 t v;
+  result
+
+let unbox t v = if needs_box t then scalar v 0 t else v
 
 (* Lists and options, as Lean lays them out. *)
 let list_of what v =

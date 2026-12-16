@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from bootstrap_headers import compare_headers
 from bootstrap_stage import SCANNER, import_graph
-from frontend_oracle import HERE, TOOLCHAIN, source_path
+from frontend_oracle import DATA, HERE, TOOLCHAIN, source_path
 
 INSTALLED = ('Init', 'Std', 'Lean', 'Lake')
 
@@ -85,6 +85,13 @@ def main():
         for lib, flags in OPTIONS.items():
             for flag in flags:
                 cmd.extend(['--lean-option', lib, flag])
+        # Importing runs persistent extension readers, which are outside
+        # the declaration and IR comparisons.
+        client = tree / 'CheckImports.lean'
+        client.write_text(''.join(f'import {name}\n' for name in args.roots))
+        cmd.extend(['--client', client])
+        if 'Mathlib.Init' in args.roots:
+            cmd.extend(['--client', DATA / 'MathlibInit.use.lean'])
         return run(cmd).returncode
 
 

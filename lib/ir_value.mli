@@ -89,6 +89,10 @@ val set_tag : value -> int -> unit
 val scalars_of : value -> Bytes.t * int * int
 val u64_of : value -> int -> int64
 val u8_of : value -> int -> int
+val needs_box : Ir.ty -> bool
+val box_uint64 : int64 -> value
+val box : Ir.ty -> value -> value
+val unbox : Ir.ty -> value -> value
 val bytes_of : Ir.ty -> int
 val scalar : value -> int -> Ir.ty -> value
 val set_scalar : value -> int -> Ir.ty -> value -> unit

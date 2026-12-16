@@ -88,7 +88,7 @@ let eval_const (ctx:context) env name_value =
       | None ->
           if Option.is_some (to_option (ctx.call "Lean.getRegularInitFnNameFor?" [env;name_value])) then
             error ("cannot evaluate `[init]` declaration '" ^ name ^ "' in the same module")
-          else ok (ctx.call name [])
+          else ok (box d.result (ctx.call name []))
 
 (* Decode EStateM.Result at the boundary of an interpreted IO action. *)
 let io_value action r =

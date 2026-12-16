@@ -204,7 +204,8 @@ make bootstrap-mathlib MATHLIB=../mathlib4 JOBS=8 AOT=1
 
 The first command compares every source header reached from Mathlib.
 The second recompiles the Mathlib.Init closure on both compilers,
-compares declarations and IR, and checks the root with caching off.
+compares declarations and IR, imports both products in stock Lean and
+checks the root with caching off.
 Set `MATHLIB_ROOTS` to a space-separated list of modules to select
 a different closure. The installed Lean libraries are shared. Each
 compiler reads third-party imports from its own output directory.

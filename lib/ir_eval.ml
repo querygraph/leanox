@@ -103,12 +103,27 @@ let define p (d:Ir.decl) =
       | Some old when old = d -> ()
       | Some _ -> fail "IR declaration %s compiled twice, differently" d.id)
 
+(* Initializers publish boxed objects. Direct calls expect the result
+   representation declared in the IR, while evalConst returns the box. *)
+let initialized_state decl v =
+  match decl with
+  | Some (d:Ir.decl) -> Constant (unbox d.result v)
+  | None -> Pending
+
+let publish m name v =
+  let p = m.program in
+  Mutex.protect p.values_lock (fun () -> Hashtbl.replace p.initialized name v);
+  match Functions.find_opt m.fns name with
+  | Some f -> f.state <- initialized_state f.decl v
+  | None -> ()
+
 let lookup m name = match Functions.find m.fns name with
   | f -> f
   | exception Not_found ->
+      let decl = find_decl m.program name in
       let state = match initialized_value m.program name with
-        | Some v -> Constant v | None -> Pending in
-      let f = {name;decl=find_decl m.program name;state} in
+        | Some v -> initialized_state decl v | None -> Pending in
+      let f = {name;decl;state} in
       Functions.add m.fns name f; f
 
 (* A name looked up before the program defined it. *)
@@ -141,22 +156,23 @@ let rec invoke m f (args:value list) =
   | Extern run -> run args
   | Pending ->
       let d = decl_of m f in
-      (match d.code with
-       | _ when Iarray.length d.params = 0 && initialized_value m.program f.name <> None ->
-           let v = Option.get (initialized_value m.program f.name) in
+      let init = if Iarray.length d.params = 0 then initialized_value m.program f.name else None in
+      (match init,d.code with
+       | Some result,_ ->
+           let v = unbox d.result result in
            f.state <- Constant v; v
-       | _ when Hashtbl.mem m.program.compiled f.name ->
+       | None,_ when Hashtbl.mem m.program.compiled f.name ->
            let run = Hashtbl.find m.program.compiled f.name in
            if Iarray.length d.params = 0 then begin
              let v = run m [] in f.state <- Constant v; v
            end else (f.state <- Extern (run m); run m args)
-       | Some body ->
+       | None,Some body ->
            let c = resolve m d body in
            if c.arity = 0 then begin
              let v = run m f c.body (Frame.of_list f.name c []) in
              f.state <- Constant v; v
            end else (f.state <- Code c; invoke m f args)
-       | None ->
+       | None,None ->
            let keep = Array.map relevant (Iarray.to_array d.params) in
            let rec strip i = function
              | [] -> if i = Array.length keep then [] else fail "IR arity mismatch for %s" f.name
@@ -187,9 +203,7 @@ and context m = {
   compiled_in = compiled_in m.program;
   define = define m.program;
   initialized = initialized_value m.program;
-  set_initialized = (fun name v ->
-    Mutex.protect m.program.values_lock (fun () -> Hashtbl.replace m.program.initialized name v);
-    (lookup m name).state <- Constant v);
+  set_initialized = publish m;
 }
 
 and apply m f args = match args with
@@ -292,13 +306,7 @@ and initialize_module m ~startup root =
     let r = invoke m (lookup m action) [unit] in
     match if is_ctor r then tag r else -1 with
     | 0 ->
-        let v = field r 0 in
-        if stores then begin
-          Mutex.protect p.values_lock (fun () -> Hashtbl.replace p.initialized decl v);
-          (match Functions.find_opt m.fns decl with
-           | Some f -> f.state <- Constant v
-           | None -> ())
-        end
+        if stores then publish m decl (field r 0)
     | 1 -> fail_with action (field r 0)
     | _ -> fail "initializer %s returned a %s" action (kind r) in
   (* A plugin can load another plugin inside an initializer. Only the

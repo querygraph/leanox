@@ -147,7 +147,7 @@ class Outputs:
             result = run(['lean', 'Use.lean'], cwd=directory, text=True, capture_output=True,
                          env=dict(os.environ, LEAN_PATH=str(directory)))
             if result.returncode:
-                raise AssertionError(f'{directory}\n{result.stdout}{result.stderr}')
+                raise AssertionError(f'{directory} exit {result.returncode}\n{result.stdout}{result.stderr}')
             return result.stdout
         expected = use(self.theirs)
         compare(expected, use(self.ours))

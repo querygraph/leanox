@@ -63,6 +63,9 @@ let emit (p:Ir_eval.program) selection dir =
         Printf.sprintf "(closure_of_iarray (Named %S) %d [:%s:])" f
           (Iarray.length (l.decl (l.target f)).params) (args "; " ys)
     | Ap (x,ys) -> Printf.sprintf "(Ir_eval.apply m %s %s)" (var x) (list ys)
+    | Box (ty,x) when Ir_value.needs_box ty ->
+        Printf.sprintf "(box %s %s)" (scalar_ty ty) (var x)
+    | Unbox x when Ir_value.needs_box t -> Printf.sprintf "(unbox %s %s)" (scalar_ty t) (var x)
     | Box (_,x) | Unbox x -> var x
     | Num n -> constant (Printf.sprintf "of_z (Z.of_string %S)" (Z.to_string n))
     | Str s -> constant (Printf.sprintf "of_string %S" s)

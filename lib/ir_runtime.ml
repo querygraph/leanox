@@ -68,7 +68,8 @@ let float_op ~single op : (value list -> value option) option =
   | "toFloat32" -> unary (fun a -> Some (of_float (Ir_word.to_single a)))
   | "frExp" -> unary (fun a ->
       let m,e = Float.frexp a in
-      Some (obj 0 [|of_float m; Integer.of_z (Z.of_int (if Float.is_finite a then e else 0))|]))
+      let mantissa = box (if single then Ir.Float32 else Ir.Float) (of_float m) in
+      Some (obj 0 [|mantissa; Integer.of_z (Z.of_int (if Float.is_finite a then e else 0))|]))
   | "scaleB" -> Some (function
       | [a;i] ->
           (* Exponents beyond any float's range scale to zero or infinity. *)
