@@ -277,8 +277,8 @@ source builds and Lean replays its 12 declarations, including
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab.Command`. The next 13
-modules reach `Lean.Elab.Frontend`. Compare generated declarations, run stock Lean
+The joint source comparison reached `Lean.Elab.Frontend`. The next
+18 modules reach `Lean.Elab.BuiltinCommand`. Compare generated declarations, run stock Lean
 clients against each build and check the generated roots independently.
 Profile IR evaluation and argument handling on the longer modules. Investigate the intermittent frontend stall
 seen in the first combined build if it recurs.
@@ -417,6 +417,13 @@ seen in the first combined build if it recurs.
    roots passed uncached checks on eight domains. The command root
    reaches 98,870 declarations. `make bootstrap-command JOBS=8`
    rebuilds the full comparison.
+   At the same revision another 13 modules through `Lean.Elab.Frontend`
+   matched in 84 s on eight processes. All 1,528 module pairs agreed
+   on both views, covering 160,961 full declarations. Eight clients
+   agreed, including removal of a declaration and recovery from a
+   type error across edits. All eleven generated roots passed uncached
+   checks on eight domains. The frontend root reaches 146,094
+   declarations. Rebuild with `make bootstrap-frontend JOBS=8`.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

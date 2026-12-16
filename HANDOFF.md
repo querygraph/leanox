@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compare generated Lean.Elab.Frontend and incremental edits
+
+Verified the 1,515 preceding module pairs against the installed sources
+and staged artifacts. The same a6483cf runner matched the next 13 in
+84 s on eight processes. Both declaration views agreed across all
+1,528 modules, covering 160,961 full declarations. Eight stock Lean
+clients agreed. The new client carries a snapshot through a broken
+edit and its correction, checking for stale declarations and messages.
+
+All eleven generated roots passed uncached checks on eight domains.
+The frontend root reaches 146,094 declarations. Reproduce from scratch
+with `make bootstrap-frontend JOBS=8`. Lean.Elab.BuiltinCommand adds
+18 modules, Lean.Elab.Tactic.Simp adds 42 and Lean.Elab.Declaration
+adds 147 relative to this set.
+
 ## 2026-12-15 · Read canonical exports in place and verify direct links
 
 Pulled slean d76565a21 to d82f94223 and rebuilt the locked release

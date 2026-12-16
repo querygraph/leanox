@@ -1090,6 +1090,12 @@ The [command client](test/data/front/LeanCommand.use.lean) for
 when its scope ends. It elaborates a definition in a namespace,
 infers its type in the updated environment and proves its value
 outside the namespace.
+The [frontend client](test/data/front/LeanFrontend.use.lean) for
+`make bootstrap-frontend` passes the previous snapshot to
+`IO.processCommandsIncrementally` across two edits. It replaces
+a definition with an ill-typed one and then corrects it. The old
+definition and the temporary diagnostic must disappear. A proof
+in the final edit uses both the retained and replacement definitions.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

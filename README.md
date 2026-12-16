@@ -62,7 +62,9 @@ JSON-RPC round trip and tests persistent name prefix lookup.
 `make bootstrap-parser JOBS=8` extends this to 1,425 modules and
 tests parsing, reprinting and rejection with a sixth client.
 `make bootstrap-command JOBS=8` reaches 1,515 modules. Its seventh
-client elaborates a definition and proves the result. Each
+client elaborates a definition and proves the result.
+`make bootstrap-frontend JOBS=8` reaches 1,528 modules and checks
+diagnostics and declaration visibility across incremental edits. Each
 bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.
