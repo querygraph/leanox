@@ -3994,3 +3994,29 @@ the next profiling target. Subtraction would give only an estimate.
 The parser has 24,659 scoped entries. Its control still inserts those
 into the scoped map. For simp and instances the shared traversal
 accounts for little of the time. Both use discrimination trees.
+
+A diagnostic replay of global insertions after import measured the
+instance tree at 242/253/254 ms and the simp tree at 398/428/452 ms.
+The respective name operations took 36/42/34 and 63/65/71 ms. These
+three samples in one process isolate operations. They omit work such
+as simp erasures and unfolding, so they cannot predict total savings.
+
+## Frozen array extent and lock safety (2026-12-16)
+
+Release binaries against 308b7a8, one warmup each, alternating order.
+A nested lock helper made the compiled 100k case allocate 53.855M
+words instead of 38.829M and raised the median from 338 to 359.5 ms.
+One inlined buffer callback and unboxed results kept allocation at
+38.829M. Eight pairs took 332/342 → 332/335.5 ms (minimum/median),
+3.362 → 3.358B median instructions, 54.84 → 54.87 MB peak RSS.
+
+Five pairs of interpreted mapBench 100k on one domain took 513/517 →
+496/506 ms. Compiling Std.Data.HashMap.Basic on eight domains took
+4170/4248 → 4096/4118 ms with 94 matching declarations. On eight
+domains mapBench 64k varied more. Across 17 pairs the medians were
+431 → 448 ms, median paired time +2.4%, 35.12 → 35.10B instructions
+and 907 → 906 MB peak RSS.
+Ten further pairs at 160k per domain took 882/954 → 915/962 ms
+with 70.94 → 70.68B instructions. The smaller workload's slowdown
+shrinks at scale. A small parallel timing cost remains possible.
+Keep this for correctness and track the parallel case.

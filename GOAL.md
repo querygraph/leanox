@@ -485,9 +485,14 @@ and 124,130 constants. Finalization takes .802 s without extension
 initialization and 2.394 s with it. Of 214 profiled callbacks, the
 simplifier, parser and instance extensions account for 1.16 s.
 The traversal controls took about 11, 104 and 7 ms respectively.
-Next measure discrimination tree insertion, shared by the simplifier
-and instance extensions, alongside their persistent name maps.
-Keep initializer order and the state each entry sees.
+Isolated global insertions on the same imports put most of the
+cost in discrimination trees (428 ms for simp and 253 ms for
+instances in a diagnostic run). Next profile the common tree
+operations. Keep initializer order and the state each entry sees.
+
+Frozen runtime arrays now preserve the original extent when a
+shorter version first materializes the shared buffer. A failed
+reader releases the lock and leaves the original reader available.
 
 Rebuilt slean-kcheck at 8d06f4ea0. Gruszka stayed at bdaa3bd.
 The 891f5ee26 change generates Rust initializers for 52 Init modules

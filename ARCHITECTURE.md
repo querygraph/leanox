@@ -962,9 +962,15 @@ and older versions record their differences, so linear use updates in
 place, as Lean does for unshared arrays, and shared use stays correct
 without reference counts. Arrays are shared across domains (references,
 task results, promises) and reading an old version reroots its family,
-so each operation holds the family's lock, one compare-and-set (a
-`Mutex` cost the compiled benchmark 12%); region arrays are frozen, read
-without it through the region and copied on their first update. The root counts the differences recorded
+so each buffer operation holds the family's lock, one compare-and-set
+(a `Mutex` cost the compiled benchmark 12%). A frozen cell keeps its
+original extent and an immutable reader. Element reads use that reader
+without locking. A pop changes only the visible length. The first
+update or snapshot under the lock materializes the full backing store,
+even through a shorter view. Publication follows successful decoding.
+A failed read releases the lock so another operation can retry.
+[Array tests](test/varray_test.ml) exercise shortened views, failed
+reads and concurrent first updates. The root counts the differences recorded
 against its buffer, and once they reach the array's length the next
 update copies instead, as Lean copies a shared array: any version is then
 at most about n steps from its buffer, and copies cost O(1) per update

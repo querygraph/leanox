@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Preserve frozen array versions
+
+Reproduced an out-of-bounds access on the original array after a
+snapshot of its popped version. Frozen cells now record the full
+extent. A single inlined callback brackets buffer operations and
+releases the lock on decoding failure. The interface hides cell state.
+Release runtest, the IR differential suite, Lake CLI and verified
+modules passed. See FASTER.md for the allocation check and mixed
+eight-domain timings. Import diagnostics point to tree insertion
+as the next target for profiling.
+
 ## 2026-12-16 · Measure shared scoped extension traversal
 
 Run make bench-lake-import JOBS=8. ImportBench reuses Lean's own

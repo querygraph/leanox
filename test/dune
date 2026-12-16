@@ -541,3 +541,8 @@
   (progn
    (run lean data/Generic.lean)
    (run lean ../examples/Inductive.lean))))
+
+(test
+ (name varray_test)
+ (modules varray_test)
+ (libraries leanox leanox_core))
