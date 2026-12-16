@@ -1030,6 +1030,15 @@ type's constructors instantiated, in the order LeanOx's kernel finds
 them, rather than Lean's detour through auxiliary types renamed back:
 the constants are the same (`Tree.rec_1`, `motive_2`).
 
+Installation order matters too. Lean writes the private constants by
+traversing the environment's persistent hash map. Entries that share a
+bucket can retain insertion order. Ordinary blocks install all types,
+all constructors and then all recursors. A block with nested occurrences
+installs each declared type with its constructors and recursor, followed
+by the auxiliary recursors. In the [declaration test](test/data/front/LeanDeclaration.lean),
+`Count.Step.rec` and `Count.Batch.parts` share their low ten hash bits.
+Interchanging them changes the private declaration order.
+
 Substitution can turn a constructor's field type into an application
 such as `(fun _ => Tree) key`. For the minor premise the builder keeps
 the original field type. To determine the induction hypothesis it

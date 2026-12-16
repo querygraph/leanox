@@ -139,6 +139,18 @@ type case = {
   recursive : (local * (local list * (int * value list))) list;
 }
 
+(* Lean normally installs all types, then constructors, then recursors.
+   When restoring nested occurrences it installs one family at a time,
+   then the auxiliary recursors. The private module enumerates a hash
+   trie, so changing insertion order can change declaration order. *)
+let restored_families types constructors recursors =
+  let rec loop i types recursors =
+    match types, recursors with
+    | [], auxiliary -> auxiliary
+    | t :: ts, r :: rs -> t :: (constructors.(i) @ (r :: loop (i+1) ts rs))
+    | _ :: _, [] -> fail "missing recursor for nested family" in
+  loop 0 types recursors
+
 let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   let call = ctx.call in
   let b = builder ctx "_ind_fresh" in
@@ -250,12 +262,13 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   let inductive_infos a =
     Array.to_list (Array.mapi (fun i t ->
       obj 5 [|call "Lean.mkInductiveValEx" [ind_name t;lparams;ind_type t;nat nparams;nat families.(i).nindices;all;
-        lean_list (List.map ctor_name (ctors t));nat a.nested;of_bool a.recursive;of_bool unsafe;of_bool a.reflexive]|]) types) in
-  let ctor_infos = List.concat (Array.to_list (Array.mapi (fun i t ->
-    List.mapi (fun cidx c ->
-      let fields = List.length (List.nth cases.(i) cidx).fields in
-      obj 6 [|call "Lean.mkConstructorValEx" [ctor_name c;lparams;ctor_type c;ind_name t;nat cidx;
-        nat nparams;nat fields;of_bool unsafe]|]) (ctors t)) types)) in
+        lean_list (List.map (fun c -> c.ctor) cases.(i));nat a.nested;of_bool a.recursive;of_bool unsafe;of_bool a.reflexive]|]) types) in
+  let constructors = Array.mapi (fun i t ->
+    List.mapi (fun cidx (c,case) ->
+      obj 6 [|call "Lean.mkConstructorValEx" [case.ctor;lparams;ctor_type c;ind_name t;nat cidx;
+        nat nparams;nat (List.length case.fields);of_bool unsafe]|])
+      (List.combine (ctors t) cases.(i))) types in
+  let ctor_infos = List.concat (Array.to_list constructors) in
   let a = analyze (inductive_infos {elim=None;k=false;recursive=false;reflexive=false;nested=0} @ ctor_infos) in
   if a.nested <> Array.length families - ntypes then
     fail "LeanOx kernel bridge: found %d nested occurrences where the kernel finds %d"
@@ -301,7 +314,9 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
       obj 0 [|c.ctor;nat (List.length c.fields);rhs|]) cases.(i) minors.(i) in
     obj 7 [|call "Lean.mkRecursorValEx" [f.rec_name;rec_lparams;ty;all;nat nparams;nat f.nindices;
       nat (Array.length families);nat (List.length all_minors);lean_list rules;of_bool a.k;of_bool unsafe]|]) families) in
-  inductive_infos a @ ctor_infos @ recursors
+  let types = inductive_infos a in
+  if a.nested = 0 then types @ ctor_infos @ recursors
+  else restored_families types constructors recursors
 
 
 (* T.casesOn, from T.rec (Lean 4.36 src/library/constructions/cases_on.cpp):

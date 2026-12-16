@@ -12,3 +12,7 @@ example (x y z : Tree) :
 #check total
 #reduce total (.cons (pair .leaf .leaf) (.cons .leaf .empty))
 #print axioms leaves_pair
+#check Step.parallel (.parts [.one, .one])
+#check Step.rec
+#check Batch.rec
+#check Step.rec_1

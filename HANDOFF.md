@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Restore nested mutual declarations in Lean's order
+
+The first 1,924-module comparison found one discrepancy at private
+declaration 218 of Lean.Meta.Tactic.Grind.Arith.Cutsat.Types.
+The names EqCnstr.rec and LeCnstrProof.ofDiseqSplit share ten low hash
+bits. Checked the restoration sequence against Lean 611c117bf in
+src/kernel/inductive.cpp and slean 425d51c3d. Kept constructors
+grouped by family and replaced a repeated indexed list traversal with
+a linear pairing of the declarations and cases.
+
+All 748 declarations of the rebuilt module agreed. The smaller
+LeanDeclaration regression fails at declaration 22 on ad35ea2 and
+matches all 112 declarations with the corrected bridge. Stock Lean
+imports both outputs and checks the two recursors and the auxiliary
+one for List Step. The rebuild of all 24 dependents is in progress.
+
 ## 2026-12-15 · Batch import discovery and verify the schedule
 
 The pinned Lean parser now processes groups of source headers.

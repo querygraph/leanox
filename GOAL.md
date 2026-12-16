@@ -333,6 +333,9 @@ recurs.
    declarations took .273 s median against .455 s with shared locks.
    See FASTER.md for the memory cost and the frontend control.
    Unsafe inductives now retain field, result and recursor checks.
+   Nested mutual declarations follow Lean's family-by-family restoration
+   order. The collision in `Lean.Meta.Tactic.Grind.Arith.Cutsat.Types`
+   and the smaller `Count.Step` example both match the reference order.
    Errors inside applications, projections, lets and binders carry
    Lean's local context. The bridge respects pending cancellation
    after structural checks. The focused probe matched all 112 output
