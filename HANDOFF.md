@@ -1,4 +1,15 @@
 # LeanOx development handoff
+## 2026-12-16 · Resolve imported initializers by identity
+
+55a3fe3 fixes the three Aesop frontend failures. The old suffix search
+treated Aesop.Frontend.Extension.Init as linked Init and suppressed the
+interpreted initializer. The Local.Init fixture, linker and @runtest pass.
+In _build/mathlib436/real-6539a94, continue.py ran the checked frontend
+on an independent copy of the two output trees. See retrylog. It added
+17 matches to 545, with 29,970 logical and 92,932 IR declarations across
+562 modules. Batteries.Data.Char.Basic and Aesop.Tree.Data still failed
+on that revision, leaving 250 blocked. Keep the original trees intact.
+
 ## 2026-12-16 · Expose a symbolic sum one successor at a time
 
 The 6539a94 run ended after 545 successes, five failures and 264 blocked
