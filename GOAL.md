@@ -140,8 +140,17 @@ a6483cf, six alternating pairs on eight domains cut Init checks from
 from 991 to 901 MB and from 1,491 to 1,363 MB. On one domain Init
 went from 8.003 to 6.905 s in three pairs. The reader and packer
 allocated 1.17 GB, down from 2.66 GB. Eight-domain Init load alone
-still takes .993 s. Measure ordered resolution and packing separately
-before changing the frozen layout.
+still took .993 s in that series.
+
+**Reuse across batches.** Alternating two sets of decoded blocks
+reduced median eight-domain Init load from 1.038 to .890 s, and
+from .985 to .839 s with the starting order reversed. Median Std
+checks went from 3.243 to 2.935 s and peak RSS from 1,351 to 1,259 MB.
+The validated stores were byte-identical. Init still spends about
+.38 s packing the graph. A readiness probe based on slean's bulk
+builder found that 84.6% of Init terms and 82.5% of Std terms could
+compute child summaries in the first pass. Preserve the exact
+reachable postorder and diagnostics in any parallel implementation.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial

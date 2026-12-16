@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Reuse decoded blocks across export batches
+
+Two sets of growable arrays alternate between workers and the coordinator.
+The coordinator clears references after delivery. No new record type or
+input restriction. See FASTER.md for allocation, minimum and median time,
+memory, the rejected visitor and the parallel packing estimate.
+
+Against d406c1f, six interleaved pairs saved about .15 s in Init load
+on eight domains in either order. Std total fell from 3.243 to 2.935 s
+median. The ordinary reader improved too. The 232 small export diagnostics
+and exit codes matched. Init and Std snapshots matched byte for byte
+across one and eight domains. Release tests and oracle passed, including
+retained records across reused batches and oversized strings.
+
 ## 2026-12-15 · Run omega with both frontends and compare proofs
 
 The d406c1f runner extended the staged comparison from 1,574 verified

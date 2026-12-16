@@ -35,7 +35,11 @@ The design follows slean's separate term store, checker, build scheduling and re
    must end the record or the worker finds the entire line and passes
    it to JSON. Only decoded values leave the worker.
    [Reader](lib/reader.ml) resolves the previous batch in file order
-   while workers decode the current one. Only this coordinator writes
+   while workers decode the current one. Two sets of growable arrays
+   alternate roles. Each worker fills an exclusive slot. The coordinator
+   clears each array after delivering its records, retaining its capacity.
+   The sets swap only when both passes finish. A single worker still
+   flushes the previous set before the swap. Only this coordinator writes
    the term arena and [id tables](lib/export_ids.ml). For integer
    links the table records how many consecutive ids map to their
    successor. It verifies each mapping on insertion. After the first

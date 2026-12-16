@@ -34,12 +34,9 @@ let string s =
     pos := stop;
     append buf 0 s start (stop-start)
 
-(* A worker owns its result until the batch joins. No string kept by
-   the decoder refers to the input buffer. Only the coordinator reads
-   the completed arrays, in order. *)
-let decode (buf : Record.block) =
-  let scratch = Buffer.create 256 and records = Dynarray.create () in
-  Dynarray.ensure_capacity records 256;
+(* Each block has one writer. Only the decoded records survive the
+   join, so the bytes and JSON scratch can be reused immediately. *)
+let decode (buf : Record.block) (scratch,records) =
   let rec loop start =
     if start < buf.length then begin
       let #(record,next) = Record.next buf ~scratch start in
@@ -47,12 +44,16 @@ let decode (buf : Record.block) =
       loop next
     end in
   loop 0;
+  Buffer.reset scratch;
   records
 
-(* Keep the previous batch in file order for the coordinator to
-   resolve while the workers decode the next batch. *)
+(* Alternate two sets of output buffers. While workers fill one, the
+   coordinator consumes the other in file order and releases its
+   records. Swap only after both have finished. *)
 let iter ~jobs fill emit =
   let buffers = Array.init 64 (fun _ -> lazy (Bytes.create (2 * block_size))) in
+  let batch () = Array.init (Array.length buffers) (fun _ ->
+    lazy (Buffer.create 256, Dynarray.create ())) in
   let blocks = Array.make (Array.length buffers) Record.{data=Bytes.empty; length=0} in
   let rec read i =
     if i = Array.length blocks then i else
@@ -60,22 +61,24 @@ let iter ~jobs fill emit =
     blocks.(i) <- b;
     if b.length = 0 then i else read (i+1)
   in
-  let block k = decode blocks.(k) in
   Parallel.with_workers (fun dispatch ->
     let pending = ref [: :] and line = ref 0 in
     let flush () =
-      Iarray.iter (Dynarray.iter (fun r -> incr line; emit !line r)) !pending;
+      Iarray.iter (fun records ->
+        Dynarray.iter (fun r -> incr line; emit !line r) records;
+        Dynarray.clear records) !pending;
       pending := [: :]
     in
     let pool n work = dispatch n ~main:(fun () -> flush (); work ()) work in
-    let rec loop () =
+    let rec loop active spare =
       let n = read 0 in
       if n = 0 then flush () else begin
+        let block k = decode blocks.(k) (Lazy.force active.(k)) in
         let records = Parallel.init ~pool ~jobs ~grain:1 n block in
         (* A single worker runs inline, without submitting to the pool. *)
         flush ();
         pending := records;
-        loop ()
+        loop spare active
       end
     in
-    loop ())
+    loop (batch ()) (batch ()))

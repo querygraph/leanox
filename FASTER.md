@@ -2599,3 +2599,78 @@ numbered from one for atoms 2^64−1 and 2^100. Both fixtures agree
 with Lean. Std.Time arithmetic from d82f94223 already runs through
 Lean's IR. The generated Std client covers leap days, invalid dates
 and epoch conversion.
+
+## 2026-12-15 · Reuse decoded export batches
+
+The coordinator resolves batch N while workers decode batch N+1.
+Only two sets of decoded arrays can be live. Each block now owns
+its growable array and JSON scratch until the join. The coordinator
+delivers the records in order and clears references before the next
+swap. An oversized JSON token releases its scratch storage on reset.
+Both targets keep the original record type and validation path.
+
+On Init, four interleaved pairs of a standalone reader and packer
+at eight domains took .997 s median before and .846 s with reusable
+arrays. Inlining both the decoder and coordinator without reuse took
+.996 s. A separate three-pair comparison of reusable representations
+gave .830 s with Dynarray, .834 s with a manually grown array and
+.828 s with flat application and binder records. Keep Dynarray.
+
+Release `tools/ab.sh` on the M1 Max against d406c1f, alternating the
+order after a warmup of both programs. Each time is the minimum / median
+in seconds from the checker, including loading, packing and checking.
+Load, retired instructions in billions and peak RSS in decimal MB are
+medians. The second Init series started with the new binary.
+
+| Export | Domains | Pairs | Before | After | Load s | Instructions B | Peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Init | 8 | 6 | 1.789 / 1.850 | 1.679 / 1.803 | 1.038 → .890 | 66.88 → 62.43 | 892 → 848 |
+| Init, reversed | 8 | 6 | 1.686 / 1.730 | 1.544 / 1.590 | .985 → .839 | 66.68 → 61.99 | 898 → 852 |
+| Std | 8 | 6 | 3.103 / 3.243 | 2.891 / 2.935 | 1.700 → 1.430 | 126.65 → 118.92 | 1351 → 1259 |
+| Init | 1 | 3 | 6.798 / 6.809 | 6.497 / 6.541 | 2.400 → 2.138 | 63.19 → 60.37 | 603 → 574 |
+
+The first Init series had kernel medians of .856 and .906 s. Reversing
+the order gave .745 and .748 s. Both measured about .15 s saved in
+load. Single-domain allocation for the compact reader and packer fell
+from 1,171,932,496 to 1,037,308,096 bytes. Three Init pairs through the
+ordinary environment reader gave read times of 1.812 / 1.814 s then
+1.538 / 1.555 s at eight domains and 3.626 / 3.689 s then 3.399 / 3.431 s
+at one. Single-domain packing medians there were .367 and .398 s, with
+unchanged allocation. Median wall time including packing fell from
+4.075 to 3.853 s.
+
+The old one-domain and new eight-domain store snapshots were identical
+on Init (151,690,374 bytes) and Std (246,380,325 bytes). All 232 small
+exports kept their diagnostics and exit codes. A streaming test retains
+values across several reuses of each batch with oversized strings,
+malformed records and a final short batch.
+
+### What can run concurrently during packing
+
+In a separate experiment, passing a visitor to the graph avoided
+constructing a temporary `Term.shape` for each application and binder.
+Allocation during packing fell from 176.1 to 30.6 MB on Init. In four
+alternating pairs the median packing time moved from .396 to .404 s.
+Dropped the extra abstraction.
+
+slean's `bulk_build_exprs_ready` in `slean-term/src/bulk.rs` can
+compute summaries in parallel for terms whose children are ready.
+To estimate the available work on our graph, group consecutive blocks
+into waves of eight. A link to a previous wave is ready. A link to
+another block of the same wave must wait, as must any ancestor of a
+deferred term in that block. This assumes no publication during a wave.
+
+| Terms per block | Init deferred | Std deferred |
+| ---: | ---: | ---: |
+| 1,024 | 25.85% | 24.20% |
+| 4,096 | 19.54% | 19.39% |
+| 16,384 | 15.43% | 17.45% |
+| 65,536 | 21.27% | 20.04% |
+
+These are dependency counts. They exclude scheduling, reachability,
+relocation, table construction and the cost of revisiting deferred
+terms. Source order agreed with reachable postorder for 6,136,717 of
+6,137,092 Init terms and 9,928,149 of 9,928,514 Std terms. Even those
+exports contain reordered nodes. Arbitrary input can have aliases,
+holes and unreachable operands too large to encode. Any parallel pass
+must leave the order of errors and the treatment of dead terms intact.

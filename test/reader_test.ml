@@ -113,7 +113,14 @@ let () =
   in
   let literal n = "\"" ^ String.make (n-2) 'x' ^ "\"" in
   let app = {|{"app":{"arg":0,"fn":1},"ie":2}|} in
+  (* Reuse both batches several times. Each long JSON string spans a
+     block. Hold the delivered values while those buffers are reused. *)
+  let mixed =
+    List.init 260 (fun i ->
+      Printf.sprintf "\"%d%s\"\n%s" i (String.make size 'x') (if i mod 3 = 0 then "?" else app))
+    |> String.concat "\n" in
   List.iter (fun jobs ->
+    check jobs mixed;
     List.iter (fun n ->
       let s = literal n ^ "\n\n" ^ literal (size*3) ^ "\r\n" ^ {|{"ie":1,"sort":0}|} in
       check jobs s;
