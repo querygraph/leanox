@@ -55,10 +55,6 @@ let startup ~jobs ~eager (p:Ir_eval.program) root entries =
     match Ir_eval.compiled_in p entry with
     | None -> failwith ("unknown entry " ^ entry)
     | Some owner -> start owner; add entry) entries;
-  (* A runner may use a partial library. Its missing imports cannot
-     count as inspected modules in a coverage report. *)
-  Hashtbl.iter (fun name () ->
-    if not (Hashtbl.mem p.modules name) then failwith ("missing import " ^ name)) started;
   Printf.printf "%d modules, %d initialization actions, %d initialized values\n"
     (Hashtbl.length started) !actions !values;
   if eager then begin
@@ -105,5 +101,5 @@ let () =
   let root,entries = match roots with
     | [] -> "Lean",["Lean.Elab.runFrontend"]
     | root::entries -> root,entries in
-  let p = Ir_eval.link_dirs ~jobs [dir] in
+  let p = Ir_eval.link_dirs ~jobs ~roots:[root] [dir] in
   reach p (startup ~jobs ~eager:!eager p root entries)

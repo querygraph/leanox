@@ -8,7 +8,7 @@
   (bash "set -eu
     lean -o Sample.olean Sample.lean
     lean -o Separate.olean Separate.lean
-    printf 'independent\\ncaptureCall\\nchooseCall\\nexampleCall\\ntwice\\ntwice\\n' > names
+    printf 'externalCall\\nindependent\\ncaptureCall\\nchooseCall\\nexampleCall\\ntwice\\ntwice\\n' > names
     %{exe:../../tools/ir_aot.exe} -I . -I \"$(lean --print-libdir)\" --select names gen
     printf 'twice\\nmissing\\n' > invalid
     if %{exe:../../tools/ir_aot.exe} -I . --select invalid bad 2>error; then exit 1; fi
@@ -23,7 +23,7 @@
 
 (rule
  (alias ir-aot)
- (deps Separate.ir Separate.ir.sig Separate.olean
+ (deps Separate.lean Separate.ir Separate.ir.sig Separate.olean
        Sample.lean Sample.ir Sample.ir.sig Sample.olean check.py)
  (action
   (run python3 -B check.py %{exe:selected.exe} %{exe:../../tools/ir_run.exe})))

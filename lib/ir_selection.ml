@@ -4,7 +4,30 @@
    including erased arguments, closure arity and extern resolution. *)
 (* Reach follows exported symbols as well as IR edges and requires the
    complete graph. A named selection can span independent executables. *)
-type scope = Body | Selected of string | Interface
+type scope =
+  | Body
+  | Selected of string
+  | Interface
+  | Dynamic of { provider : string; target : string }
+
+let mismatch name = failwith ("compiled IR mismatch for " ^ name)
+
+let linked (program:Ir_eval.program) owner name =
+  Hashtbl.mem program.modules owner || Ir_index.mem program.decls name
+
+let binding (program:Ir_eval.program) (d:Ir.decl) =
+  Option.bind d.symbol (Hashtbl.find_opt program.exported)
+
+(* Named selections dispatch externs through Ir_eval.call. An export
+   from a separate module can be absent in a smaller closure. Never
+   accept a different binding or a dropped export in a linked module. *)
+let interface program name =
+  match Option.bind (Ir_eval.compiled_decl program name) (binding program) with
+  | Some target ->
+      (match Ir_eval.compiled_in program target with
+       | Some provider -> Dynamic {provider;target}
+       | None -> Interface)
+  | None -> Interface
 
 (* Compare exact bytes, independent of sharing. Both sides use the
    same OxCaml build. No serialized data is ever read as an ML value. *)
@@ -12,8 +35,15 @@ let encode (program:Ir_eval.program) scope name =
   match Ir_eval.compiled_decl program name with
   | None -> None
   | Some d ->
-      let target = Option.bind d.symbol (Hashtbl.find_opt program.exported) in
-      let code = match scope with Body | Selected _ -> d.code | Interface -> None in
+      let target,code = match scope with
+        | Body | Selected _ -> binding program d,d.code
+        | Interface -> binding program d,None
+        | Dynamic {provider;target} ->
+            (match binding program d with
+             | Some actual when actual = target -> ()
+             | None when not (linked program provider target) -> ()
+             | _ -> mismatch name);
+            None,None in
       Some (Marshal.to_string
         (d.params,d.result,d.symbol,target,Option.is_some d.code,code) [Marshal.No_sharing])
 
@@ -25,7 +55,9 @@ let capture ~selected program bodies =
     let scope = if selected then Selected (Option.get (Ir_eval.compiled_in program d.id)) else Body in
     Hashtbl.replace required d.id scope) bodies;
   Hashtbl.to_seq required |> List.of_seq |> List.sort compare
-  |> List.map (fun (name,scope) -> name,scope,encode program scope name)
+  |> List.map (fun (name,scope) ->
+    let scope = if selected && scope = Interface then interface program name else scope in
+    name,scope,encode program scope name)
 
 (* Omit a selection only when both its module and its name are absent.
    A specialization may also be supplied by a different linked module.
@@ -35,7 +67,7 @@ let capture ~selected program bodies =
 let installer (program:Ir_eval.program) requirements =
   let absent = function
     | name,Selected owner,_ ->
-        not (Hashtbl.mem program.modules owner || Ir_index.mem program.decls name)
+        not (linked program owner name)
     | _ -> false in
   let required =
     if not (Array.exists absent requirements) then fun _ -> true else
@@ -43,7 +75,7 @@ let installer (program:Ir_eval.program) requirements =
     let mark name = Hashtbl.replace live name () in
     Array.iter (fun ((name,scope,_) as entry) ->
       match scope with
-      | Interface -> ()
+      | Interface | Dynamic _ -> ()
       | Body | Selected _ ->
           if not (absent entry) then begin
             mark name;
@@ -53,5 +85,5 @@ let installer (program:Ir_eval.program) requirements =
     Hashtbl.mem live in
   Array.iter (fun (name,scope,expected) ->
     if required name && encode program scope name <> expected then
-      failwith ("compiled IR mismatch for " ^ name)) requirements;
+      mismatch name) requirements;
   fun name run -> if required name then Ir_eval.register program name run

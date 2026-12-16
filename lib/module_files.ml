@@ -1,12 +1,15 @@
 (* Shared discovery for kernel modules and executable companions.
    The resolver decides whether paths must be canonicalized. *)
-let locate dirs name suffix =
+let locate ?fallback dirs name suffix =
   if name = "" || String.contains name '/' || String.contains name '\000' ||
      List.mem "" (String.split_on_char '.' name) then Compact.fail "invalid module name %S" name;
   let rel = (String.map (function '.' -> '/' | c -> c) name) ^ suffix in
   List.find_map (fun dir ->
     let file = Filename.concat dir rel in
-    if Sys.file_exists file then Some file else None) dirs
+    if Sys.file_exists file then Some file else
+    Option.bind fallback (fun suffix ->
+      let other = Filename.remove_extension file ^ suffix in
+      if Sys.file_exists other then Some other else None)) dirs
 
 (* Open all roots together. Canonical paths deduplicate shared imports
    even when one of them is also a top-level input. *)

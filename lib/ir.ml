@@ -101,7 +101,7 @@ let companions dirs =
 (* Use the same directory prefix for matching and slicing, including
    when -I was given a trailing separator. *)
 let module_name dirs path =
-  let path = Filename.chop_suffix path ".ir" in
+  let path = Filename.remove_extension path in
   let relative dir =
     let prefix = Filename.concat dir "" in
     if not (String.starts_with ~prefix path) then None else
@@ -110,12 +110,17 @@ let module_name dirs path =
     Some (String.concat "." (String.split_on_char '/' rel)) in
   Option.value ~default:path (List.find_map relative dirs)
 
-(* Read FILE.ir with its FILE.ir.sig. Report failures with the path. *)
+(* A non-module file carries its code and attributes in the same
+   public image. A modular .olean cannot replace a missing companion. *)
 let load ?(dirs=[]) path =
   try
-    if not (Filename.check_suffix path ".ir") then fail "expected an .ir file";
+    let embedded = Filename.check_suffix path ".olean" in
+    let image,root =
+      if embedded then open_module ~view:`Public path
+      else if Filename.check_suffix path ".ir" then open_ir path
+      else fail "expected an .ir or .olean file" in
+    if embedded && bool root 0 then fail "missing IR companion for modular file";
     let module_name = module_name dirs path in
-    let image,root = open_ir path in
     let src = Olean_decode.read_root path image root in
     let name = Olean_decode.name src.names in
     let entries = array image src.entries in
@@ -128,18 +133,19 @@ let load ?(dirs=[]) path =
       | [] -> [::]
       | [ds] -> ds
       | _ -> fail "repeated Lean.IR.declMapExt entry" in
-    let olean = Filename.chop_suffix path ".ir" ^ ".olean" in
-    (* Lean keeps [init] entries in the .ir too; the lists may overlap. *)
-    let exports,inits = public_attributes olean in
-    let _,extra = attributes ~public:false image name entries in
-    let inits = inits @ List.filter (fun e -> not (List.mem e inits)) extra in
+    let exports,inits =
+      if embedded then attributes ~public:true image name entries else
+      (* Lean keeps [init] entries in the .ir too. The lists may overlap. *)
+      let exports,inits = public_attributes (Filename.remove_extension path ^ ".olean") in
+      let _,extra = attributes ~public:false image name entries in
+      exports,inits @ List.filter (fun e -> not (List.mem e inits)) extra in
     {path;module_name;decls;exports;inits;imports=src.imports},src.header
   with Failure msg -> fail "%s: %s" path msg
 
 (* A directory can contain independent executables that all define
    main. Resolve only the requested programs and their imports. *)
 let closure ~jobs ~dirs roots =
-  let resolve name = match Module_files.locate dirs name ".ir" with
+  let resolve name = match Module_files.locate ~fallback:".olean" dirs name ".ir" with
     | Some path -> path
     | None -> fail "missing IR module %s (set -I DIR)" name in
   let modules,_,_ = Module_files.discover ~jobs ~kind:"IR"

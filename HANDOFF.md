@@ -1,4 +1,25 @@
 # LeanOx development handoff
+## 2026-12-16 · Embedded IR and LeanChecker replay
+
+Explicit roots now find non-module .olean code in search order.
+The kernel import path stays separate. Repeated quotDecl uses the
+kernel's completed quotient flag. The checked runner validates dynamic
+export bindings in the actual closure. Tests exercise an absent provider,
+an unresolved call, a removed binding and redirection.
+
+The isolated toolchain matches all 420,936 IR declarations. Interpreter
+and checked AOT passed test/ir_embedded.py with installed and isolated
+libraries. Run with the runner path and an optional library path.
+Release runtest, IR AOT, embedded tools, Lake CLI, cache and codegen,
+IR differential tests, module comparisons, linker tests, bootstrap
+stage tests and reachability passed. See FASTER.md and scratch logs
+in _build/bench/aot-multi/scalar/lake-run/profile/mix/trie/embedded.
+
+The corrupt Nat.add test compares status and the failing declaration.
+LeanOx checks the primitive body before the stock type mismatch.
+Next measure larger LeanChecker replays. Reference revisions are
+slean d549cbb5d (rebuilt) and Gruszka cba7bc4.
+
 ## 2026-12-16 · Checked AOT follows linked roots
 
 The trie byte search was already compiled. Checked named selections

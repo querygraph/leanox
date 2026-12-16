@@ -126,6 +126,8 @@ let emit (p:Ir_eval.program) selection dir =
     let kind = match scope with
       | Ir_selection.Body -> "Body"
       | Selected owner -> Printf.sprintf "Selected %S" owner
+      | Dynamic {provider;target} ->
+          Printf.sprintf "Dynamic {provider=%S;target=%S}" provider target
       | Interface -> "Interface" in
     let bytes = match expected with None -> "None" | Some s -> Printf.sprintf "Some %S" s in
     Printf.bprintf reg "    (%S, Ir_selection.%s, %s);\n" name kind bytes);

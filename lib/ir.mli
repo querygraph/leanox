@@ -17,8 +17,14 @@ type t = {
   inits : (string * string option) list;
 }
 
+(** Unrooted scans include separate companions only. *)
 val companions : string list -> string list
+
+(** Resolve each root and import in directory order, preferring a separate
+    companion within each directory. *)
 val closure : jobs:int -> dirs:string list -> string list -> t iarray
+
+(** Read an explicit .ir pair or the embedded IR of a non-module .olean. *)
 val load : ?dirs:string list -> string -> t * Module_header.import list
 val decoded : t -> decl iarray
 val entries : string -> (string * int) list

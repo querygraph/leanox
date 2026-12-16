@@ -113,8 +113,9 @@ Once the library matches, the ten examples run on the rebuilt frontend
 IR. The independent native source frontend still covers a subset.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
-build. Library modules with IR companions also undergo a separate
-comparison of the decoded code before the compiler uses the new tree. Allow more than an hour for a full bootstrap.
+build. Before the compiler uses the tree, a separate check compares
+each library module's decoded IR, whether embedded or in a companion.
+Allow more than an hour for a full bootstrap.
 These tests require Python 3.9 or later.
 
 Run `make bootstrap-shell JOBS=8` after `bootstrap-lean` to rebuild
@@ -177,7 +178,9 @@ LeanChecker and replays the declarations of the LeanRoot example.
 The isolated build extended the 2,419-module Lean closure by 172 modules.
 It matched all 224,237 library declarations including proofs, matched
 288 declarations from ten examples and passed 21 stock clients and
-50 uncached root checks.
+50 uncached root checks. The executable comparison covers 420,936 IR
+declarations across the same 2,591 modules, including the three tools
+that store IR in their `.olean` files.
 Omit `EXTEND` to build from scratch.
 
 To extend a previous full-source comparison, run
@@ -232,11 +235,25 @@ In this mode the linker follows imports from all roots, explicit
 initializers and registered plugin modules. The first matching
 `-I` directory supplies each module. An entry's owner initializes
 automatically. Use `--init` to request additional initialization.
-With no roots the runner links all companions in path order.
+Within a directory the linker prefers `.ir` with its `.ir.sig`. A file
+written without Lean's `module` header can supply embedded IR from
+its `.olean`. With no roots the runner scans separate companions only.
+
+For example, run the installed exporter and replay its output in the
+installed checker, both on the LeanOx runtime.
+
+```sh
+export LEAN_SYSROOT=$(lean --print-prefix)
+runner=_build/default/tools/ir_run.exe
+"$runner" -I "$LEAN_SYSROOT/lib/lean" --root LeanExport --entry main Init.Prelude -- Nat.add > _build/add.ndjson
+"$runner" -I "$LEAN_SYSROOT/lib/lean" --root LeanChecker --entry main --from-export _build/add.ndjson
+```
+
 The compiled frontend follows the same roots. Use `--root LeanIR`
 for postponed code generation. Only linked selections are installed.
 
-`--entry NAME` calls a trusted `List String → IO UInt32` function.
+`--entry NAME` calls a trusted Lean main function. A successful `IO Unit`
+returns exit status zero and `IO UInt32` supplies the exit status.
 It forwards every subsequent argument literally and returns the program's
 exit status without the usual timing summary. The runner trusts the
 entry signature. `LeanOx.run` uses Lean's own shell to elaborate the file

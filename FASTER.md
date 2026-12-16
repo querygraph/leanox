@@ -5070,3 +5070,28 @@ readers. LakeMain link plus initialization went from 1.170 to 1.112 s
 median on one domain but only .659 to .648 s on eight. The eight-domain
 Init import median went from 1.373 to 1.395 s with slightly more
 instructions. Dropped the custom copying code.
+
+## Embedded IR and ordinary companion startup, 2026-12-16
+
+The three non-module roots failed lookup at 42f5968. The new loader
+shares the existing declaration index and decoder. On the isolated
+bootstrap-toolchain-isolated-3d7121d pair, compare_modules --ir now
+covers 420,936 declarations from 2,591 modules. All matched.
+
+Control with release ir_run on the installed LakeMain closure, all
+separate companions. Use --root LakeMain --init LakeMain --calls
+/dev/null and LEANOX_CACHE=off. Minimum/median seconds for link plus
+initialization after a warm pair. Reverse the starting order for
+the second series. Process counters are medians from macOS time -l.
+
+| Domains | Pairs | Before | After | Billion instructions | Peak RSS MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 5 | 1.141/1.158 | 1.155/1.160 | 9.479 → 9.477 | 672 → 672 |
+| 8 | 5 | .634/.647 | .644/.659 | 9.392 → 9.399 | 741 → 740 |
+| 1 | 7 | 1.149/1.158 | 1.152/1.164 | 9.477 → 9.481 | 672 → 672 |
+| 8 | 7 | .637/.659 | .641/.650 | 9.401 → 9.392 | 742 → 741 |
+
+One-domain allocated words went from 95.16 to 95.19 million.
+The eight-domain timing differential changed direction. The serial
+median rose by 2–6 ms and instruction medians changed by at most
+0.11%. No ordinary companion speedup claim.

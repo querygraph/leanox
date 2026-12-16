@@ -832,8 +832,9 @@ partially applied functions.
 [Ir](lib/ir.mli) indexes `Lean.IR.declMapExt` in a module's `.ir` and
 `.ir.sig` pair. A single read of the public `.olean` supplies exported
 symbols and initializers. Additional initializers from the IR follow
-in declaration order. The interpreter and analysis tools use the same
-sorted list of companions. The inspector `ir_show --entries` reads a
+in declaration order. For files written without the `module` header,
+the public `.olean` itself contains the IR, imports and attributes.
+Both paths use the same declaration index and lazy decoder. The inspector `ir_show --entries` reads a
 requested part with the earlier parts its pointers may reach. An IR
 implementation sees its signature, the server sees the public part,
 and the private part sees both server and public parts.
@@ -876,8 +877,9 @@ lib=$(lean --print-libdir)
 ```
 
 The default combines Lean startup with `Lean.Elab.runFrontend`.
-Giving a module alone selects its startup actions. Additional entry
-names include their owning modules. The graph follows direct calls,
+Giving a module alone selects its startup actions. The scan links
+that root's imports, as the runtime does with `--root`. Entry names
+must resolve in that closure. The graph follows direct calls,
 partial applications and exported Lean implementations of externs.
 Dynamic lookup by name can reach other functions. `--constants` also
 includes every nullary IR body in those modules, even unused ones.
@@ -889,14 +891,16 @@ Workers decode separate modules and the caller merges their root lists.
 domains and merges their declarations in path order. With explicit
 `--root` arguments, [Ir.closure](lib/ir.ml) uses the same parallel
 [discovery queue](lib/module_files.ml) as kernel imports. It resolves
-IR companions in search path order and merges them in deterministic
-dependency order. Unrelated programs with the same entry name stay
+each module in search path order and merges the inputs in deterministic
+dependency order. Each directory is checked for a companion first and
+then an embedded object. A modular object whose companion is missing
+is an error, even when a later directory provides the same name. Unrelated programs with the same entry name stay
 outside the index. Root selection controls linking. Initialization
 still follows the requested actions and entry owners. The two loaders
 share discovery and cycle checks, with separate file readers and
 resolvers. The kernel reader never loads executable bodies from IR.
 
-The IR companion supplies the imports. The linker also needs exports
+For modular files the IR companion supplies the imports. The linker also needs exports
 and initializer attributes from the public `.olean`. For that second
 read, [Olean_decode.extensions](lib/olean_decode.ml) opens the extension
 array with a name table private to that image. It checks the objects it
@@ -1052,8 +1056,13 @@ registration. This lets LeanIR run from its own imports. The separate
 its complete graph.
 
 An unselected callee may change implementation, but its signature,
-body versus extern status and export binding must still match. The runner compares exact
-bytes emitted by the same OxCaml serializer with sharing disabled.
+body versus extern status and symbol must still match. A named selection
+can call an extern whose implementation comes from a different root.
+The installer checks its export binding when the provider is linked.
+If both provider and implementation are absent, that binding may be
+missing. A changed binding still fails. The call goes through the
+runtime resolver and fails if the implementation is unavailable at
+execution. The runner compares exact bytes emitted by the same OxCaml serializer with sharing disabled.
 It never unmarshals the bytes. All checks finish before registration
 because direct calls can bypass the table. This guards against stale
 generated code. It does not authenticate the library.
@@ -1278,7 +1287,10 @@ ones being added (kernel `line`). A safe declaration may not use unsafe
 or partial constants. Primitive dependencies (`Nat.add`, …) must equal
 Lean's `Init`. The bridge constructs the four quotient constants at
 `init_quot`. Both addition APIs validate inductive and quotient
-packages. Unsafe inductives relax positivity while retaining checks
+packages. LeanChecker replays one quotient declaration for each of
+the four constants. The kernel environment's `quotInit` flag records
+successful package installation, so later requests reuse that environment.
+The presence of a name alone cannot authorize reuse. Unsafe inductives relax positivity while retaining checks
 on field types, constructor results and recursors. LeanOx also guards
 against replacing an existing constant on explicit unchecked insertion.
 
@@ -1509,14 +1521,14 @@ Each side imports the modules it wrote. `--installed Init` selects a
 shared base library and refuses a local copy that would shadow it.
 
 After comparing logical declarations the driver checks executable
-companions with `compare_modules --ir`. [Ir_compare](tools/ir_compare.ml)
+declarations from both formats with `compare_modules --ir`. [Ir_compare](tools/ir_compare.ml)
 uses the same decoder as the evaluator on both trees. It compares
 ordered imports, exported symbols, initialization actions and every
 decoded function or extern in order. It ignores storage addresses,
 object sharing and fields the evaluator does not decode. This is a
 comparison of the interpreter's inputs. It executes no IR and does
 not establish correctness of either compiler. Files without a module
-header have no separate IR companion. A selected compiler stage
+header contribute their embedded IR. A selected compiler stage
 undergoes the IR comparison again, including older manifests that
 predate the check. The negative test swaps executable code while
 preserving identical logical declarations.

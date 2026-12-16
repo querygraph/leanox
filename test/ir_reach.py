@@ -35,13 +35,15 @@ frontend = inventory('Lean', 'Lean.Elab.runFrontend')
 assert ', 1 open externs reached' in frontend, frontend
 assert 'Lean.Dynlib.Symbol.runAsInit' in frontend, frontend
 print(frontend)
+for name in ('LeanChecker', 'LeanExport', 'Leanc'):
+    print(inventory(name, 'main'))
 
 # A partial tree must not report the missing dependencies as covered.
 with TemporaryDirectory() as tmp:
     for filename in ['Init.olean', 'Init.ir', 'Init.ir.sig']:
         (Path(tmp) / filename).symlink_to(Path(lib) / filename)
     partial = run([scan, tmp, '1', 'Init'], capture_output=True, text=True)
-    assert partial.returncode and 'missing import' in partial.stderr, partial
+    assert partial.returncode and 'missing IR module' in partial.stderr, partial
     missing = run([runner, '-I', tmp, '--root', 'Init', '--calls', os.devnull],
                   capture_output=True, text=True)
     assert missing.returncode and 'missing IR module' in missing.stderr, missing

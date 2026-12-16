@@ -132,6 +132,12 @@ let check_block ctx kenv check decl infos =
 
 let add (ctx:context) kenv decl ~check =
   Error.except (fun () ->
+    (* Replay encounters one quotDecl per quotient constant. Only the
+       kernel's completed package flag authorizes the no-op. A user
+       declaration named Quot must still fail the ordinary checks. *)
+    if tag decl = 4 &&
+       to_bool (ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.isQuotInit" [kenv])
+    then kenv else
     let infos = constants_of ctx kenv check decl in
     match tag decl with
     | (4|6) as kind ->

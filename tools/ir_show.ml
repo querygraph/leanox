@@ -11,4 +11,4 @@ let () =
         let id = Ir.id d in
         if names=[] then print_endline id
         else if List.mem id names then print_string (Ir.show (Ir.decode d))) m.decls
-  | _ -> failwith "usage: ir_show FILE.ir [FUNCTION ...] | ir_show --entries FILE"
+  | _ -> failwith "usage: ir_show FILE.ir|FILE.olean [FUNCTION ...] | ir_show --entries FILE"

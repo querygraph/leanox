@@ -396,6 +396,15 @@
  (name oracle)
  (deps (alias lake-cli) (alias lake-cache) (alias lake-codegen)))
 
+(alias
+ (name oracle)
+ (deps (alias ir-embedded)))
+
+(rule
+ (alias ir-embedded)
+ (deps ir_embedded.py lake_cli.py frontend_oracle.py ../lean-toolchain)
+ (action (run python3 -B ir_embedded.py %{exe:../tools/ir_run.exe})))
+
 (rule
  (alias lake-codegen)
  (deps lake_codegen.py lake_cli.py frontend_oracle.py ../lean-toolchain ../tools/Run.lean)

@@ -131,7 +131,7 @@ if done != pending:
 
 if args.compare:
     outputs.compare_modules(args.compare, args.jobs, graph, headers=graph)
-    bootstrap_stage.compare_library_ir(out, args.compare, args.jobs, graph)
+    bootstrap_stage.compare_ir(out, args.compare, args.jobs, graph)
     if not args.installed:
         bootstrap_stage.record(out, frontend.sources, graph, prior)
 

@@ -89,22 +89,18 @@ def compiler(base, sources, lean_graph):
 
 
 def compare_ir(root, comparator, jobs, names):
-    """Compare the decoded companion inputs before using them as executable IR."""
+    """Compare companion and embedded declarations before executing either."""
     lines = ''.join(name + '\n' for name in sorted(names))
     if lines:
         run([comparator, str(jobs), root / 'theirs', root / 'ours', '--ir'],
             input=lines, text=True, check=True)
 
 
-def compare_library_ir(root, comparator, jobs, graph):
-    compare_ir(root, comparator, jobs, (m for m, h in graph.items() if h.is_module))
-
-
 def checked_compiler(base, frontend, comparator, jobs):
     graph = frontend.import_graph(['Lean'])
     library = compiler(base, frontend.sources, graph)
     # Older manifests fingerprint both products but compare only the .olean files.
-    compare_library_ir(base, comparator, jobs, graph)
+    compare_ir(base, comparator, jobs, graph)
     return library
 
 

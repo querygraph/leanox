@@ -14,7 +14,8 @@ def build(root, name, source):
         file.write_text(source.replace('public ', '') + '\n')
         run([sys.argv[2], 'build', '-o', root, file], capture_output=True, check=True)
         return
-    file.write_text('module\n' + source + '\n')
+    header = '' if name == 'Embedded' else 'module\n'
+    file.write_text(header + source + '\n')
     result = run(['lean', '-o', file.with_suffix('.olean'), file], cwd=root,
                  text=True, capture_output=True)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -71,3 +72,10 @@ with TemporaryDirectory() as tmp:
     assert compare(8, ['Body'], '--ir').returncode == 0
     (right / 'Body.ir').unlink()
     assert compare(8, ['Body'], '--ir').returncode != 0
+
+    for directory, number in [(left, 2), (right, 3)]:
+        build(directory, 'Embedded', f'def f := {number}')
+    bad = compare(8, ['Embedded'], '--ir')
+    assert bad.returncode == 1 and 'different IR for' in bad.stderr, bad
+    shutil.copy(left / 'Embedded.olean', right)
+    assert compare(8, ['Embedded'], '--ir').returncode == 0

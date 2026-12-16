@@ -54,3 +54,25 @@ with TemporaryDirectory(dir='.') as tmp:
     extern = rebuild('@[noinline] public def bump (n : Nat) := n + 1',
                      '@[extern "lean_nat_succ"] public opaque bump : Nat → Nat')
     assert extern.returncode and 'compiled IR mismatch for bump' in extern.stderr, extern
+
+# The runtime may resolve an extern in another executable root. Omitting
+# the entire provider is legal, but a call still needs an implementation.
+def external(*dirs, provider=True):
+    paths = [arg for directory in dirs for arg in ('-I', directory)]
+    roots = ['--root', 'Separate'] if provider else []
+    return run([selected, *paths, '-I', lib, '--root', 'Sample', *roots, 'externalCall', '20'],
+               text=True, capture_output=True)
+
+
+absent = external('.', provider=False)
+assert absent.returncode and 'missing runtime function optionalTarget' in absent.stdout, absent
+present = external('.')
+assert present.returncode == 0 and present.stdout == '25\n', present
+with TemporaryDirectory(dir='.') as tmp:
+    provider = Path('Separate.lean').read_text()
+    for changed in [provider.replace('@[export leanox_optional_export]', ''),
+                    provider.replace('def provide', 'def redirected')]:
+        Path(tmp, 'Separate.lean').write_text(changed)
+        run(['lean', '-o', 'Separate.olean', 'Separate.lean'], cwd=tmp, check=True)
+        stale = external(tmp, '.')
+        assert stale.returncode and 'compiled IR mismatch for optionalTarget' in stale.stderr, stale

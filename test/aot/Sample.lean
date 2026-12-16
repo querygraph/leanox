@@ -8,3 +8,6 @@ public def chooseCall (n : Nat) :=
 @[noinline, nospecialize] public def applyOne (f : Nat → Nat) (x : Nat) := f x
 @[noinline] public def combine (x y : Nat) := x + y
 public def captureCall (n : Nat) := applyOne (combine n) 7
+
+@[extern "leanox_optional_export"] public opaque optionalTarget : Nat → Nat
+public def externalCall (n : Nat) := optionalTarget n

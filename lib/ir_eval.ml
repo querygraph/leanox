@@ -47,7 +47,7 @@ let index ~plugins modules : program =
     List.iter (fun (symbol,name) -> Hashtbl.replace exported symbol name) m.exports) modules;
   let linked name = match Hashtbl.find_opt by_name name with
     | None -> false
-    | Some md -> Sys.file_exists (Filename.chop_suffix md.path ".ir" ^ ".olean") in
+    | Some md -> Sys.file_exists (Filename.remove_extension md.path ^ ".olean") in
   let plugins = Ir_dynlib.plugins ~linked plugins in
   {decls;exported;modules=by_name;plugins;compiled=Hashtbl.create 1;
    initialized=Hashtbl.create 256;started=Hashtbl.create 256;

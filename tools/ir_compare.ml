@@ -3,7 +3,9 @@
 open Leanox
 
 let check left right =
-  let load path = fst (Ir.load (Filename.chop_suffix path ".olean" ^ ".ir")) in
+  let load path =
+    let companion = Filename.remove_extension path ^ ".ir" in
+    fst (Ir.load (if Sys.file_exists companion then companion else path)) in
   let a = load left and b = load right in
   if a.imports <> b.imports then failwith "different IR imports";
   if a.exports <> b.exports then failwith "different IR exports";

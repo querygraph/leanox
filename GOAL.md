@@ -499,12 +499,26 @@ matched. All 21 stock clients and 50 distinct uncached root checks
 passed. Its manifest matches the full installed inventory. This is an
 extension of the isolated first stage. The second stage is separate.
 
-The isolated toolchain also matched all 420,772 decoded declarations
-in 2,588 separate IR files. LeanChecker, LeanExport and Leanc have
-no separate IR file. Their public .olean files contain 90, 16 and 58
-IR entries respectively. Next link these embedded declarations for
-explicit roots and their imports. Keep separate companions authoritative
-for modular files and preserve the search path order.
+The isolated toolchain matched all 420,936 decoded IR declarations
+in 2,591 modules. The 2,588 companions supply 420,772 declarations.
+LeanChecker, LeanExport and Leanc contribute 90, 16 and 58 embedded
+entries respectively. Explicit roots and imports can use either format.
+The interpreter and checked AOT runner passed the new
+`@test/ir-embedded` cases on both the installed and rebuilt libraries.
+They exported Nat.add, replayed it, rejected a corrupted definition,
+replayed Init.Prelude both ways and printed Leanc flags. The malformed
+primitive diagnostic still differs from stock Lean.
+
+The static scan now measures the same root closure as execution.
+Leanc reaches no open externs. LeanExport reaches Dynlib.Symbol.runAsInit.
+LeanChecker also reaches runInitAttrs, implemented outside its imports.
+Next test replay on larger library modules and measure the remaining
+runtime costs. Keep IR disabled during proof checking.
+
+Updated slean to d549cbb5d and rebuilt slean-kcheck. Gruszka remained
+at cba7bc4. slean d4d25c87c wakes the Lake monitor when jobs finish.
+Measure the idle share of no-op builds before considering a change.
+LeanOx runs upstream Lake IR and must preserve the semantics of IO.sleep.
 
 Updated and rebuilt slean-kcheck at 488e74392 and Gruszka at
 757d777. The assignment probe follows slean 41b831fb4, where a
