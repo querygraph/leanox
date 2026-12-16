@@ -1,32 +1,38 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 14:26 PST
+## Resume here · 2026-12-16 14:31 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 399 distinct installed files with stock dependencies.
+Native tests cover 400 distinct installed files with stock dependencies.
 The parser reads 489/2,419 sources, 262 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-Uncommitted lib/synth_instance.ml defers unresolved quantified
-dictionaries. prio11 replays Init.Data.Format.Instances (9 declarations),
-6 registrations per view. --all misses instToFormatProd.match_1.
-No live jobs. Check $B/prio11-Instances.comp.
-Capitola ran both suites. Morrobay was at 58f7c42 with
+No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-dc24aac passed the main 174 ($B/prio8-full), with 30 complete public
+3aafdac passed the main 175 ($B/prio13-full), with 30 complete public
 manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,020 remaining files,
-1,930 fail parsing and 89 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,019 remaining files,
+1,930 fail parsing and 88 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
+Next investigate inherited record fields and defaults. Init/Data/Int/Package
+fails at toLinearPreorderOfLEArgs ($B/prio13-Package, lib/native.ml
+near missing, lib/structure_fields.ml). Probe BitVec, SInt and UInt
+packages for the same issue. The quantified dictionary fix advances
+Init/System/FilePath to line 213 (some 0 on String.Pos.Raw) and
+Std/Http/Data/Headers/Basic to a missing $dot1 type at line 53.
+See $B/prio13-FilePath and $B/prio13-Basic. Disk had 30 GiB free.
+
+Init.Data.Format.Instances lacks instToFormatProd.match_1. The bodies
+of List.format and instToFormatArray differ from stock.
 Init.Data.Zero still lacks npowRec.match_1 and nsmulRec.match_1.
 Compare the installed signature with lean --run "$B/npows.lean"
 "$(lean --print-libdir)/Init/Data/Zero.olean". See $B/fmtcheck.lean for String.toFormat.
@@ -71,6 +77,17 @@ Check the logs even if session handles expire.
 
 ### Checkpoint history
 
+## 2026-12-16 · Delayed quantified instance goals
+
+3aafdac passed @runtest, test/olean.sh and 175 stock modules on Capitola
+($B/prio13-tests, $B/prio13-olean, $B/prio13-full). The Delayed test
+failed under prio8 and replayed 25 declarations under prio13.
+Init.Data.Format.Instances matches nine signatures, one after universe
+normalization, five bodies including String.toFormat and all six
+instance registrations in both views. $B/full175 and $B/facades225
+cover 400 unique paths. Parser unchanged since dc24aac.
+
+
 ## 2026-12-16 · Priorities and class declarations
 
 dc24aac passed @runtest, test/olean.sh and 174 stock modules on
@@ -79,7 +96,7 @@ coverage in $B/prio8-coverage.tsv. LawfulHashable and EPostSlot match
 26 signatures, four after universe normalization. Zero matches four
 instance bodies and eight recursive signatures. All three match both
 registration views. Zero still lacks two matcher wrappers. The union
-of $B/full174 and $B/facades225 has 399 distinct paths.
+of $B/full174 and $B/facades225 has 400 distinct paths.
 
 
 ## 2026-12-16 · Decidable instance wrapping
