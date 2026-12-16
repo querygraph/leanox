@@ -22,7 +22,7 @@ parser.add_argument('out', type=Path)
 parser.add_argument('jobs', type=int)
 parser.add_argument('roots', nargs='+')
 parser.add_argument('--installed', action='append', default=[], metavar='LIBRARY')
-parser.add_argument('--client', type=Path)
+parser.add_argument('--client', type=Path, action='append', default=[])
 args = parser.parse_args()
 
 if args.jobs < 1:
@@ -75,5 +75,5 @@ print(f'{len(done)} of {len(graph)} modules equal to Lean, {len(failed)} differe
       f'{time.monotonic() - start:.0f}s on {args.jobs} processes', flush=True)
 if len(done) != len(graph):
     sys.exit(1)
-if args.client:
-    print(outputs.client(args.client), end='')
+for client in args.client:
+    print(outputs.client(client), end='')

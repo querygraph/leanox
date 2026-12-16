@@ -48,7 +48,9 @@ two sets' `Lemmas` and checks proofs about insertion and union.
 set imports and tests iteration, equivalence and range queries.
 `make bootstrap-sets JOBS=8` also rebuilds `Init` on both sides,
 bringing the total to 825 source modules, and checks all three roots.
-Allow more than an hour for this last test.
+`make bootstrap-data JOBS=8` extends the build to all 882 modules
+through `Std.Data`. A second client checks maps, byte slices and
+signed number parsing. Allow more than an hour for either bootstrap.
 These tests require Python 3.9 or later.
 
 `make slean-kernel` compares Lean and LeanOx on eighteen source fixtures

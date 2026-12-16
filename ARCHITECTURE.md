@@ -977,6 +977,13 @@ lemmas, decidable equivalence and bounded tree slices. The same
 client runs under `make bootstrap-sets`, which adds `Init` as a
 source root and removes the installed base from the dependency
 exclusions. Each compiler then consumes its own generated `Init`.
+`make bootstrap-data` adds the full `Std.Data` import. Repeated
+`--client` options run both the set client and a
+[data client](test/data/front/StdData.use.lean) with stock Lean.
+The latter checks that two extensional maps agree on repeated keys,
+parses integers from a byte slice and proves signed parsing correct
+for decimal representations of natural numbers. The standalone
+checker reads each resulting root with the store cache disabled.
 
 The optional [slean comparison](test/slean_kernel.py) uses source
 fixtures from a local checkout. Lean 4.36.0 supplies the expected

@@ -19,20 +19,23 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-.PHONY: std-collections std-lemmas std-sets bootstrap-sets
-SET_ROOTS = Std.Data.HashSet$(SET_SUFFIX) Std.Data.TreeSet$(SET_SUFFIX)
+STD_TESTS = std-collections std-lemmas std-sets bootstrap-sets bootstrap-data
+.PHONY: $(STD_TESTS)
+STD_ROOTS = $(STD_BASE) Std.Data.HashSet$(SET_SUFFIX) Std.Data.TreeSet$(SET_SUFFIX) $(STD_EXTRA)
 std-collections: SET_SUFFIX = .Basic
-std-collections: CLIENT = StdSets
+std-collections: CLIENTS = StdSets
 std-lemmas: SET_SUFFIX = .Lemmas
-std-lemmas: CLIENT = StdSetLemmas
-std-sets bootstrap-sets: CLIENT = StdSetRoots
-std-collections std-lemmas std-sets: SET_EXTERNAL = --installed Init
-bootstrap-sets: SET_BASE = Init
-std-collections std-lemmas std-sets bootstrap-sets:
+std-lemmas: CLIENTS = StdSetLemmas
+std-sets bootstrap-sets: CLIENTS = StdSetRoots
+std-collections std-lemmas std-sets: STD_EXTERNAL = --installed Init
+bootstrap-sets bootstrap-data: STD_BASE = Init
+bootstrap-data: STD_EXTRA = Std.Data
+bootstrap-data: CLIENTS = StdSetRoots StdData
+$(STD_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
-	  $(SET_BASE) $(SET_ROOTS) $(SET_EXTERNAL) --client test/data/front/$(CLIENT).use.lean
-	for module in $(SET_BASE) $(SET_ROOTS); do \
+	  $(STD_ROOTS) $(STD_EXTERNAL) $(foreach c,$(CLIENTS),--client test/data/front/$(c).use.lean)
+	for module in $(STD_ROOTS); do \
 	  path=$$(echo "$$module" | tr . /); \
 	  LEANOX_CACHE=off _build/default/bin/main.exe check -j $(JOBS) -I _build/$@/ours \
 	    -I "$$(lean --print-libdir)" "_build/$@/ours/$$path.olean" || exit 1; \

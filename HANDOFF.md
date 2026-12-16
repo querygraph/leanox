@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Extend the joint source comparison through Std.Data
+
+Recomputed the import closure from Lean's headers. Checked the 825
+previous successes against the sources and both sets of generated
+modules, then built the remaining 57 with the 21fa522 frontend. All
+matched in 251 s at eight processes. This is the incremental time.
+The original 825 used 4df2dbe. Each side imports its own output.
+
+Both the set client and the data client matched under stock Lean.
+The latter exercises extensional maps, slices and signed parsing.
+The uncached checker accepted Init, both set roots and the 92,454
+declarations reachable from Std.Data on eight domains. These counts
+overlap. The Make target bootstrap-data builds from scratch with both
+clients. The next source target is Std.
+
 ## 2026-12-15 · Match kernel numeral limits and refresh the Rust comparison
 
 Kernel_nat owns Lean's byte accounting and refuses oversized powers

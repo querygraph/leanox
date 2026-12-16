@@ -236,11 +236,11 @@ source builds and Lean replays its 12 declarations, including
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-Extend the combined source build through `Std.Data`. On the pinned
-toolchain that adds 57 modules to the 825 already compared, including
-dependencies in `Std.Do` and `Std.Tactic.Do`. Keep the stock client
-and independent checks of the generated roots. Investigate the
-intermittent frontend stall seen in the first combined build.
+Extend the combined source build through `Std`, including the SAT
+solver, bit-vector tactics, time, networking and asynchronous IO.
+Run stock Lean clients against each build and check the generated
+roots independently. Investigate the intermittent frontend stall
+seen in the first combined build.
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
    (nested too), casesOn, evalConst, quotients and read-only kernel queries.
@@ -321,6 +321,11 @@ intermittent frontend stall seen in the first combined build.
    including 66,150 declarations for `Init`. Congruence on recursor
    applications avoided unfolding a million-step computation in the
    generated commutative ring proofs. See FASTER.md for the trace.
+   The next 57 modules through `Std.Data` matched in 251 s with
+   eight build processes, bringing the combined comparison to 882.
+   Stock Lean agreed on both the set and data clients. The standalone
+   checker accepted all 92,454 declarations reachable from the new
+   root with no cache. `make bootstrap-data` runs the complete build.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as
