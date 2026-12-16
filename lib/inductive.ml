@@ -35,7 +35,7 @@ let check_field c ty =
   let rec occurs e = memo visited e.id (fun () -> match e.node with
     | Const (s,_) -> member c s
     | App (a,b) | Pi (a,b) | Lam (a,b) -> occurs a || occurs b
-    | Let (a,b,d) -> occurs a || occurs b || occurs d
+    | Let (a,b,d,_) -> occurs a || occurs b || occurs d
     | Proj (_,_,x) -> occurs x
     | Bound _ | Local _ | Sort _ | Nat _ | Str _ -> false)
   in

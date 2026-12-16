@@ -297,7 +297,7 @@ let specialize_rule ?obligations ?(root_only=false) ?instances ?conditions ?acce
         let next x y = match search x with None -> search y | ok -> ok in
         match candidate.node with
         | App (f,x) | Pi (f,x) | Lam (f,x) -> next f x
-        | Let (d,v,b) -> (match search d with None -> next v b | ok -> ok)
+        | Let (d,v,b,_) -> (match search d with None -> next v b | ok -> ok)
         | Proj (_,_,x) -> search x
         | _ -> None
     end
@@ -314,7 +314,7 @@ let replace c target value body =
     | App (f,x) -> mk c (App (go f,go x))
     | Pi (d,b) -> mk c (Pi (go d,go b))
     | Lam (d,b) -> mk c (Lam (go d,go b))
-    | Let (d,v,b) -> mk c (Let (go d,go v,go b))
+    | Let (d,v,b,nondep) -> mk c (Let (go d,go v,go b,nondep))
     | Proj (s,i,x) -> mk c (Proj (s,i,go x))
     | _ -> t)
   in go body
@@ -360,7 +360,7 @@ let unfold c name goal =
         let head = match node with
           | Pi (a,b) -> mk c (Pi (go a,go b))
           | Lam (a,b) -> mk c (Lam (go a,go b))
-          | Let (a,v,b) -> mk c (Let (go a,go v,go b))
+          | Let (a,v,b,nondep) -> mk c (Let (go a,go v,go b,nondep))
           | Proj (s,i,x) -> mk c (Proj (s,i,go x))
           | _ -> head in
         apps c.a head args) in
@@ -384,7 +384,7 @@ let conditional ?matching c goal =
       | _ ->
           match t.node with
           | App (a,b) | Lam (a,b) | Pi (a,b) -> List.find_map find [a;b]
-          | Let (a,b,d) -> List.find_map find [a;b;d]
+          | Let (a,b,d,_) -> List.find_map find [a;b;d]
           | Proj (_,_,x) -> find x
           | _ -> None
     end in
@@ -553,7 +553,7 @@ let decreasing c x y =
           | Sort a,Sort b -> compare a b
           | App (a,b),App (u,v) | Pi (a,b),Pi (u,v) | Lam (a,b),Lam (u,v) ->
               next (order a u) (fun () -> order b v)
-          | Let (a,b,d),Let (u,v,w) ->
+          | Let (a,b,d,_),Let (u,v,w,_) ->
               next (order a u) (fun () -> next (order b v) (fun () -> order d w))
           | Proj (s,i,a),Proj (t,j,b) -> next (compare (s,i) (t,j)) (fun () -> order a b)
           | _ -> Int.compare (tag x) (tag y) in
@@ -699,7 +699,7 @@ let indexed c ctx ~facts ~only ~search erased goal =
       | None ->
           let children = match f.node with
             | Lam (a,b) | Pi (a,b) -> a::b::args
-            | Let (a,v,b) -> a::v::b::args
+            | Let (a,v,b,_) -> a::v::b::args
             | Proj (_,_,x) -> x::args
             | _ -> args in
           match List.find_map visit children with
@@ -708,7 +708,7 @@ let indexed c ctx ~facts ~only ~search erased goal =
               let reduction = if t.loose<>0 then None else
                 match f.node,args with
                 | Lam _,_::_ -> Some (beta c.a f args)
-                | Let (_,v,b),_ -> Some (apps c.a (inst c.a b v) args)
+                | Let (_,v,b,_),_ -> Some (apps c.a (inst c.a b v) args)
                 | _ when only -> None
                 | _ -> Equation.reduce_step c f args in
               match reduction with
@@ -861,7 +861,7 @@ let simplify_context c ~only ~resolve ~synth ids ctx goal finish =
               if same ty result then skip () else
               let local = fresh c.a result in
               let body = visit true ((name,local)::before) after in
-              mk c (Let (result,Option.get value,abstract c.a local body)))
+              mk c (Let (result,Option.get value,abstract c.a local body,false)))
     in visit false [] ctx
   in pass 64 ctx
 

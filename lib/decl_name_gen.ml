@@ -69,7 +69,7 @@ let generate ~origin c (scope:Scope.t) ty =
         (match (inst c.a b x).node with
          | App (f,y) when y==x && not (Matcher.occurs x f) -> shape f
          | _ -> shape (inst c.a b x))
-    | Let (_,v,b) -> shape (inst c.a b v)
+    | Let (_,v,b,_) -> shape (inst c.a b v)
     | App _ ->
         let h,args = spine t in
         let kinds = match h.node with Const (id,_) -> (lookup c id).binders | _ -> [] in

@@ -35,9 +35,9 @@ let reduce_type c ty =
          | _ -> if f==f' && arg==arg' then t else mk c (App (f',arg')))
     | Lam (a,b) -> pair (fun x y -> Lam (x,y)) a b
     | Pi (a,b) -> pair (fun x y -> Pi (x,y)) a b
-    | Let (dom,v,b) ->
+    | Let (dom,v,b,nondep) ->
         let dom' = go dom and v' = go v and b' = go b in
-        if dom==dom' && v==v' && b==b' then t else mk c (Let (dom',v',b'))
+        if dom==dom' && v==v' && b==b' then t else mk c (Let (dom',v',b',nondep))
     | Proj (owner,i,v) ->
         let w = go v in if w==v then t else mk c (Proj (owner,i,w))
     | _ -> t) in
@@ -74,7 +74,7 @@ let prepare c (d:Env.decl) =
     let stuck () = apps c.a f args in
     match f.node with
     | Lam _ when args<>[] -> iota (beta c.a f args)
-    | Let (_,v,b) -> iota (apps c.a (inst c.a b v) args)
+    | Let (_,v,b,_) -> iota (apps c.a (inst c.a b v) args)
     | Const (s,us) ->
         (match constructor_step c s us args with
          | None -> stuck ()
@@ -109,7 +109,7 @@ let reduce c ~replace (d:Env.decl) ~all goal =
         let f = match f.node with
           | Pi (a,b) -> mk c (Pi (go a,go b))
           | Lam (a,b) -> mk c (Lam (go a,go b))
-          | Let (a,v,b) -> mk c (Let (go a,go v,go b))
+          | Let (a,v,b,nondep) -> mk c (Let (go a,go v,go b,nondep))
           | Proj (s,i,x) -> mk c (Proj (s,i,go x))
           | _ -> f in
         apps c.a f (List.map go args)) in
@@ -174,7 +174,7 @@ let matcher_step c d us args =
 let reduce_step c f args =
   match f.node,args with
   | Lam _,_::_ -> Some (beta c.a f args)
-  | Let (_,v,b),_ -> Some (apps c.a (inst c.a b v) args)
+  | Let (_,v,b,_),_ -> Some (apps c.a (inst c.a b v) args)
   | Const (id,us),_::_ ->
       (match matcher_step c (lookup c id) us args with
        | Some _ as step -> step

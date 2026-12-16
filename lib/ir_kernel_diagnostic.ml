@@ -30,7 +30,7 @@ let explain (ctx:context) env lctx (syntax:Ir_query_syntax.t) encode c root erro
     | Proj (_,_,x) ->
         ignore (infer lctx depth x);
         Error.invalid_proj env lctx (encode e)
-    | Lam (ty,body) | Pi (ty,body) | Let (ty,_,body) ->
+    | Lam (ty,body) | Pi (ty,body) | Let (ty,_,body,_) ->
         ensure_type lctx depth ty;
         let source = Ir_query_syntax.source syntax.binders e in
         let name = field_of source 0 in
@@ -38,7 +38,7 @@ let explain (ctx:context) env lctx (syntax:Ir_query_syntax.t) encode c root erro
         let x = fresh c.a ty in
         Ids.add syntax.fvars x.id id;
         let inner = match e.node with
-          | Let (_,v,_) ->
+          | Let (_,v,_,_) ->
               let actual = infer lctx depth v in
               if not (Type_checker.defeq c actual ty) then
                 Error.let_type_mismatch env lctx name ~given:(encode actual) ~expected:(encode ty);

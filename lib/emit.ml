@@ -89,7 +89,7 @@ let batch ~stride ~slot groups =
         "forallE",obj ["name",num 0;"type",expr d;"body",expr ~binders:rest b;
                        "binderInfo",str tag]
     | Lam (d,b) -> "lam",binder d b ["binderInfo",str "default"]
-    | Let (d,v,b) -> "letE",binder d b ["value",expr v;"nondep",bool false]
+    | Let (d,v,b,nondep) -> "letE",binder d b ["value",expr v;"nondep",bool nondep]
     | Proj (s,i,x) -> "proj",obj ["typeName",name s;"idx",num i;"struct",expr x])
   in
   let safe = "isUnsafe",bool false in

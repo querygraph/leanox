@@ -59,7 +59,7 @@ let select ~theorem ~included ~omitted vs terms =
       | Local _ -> visit (local_type x)
       | Proj (_,_,ty) -> visit ty
       | Pi (u,v) | Lam (u,v) | App (u,v) -> visit u; visit v
-      | Let (t,u,v) -> visit t; visit u; visit v
+      | Let (t,u,v,_) -> visit t; visit u; visit v
       | _ -> ()
     end in
   List.iter visit terms;
@@ -72,7 +72,7 @@ let select ~theorem ~included ~omitted vs terms =
       let rec available t = t.top = 0 || Ids.mem seen t.id ||
         match t.node with
         | Pi (u,v) | Lam (u,v) | App (u,v) -> available u && available v
-        | Let (t,u,v) -> available t && available u && available v
+        | Let (t,u,v,_) -> available t && available u && available v
         | Proj (_,_,t) -> available t
         | _ -> false in
       if available (local_type x) then visit x
@@ -113,7 +113,7 @@ let iter_levels level =
       | Const (_,us) -> List.iter level us
       | Proj (_,_,t) -> visit t
       | Pi (u,v) | Lam (u,v) | App (u,v) -> visit u; visit v
-      | Let (t,u,v) -> visit t; visit u; visit v
+      | Let (t,u,v,_) -> visit t; visit u; visit v
       | _ -> ()
     end in
   visit

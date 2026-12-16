@@ -90,7 +90,7 @@ let[@inline always] decode ~jobs ~layout ~make ~abstraction ~declare fill =
             | "letE" ->
                 ignore (n "name");
                 let ty = e "type" and b = e "body" in
-                Let (ty,e "value",b)
+                Let (ty,e "value",b,bool (get v "nondep"))
             | "proj" -> Proj (n "typeName",number v "idx",e "struct")
             | _ -> fail "unknown expression %s" k)
         in

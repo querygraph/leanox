@@ -73,7 +73,7 @@ let contains_family all =
     match e.node with
     | Const (s,_) -> List.mem s all
     | App (f,a) | Pi (f,a) | Lam (f,a) -> occurs f || occurs a
-    | Let (t,v,b) -> occurs t || occurs v || occurs b
+    | Let (t,v,b,_) -> occurs t || occurs v || occurs b
     | Proj (_,_,x) -> occurs x
     | _ -> false)
   in
@@ -125,7 +125,7 @@ let analyze ~positive c all =
           List.iter uniform args;
           (match h.node with
            | Pi (x,y) | Lam (x,y) -> uniform x; uniform y
-           | Let (t,v,b) -> uniform t; uniform v; uniform b
+           | Let (t,v,b,_) -> uniform t; uniform v; uniform b
            | Proj (_,_,v) -> uniform v
            | _ -> ())
     end

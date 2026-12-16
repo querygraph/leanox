@@ -233,13 +233,15 @@ let () =
   require (not (eq (add u v) (add u (lit 1)))) "symbolic offset";
   require (eq (add (redex nat shared u) (lit 2)) (add u (lit 2)))
     "convertible offset bases";
-  let left = mk (Let (nat,shared,shared)) in
+  let left = mk (Let (nat,shared,shared,false)) in
+  let have = mk (Let (nat,shared,shared,true)) in
+  require (left != have && same left have) "let metadata must survive interning but not affect conversion";
   let nat_from_outer = mk (App (mk (Lam (nat,nat)),shared)) in
-  let right = mk (Let (typ,nat_from_outer,shared)) in
+  let right = mk (Let (typ,nat_from_outer,shared,false)) in
   let under_nat b = mk (Lam (nat,b)) in
   let bad = under_nat (add left right) in
   failure (fun () -> infer bad);
-  let good = under_nat (add left (mk (Let (typ,nat,var 1)))) in
+  let good = under_nat (add left (mk (Let (typ,nat,var 1,false)))) in
   require (same (infer good) (mk (Pi (nat,nat)))) "sibling let scopes";
   (* Check a dependent application where the result type uses the
      operand. Under two binders, the argument refers to the outer one. *)
@@ -259,7 +261,7 @@ let () =
   for _ = 1 to width do
     let fn = under_nat !ladder in
     ladder := apps c.a wrap [fn;fn];
-    lets := mk (Let (nat,zero,add shared !lets))
+    lets := mk (Let (nat,zero,add shared !lets,false))
   done;
   List.iter (fun term ->
     let before = c.a.next in

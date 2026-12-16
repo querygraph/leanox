@@ -80,7 +80,7 @@ let same_output old_range new_range a b =
          match x.node,y.node with
          | App (x,u),App (y,v) | Pi (x,u),Pi (y,v) | Lam (x,u),Lam (y,v) ->
              same x y && same u v
-         | Let (d,v,x),Let (e,w,y) -> same d e && same v w && same x y
+         | Let (d,v,x,m),Let (e,w,y,n) -> m=n && same d e && same v w && same x y
          | Proj (s,i,x),Proj (t,j,y) -> s=t && i=j && same x y
          | Local _,_ -> false
          | _ -> Node_key.equal x.node y.node) in

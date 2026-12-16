@@ -259,7 +259,7 @@ and reduce_head c e finish =
           (match Option.bind c.local_defs (fun defs -> Ids.find_opt defs h.id) with
            | Some value -> resume value args
            | None -> e)
-      | Let (_,v,b),_ -> resume (inst c.a b v) args
+      | Let (_,v,b,_),_ -> resume (inst c.a b v) args
       | Lam _,_::_ -> finish (reduce_beta c h args)
       | Proj (s,i,x),_ ->
           let bit = if s = "Decidable" && i = 0 && args = [] then finite_decision c x else None in
@@ -565,7 +565,7 @@ and infer_here c check e =
         let x = fresh c.a d in
         let result = infer_body c check e x b in
         rebind c.a e (Pi (d,abstract c.a x result))
-    | Let (d,v,b) ->
+    | Let (d,v,b,_) ->
         if check then (ignore (sort c (visit d)); expect c v d);
         infer_body c check e v b
     | Proj (s,i,x) ->
@@ -651,7 +651,7 @@ and infer_body c check binder x body =
             let u = sort c (infer c check d) in
             let v = sort c (scope n e (fresh c.a d) b) in
             mk c (Sort (Level.imax u v))
-        | Let (d,v,b) ->
+        | Let (d,v,b,_) ->
             let v = close v in
             if check then begin
               let d = close d in
@@ -728,7 +728,7 @@ and defeq_here c a b =
       let h,args = spine t in
       match h.node with
       | Lam _ when args <> [] -> Some (max_int,fun () -> reduce_beta c h args)
-      | Let (_,x,b) -> Some (max_int,fun () -> beta c.a (inst c.a b x) args)
+      | Let (_,x,b,_) -> Some (max_int,fun () -> beta c.a (inst c.a b x) args)
       | Proj (s,i,x) ->
           let ctor,fields = spine x in
           let expose () = Option.map (fun (_,f) ->
@@ -770,7 +770,7 @@ and defeq_here c a b =
        The body scan only selects a strategy. Check the actual instantiated
        application, including dictionaries and the branches of the ite. *)
     let rec zeta n t = match t.node with
-      | Let (_,v,b) when n > 0 -> zeta (n-1) (inst c.a b v)
+      | Let (_,v,b,_) when n > 0 -> zeta (n-1) (inst c.a b v)
       | _ -> t in
     let expose t target =
       match (fst (spine t)).node,(fst (spine target)).node with
@@ -778,7 +778,7 @@ and defeq_here c a b =
           (match (lookup c name).kind with
            | Definition (_,body) ->
                let rec head t = match t.node with
-                 | Lam (_,b) | Let (_,_,b) -> head b
+                 | Lam (_,b) | Let (_,_,b,_) -> head b
                  | App (f,_) -> head f
                  | Const (n,_) -> n = goal
                  | _ -> false in

@@ -82,7 +82,7 @@ let pack c m xs =
 let let_value c ctx id ty value body =
   let x = fresh c.a ty in
   let b = body ((id,x)::ctx) in
-  mk c (Let (ty,value,abstract c.a x b))
+  mk c (Let (ty,value,abstract c.a x b,false))
 
 let rec unpack c ctx ids ty tuple body = match ids with
   | [] -> body ctx

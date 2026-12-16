@@ -97,7 +97,7 @@ let[@inline always] pack ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarr
         | App (f,x) -> let f = term f in Node.app word f (term x)
         | Lam (d,b) -> let d = term d in Node.binder word lam d (term b)
         | Pi (d,b) -> let d = term d in Node.binder word pi d (term b)
-        | Let (ty,v,b) ->
+        | Let (ty,v,b,_) ->
             let ty = term ty in let v = term v in Node.let_ word ty v (term b)
         | Nat n -> Dynarray.add_last nats n; Node.nat (Dynarray.length nats - 1)
         | Str s -> Dynarray.add_last strs s; Node.str (Dynarray.length strs - 1)

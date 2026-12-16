@@ -36,7 +36,7 @@ let statement (d:Env.decl) =
               let dom = child a in
               tag "pi" [binder info;dom;visit rest b]
           | Lam (a,b) -> tag "lam" (num 0 :: List.map child [a;b])
-          | Let (a,b,c) -> tag "let" (bool false :: List.map child [a;b;c])
+          | Let (a,b,c,nondep) -> tag "let" (bool nondep :: List.map child [a;b;c])
           | Proj (n,i,x) -> tag "proj" [str n;num i;child x] in
         let id = match Hashtbl.find_opt ids node with
           | Some i -> i

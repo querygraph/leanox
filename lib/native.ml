@@ -440,12 +440,12 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
             let ctx = add_instance c ctx false dom x in
             let body = introduce (("$case",x)::ctx) (inst c.a b x) in
             mk c (Lam (dom,abstract c.a x body))
-        | Let (dom,v,b) ->
+        | Let (dom,v,b,nondep) ->
             tick c;
             let x = fresh c.a dom in
             let ctx = add_instance c ctx false dom x in
             let body = introduce (("$case",x)::ctx) (inst c.a b x) in
-            mk c (Let (dom,v,abstract c.a x body))
+            mk c (Let (dom,v,abstract c.a x body,nondep))
         | _ -> elab ~fixed ?call c ctx (Some goal) next
       in introduce ctx (expected_type ())
   | CaseGoals (steps,goals) ->
@@ -685,7 +685,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
       remember_binders c x annotation;
       let ctx = add_instance c ctx false dom x in
       let b = elab ~fixed:(x::fixed) ?call c ((s,x)::ctx) expected body in
-      mk c (Let (dom,v,abstract c.a x b))
+      mk c (Let (dom,v,abstract c.a x b,false))
   | Transport (eq,value) ->
       let proof = synth eq in
       let u,ty,l,r = Tactic.equality c (infer c true proof) in
@@ -847,7 +847,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
         | Some (id,_),Some h ->
             let x = fresh c.a goal in
             let body = elab ?call c ((id,x)::ctx) expected next in
-            mk c (Let (goal,h,abstract c.a x body))
+            mk c (Let (goal,h,abstract c.a x body,false))
         | None,None when next=Refl -> Tactic.finish_simp c ctx goal
         | None,None -> check goal next
         | _ -> assert false)

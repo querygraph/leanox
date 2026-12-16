@@ -263,9 +263,9 @@ let substitution path =
   let a = arena ~shared:false in
   let mk = make a in
   let ty = mk (Const ("Nat",[])) in
-  let rec nest k x = if k=0 then x else nest (k-1) (mk (Let (ty,mk (Nat Z.zero),x))) in
+  let rec nest k x = if k=0 then x else nest (k-1) (mk (Let (ty,mk (Nat Z.zero),x,false))) in
   let rec read x = match x.node with
-    | Let (_,_,b) -> read b
+    | Let (_,_,b,_) -> read b
     | Bound i -> 2*i
     | Nat n -> 2*Z.to_int n+1
     | _ -> failwith "bad substitution result" in

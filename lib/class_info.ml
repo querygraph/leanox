@@ -31,7 +31,7 @@ let variables ?levels count t =
       | Const (_,us) -> List.iter level us
       | Sort u -> level u
       | Lam (a,b) | Pi (a,b) -> visit depth a; visit (depth+1) b
-      | Let (a,v,b) -> visit depth a; visit depth v; visit (depth+1) b
+      | Let (a,v,b,_) -> visit depth a; visit depth v; visit (depth+1) b
       | App (a,b) -> visit depth a; visit depth b
       | Proj (_,_,x) -> visit depth x
       | _ -> ()

@@ -63,7 +63,7 @@ let required_from ?(load=Primitive_source.load) roots env =
       | Const (s,_) -> require s
       | App (x,y) | Pi (x,y) | Lam (x,y) -> visit x; visit y
       | Proj (s,_,x) -> require s; visit x
-      | Let (ty,x,b) -> visit ty; visit x; visit b
+      | Let (ty,x,b,_) -> visit ty; visit x; visit b
       | Nat _ -> require "Nat"
       | Str _ -> require "String"
       | Local _ | Bound _ | Sort _ -> ()

@@ -48,7 +48,7 @@ let rec term b t =
         else if k = S.lam then let d = term b (node 1) in Lam (d,term b (node 2))
         else if k = S.pi then let d = term b (node 1) in Pi (d,term b (node 2))
         else if k = S.let_ then
-          let ty = term b (node 1) in let v = term b (node 2) in Let (ty,v,term b (node 3))
+          let ty = term b (node 1) in let v = term b (node 2) in Let (ty,v,term b (node 3),false)
         else if k = S.nat then Nat (S.nat_at b.store b.proofs (node 1))
         else if k = S.str then Str (S.str_at b.store b.proofs (node 1))
         else Proj (name b (node 1),node 2,term b (node 3)) in

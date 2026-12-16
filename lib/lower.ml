@@ -304,7 +304,7 @@ let lower ~fuel env name =
     | Lam (dom,b) ->
         let x = fresh c.a dom in
         Lambda (x.top,visit (inst c.a b x))
-    | Let (ty,v,b) ->
+    | Let (ty,v,b,_) ->
         if erased ty then visit (inst c.a b v)
         else
           let x = fresh c.a ty in

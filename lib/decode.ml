@@ -152,7 +152,7 @@ module Make (O : OBJECTS) = struct
               let bs = Env.cons kind (binders d body) in
               if bs <> [] then Ids.add d.hidden t.id bs;
               t
-          | 8,4 -> ignore (bool o 8); binder (Let (child 1,child 2,child 3))
+          | 8,4 -> binder (Let (child 1,child 2,child 3,bool o 8))
           | 9,1 ->
               let lp = O.field o 0 in
               let lit = O.obj s.ctx lp in

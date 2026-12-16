@@ -49,7 +49,7 @@ let captures state ctx ty v =
           variables := x :: !variables
       | Proj (_,_,y) -> visit y
       | Lam (a,b) | Pi (a,b) | App (a,b) -> visit a; visit b
-      | Let (a,b,c) -> visit a; visit b; visit c
+      | Let (a,b,c,_) -> visit a; visit b; visit c
       | _ -> ()
     end in
   visit ty; visit v;

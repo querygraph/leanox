@@ -19,7 +19,7 @@ let occurs x e =
   let rec go e = x == e || (e.top >= x.top && memo seen e.id (fun () ->
     match e.node with
     | App (f,a) | Lam (f,a) | Pi (f,a) -> go f || go a
-    | Let (d,v,b) -> go d || go v || go b
+    | Let (d,v,b,_) -> go d || go v || go b
     | Proj (_,_,t) -> go t
     | _ -> false))
   in go e

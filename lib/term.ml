@@ -6,7 +6,7 @@ and node = t shape
 and 'a shape =
   | Bound of int | Local of int * 'a or_null | Sort of Level.t
   | Const of string * Level.t list | Nat of Z.t | Str of string
-  | App of 'a * 'a | Pi of 'a * 'a | Lam of 'a * 'a | Let of 'a * 'a * 'a
+  | App of 'a * 'a | Pi of 'a * 'a | Lam of 'a * 'a | Let of 'a * 'a * 'a * bool
   | Proj of string * int * 'a
 
 (* Scratch terms are interned by immediate children. Comparing subtrees
@@ -22,13 +22,13 @@ module Node_key = struct
     | App (f,x),App (g,y) | Pi (f,x),Pi (g,y) | Lam (f,x),Lam (g,y) ->
         f == g && x == y
     | Proj (s,i,x),Proj (t,j,y) -> x == y && i = j && s = t
-    | Let (d,v,b),Let (e,w,c) -> d == e && v == w && b == c
+    | Let (d,v,b,m),Let (e,w,c,n) -> m=n && d == e && v == w && b == c
     | _ -> false
   let hash = function
     | App (f,x) -> f.id * 65599 + x.id
     | Pi (f,x) -> f.id * 101 + x.id
     | Lam (f,x) -> f.id * 31 + x.id
-    | Let (t,v,b) -> t.id * 19 + v.id * 53 + b.id
+    | Let (t,v,b,_) -> t.id * 19 + v.id * 53 + b.id
     | Proj (_,i,x) -> i * 37 + x.id
     | Local (i,_) -> i
     | n -> Hashtbl.hash n
@@ -90,7 +90,7 @@ let allocate a node =
     | App (x,y) -> #(max x.loose y.loose, max x.top y.top, x.poly || y.poly)
     | Pi (x,y) | Lam (x,y) ->
         #(max x.loose (y.loose-1), max x.top y.top, x.poly || y.poly)
-    | Let (x,v,y) ->
+    | Let (x,v,y,_) ->
         #(max v.loose (max x.loose (y.loose-1)), max v.top (max x.top y.top),
           x.poly || y.poly || v.poly)
   in
@@ -182,7 +182,7 @@ let rewrite a ~skip ~leaf e =
               if x == x' && y == y' then e else make a (App (x',y'))
           | Pi (x,y) -> binder (fun x y -> Pi (x,y)) x y
           | Lam (x,y) -> binder (fun x y -> Lam (x,y)) x y
-          | Let (x,v,y) -> rebind a e (Let (go n x, go n v, go (n+1) y))
+          | Let (x,v,y,nondep) -> rebind a e (Let (go n x, go n v, go (n+1) y,nondep))
           | Proj (s,i,x) -> make a (Proj (s,i,go n x))
           | _ -> leaf n e
         in
@@ -243,7 +243,7 @@ let rec show ?(depth=5) e =
   | App (f,x) -> "(" ^ pp f ^ " " ^ pp x ^ ")"
   | Pi (d,b) -> "(" ^ pp d ^ " → " ^ pp b ^ ")"
   | Lam (d,b) -> "(fun : " ^ pp d ^ " => " ^ pp b ^ ")"
-  | Let (_,v,b) -> "(let := " ^ pp v ^ " in " ^ pp b ^ ")"
+  | Let (_,v,b,_) -> "(let := " ^ pp v ^ " in " ^ pp b ^ ")"
   | Proj (s,i,x) -> Printf.sprintf "%s.%d(%s)" s i (pp x)
 
 (* Fuse a whole beta spine into one traversal. The last argument is #0. *)
@@ -265,8 +265,8 @@ let beta a head args =
         in apps a result args
   in peel head args []
 
-(* Compare the exact term DAGs, ignoring only binder names/info, which
-   the representation erases on import. No delta or proof irrelevance. *)
+(* Compare the exact term DAGs, ignoring binder names, annotations and the
+   nondep bit, as in kernel conversion. No delta or proof irrelevance. *)
 let same x y =
   let seen = Hashtbl.create 32 in
   let rec eq x y =
@@ -275,7 +275,7 @@ let same x y =
      match x.node,y.node with
      | App (f,a),App (g,b) | Pi (f,a),Pi (g,b) | Lam (f,a),Lam (g,b) ->
          eq f g && eq a b
-     | Let (d,v,b),Let (e,w,c) -> eq d e && eq v w && eq b c
+     | Let (d,v,b,_),Let (e,w,c,_) -> eq d e && eq v w && eq b c
      | Proj (s,i,x),Proj (t,j,y) -> s=t && i=j && eq x y
      | _ -> Node_key.equal x.node y.node)
   in eq x y
@@ -315,5 +315,5 @@ let map_children f = function
   | App (g,x) -> App (f g,f x)
   | Pi (d,b) -> Pi (f d,f b)
   | Lam (d,b) -> Lam (f d,f b)
-  | Let (d,v,b) -> Let (f d,f v,f b)
+  | Let (d,v,b,nondep) -> Let (f d,f v,f b,nondep)
   | Proj (s,i,t) -> Proj (s,i,f t)

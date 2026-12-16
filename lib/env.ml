@@ -184,7 +184,7 @@ let dependencies ?(expand_strings=false) d =
       match x.node with
       | Const (s,_) -> add s
       | App (a,b) | Pi (a,b) | Lam (a,b) -> visit a; visit b
-      | Let (t,a,b) -> visit t; visit a; visit b
+      | Let (t,a,b,_) -> visit t; visit a; visit b
       | Proj (s,_,a) -> add s; visit a
       | Nat _ -> add "Nat"
       | Str _ ->

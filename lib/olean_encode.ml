@@ -97,13 +97,13 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
             let dep = 1+max (depth d) (depth g) in
             build ~suffix:(flags [info k]) tag [name e label;p;q]
               (mix (word dep) (mix (low d) (low g))) dep (flag (d +| g) 43)
-        | Let (ty,v,b) ->
+        | Let (ty,v,b,nondep) ->
             let p,d = child ty in
             let q,g = child v in
             let r,h = child b in
             let dep = 1+max (depth d) (max (depth g) (depth h)) in
             let hash = mix (word dep) (mix (low d) (mix (low g) (low h))) in
-            build ~suffix:"\000" 8 [name e "_";p;q;r] hash dep (flag (d +| g +| h) 43)
+            build ~suffix:(if nondep then "\001" else "\000") 8 [name e "_";p;q;r] hash dep (flag (d +| g +| h) 43)
         | Proj (s,i,x) ->
             let n,h = name_data e s in
             let p,d = child x in

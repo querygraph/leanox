@@ -31,7 +31,7 @@ let perm lhs rhs =
      | Bound i,Bound j -> i=j || (i>=depth && j>=depth)
      | App (f,a),App (g,b) -> go depth f g && go depth a b
      | Pi (a,b),Pi (x,y) | Lam (a,b),Lam (x,y) -> go depth a x && go (depth+1) b y
-     | Let (a,b,c),Let (x,y,z) -> go depth a x && go depth b y && go (depth+1) c z
+     | Let (a,b,c,_),Let (x,y,z,_) -> go depth a x && go depth b y && go (depth+1) c z
      | Proj (_,i,a),Proj (_,j,b) -> i=j && go depth a b
      | _ -> Node_key.equal x.node y.node) in
   go 0 lhs rhs
@@ -175,7 +175,7 @@ let lookup_path (c:Type_checker.checker) f args =
     let arity = List.length args in
     match f.node,args with
     | Lam _,_::_ -> Type_checker.tick c; inspect (beta c.a f args)
-    | Let (_,v,b),_ -> Type_checker.tick c; inspect (apps c.a (inst c.a b v) args)
+    | Let (_,v,b,_),_ -> Type_checker.tick c; inspect (apps c.a (inst c.a b v) args)
     | Lam (_,{node=App (fn,{node=Bound 0;_});_}),[] when fn.loose=0 -> inspect fn
     | Const ("Nat.zero",_),[] -> LitNat Z.zero,[]
     | Const ("OfNat.ofNat",_),[_;{node=Nat n;_};_] -> LitNat n,[]
