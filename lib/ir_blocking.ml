@@ -42,10 +42,6 @@ let request f =
 external addresses : string -> string -> int -> Unix.inet_addr array = "leanox_getaddrinfo"
 external names : Unix.sockaddr -> string * string = "leanox_getnameinfo"
 
-let ip a =
-  let tag,addr = Ir_async.ip_address a in
-  obj tag [|addr|]
-
 let resolve name : (context -> value list -> value option) option =
   let io f = Some (fun _ args -> Some (Ir_os.result (fun () -> f args))) in
   let bad () = fail "%s: unexpected arguments" name in
@@ -54,7 +50,7 @@ let resolve name : (context -> value list -> value option) option =
       | [host;service;family] ->
           let h = to_string host and s = to_string service and family = to_int family in
           if h = "" then raise (Unix.Unix_error (Unix.EINVAL,name,""));
-          request (fun () -> of_array (Array.map ip (addresses h s family)))
+          request (fun () -> of_array (Array.map Ir_async.of_ip (addresses h s family)))
       | _ -> bad ())
   | "Std.Internal.UV.DNS.getNameInfo" -> io (function
       | [addr] ->

@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-16 · CPU, memory and interface records
+
+Compared slean d129492e0 uv/sys.rs and uv/net_addr.rs with Lean 4.36.
+The pinned libuv 1.52.1 already handles platform-specific CPU speeds,
+memory constraints and network interface ordering. On this Mac a
+stock probe returned different amounts for free and available memory.
+LeanOx now uses the same archive for these six queries. No extra event
+loop is started. The public record sizes and offsets were checked
+against the local libuv 1.53 header. Linux remains untested.
+
+Release @runtest and the IR oracle passed. The latter checks both
+domain counts, including CPU time progression and a digest of every
+interface field. A further 512 calls with a small minor heap gave the
+same output at one and eight domains. See FASTER.md for the DNS control.
+The full census decoded 2588 companions with zero failures. Of 1029 externs, 860 have a native or family implementation,
+66 use Lean exports and 103 remain open. The same three Dynlib calls
+are reachable. With LEANOX_UV=off the census returned to 109 open and
+four domains checked all 96 declarations in test/data/demo.ndjson.
+
 ## 2026-12-16 · Native I/O promises and socket cancellation
 
 The TCP control for c580a85 exposed a full collection during a wait

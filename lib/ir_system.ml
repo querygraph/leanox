@@ -103,4 +103,4 @@ let resolve name : (context -> value list -> value option) option =
       Some (fun _ -> function
         | [_] -> Some (windows_only "timezone retrieval is Windows-only")
         | _ -> None)
-  | _ -> None
+  | _ -> Option.bind (Ir_hardware.find name) query

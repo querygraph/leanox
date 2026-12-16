@@ -237,19 +237,21 @@ Nat permits a checked machine-int interface. Proof strength still needs review. 
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 854 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 109 still open, Lean's own
+- With the pinned toolchain, 860 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 103 still open, Lean's own
   front end reaches three (`tools/ir_reach`), all for dynamic library
   loading, symbol lookup and initialization. The two Windows time zone
   calls reproduce Lean's errors on Unix. Windows itself is untested.
 - Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.
   Lean code handles root substitution and the static or shared choice.
   A C smoke test linked both ways and ran with static linking on macOS.
-  Of the remaining 109 externs, 82 are in `Lean.LLVM`.
-- Eighteen synchronous Unix operations in `Std.Internal.UV.System` cover
+  Of the remaining 103 externs, 82 are in `Lean.LLVM`.
+- Twenty-three synchronous Unix operations in `Std.Internal.UV.System` cover
   process identity and priority, time, resource usage, working directories,
-  executable paths, environment, host and account lookups. CPU inventory,
-  system memory, process titles and environment updates remain open.
+  executable paths, environment, host and account lookups, CPU inventory
+  and memory. Process titles and environment updates remain open.
+  Five hardware calls and `Std.Net.interfaceAddresses` use libuv from
+  the Lean toolchain. Without that archive 109 externs remain open.
 - A shared queue handles forward and reverse DNS and asynchronous
   random bytes. The oracle exercises local IPv4 and IPv6 addresses,
   malformed requests and the UInt64 request size limit. International
@@ -410,8 +412,8 @@ manifest names exactly match the installed Lean 4.36.0 inventory.
 This staged run reused 2,584 modules compiled before import isolation.
 A clean isolated toolchain build remains open.
 
-Reviewed the latest slean changes through 38b02f38d. Gruszka remains
-at 3e395ad. The next scheduling question comes from slean 3e5a66683.
+Reviewed slean through d129492e0, including its Unix CPU and interface
+bindings. Gruszka remains at 3e395ad. The next scheduling question comes from slean 3e5a66683.
 Each of our concurrent source jobs can start a full set of domains.
 Across four simultaneous compilers, a two-domain cap saved 28% of
 instructions and 10% of summed peak RSS but raised median batch time

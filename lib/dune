@@ -9,11 +9,16 @@
  (modules (:standard \ level term env record record_stream parallel export_ids reader))
  (flags (:standard -open Leanox_core))
  (ocamlopt_flags (:standard -O3))
- (foreign_stubs (language c) (names compact_stubs ir_dns_stubs ir_os_stubs ir_resource_stubs ir_udp_stubs lean_obj_stubs))
+ (foreign_stubs (language c) (names compact_stubs hardware_stubs ir_dns_stubs ir_os_stubs ir_resource_stubs ir_udp_stubs lean_obj_stubs))
  (foreign_stubs (language cxx) (names cadical_stubs)
   (flags (:standard -std=c++14)) (include_dirs cadical))
- (c_library_flags (:include cadical_link.sexp))
+ (c_library_flags (:include cadical_link.sexp) (:include uv_link.sexp))
  (libraries leanox_core unix yojson zarith))
+
+(rule
+ (targets ir_hardware.ml hardware_stubs.c uv_link.sexp)
+ (deps ../lean-toolchain (source_tree uv) (env_var LEANOX_UV) (env_var PATH) (env_var ELAN_TOOLCHAIN))
+ (action (run sh uv/configure.sh)))
 
 (rule
  (targets ir_cadical.ml cadical_solver.ml cadical_stubs.cpp cadical_link.sexp)

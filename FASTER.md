@@ -3198,3 +3198,20 @@ minimum/median allocated decimal MB (minor plus major minus promoted)
 of 152.047/152.059 → 150.279/150.281 for TCP, 143.139/143.141 →
 141.862/141.862 for timer waits and 145.828/145.839 → 145.842/145.843
 for ordinary drops. These include loading the runner's inputs.
+
+## 2026-12-16 · DNS control after sharing IP conversion
+
+The new interface query uses the same IP constructor as DNS. Checked
+blockingQueries against 88b6d71, four calls per domain with identical
+results and step counts. Seven alternating pairs alongside the bootstrap
+and other builds gave paired execution ratios 1.375 and 1.048 on one
+and eight domains. Repeated with new bootstrap submissions paused and
+existing jobs drained, one warmup then 21 alternating pairs.
+
+| domains | execution ms min/median | paired time | paired instructions | peak RSS MB min/median |
+|---|---:|---:|---:|---:|
+| 1 | 38/43 → 36/44 | 1.000 | 1.001 | 106.5/106.6 → 106.7/106.8 |
+| 8 | 75/95 → 68/87 | .937 | 1.000 | 179.0/188.9 → 172.3/187.2 |
+
+The timing regression did not repeat. The new bindings add about
+0.2 MB to the runner. No DNS speedup claimed.

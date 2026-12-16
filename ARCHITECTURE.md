@@ -950,6 +950,15 @@ in narrowing the process ID to 32 bits and checking the signed priority
 before narrowing it. On Unix, direct calls to the Windows time zone
 database return Lean's two operation-specific invalid argument errors.
 
+[Hardware queries](lib/uv/hardware.ml) read the same libuv archive as
+the pinned toolchain. The [Unix binding](lib/uv/stubs.c) copies the
+public libuv 1.x records before freeing each native array. CPU times
+are five UInt64 fields in milliseconds. The speed follows the model
+and times in the scalar section. Interface records keep libuv order
+and share IP conversion with DNS. The [probe](test/data/ir/Probe/Hardware.lean)
+compares stable fields and hashes the complete interface list. Without
+the archive the resolver leaves these six calls open.
+
 The [IR probe](test/data/ir/Probe/System.lean) compares per-process
 facts against Lean's other APIs inside each runner, then compares
 stable observations between the runners.
@@ -1531,9 +1540,9 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 854 have a
+its IR instead. Of the installed library's 1,029 externs, 860 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 109 remain open. `tools/ir_reach` follows calls from Lean's
+Lean code and 103 remain open. `tools/ir_reach` follows calls from Lean's
 front end and every initializer. The three open externs it reaches are
 `Lean.Dynlib.load`, `Lean.Dynlib.get?` and `Lean.Dynlib.Symbol.runAsInit`.
 

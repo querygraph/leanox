@@ -13,6 +13,7 @@ public import Probe.Locks
 public import Probe.Primitive
 public import Probe.Region
 public import Probe.System
+public import Probe.Hardware
 public import Probe.TcpCancel
 public import Probe.Timers
 public import Probe.Words

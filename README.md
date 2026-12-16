@@ -149,6 +149,11 @@ its C compiler and linker flags for `Lean.Compiler.FFI`. The standalone
 checker still builds without Lean. In that configuration those four IR
 calls stay unresolved. Rebuild after replacing a toolchain in place.
 
+The IR runtime uses the toolchain's `libuv.a` for CPU, memory and network
+interface queries on Unix. If the archive lacks `uv_get_available_memory`
+or is absent, these six calls stay unresolved. Set `LEANOX_UV=off` at
+build time to omit the binding.
+
 The IR runtime uses the pinned toolchain's static CaDiCaL 2.1.2 library
 for incremental SAT solving. The checker builds without it. Set
 `LEANOX_CADICAL=off` at build time to omit the binding. To run

@@ -87,6 +87,10 @@ let ip_address a =
     else 0,Option.get (Ir_os.ipv4_of_string text) in
   tag,of_array (Array.map of_int ws)
 
+let of_ip a =
+  let tag,addr = ip_address a in
+  obj tag [|addr|]
+
 let of_sockaddr = function
   | Unix.ADDR_INET (a,port) ->
       let tag,ip = ip_address a in
