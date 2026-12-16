@@ -3325,3 +3325,28 @@ literals 25,558,476. A loop over consecutive bindings could avoid at
 most 78.8 million trips through general instruction dispatch. Preserve
 the exact fuel check at each instruction, exceptions and slot lifetimes.
 No individual expression kind covers a majority of bindings.
+
+## 2026-12-16 · Consecutive IR bindings
+
+Tried a tail loop over Let and Clear, returning the next instruction
+to the main dispatcher. Passed the machine and frame explicitly after
+the first local version reserved 40 bytes per entry for its closure.
+The explicit version still called the loop at every dispatch, including
+when no binding followed. On ARM64 the compiler emitted another jump
+table for the loop. Removed the experiment.
+
+Six alternating pairs against 6acf8d8 with a warmup and both bootstrap
+queues drained. Times are minimum / median execution seconds. Ratios
+are median pairwise candidate / baseline readings for the whole process
+except the run column.
+
+| Work | Domains | Original | Separate loop | Run | Instructions | Peak RSS |
+|---|---:|---:|---:|---:|---:|---:|
+| mapBench 100000 | 1 | .534 / .538 | .538 / .548 | 1.012 | 1.006 | 1.000 |
+| mapBench 64000–64007 | 8 | .457 / .490 | .451 / .474 | 1.026 | 1.009 | 1.003 |
+| Std.Data.HashMap.Basic | 8 | 4.187 / 4.247 | 4.310 / 4.404 | 1.025 | 1.020 | 1.000 |
+
+Map outputs and step counts matched. Every frontend run matched all 94
+declarations and proofs. In two separate one-domain pairs the median
+allocation sample in millions of words (minor + major − promoted) was
+143.855 → 143.855 for mapBench and 973.918 → 974.920 for the frontend.

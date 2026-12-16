@@ -456,8 +456,9 @@ headers. Planning the full Lean tree took .882 s median, down from
 Instruction dispatch still leads the Induction profile. Direct case
 tables failed to improve frontend time consistently (see FASTER.md).
 The binding profile found 78.8 million direct transitions from one
-binding to another on Std.Data.HashMap.Basic. Measure a loop over
-consecutive bindings with unchanged fuel and slot lifetimes. Investigate
+binding to another on Std.Data.HashMap.Basic. A separate binding
+loop increased paired time by 2.5% on eight domains. Keep the shared
+dispatcher and measure frame allocation on tail calls next. Investigate
 the intermittent frontend stall seen in the first combined build if it
 recurs.
 

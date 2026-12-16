@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+## 2026-12-16 · IR step boundaries and binding dispatch
+
+Release ir_frame_test passed with the retained dispatcher. A nested
+call mutates a cell. The test stops at every fuel boundary to verify
+when the write happens. The separate loop over Let and Clear increased
+instructions and paired time. See FASTER.md.
+
+Both bootstrap coordinators resumed after a benchmark pause from
+02:09:44 to 02:13:28 local time. The isolated comparison matched all
+2,591 modules and 224,237 declarations. Examples and checks remain.
+
 ## 2026-12-16 · Run source programs through Lean's shell
 
 The trusted IR runner accepts --entry NAME followed by literal argv.

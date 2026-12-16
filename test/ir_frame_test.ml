@@ -5,11 +5,15 @@ open Ir
 
 let param x = {x;borrow=false;ty=Object}
 
-let () =
+let fixture () =
   let program = Ir_eval.link ~jobs:1 [] in
   let machine = Ir_eval.machine ~fuel:100 program in
   let define id params body =
     Ir_eval.define program {id;params;result=Object;code=Some body;symbol=None} in
+  machine,define
+
+let () =
+  let machine,define = fixture () in
   let join args =
     Join (19,[:param 101;param 102:],Ret (Var 102),
       Let (40,Object,Num (Z.of_int 3),
@@ -46,14 +50,31 @@ let () =
   machine.fuel <- 1;
   reject "make" "IR step budget exhausted"
 
+(* A call in the middle of consecutive bindings shares the caller's
+   budget. Its write is observable even when the next step fails. *)
 let () =
-  let program = Ir_eval.link ~jobs:1 [] in
-  let machine = Ir_eval.machine ~fuel:0 program in
+  let machine,define = fixture () in
+  define "write" [:param 1;param 2:] (Set (1,0,Var 2,Ret (Var 2)));
+  define "caller" [:param 5:]
+    (Let (6,Object,Num (Z.of_int 7),
+     Let (7,Object,Fap ("write",[:Var 5;Var 6:]),
+     Let (8,Object,Proj (0,5),Del (5,Ret (Var 8))))));
+  for fuel = 0 to 6 do
+    let cell = Ir_value.obj 0 [|Ir_value.unit|] in
+    machine.fuel <- fuel;
+    (match Ir_eval.call machine "caller" [cell] with
+     | v -> assert (fuel = 6 && Ir_value.to_int v = 7)
+     | exception Failure msg -> assert (fuel < 6 && msg = "IR step budget exhausted"));
+    assert (machine.fuel = 0);
+    assert (Ir_value.to_int (Ir_value.field cell 0) = if fuel >= 3 then 7 else 0)
+  done
+
+let () =
+  let machine,define = fixture () in
   let result n = Let (8,Object,Num (Z.of_int n),Ret (Var 8)) in
   let arm tag n = Alt ({name="C";cidx=tag;size=0;usize=0;ssize=0},result n) in
   let switch id alts =
-    let code = Some (Case ("T",5,Object,alts)) in
-    Ir_eval.define program {id;params=[:param 5:];result=Object;code;symbol=None};
+    define id [:param 5:] (Case ("T",5,Object,alts));
     fun tag ->
       machine.fuel <- 3;
       let v = Ir_eval.call machine id [Ir_value.of_int tag] in
