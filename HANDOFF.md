@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Check cross-width arithmetic from the slean review
+
+Pulled slean 425d51c3d to 46b98a4fb and rebuilt slean-kcheck
+with the lockfile. Gruszka stayed at 3e395ad. The changes in
+9e44a75f5 made word remainders by naturals, machine-width powers,
+Nat.blt and Rat.ofScientific useful comparison cases. LeanOx executes
+the pinned definitions already. Kept one oracle covering zero,
+divisors above each word width, signed and unsigned wraparound and
+both exponent signs. All six inputs matched on one and eight domains
+and all twenty slean kernel fixtures agreed with Lean.
+
 ## 2026-12-15 · Restore nested mutual declarations in Lean's order
 
 The first 1,924-module comparison found one discrepancy at private

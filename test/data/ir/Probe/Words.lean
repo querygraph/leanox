@@ -7,6 +7,16 @@ public def words (n : Nat) : String :=
   let d : USize := n.toUSize - 5
   s!"{a} {b} {c} {b >>> 60} {a.toNat + 1} {hash n} {hash (n, "x")} {b.toUInt8} {d % 1000} {mixHash 3 b}"
 
+/-- A natural divisor can exceed the width of the dividend. Narrowing
+it first would change the remainder. Powers wrap at the machine width. -/
+public def crossWidths (n : Nat) : String :=
+  let a := 2^64 - 1 - n
+  let rems := [n, 2^8 + n, 2^32 + n, 2^64 + n].map fun k =>
+    (a.toUInt8 % k, a.toUInt16 % k, a.toUInt32 % k, a.toUInt64 % k, a.toUSize % k)
+  let powers := ((3 : USize) ^ n, ((-3 : ISize) ^ n).toInt)
+  let decimal := Rat.ofScientific (n * 125) (Nat.blt n 64) (n % 9)
+  s!"{rems} {powers} {decimal}"
+
 /-- Signed machine words at every width: arithmetic that reads the sign,
 division and remainder by zero and at the minimum, shifts by negative and
 oversized amounts, and conversions between widths, to `Int` and to `Float`. -/

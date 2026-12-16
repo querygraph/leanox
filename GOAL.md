@@ -116,6 +116,12 @@ through 256 equal-height definitions takes eight kernel steps in each
 direction, down from 264. The full Lean comparison on eight domains
 was near parity. All 232 small export diagnostics and exit codes
 agreed. See [FASTER.md](FASTER.md) for the interleaved measurements.
+The next four commits through 46b98a4fb included slean's move of
+word remainders, powers and decimal conversion to Rust. LeanOx runs
+the pinned Lean definitions. The new `crossWidths` oracle agrees with
+stock Lean on one and eight domains, including a natural divisor wider
+than its dividend. All twenty kernel fixtures still match. Gruszka
+remains at 3e395ad.
 
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
