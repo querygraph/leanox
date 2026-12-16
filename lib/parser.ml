@@ -17,6 +17,7 @@ type rpattern =
 and term =
   | Ref of string * Level.t list
   | Explicit of string * Level.t list
+  | RawNat of Z.t
   | Numeral of Z.t
   | Text of string
   | Character of int
@@ -143,6 +144,7 @@ type command = {
   expose : bool;
   abbrev : bool;
   simp_attr : int option;
+  instance_priority : int;
   inline_attr : Env.inline_attr option;
   noncomputable : bool;
   scope : Scope.t;
@@ -273,7 +275,7 @@ let adjacent st =
 let rec pattern st =
   let first = pattern_atom st in
   let rec args acc = match peek st with
-    | "←" | "⟩" -> List.rev acc
+    | "←" | "⟩" | "›" -> List.rev acc
     | ".." -> ignore (pop st); List.rev (Rest::acc)
     | "(" | "." | "[" | "#[" -> args (pattern_atom st::acc)
     | s when ident s || number s || literal s -> args (pattern_atom st::acc)
@@ -498,15 +500,44 @@ let parse_alts st arity rhs =
    their continuations, loop exits and mutable variables. *)
 let if_let_rows p yes no = [[p],yes; [Pattern ("_",[])],no]
 
-(* Only commit to the flag after recognizing its non-reserved name.
-   An ordinary parenthesized discriminant may start with any other term. *)
-let match_flag st key default =
+(* Commit only after recognizing the non-reserved option name. *)
+let named_option st key default parse =
   if peek st="(" && st.pos+1<st.stop && (Iarray.get st.tokens (st.pos+1)).text=key then begin
     st.pos <- st.pos+2;
     need st ":=";
-    let value = if eat st "true" then true else (need st "false"; false) in
+    let value = parse st in
     need st ")"; value
   end else default
+
+let match_flag st key default =
+  named_option st key default (fun st ->
+    if eat st "true" then true else (need st "false"; false))
+
+let default_priority = 1000
+
+(* Init.Notation and Init.Meta. Offsets associate to the left and
+   subtraction saturates at zero. Only the final extension entry needs
+   to fit the small Nat representation supported by Compact.small. *)
+let priority st =
+  let rec atom () =
+    match peek st with
+    | "(" -> ignore (pop st); let n = expression () in need st ")"; n
+    | "low" -> ignore (pop st); Z.of_int 100
+    | "mid" -> ignore (pop st); Z.of_int 500
+    | "default" -> ignore (pop st); Z.of_int default_priority
+    | "high" -> ignore (pop st); Z.of_int 10000
+    | n when number n ->
+        (try Z.of_string (pop st) with Invalid_argument _ -> error st "invalid priority")
+    | _ -> error st "expected priority"
+  and expression () =
+    let rec loop n =
+      if eat st "+" then loop (Z.add n (atom ()))
+      else if eat st "-" then loop (Z.max Z.zero (Z.sub n (atom ())))
+      else n in
+    loop (atom ()) in
+  let n = expression () in
+  if Z.gt n (Z.of_int 0xffffffff) then error st "priority exceeds compact reader range";
+  Z.to_int n
 
 (* Distinguish implicit dependent arrows from record literals without
    parsing the domain twice or consuming the following expression. *)
@@ -1088,7 +1119,7 @@ and binary ?first st min_prec =
     | "do" | "fun" | "λ" -> Apply (f,term st)
     | "·" when st.dots<>None -> app (Apply (f,argument ()))
     | "∈" | "∉" | "∣" | "∘" | "←" | "<-" | "×" | "×'" | "⊕" | "⊕'" | "→" | "->" | "with" | "generalizing" | "in" | "where" | "inductive" | "end"
-    | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "⦄" | "▸" | "·" | "then" | "else" | "from" -> f
+    | "↔" | "∧" | "∨" | "≠" | "≤" | "≥" | "⟩" | "›" | "⦄" | "▸" | "·" | "then" | "else" | "from" -> f
     | s when s = "(" || s = "{" || s = "[" || s = "#[" || s = "." || s = "@" || s = "?_" || literal s || ident s || number s -> app (Apply (f,argument ()))
     | _ -> f
   in more (match first with Some lhs -> lhs | None -> app (argument ()))
@@ -1216,6 +1247,10 @@ and atom st = match pop st with
       Universe (Succ u)
   | "rfl" -> Refl
   | s when String.starts_with ~prefix:"\"" s -> Text (String.sub s 1 (String.length s-2))
+  | "‹" -> let ty = term st in need st "›"; Typed (Assumption,ty)
+  | "nat_lit" ->
+      if not (number (peek st)) then error st "expected natural literal";
+      RawNat (Z.of_string (pop st))
   | s when number s ->
       let n = Numeral (Z.of_string s) in
       if peek st<>"#" then n else begin
@@ -1509,7 +1544,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?argument ?(helper=fun _ f ->
        With genCtorIdx disabled this can be an ordinary definition in
        a later layer than the inductive. *)
     | Trivial | Contradiction -> reference ".ctorIdx"
-    | BinderType | NameLit _ | DeclName | Character _ | Bounds | Text _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
+    | BinderType | NameLit _ | DeclName | Character _ | Bounds | Text _ | RawNat _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
     | Conditional (name,x,y,z) -> let k = rank x in let j = under name y in max k (max j (under name z))
     | SplitIf (p,x,y) ->
         max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (if x==y then rank x else max (rank x) (rank y))
@@ -1632,7 +1667,7 @@ let anonymous (cmd:command) =
     String.starts_with ~prefix:"$anon" (List.hd (List.rev (String.split_on_char '.' cmd.name))))
 
 let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_attr ~simp_attr st =
-  let scope = Scope.empty in
+  let scope = Scope.empty and instance_priority = default_priority in
   let line = (current st).line in
   let cmd = match peek st with
     | "#" ->
@@ -1643,7 +1678,7 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
            simp_attr<>None || inline_attr<>None then error st "modifier on #eval";
         let value = Some (term st) in
         {scope;visibility=Some false;protected_;match_pattern;documented;expose;
-         simp_attr;auxiliaries=helper_names value;abbrev=false;inline_attr;
+         simp_attr;instance_priority;auxiliaries=helper_names value;abbrev=false;inline_attr;
          noncomputable=false;kind="#eval";name="$eval" ^ string_of_int st.pos;
          line;params=[];binders=[];ty=None;value;inductives=[]}
     | "structure" | "class" | "inductive" | "mutual" ->
@@ -1655,18 +1690,20 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
           let d = inductive st "inductive" in more (d::acc)
         in
         let inductives = if mutual then more [first] else [first] in
-        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind;name=first.type_name;params=first.universes;
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind;name=first.type_name;params=first.universes;
          binders=[];ty=None;value=None;line;inductives}
     | "variable" ->
         ignore (pop st);
         let kinds = ref [] in
         let bs = binders ~kinds ~omitted:true st false in
         if bs = [] then error st "expected variable binders";
-        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind="variable";name="variable";line;params=[];binders=List.rev !kinds;
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries=[];abbrev=false;inline_attr;noncomputable=false;kind="variable";name="variable";line;params=[];binders=List.rev !kinds;
          ty=Some (pis bs (Universe Level.Zero));value=None;inductives=[]}
     | _ ->
         let noncomputable = eat st "noncomputable" in
         let kind = pop st in
+        let instance_priority = if kind="instance" then
+          named_option st "priority" default_priority priority else default_priority in
         let abbrev = kind="abbrev" in
         let kind,expose = if abbrev then "def",true else kind,expose in
         let visibility,decl_name =
@@ -1700,7 +1737,7 @@ let command ~documented ~match_pattern ~protected_ ~visibility ~expose ~inline_a
         let auxiliaries = if kind="def" || kind="instance" || kind="example" then
             List.init !(st.proofs) (fun i -> auxiliary ("_proof_" ^ string_of_int (i+1))) @ auxiliaries
           else auxiliaries in
-        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;auxiliaries;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
+        {scope;visibility;protected_;match_pattern;documented;expose;simp_attr;instance_priority;auxiliaries;abbrev;inline_attr;noncomputable;kind;name=decl_name;line;params;binders=metadata;ty;value;inductives=[]}
   in
   if peek st <> "" then error st "unexpected token";
   cmd
@@ -1858,11 +1895,9 @@ let body ?pool ~jobs source =
             | "simp" ->
                 ignore (pop st);
                 if !simp_attr<>None then error st "duplicate simp attribute";
-                let priority = if number (peek st) then
-                    match int_of_string_opt (pop st) with
-                    | Some p when p>=0 && p<=0xffffffff -> p
-                    | _ -> error st "invalid simp priority"
-                  else 1000 in
+                let priority = match peek st with
+                  | "," | "]" -> default_priority
+                  | _ -> priority st in
                 simp_attr := Some priority; `Simp
             | "match_pattern" -> ignore (pop st); match_pattern := true; `MatchPattern
             | "expose" -> ignore (pop st); `Expose

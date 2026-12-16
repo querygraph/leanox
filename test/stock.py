@@ -664,6 +664,13 @@ files = [
     ("Lean/Meta/Tactic/Grind/Order/Util", "--names", "--all", "--bodies",
      *members("Lean.Meta.Grind.Order", "instDecidableLEWeight instDecidableLEWeight._proof_1 "
               "instDecidableLTWeight")),
+    ("Init/Data/LawfulHashable", "--names-instances", "--all"),
+    ("Std/WP/EPostSlot", "--names-instances", "--levels", "--all"),
+    # Both equation matchers (.match_1) still need public wrappers.
+    ("Init/Data/Zero", "--names-instances",
+     *(name + suffix for name in ("npowRec", "nsmulRec")
+       for suffix in ("", "._f", "._sunfold", "._unsafe_rec")),
+     "--bodies", "Zero.toOfNat0", "Zero.ofOfNat0", "One.toOfNat1", "One.ofOfNat1"),
 ]
 
 def report(path):
@@ -806,7 +813,7 @@ def check_batch(group, env, comparison):
 
 
 def compare(path, names, out, execute, comparison):
-    if names[0] in ("--names", "--aliases"):
+    if names[0] in ("--names", "--aliases", "--names-instances"):
         execute([extensions, names.pop(0), out, lib / (path + ".olean")])
         if not names:
             return

@@ -9,7 +9,7 @@ type unit_ = {
   decls : decl iarray;
   runtime : (decl * Olean_decode.safety) Names.t;
   structures : (string * string list * bool * int) list;
-  instances : decl list;
+  instances : (int * decl) list;
   simp_rules : (string * simp_kind) list;
   inlining : (string * inline_attr) list;
   noncomputable : string list;
@@ -73,13 +73,13 @@ let capture ?(public=false) ~(env:Env.t) ~aliases src cmds added =
           add_runtime (if partial.kind=Axiom then Olean_decode.Unsafe else Partial) partial
         end) ds;
       if cmd.inductives<>[] then
-        Option.iter (fun d -> instances := d :: !instances) (Constructor_helpers.instance cmd.name ds);
+        Option.iter (fun d -> instances := (Parser.default_priority,d) :: !instances) (Constructor_helpers.instance cmd.name ds);
       match cmd.kind with
       | "structure" | "class" ->
           let k = List.hd cmd.inductives in
           structures := (cmd.name,k.projections,cmd.kind="class",k.arity)::!structures
       | kind when Parser.instance_command kind ->
-          instances := List.find (fun d -> d.name=cmd.name) ds::!instances
+          instances := (cmd.instance_priority,List.find (fun d -> d.name=cmd.name) ds)::!instances
       | _ -> ()
     end) added;
   {src;runtime= !runtime;aliases;match_patterns= !match_patterns;sparse= !sparse;confusion= !confusion;protected= !protected;simp_rules=List.rev !simp_rules;abbrevs= !abbrevs;inlining= !inlining;auxiliary= !auxiliary;noncomputable= !noncomputable;decls=Iarray.init (Dynarray.length decls) (Dynarray.get decls);
@@ -109,7 +109,7 @@ let entries ~declarations ~ir ~program e m =
       projections := (proj,obj 0 [n proj;data]) :: !projections;
       field,obj 0 [n field;n proj;1L;1L] ~extra:"\000") fields in
     s,obj 0 [n s;arr (List.map n fields);arr (sorted infos);empty]) m.structures in
-  let instance (d:decl) =
+  let instance (priority,(d:decl)) =
     let rec result ty = match ty.Term.node with Pi (_,b) -> result b | _ -> ty in
     let head,args = Term.spine (result d.ty) in
     let cls = match head.node with
@@ -133,7 +133,7 @@ let entries ~declarations ~ir ~program e m =
     let us = List.map (fun p -> Level.Param p) d.params in
     let term = Term.make (Term.arena ~shared:false) (Const (d.name,us)) in
     let value = fst (expr (create h) term) in
-    let data = obj 0 [arr keys;value;box 1000;obj 1 [n d.name];arr order] ~extra:"\000" in
+    let data = obj 0 [arr keys;value;box priority;obj 1 [n d.name];arr order] ~extra:"\000" in
     obj 0 [data] in
   (* Keep the same discrimination path in memory and in both module
      parts. Lean rechecks the complete pattern after retrieval. *)
@@ -327,7 +327,7 @@ let verify ~program ~declarations path m (src:Olean_decode.source) =
   let names = List.map (fun id -> MatchPattern id) m.match_patterns @
     List.map (fun id -> Protected id) m.protected @
     List.map (fun (id,target) -> Alias (id,target)) m.aliases in
-  let expected = names @ simp @ attrs @ fields @ List.map (fun d -> Instance (d.name,1000,d.synth_order)) m.instances in
+  let expected = names @ simp @ attrs @ fields @ List.map (fun (p,d) -> Instance (d.name,p,d.synth_order)) m.instances in
   if List.sort compare expected <> List.sort compare (read src) then
     fail "module registration mismatch in %s" path;
   src

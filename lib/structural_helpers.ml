@@ -16,20 +16,30 @@ let generate c (d:decl) value =
         open_args (x::acc) (inst a b x)
     | _ -> acc,t in
   let args,body = open_args [] value in
-  let major,fixed = match args with
-    | x::xs -> x,List.rev xs
-    | [] -> raise Unsupported in
-  let recname,levels,params,motive,branches,rules =
-    match spine body with
-    | {node=Const (name,(u::_ as levels));_},args when not (Level.zero u) ->
+  (* A function-valued fold may be applied to trailing parameters.
+     Peel only eta arguments absent from the recursor application. *)
+  let rec peel args body = function
+    | [] -> args
+    | x::xs ->
+        match args,body.node with
+        | y::ys,App (fn,_) when x==y && not (Matcher.occurs x fn) -> peel ys fn xs
+        | _ -> raise Unsupported in
+  let head,applied = spine body in
+  let recname,levels,args,major,params,motive,branches,rules =
+    match head.node with
+    | Const (name,(u::_ as levels)) when not (Level.zero u) && String.ends_with ~suffix:".rec" name ->
         (match (lookup c name).kind with
-         | Recursor r when r.indices=0 && r.motives=1 && List.length args=r.prefix+1 &&
-                           List.nth args r.prefix == major && String.ends_with ~suffix:".rec" name ->
-             let branches = List.take r.minors (List.drop (r.params+1) args) in
+         | Recursor r when r.indices=0 && r.motives=1 && List.length applied>r.prefix ->
+             let trailing = List.drop (r.prefix+1) applied in
+             let args = peel args body (List.rev trailing) in
+             let major = List.nth applied r.prefix in
+             if args=[] || List.hd args != major then raise Unsupported;
+             let branches = List.take r.minors (List.drop (r.params+1) applied) in
              if List.length branches<>List.length r.rules then raise Unsupported;
-             name,levels,List.take r.params args,List.nth args r.params,branches,r.rules
+             name,levels,args,major,List.take r.params applied,List.nth applied r.params,branches,r.rules
          | _ -> raise Unsupported)
     | _ -> raise Unsupported in
+  let fixed = List.rev (List.tl args) in
   let family = String.sub recname 0 (String.length recname-4) in
   let below = family ^ ".below" and cases = family ^ ".casesOn" in
   if Env.find c.env below=None || Env.find c.env cases=None then raise Unsupported;
@@ -40,8 +50,13 @@ let generate c (d:decl) value =
   let step_levels = sort c (infer c true goal)::us in
   let self = Recursor.app c d.name (List.map (fun p -> Level.Param p) d.params) fixed in
   let used = ref false in
-  let branch (rule:rule) minor =
-    let fields,rest = Inductive.bind c rule.fields (infer c true minor) in
+  (* The recursor telescope ends each minor at the motive application.
+     Inferring it from an eta-expanded branch would also open the
+     function result and mistake its arguments for induction hypotheses. *)
+  let telescope = Recursor.specialize_params c (lookup c recname) levels (params @ [motive]) in
+  let minors,_ = Inductive.bind c (List.length rules) telescope in
+  let branch (rule:rule) (slot,minor) =
+    let fields,rest = Inductive.bind c rule.fields (local_type slot) in
     let ctor = Recursor.app c rule.ctor us (params @ fields) in
     let h = fresh a (history ctor) in
     let ihs,_ = Recursor.binders c ~reduce:false rest in
@@ -60,7 +75,7 @@ let generate c (d:decl) value =
     if List.exists (fun x -> Matcher.occurs x rhs) ihs then used := true;
     let subst vs = Matcher.replace c (List.combine ihs vs) rhs in
     lambda (fields @ [h]) (subst (results h ihs)),lambda fields (subst calls) in
-  let steps,unfolds = List.split (List.map2 branch rules branches) in
+  let steps,unfolds = List.split (List.map2 branch rules (List.combine minors branches)) in
   if not !used then raise Unsupported;
   let split levels motive branches =
     Recursor.app c cases levels (params @ (motive::major::branches)) in

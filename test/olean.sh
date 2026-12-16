@@ -126,6 +126,29 @@ if "$checker" build -R "$tmp/src" -I "$lib" -o "$tmp/wrong" "$tmp/src/WrongDecis
 fi
 grep -F 'bad: type mismatch' "$tmp/wrong.log"
 
+# Priority arithmetic must select the same instance locally and after export.
+cat > "$tmp/src/Priorities.lean" <<'EOF'
+module
+prelude
+public import Init.Meta
+public class Pick (α : Type) where
+  val : α
+public instance (priority := high - (mid + 1)) winner : Pick Nat := ⟨7⟩
+public instance (priority := 9498) second : Pick Nat := ⟨6⟩
+public instance fallback : Pick Nat := ⟨5⟩
+public instance (priority := low) : Pick Nat := ⟨4⟩
+public instance (priority := 1 - high) last : Pick Nat := ⟨3⟩
+public theorem chosen : @Pick.val Nat inferInstance = 7 := rfl
+EOF
+cat > "$tmp/src/PriorityClient.lean" <<'EOF'
+module
+prelude
+public import Priorities
+public theorem chosenAgain : @Pick.val Nat inferInstance = 7 := rfl
+EOF
+"$checker" build -j 4 --oracle -R "$tmp/src" -I "$lib" -o "$tmp/prio" "$tmp/src/Priorities.lean"
+LEAN_PATH="$tmp/prio" lean "$tmp/src/PriorityClient.lean"
+
 # A name is data even if the corresponding constant has no checked term.
 cat > "$tmp/src/Quoted.lean" <<'EOF'
 module

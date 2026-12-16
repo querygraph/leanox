@@ -47,12 +47,13 @@ let tag = function
   | Inlining _ -> "inline" | MatchPattern _ -> "match_pattern" | Protected _ -> "protected" | Alias (n,_) -> "alias " ^ n | Class _ -> "class" | Structure _ -> "structure" | Instance _ -> "instance"
 (* A module containing only exports has no constants to replay.
    Compare the actual registrations on both sides of the boundary. *)
-let compare_names ~aliases_only output installed =
+let compare_names ~mode output installed =
   let read file = module_entries (Unix.realpath file) in
   let header,ours,visible = read output and expected,theirs,reference = read installed in
   if header<>expected then failwith "different module imports";
   let names src = List.filter (function
-    | Alias _ -> true | Protected _ | MatchPattern _ -> not aliases_only | _ -> false)
+    | Alias _ -> true | Protected _ | MatchPattern _ -> mode<>"--aliases"
+    | Instance _ -> mode="--names-instances" | _ -> false)
       src |> List.sort_uniq compare in
   let check label x y =
     let a = names x and b = names y in
@@ -67,8 +68,8 @@ let compare_names ~aliases_only output installed =
   check "private" ours theirs;
   check "public" visible reference
 
-let () = if Array.length Sys.argv=4 && List.mem Sys.argv.(1) ["--names";"--aliases"] then
-    compare_names ~aliases_only:(Sys.argv.(1)="--aliases") Sys.argv.(2) Sys.argv.(3)
+let () = if Array.length Sys.argv=4 && List.mem Sys.argv.(1) ["--names";"--aliases";"--names-instances"] then
+    compare_names ~mode:Sys.argv.(1) Sys.argv.(2) Sys.argv.(3)
   else
   let path = Unix.realpath Sys.argv.(1) in
   let graph = Olean.closure ~jobs:8 ~dirs:(Olean.search_path path []) [path] in

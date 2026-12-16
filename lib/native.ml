@@ -453,6 +453,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
            match literal () with
            | exception Failure _ when c.fuel>0 -> value
            | _ -> fail "ambiguous empty record and collection")
+  | RawNat z -> nat c z
   | Numeral z ->
       let n = nat c z in
       (match expected with
@@ -1094,6 +1095,11 @@ let extend env ds =
     Names.add d.name d names) env.names ds in
   {env with names}
 
+(* Lean.Elab.MutualInductive skips SizeOf and injectivity for classes.
+   The scheduler and generator must agree on which names to reserve. *)
+let has_constructor_helpers (cmd : Parser.command) =
+  cmd.kind <> "class" && cmd.scope.owner<>None && List.length cmd.inductives=1
+
 let inductive ~support ~fuel a env line (cmd : Parser.command) =
   let open Parser in
   let group = cmd.inductives in
@@ -1178,7 +1184,7 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
   let line = !cursor in
   let helpers ~line get_env = match types with
     | [({kind=Inductive {indices=0;recursive=false;_};_} as owner)]
-      when cmd.scope.owner<>None ->
+      when has_constructor_helpers cmd ->
         Constructor_helpers.generate ~fuel ~line ~record:(first.projections<>[])
           a (get_env ()) owner ctors
     | _ -> [] in
@@ -1227,7 +1233,9 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
           let dom = local_type p in
           let used = visible p ts in
           let force = Application.head_name dom=Some "outParam" in
-          let k = if original=Instance then Instance else if used || force then Implicit else Explicit in
+          (* A class projection takes instance parameters implicitly.
+             Only the receiver itself triggers instance search. *)
+          let k = if original=Instance || used || force then Implicit else Explicit in
           (if used || k=Explicit then dom::ts else ts),Env.cons k ks)
           parameters hidden (determining,receiver::tail) in
         ks in
@@ -1346,7 +1354,7 @@ let layers base cmds =
     if !reads_simp then simp_readers := max !simp_readers (k+1);
     if cmd.simp_attr<>None then simp_writers := k+1;
     if cmd.kind = "variable" then contexts.(i) <- k+1;
-    let family = cmd.scope.owner<>None && List.length cmd.inductives=1 in
+    let family = has_constructor_helpers cmd in
     if Parser.instance_command cmd.kind || family then
       instances := max !instances (k+1);
     if k = Dynarray.length buckets then Dynarray.add_last buckets [];
@@ -1371,7 +1379,7 @@ let layers base cmds =
         List.iter (fun suffix -> register (t.type_name ^ "." ^ suffix)) (Parser.inductive_helpers cmd.scope);
         if t.projections <> [] then begin
           register (t.type_name ^ ".mk._flat_ctor");
-          if cmd.scope.owner<>None then List.iter (fun suffix -> register (t.type_name ^ suffix))
+          if family then List.iter (fun suffix -> register (t.type_name ^ suffix))
             [".mk.inj";".mk.injEq"]
         end;
         if family then List.iter (fun suffix -> register (t.type_name ^ suffix)) ["._sizeOf_1";"._sizeOf_inst"];
@@ -1401,11 +1409,11 @@ let publish env (cmd:Parser.command) ds last =
         Simp_index.publish env d kind in
   let env = if cmd.inductives=[] then env else
     match Constructor_helpers.instance cmd.name ds with
-    | Some d -> Application.register env 1000 d
+    | Some d -> Application.register env Parser.default_priority d
     | None -> env in
   match cmd.kind with
   | kind when Parser.instance_command kind ->
-      Application.register env 1000 (List.find (fun d -> d.name=cmd.name) ds)
+      Application.register env cmd.instance_priority (List.find (fun d -> d.name=cmd.name) ds)
   | "structure" | "class" ->
       let fields = (List.hd cmd.inductives).projections in
       let records = Names.add cmd.name {fields;parents=[]} env.records in

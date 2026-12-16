@@ -87,9 +87,18 @@ let generate support c add params (f:Recursor.family) (cases:Recursor.case list)
   let xs = ps @ last in
   let app = Recursor.app c and var = fresh a in
   let lam = close a ~lambda:true and pi = close a ~lambda:false in
-  let define name params labels binders args result rank rhs =
-    add {name;params;labels;binders;ty=pi args result;
-         line=owner.line;kind=Definition (rank,lam args rhs);domains=[];body_binders=[];synth_order=[]} in
+  (* Constructor-facing helpers retain the declared parameter annotations.
+     The two independent telescopes of noConfusion use erased domains. *)
+  let rec annotated i source t =
+    if i=0 then t else
+    match source.node,t.node with
+    | Pi (dom,rest),Pi (_,body) -> mk c (Pi (dom,annotated (i-1) rest body))
+    | Pi (dom,rest),Lam (_,body) -> mk c (Lam (dom,annotated (i-1) rest body))
+    | _ -> assert false in
+  let define ?(declared=false) name params labels binders args result rank rhs =
+    let retain t = if declared then annotated n owner.ty t else t in
+    add {name;params;labels;binders;ty=retain (pi args result);
+         line=owner.line;kind=Definition (rank,retain (lam args rhs));domains=[];body_binders=[];synth_order=[]} in
   let index = name ^ ".ctorIdx" and elim = name ^ ".casesOn" in
   let one = Level.Succ Level.Zero in
   if support.ctor_idx then begin
@@ -100,7 +109,7 @@ let generate support c add params (f:Recursor.family) (cases:Recursor.case list)
           let alts = List.mapi (fun i (k:Recursor.case) ->
             lam k.fields (nat c (Z.of_int i))) cases in
           app elim (one::us) (ps @ [lam last ty] @ last @ alts) in
-    define index owner.params (owner.labels @ ["_"]) (hidden (n+m)) xs ty 1 rhs
+    define ~declared:true index owner.params (owner.labels @ ["_"]) (hidden (n+m)) xs ty 1 rhs
   end;
   let has_elim = List.length cases>1 && support.ctor_elim in
   if has_elim then Ctor_elim.generate c add params f cases;
@@ -110,7 +119,7 @@ let generate support c add params (f:Recursor.family) (cases:Recursor.case list)
     let p = var sort_v in
     let nc = name ^ ".noConfusion" and typ = name ^ ".noConfusionType" in
     let target xs ys = app typ levels (p :: xs @ ys) in
-    let abbrev id labels binders args result = define id params labels binders args result max_int in
+    let abbrev ?declared id labels binders args result = define ?declared id params labels binders args result max_int in
     let enum = n=0 && m=0 && cases<>[] &&
       List.for_all (fun (k:Recursor.case) -> k.fields=[]) cases &&
       (match owner.kind with Inductive {all=[_];_} -> true | _ -> false) &&
@@ -127,7 +136,7 @@ let generate support c add params (f:Recursor.family) (cases:Recursor.case list)
       abbrev typ ["P";"x";"y"] [] [p;x;y] sort_v body;
       abbrev nc ["P";"x";"y";"h"] (hidden 3) [p;x;y;h] (target [x] [y]) proof
     end else begin
-      let ys0,_ = Inductive.bind c (n+m) owner.ty in
+      let ys0,_ = Recursor.binders c ~reduce:false owner.ty in
       let qs = List.take n ys0 in
       let ys = ys0 @ [var (app name us ys0)] in
       let right = List.drop n ys in
@@ -202,7 +211,7 @@ let generate support c add params (f:Recursor.family) (cases:Recursor.case list)
           let labels = (lookup c k.ctor).labels in
           let fields = List.drop n labels in
           let labels = List.take n labels @ ["P"] @ fields @ prime fields @ names @ ["k"] in
-          abbrev (k.ctor ^ ".noConfusion") labels (hidden (List.length args))
+          abbrev ~declared:true (k.ctor ^ ".noConfusion") labels (hidden (List.length args))
             (args @ vars @ [branch]) p (app "id" [v] [p;body])
         end) rows
     end
