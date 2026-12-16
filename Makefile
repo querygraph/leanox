@@ -19,7 +19,8 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_LEAN_DATA = bootstrap-lean-data bootstrap-parser
+WITH_PARSER = bootstrap-parser bootstrap-command
+WITH_LEAN_DATA = bootstrap-lean-data $(WITH_PARSER)
 WITH_ENVIRONMENT = bootstrap-environment $(WITH_LEAN_DATA)
 WITH_STD = bootstrap-std $(WITH_ENVIRONMENT)
 WITH_STD_DATA = bootstrap-data $(WITH_STD)
@@ -42,8 +43,10 @@ $(WITH_ENVIRONMENT): EXTRA_ROOTS += Lean.Data.Json Lean.Environment
 $(WITH_ENVIRONMENT): CLIENTS += LeanEnvironment
 $(WITH_LEAN_DATA): EXTRA_ROOTS += Lean.Data
 $(WITH_LEAN_DATA): CLIENTS += LeanData
-bootstrap-parser: EXTRA_ROOTS += Lean.Parser
-bootstrap-parser: CLIENTS += LeanParser
+$(WITH_PARSER): EXTRA_ROOTS += Lean.Parser
+$(WITH_PARSER): CLIENTS += LeanParser
+bootstrap-command: EXTRA_ROOTS += Lean.Elab.Command
+bootstrap-command: CLIENTS += LeanCommand
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \

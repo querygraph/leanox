@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Generate and check Lean.Elab.Command
+
+Verified the sources and generated artifacts of the prior 1,425
+module pairs before extending both builds at a6483cf. The additional
+90 modules matched in 533 s on eight processes. The comparison of
+public and full declarations agreed on all 1,515 modules (159,420
+full declarations). All seven stock Lean clients agreed. The new
+one checks scope restoration and elaborates a definition used in
+a later proof. All ten generated roots passed uncached checks on
+eight domains. Lean.Elab.Command reached 98,870 declarations.
+
+Use `make bootstrap-command JOBS=8` for a fresh build. The staged
+run reused trees from earlier checkpoints. Command took 76.8 s
+against 3.0 s for Lean. Lean.Elab.Frontend adds 13 modules and
+Lean.Elab.Declaration adds 154 to the current set.
+
 ## 2026-12-15 · Accept piped NDJSON in the CLI
 
 A smoke test found that Arg.parse rejected the documented lone dash

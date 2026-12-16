@@ -1075,6 +1075,11 @@ trie changes the longest matching prefix only in the new version.
 The [parser client](test/data/front/LeanParser.use.lean) for
 `make bootstrap-parser` parses and reprints terms, tactics and commands.
 It also checks rejection of incomplete input and trailing tokens.
+The [command client](test/data/front/LeanCommand.use.lean) for
+`make bootstrap-command` checks that a local universe disappears
+when its scope ends. It elaborates a definition in a namespace,
+infers its type in the updated environment and proves its value
+outside the namespace.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

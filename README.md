@@ -60,7 +60,9 @@ checks visibility of a kernel declaration.
 client checks UTF-8 byte offsets against LSP UTF-16 columns through a
 JSON-RPC round trip and tests persistent name prefix lookup.
 `make bootstrap-parser JOBS=8` extends this to 1,425 modules and
-tests parsing, reprinting and rejection with a sixth client. Each
+tests parsing, reprinting and rejection with a sixth client.
+`make bootstrap-command JOBS=8` reaches 1,515 modules. Its seventh
+client elaborates a definition and proves the result. Each
 bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.
