@@ -190,7 +190,8 @@ let () =
 let () =
   let open Ir_value in
   let path = Filename.temp_file "primitive" ".olean" in
-  let root = obj 0 [|of_array [||];of_string "mapped"|] in
+  let slice = obj 0 [|of_string "aλ!";of_int 1;of_int 3|] in
+  let root = obj 0 [|of_array [||];of_string "mapped";slice|] in
   let _,packed = Fun.protect ~finally:(fun () -> Sys.remove path) (fun () ->
     ignore (Ir_region.save ~path ~key:unit root None);
     Ir_region.read path []) in
@@ -202,7 +203,15 @@ let () =
     (Let (3,Object,Fap ("Array.push",[:Var 1;Var 2:]),Ret (Var 3)));
   let push x = to_array (Ir_eval.call machine "push" [field packed 0;x]) in
   assert ((push packed).(0) == packed);
-  assert (to_string (push (field packed 1)).(0) = "mapped")
+  assert (to_string (push (field packed 1)).(0) = "mapped");
+  let params = [:param 1:] in
+  Ir_eval.define machine.program
+    {id="String.Slice.hash";params;result=UInt64;code=None;symbol=None};
+  define "sliceHash" params
+    (Let (2,UInt64,Fap ("String.Slice.hash",[:Var 1:]),Ret (Var 2)));
+  let hash s = to_uint64 (Ir_eval.call machine "sliceHash" [s]) in
+  assert (hash slice = Hash64.string "λ");
+  assert (hash (field packed 2) = hash slice)
 
 (* The frame is allocated directly on the major heap. Its last slot
    must keep the caller's young reference alive through collection. *)

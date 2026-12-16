@@ -47,6 +47,7 @@ module Ir_bridge = Ir_bridge
 module Ir_selection = Ir_selection
 module Ir_code = Ir_code
 module Ir_primitive = Ir_primitive
+module Ir_text = Ir_text
 module Ir_runtime = Ir_runtime
 module Hash64 = Hash64
 module Ir_os = Ir_os

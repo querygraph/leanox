@@ -122,7 +122,7 @@ let create program = {machine=Ir_eval.machine ~fuel:0 program;
 
 let string_of_chars cs =
   let b = Buffer.create 16 in
-  List.iter (fun v -> Ir_runtime.push_char b (small "character" v)) cs;
+  List.iter (fun v -> Ir_text.push_char b (small "character" v)) cs;
   of_string (Buffer.contents b)
 
 let rec encode t c ty term =

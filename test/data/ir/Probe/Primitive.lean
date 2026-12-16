@@ -18,7 +18,15 @@ public def primitiveCalls (n : Nat) : String :=
   let xs := #[n, n + 1, n + 2]
   let i := n % xs.size
   let ys := indirect (Array.set! (α := Nat)) xs i (n + 3)
-  s!"{arithmetic} {ys} {xs.set! i (n + 3) == ys} {xs}"
+  let text := s!"λ{n}🐫"
+  let bytes := text.toUTF8
+  let pos := n % bytes.size
+  let changed := bytes.set! pos 65
+  let via := indirect ByteArray.set! bytes pos 65
+  let same := changed == via && bytes.get! pos == indirect ByteArray.get! bytes pos &&
+    text.utf8ByteSize == indirect String.utf8ByteSize text &&
+    text.length == indirect String.length text
+  s!"{arithmetic} {ys} {xs.set! i (n + 3) == ys} {xs} {same} {bytes.data} {changed.data}"
 
 /- A heap address is process-local. Compare its tag and alignment, and
    the entire address for an immediate. -/

@@ -525,18 +525,14 @@ let resolve name : (context -> value list -> value option) option =
     | _ -> fail "invalid range for Expr.%s" what in
   let index v = match small_index v with Some n when n >= 0 && n < 1 lsl 31 -> Some n | _ -> None in
   match name with
-  | "Lean.Expr.data" -> Some (fun _ -> function [e] -> ok (of_uint64 (data e)) | _ -> None)
   | "Lean.Expr.mkData" -> Some (fun _ -> function
       | [h;r;d;a;b;c;e] ->
           ok (mk_data (to_uint64 h) r (to_int d)
                 (to_int a + 2 * to_int b + 4 * to_int c + 8 * to_int e))
       | _ -> None)
-  | "Lean.Expr.mkAppData" -> Some (fun _ -> function
-      | [f;a] -> ok (mk_app_data (to_uint64 f) (to_uint64 a)) | _ -> None)
   | "Lean.Level.mkData" -> Some (fun _ -> function
       | [h;d;m;p] -> ok (level_mk_data (to_uint64 h) d (to_int m) (to_int p))
       | _ -> None)
-  | "Lean.Level.beq" -> Some (fun _ -> function [a;b] -> ok (of_bool (level_eq a b)) | _ -> None)
   | "Lean.Expr.eqv" -> Some (fun ctx -> function
       | [a;b] -> ok (of_bool (equal ctx ~binders:false a b)) | _ -> None)
   | "Lean.Expr.equal" -> Some (fun ctx -> function

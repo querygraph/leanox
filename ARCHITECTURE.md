@@ -1040,6 +1040,12 @@ A family chooses its operation during resolution, so an operation it
 lacks is counted as open. [Ir_primitive](lib/ir_primitive.ml) describes
 operations that take one, two or three values without a machine context.
 This includes effects on objects passed in, such as writing a reference.
+[Ir_text](lib/ir_text.ml) groups UTF-8 string, byte array and slice
+operations. It supplies the same typed primitives to the interpreter
+and generated modules. Slice offsets are byte offsets. The parent
+slice can be mapped, so `field_of` decodes its payload and offsets
+before inspecting their representation. The five-argument comparison
+and slice copy use the general adapter.
 
 For a direct call to a known primitive, [Ir_code](lib/ir_code.ml)
 removes erased and `void` operands once using the declaration. The

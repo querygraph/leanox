@@ -141,12 +141,12 @@ let e_String__append a b = Obj.repr (str a ^ str b)
 let e_String__Internal__append a b = Obj.repr (str a ^ str b)
 let e_String__decEq a b = bool (String.equal (str a) (str b))
 let e_String__compare a b = let c = String.compare (str a) (str b) in if c < 0 then 0 else if c = 0 then 1 else 2
-let e_String__length s = of_int (Leanox.Ir_runtime.chars (str s))
+let e_String__length s = of_int (Leanox.Ir_text.chars (str s))
 let e_String__utf8ByteSize s = of_int (String.length (str s))
 let e_String__decodeChar s i _ =
-  match Leanox.Ir_runtime.char_at (str s) (small_nat i) with Some (c,_) -> c | None -> 65
+  match Leanox.Ir_text.char_at (str s) (small_nat i) with Some (c,_) -> c | None -> 65
 let e_String__getUTF8Byte s i _ = Char.code (str s).[small_nat i]
-let next s i = match Leanox.Ir_runtime.char_at (str s) (small_nat i) with Some (_,n) -> n | None -> 1
+let next s i = match Leanox.Ir_text.char_at (str s) (small_nat i) with Some (_,n) -> n | None -> 1
 let e_String__Pos__next s i _ = nat_add i (of_int (next s i))
 let e_String__Pos__Raw__next s i = nat_add i (of_int (next s i))
 let e_String__Pos__Raw__isValid s i =
@@ -154,10 +154,10 @@ let e_String__Pos__Raw__isValid s i =
   bool (i = String.length s || (i < String.length s && Char.code s.[i] land 0xc0 <> 0x80))
 let e_String__push s c =
   let b = Buffer.create (String.length (str s) + 4) in
-  Buffer.add_string b (str s); Leanox.Ir_runtime.push_char b c; Obj.repr (Buffer.contents b)
+  Buffer.add_string b (str s); Leanox.Ir_text.push_char b c; Obj.repr (Buffer.contents b)
 let e_String__ofList l =
   let b = Buffer.create 16 in
-  List.iter (fun c -> Leanox.Ir_runtime.push_char b (int c)) (list_to_array l []);
+  List.iter (fun c -> Leanox.Ir_text.push_char b (int c)) (list_to_array l []);
   Obj.repr (Buffer.contents b)
 let e_String__Slice__Pattern__Internal__memcmpStr a b i j n _ _ =
   let a = str a and b = str b and i = small_nat i and j = small_nat j and n = small_nat n in

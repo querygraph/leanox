@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Dispatch text and expression metadata directly
+
+Profiled Balancing and Operations. Their next ten shared functions
+had little weight on three other workloads, so keep the AOT selection.
+Direct primitives cut allocated words by 8–9% on the list pair and
+Balancing. See FASTER.md for timings and peak RSS.
+
+`Ir_text` owns UTF-8 and byte-array operations, including the helpers
+formerly in `Ir_runtime`. A mapped slice must decode its payload before
+distinguishing strings and byte arrays. The frame test caught this and
+now compares a mapped Unicode slice with the equivalent heap value.
+
+Release build and tests, AOT boundary, profiling, Lake CLI and cache,
+verified modules and both IR runners' stock comparisons passed.
+All 2,588 companions decoded. Coverage remains 866 native or by family,
+66 exported and 97 open. Next measure expression equality allocations.
+
 ## 2026-12-16 · Run source builds with the checked frontend
 
 Use `make std-collections AOT=1 JOBS=2` for the 20-module pilot or

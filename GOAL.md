@@ -539,9 +539,16 @@ The 20-module Std collections test matched 3,183 declarations and
 units in 0.84 s after the 63 s first build. Keep the interpreter
 as the default while the cold cost dominates short builds.
 
-Next profile DTreeMap.Internal.Balancing and Operations. Check which
-uncompiled functions dominate both and compare with unrelated modules
-before growing the frontend selection.
+The top ten uncompiled functions shared by Balancing and Operations
+covered 7.2% and 5.8% of steps but at most 0.12% on three other inputs.
+Kept the 246-function selection. Direct primitives for text, bytes,
+object tags and expression metadata reduced compiled allocations by
+8.7% on Balancing and 8.8% on the list pair. See FASTER.md.
+
+Next measure how many expression comparisons finish on identity or
+a different hash before allocating a table of visited pairs. Preserve
+the distinction between structural and alpha equality and compare
+nested binders, metadata and shared subterms against stock Lean.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

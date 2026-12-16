@@ -75,7 +75,16 @@ let named name =
   | "strictOr" -> test2 to_z (fun a b -> Z.sign a <> 0 || Z.sign b <> 0)
   | "strictAnd" -> test2 to_z (fun a b -> Z.sign a <> 0 && Z.sign b <> 0)
   | "mixHash" -> binary (fun a b -> of_uint64 (Hash64.mix (to_uint64 a) (to_uint64 b)))
-  | "String.hash" -> unary (fun s -> of_uint64 (Hash64.string (to_string s)))
+  | "Lean.Expr.data" -> unary (fun e -> of_uint64 (Ir_expr.data e))
+  | "Lean.Expr.mkAppData" -> binary (fun f a -> Ir_expr.mk_app_data (to_uint64 f) (to_uint64 a))
+  | "Lean.Level.beq" -> binary (fun a b -> of_bool (Ir_expr.level_eq a b))
+  | "Thunk.get" -> unary force
+  | "getObjTagNat" -> unary (fun v ->
+      if is_scalar v then of_z (Z.extract (to_z v) 0 32)
+      else if Integer.accepts v then of_int 250
+      else if is_ctor v then of_int (tag v) else unit)
+  | "System.Platform.getNumBits" -> unary (fun _ -> of_int 64)
+  | "panicCore" -> binary (fun default msg -> prerr_endline (to_string msg); default)
   | "Lean.Name.beq" -> binary (fun a b -> of_bool (Ir_expr.name_eq a b))
   | "ptrAddrUnsafe" -> unary pointer
   | "Array.mk" -> unary (fun xs -> of_array (Array.of_list (list_of name xs)))
@@ -103,13 +112,15 @@ let named name =
       of_varray (Varray.swap a (Z.to_int i) (Z.to_int j)))
   | "Runtime.markPersistent" -> unary (fun v -> retain v; v)
   | "Runtime.forget" -> unary (fun v -> retain v; unit)
-  | "Array.markLinear" | "Runtime.markMultiThreaded" | "String.markLinear" ->
+  | "Array.markLinear" | "Runtime.markMultiThreaded" | "String.markLinear" | "ByteArray.markLinear" ->
       unary Fun.id
-  | "Array.propagateMark" | "String.propagateMark" -> binary (fun _ v -> v)
+  | "Array.propagateMark" | "String.propagateMark" | "ByteArray.propagateMark" -> binary (fun _ v -> v)
   | "ST.Prim.mkRef" -> unary of_ref
   | "ST.Prim.Ref.get" | "ST.Prim.Ref.take" -> unary ref_get
   | "ST.Prim.Ref.put" -> binary (fun r v -> ref_set r v; unit)
   | "ST.Prim.Ref.swap" -> binary (fun r v -> let old = ref_get r in ref_set r v; old)
   | "ST.Prim.Ref.ptrEq" -> binary (fun a b -> of_bool (same a b))
   | "Thunk.pure" -> unary (fun v -> of_thunk (Lazy.from_val v))
+  | _ when name = "Lean.BinderInfo.toUInt64" || String.starts_with ~prefix:"Bool.to" name ->
+      unary (fun b -> if is_num b then b else fail "runtime function %s rejected its arguments" name)
   | _ -> None

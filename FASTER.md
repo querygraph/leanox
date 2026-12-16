@@ -4454,3 +4454,60 @@ Its sampled peak group RSS was 2.62 GiB. Both roots replayed with
 zero errors at one domain and again on the two-process outputs with
 eight domains. A subsequent ordinary `make build` removed the optional
 units, leaving the published `_build/ir_frontend.exe` intact.
+
+## 2026-12-16 · Profile the long tree-map builds
+
+Reused the temporary step-counting interpreter from the frontend
+selection experiment with the pinned library. Counts include startup
+and all machines. The comparator matched 356 declarations in
+Std.Data.DTreeMap.Internal.Balancing, 745 in Operations and 29 in
+Lean.Elab.Tactic.Decide.
+
+Rank unselected functions by the smaller of their two shares in
+Balancing and Operations. The first ten include the DependsOn traversal,
+its visited-set operations and CheckAssignmentQuick. Columns show the
+fraction of all interpreted steps covered by the existing selection
+and two possible additions, each excluding the existing 246.
+
+| Module | Steps | Existing | Next ten | Next fifty |
+|---|---:|---:|---:|---:|
+| Balancing | 4,432,023,529 | 58.54% | 7.24% | 15.03% |
+| Operations | 3,041,363,028 | 55.07% | 5.78% | 12.55% |
+| Decide | 472,075,025 | 48.03% | 0.05% | 5.41% |
+| Two lists | 285,214,561 | 65.09% | 0.10% | 2.51% |
+| HashMap.Basic | 232,228,431 | 51.67% | 0.12% | 3.14% |
+
+Kept the selection unchanged. A second diagnostic counted calls through
+the general extern adapter on f8597fb. Balancing made 117.63 million
+such calls including 45.71 million Expr.data, 18.76 million getObjTagNat,
+17.46 million Bool.toUInt64 and 7.10 million Expr.mkAppData. The two
+lists made 7.00 million general calls, HashMap.Basic 5.49 million and
+Decide 8.43 million. String operations accounted for 1.49, 1.85 and
+2.53 million of these respectively. These counts suggest a common
+opportunity in direct primitive calls across the workloads.
+
+### Dispatch strings, bytes and expression metadata directly
+
+Compared with f8597fb in release mode on eight domains, one warmup and
+two rounds in alternating order. All declarations matched stock Lean.
+Minimum/median execution excludes linking and initialization, instructions
+and RSS are whole-process medians. The AOT selection stayed fixed.
+
+| Work | Before s | Direct s | Billion instructions before / direct | MB RSS before / direct |
+|---|---:|---:|---:|---:|
+| Lists, interpreter | 5.181/5.193 | 4.982/5.194 | 71.35 / 69.18 | 1106 / 1103 |
+| Lists, compiled | 4.017/4.027 | 3.900/3.901 | 57.07 / 53.42 | 1100 / 1087 |
+| HashMap.Basic, compiled | 3.144/3.171 | 3.058/3.075 | 53.60 / 52.28 | 1114 / 1111 |
+
+Interpreter timings were noisy with essentially unchanged medians.
+Both compiled runs on each input took less time than either baseline.
+
+Single-domain list runs with GC reporting used 1,000.26 to 920.39
+million allocated words in the interpreter and 844.50 to 769.87
+million in the compiled runner. These figures include startup.
+
+A separate eight-domain pair with GC reporting on Balancing matched
+all 356 declarations. Execution fell from 44.945 to 41.052 s, retired
+instructions from 957.33 to 907.41 billion, and allocated words from
+13.15 to 12.00 billion. Peak RSS rose from 2871 to 2892 MB. This
+larger workload had only one pair, so the elapsed times are indicative.
