@@ -467,6 +467,11 @@
  (libraries leanox))
 
 (test
+ (name byte_vector_test)
+ (modules byte_vector_test)
+ (libraries leanox))
+
+(test
  (name ir_gather_test)
  (modules ir_gather_test)
  (libraries leanox))

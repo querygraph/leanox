@@ -103,12 +103,15 @@ let primitive name =
       let s = to_bytes v in
       of_array (Array.init (String.length s) (fun i -> of_int (Char.code s.[i]))))
   | "ByteArray.emptyWithCapacity" -> unary (fun _ -> of_bytes "")
-  | "ByteArray.size" | "ByteArray.usize" -> unary (fun s -> of_int (String.length (to_bytes s)))
-  | "ByteArray.push" -> binary (fun s b -> of_bytes (to_bytes s ^ String.make 1 (Char.chr (to_int b))))
-  | "ByteArray.get" | "ByteArray.uget" -> binary (fun s i -> of_int (Char.code (to_bytes s).[to_int i]))
+  | "ByteArray.size" | "ByteArray.usize" -> unary (fun s -> of_int (Byte_vector.length (to_byte_vector s)))
+  | "ByteArray.push" -> binary (fun s b ->
+      of_byte_vector (Byte_vector.push (to_byte_vector s) (Char.chr (to_int b))))
+  | "ByteArray.get" | "ByteArray.uget" -> binary (fun s i ->
+      of_int (Char.code (Byte_vector.get (to_byte_vector s) (to_int i))))
   | "ByteArray.get!" -> binary (fun v i ->
-      let s = to_bytes v and i = to_z i in
-      of_int (if Z.lt i (Z.of_int (String.length s)) then Char.code s.[Z.to_int i] else 0))
+      let s = to_byte_vector v in
+      if Z.lt (to_z i) (Z.of_int (Byte_vector.length s))
+      then of_int (Char.code (Byte_vector.get s (to_int i))) else unit)
   | "ByteArray.set" | "ByteArray.uset" | "ByteArray.set!" -> ternary (fun v i b ->
       let s = to_bytes v and i = to_z i in
       if Z.geq i (Z.of_int (String.length s)) then v else

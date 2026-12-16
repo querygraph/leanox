@@ -1099,7 +1099,23 @@ cover shortened views, failed reads, concurrent first updates and
 reversals through mixed assignments and swaps. Without that bound,
 old versions of `PersistentHashMap` nodes (32 slots) sat 40,000
 differences away and initializing `Lean` took 80 s. The bound
-brought that down to 0.55 s. Strings and byte arrays still copy on update.
+brought that down to 0.55 s.
+
+[Byte_vector](lib/byte_vector.ml) represents a byte array as either a
+string from the host or an immutable prefix of a growable buffer. Only
+one child can claim the first unused byte of a prefix. The claim is
+atomic and the child becomes visible only after the write. A competing
+child copies exactly the parent prefix. No reader or copy operation
+accesses the unused suffix. When the buffer fills, the next child grows
+it geometrically up to the host string limit. A linear chain of pushes
+therefore takes linear total time. Extending an older, already claimed
+version costs a copy.
+
+Size and indexed reads use the prefix directly. A consumer needing a
+string, including region export and byte-array identity comparison,
+gets a cached immutable snapshot of exactly those bytes. Concurrent
+readers may compute identical snapshots. String updates and arbitrary
+byte replacements still copy.
 
 [Ir_runtime](lib/ir_runtime.ml) resolves extern functions over these values.
 A family chooses its operation during resolution, so an operation it

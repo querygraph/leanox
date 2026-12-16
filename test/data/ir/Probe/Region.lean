@@ -47,7 +47,7 @@ public unsafe def regionSave (n : Nat) : IO String := do
     nats := #[n, 2^70 + n, 0]
     ints := signedValues n
     text := shared
-    bytes := ⟨#[1, 2, n.toUInt8]⟩
+    bytes := (ByteArray.mk #[1, 2]).push n.toUInt8
     x := n.toFloat / 4
     pair := [(n, shared), (n+1, "b")]
     flag := n % 2 == 0

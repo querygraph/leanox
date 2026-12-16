@@ -35,7 +35,7 @@ type Lean_obj.host +=
   | Float of float
   | BigInt of Z.t
   | Array of varray
-  | Bytes of string
+  | Bytes of Byte_vector.t
   | Closure of closure
   | Cell of reference
   | Thunk of value Lazy.t
@@ -205,15 +205,18 @@ let[@inline] to_float v = match host v with
   | Float f -> f
   | _ -> fail "expected a float, found a %s" (kind v)
 
-(* String, an OxCaml string, and ByteArray, a host value holding one. *)
+(* Strings are native. Byte arrays can also be persistent prefixes. *)
 let[@inline] of_string (s : string) : value = L.repr s
 let[@inline] is_string v = L.is_block v && L.block_tag v = Obj.string_tag
 let[@inline] to_string v : string =
   if is_string v then L.obj v else fail "expected a string, found a %s" (kind v)
-let[@inline] of_bytes s = of_host (Bytes s)
-let[@inline] to_bytes v = match host v with
+let of_byte_vector b = of_host (Bytes b)
+let of_bytes s = of_byte_vector (Byte_vector.of_string s)
+let[@inline] to_byte_vector v = match host v with
   | Bytes s -> s
   | _ -> fail "expected a byte array, found a %s" (kind v)
+
+let to_bytes v = Byte_vector.to_string (to_byte_vector v)
 
 (* Arrays, persistent (Varray). *)
 let[@inline] of_varray a = of_host (Array a)
@@ -458,7 +461,7 @@ let rec classify v = match L.kind v with
     | BigInt n -> Bignum n
     | Float f -> Floating f
     | Array a -> Elements a
-    | Bytes s -> Byte_array s
+    | Bytes s -> Byte_array (Byte_vector.to_string s)
     | Closure c -> Function c.fn
     | Cell _ -> Reference
     | Thunk t -> Suspension t
@@ -489,7 +492,7 @@ module Leaves = Ephemeron.K1.Make (struct
     | String,String -> String.equal (L.obj a) (L.obj b)
     | Host,Host -> (match host a,host b with
         | BigInt x,BigInt y -> Z.equal x y
-        | Bytes x,Bytes y -> String.equal x y
+        | Bytes x,Bytes y -> String.equal (Byte_vector.to_string x) (Byte_vector.to_string y)
         | Float x,Float y -> Int64.equal (Int64.bits_of_float x) (Int64.bits_of_float y)
         | _ -> false)
     | _ -> false
@@ -499,7 +502,7 @@ module Leaves = Ephemeron.K1.Make (struct
     | Ctor -> 0
     | Host -> match host v with
       | BigInt n -> Z.hash n
-      | Bytes s -> Hashtbl.hash s
+      | Bytes s -> Hashtbl.hash (Byte_vector.to_string s)
       | Float f -> Hashtbl.hash (Int64.bits_of_float f)
       | _ -> 0
 end)

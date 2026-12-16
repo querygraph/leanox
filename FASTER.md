@@ -4972,3 +4972,49 @@ initialization on one domain and .373/.411 → .350/.373 s on eight.
 Link plus init changed from 1.140/1.153 to 1.138/1.182 s on one and
 .646/.656 to .632/.647 s on eight. Link time varied more than the
 saving on one domain. No overall startup speedup claim.
+
+## Byte-array construction and Lake primitives, 2026-12-16
+
+A separate one-domain build of a7a8744 counted direct primitives by
+callee during LakeMain initialization. Of 3,253,854 calls, 543,788
+were Nat.decLt, 371,881 Nat.add, 313,603 UInt8.decEq, 306,584
+ByteArray.size, 306,353 ByteArray.get and 141,264 Array.set.
+Grouping by caller puts 1,476,511 calls (45.4%) in the ByteArray.findIdx?
+loop specialized for Lean.Data.Trie.upsert. It accounts for every
+ByteArray.get and all but one ByteArray.size. These counts do not
+measure time spent in the loop.
+
+Tried recording only integer slots for primitive operands. Seven
+alternating pairs after warmup gave .409/.410 → .403/.405 seconds for
+benchClosure 2.5M on one domain and .656/.668 → .656/.671 seconds for
+mapBench 120k on eight. Five Lake pairs gave .647/.652 → .648/.655
+seconds for link plus initialization on eight. Discarded. A live
+irrelevant argument would also have needed the general call path.
+
+ByteArray.push appeared just 115 times at startup, but its old string
+concatenation copied 1,249,975,000 prefix bytes to build 50,000 bytes.
+A growing buffer shared by its immutable prefixes avoids those copies.
+The following comparisons with a7a8744 used five alternating pairs
+after warmup. Each domain gets n plus its index. Minimum/median run
+times in ms, median whole-process peak RSS in decimal MB.
+
+| Work | Domains | Before | After | RSS before / after |
+| --- | ---: | ---: | ---: | ---: |
+| Push 50k | 1 | 802/825 | 8/8 | 213 / 69 |
+| Push 24k | 8 | 180/195 | 4/4 | 1426 / 125 |
+| Read 1.2M | 1 | 170/171 | 169/169 | 69 / 69 |
+| Read 600k | 8 | 90/90 | 87/89 | 125 / 125 |
+
+Push starts empty, appends i.toUInt8 for i in [:n] and returns size,
+hash and the byte at n/2. At 50k stock Lean and both runners returned
+50000 5189031048849956310 168. Allocation including startup fell from
+157.69 to 2.12 million words on one domain. Read sums get! at i modulo
+the size of the UTF-8 bytes of "abcdefghijklmnop". Retired instructions
+for Read rose about 0.3% on both domain counts. All output and step
+counts agreed. A preliminary build using Z.to_int for the bounded get!
+index took 173 and 109 ms median. Using Ir_value.to_int keeps the
+immediate conversion on the same path as get and uget.
+
+The timings cover linear construction. Extending a previously extended
+version can still cost a copy. Retaining all snapshots of successive
+prefixes can still use quadratic space.

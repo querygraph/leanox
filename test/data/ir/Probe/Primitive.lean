@@ -40,3 +40,11 @@ public unsafe def integerObjects (n : Nat) : String :=
   let ints := [x, y, -2^31 - n, 2^31 - 1 + n, -2^100 - n, 2^100 + n]
   let nats := [n, 2^32 - 1 - n, 2^62 + n, 2^63 - 1 + n]
   s!"{ints.map observe} {nats.map observe} {ptrAddrUnsafe x != ptrAddrUnsafe y}"
+
+public def buildBytes (n : Nat) : String := Id.run do
+  let mut b := ByteArray.empty
+  for i in [:n] do
+    b := b.push i.toUInt8
+  let left := b.push 17
+  let right := indirect ByteArray.push b 42
+  return s!"{b.size} {hash b} {left.get! n} {right.get! n} {hash left} {hash right} {b == ByteArray.mk b.data}"

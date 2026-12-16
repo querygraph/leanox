@@ -446,8 +446,13 @@ spent 63 ms decoding on eight domains and 347 ms initializing, versus
 words during LakeMain initialization. With immutable closure captures
 and single initialization of young frame slots, eight-domain closure
 execution fell from 269 to 241 ms. Total Lake startup remains noisy.
-Next profile the 3.25 million direct primitive calls during startup,
-keeping initializer order unchanged.
+Of the 3.25 million direct primitives, ByteArray.size and get account
+for 612,937 calls. ByteArray.push occurs only 115 times. Persistent
+prefixes reduced the eight-domain 24k byte construction median from
+195 to 4 ms with unchanged outputs. The search loop inside Lean.Data.Trie.upsert
+accounted for all 306,353 ByteArray.get calls and 45% of the direct
+primitive calls. Next measure compiling that loop with the existing
+AOT emitter, keeping initializer order unchanged.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.

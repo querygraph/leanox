@@ -70,6 +70,7 @@ module Ir_env = Ir_env
 module Ir_inductive = Ir_inductive
 module Ir_value = Ir_value
 module Ir_main = Ir_main
+module Byte_vector = Byte_vector
 module Varray = Varray
 module Lean_obj = Lean_obj
 module Ints = Ints

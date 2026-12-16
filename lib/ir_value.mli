@@ -47,6 +47,8 @@ val to_float : value -> float
 val of_string : string -> value
 val is_string : value -> bool
 val to_string : value -> string
+val of_byte_vector : Byte_vector.t -> value
+val to_byte_vector : value -> Byte_vector.t
 val of_bytes : string -> value
 val to_bytes : value -> string
 val of_varray : varray -> value

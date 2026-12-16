@@ -1,4 +1,20 @@
 # LeanOx development handoff
+## 2026-12-16 · Persistent byte-array prefixes
+
+Byte_vector lets one child extend the buffer while concurrent branches
+copy the visible prefix. The interpreter and generated code use the
+same primitives. Eight domains appending 24k bytes each took 195 → 4 ms
+median. Flat reads were within 2 ms on one and eight domains. See
+FASTER.md for the allocation and retention limits.
+
+Release runtest, IR AOT, Lake CLI, codegen and cache passed. The
+byte-vector test also passed with LEANOX_MAX_DOMAINS=1. test/ir_eval.py
+matched stock Lean on one and eight domains including branching pushes
+and region round trips. Scratch runs are under
+_build/bench/aot-multi/scalar/lake-run/profile/mix in finalvec.log,
+probe/Probe/BuildBytes.lean and prim/{counts,callers}. Measure the
+Trie.upsert search loop with the AOT emitter next.
+
 ## 2026-12-16 · Immutable closure captures and fresh IR frames
 
 The interpreter and AOT emitter share immutable capture arrays. Saturated
