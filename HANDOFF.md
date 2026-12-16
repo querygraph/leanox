@@ -1,4 +1,23 @@
 # LeanOx development handoff
+## 2026-12-16 · Staged Mathlib comparisons
+
+fc0f5a0 adds external stage reuse. All 14 stage tests and @runtest
+passed. A four-module integration probe failed one branch, published
+two audited successes and reused them after the repair. Changing the
+widget file prevented reuse. Stage inputs include package flags, pinned
+toolchain, installed library names and both widget trees. Changing the
+compiler itself is allowed. For a fresh compiler test omit EXTEND.
+
+In _build/mathlib436/real-6539a94, more.log starts with the 790-module
+joint audit and then the new extension. more.py recorded 680 modules
+from that audit in complex-base, using the previously supplied options
+and existing widget inputs. The new Mathlib driver reused those 680
+and scheduled 16 new modules from newroots in complex/. These modules
+are needed for Mathlib.Basic.Complex.Basic and disjoint from the other
+two live builds. Inspect natlog, foreign.log and more.log. union.py
+currently covers only the first two runs. Include the third run's
+additional successful modules in the next combined audit.
+
 ## 2026-12-16 · Installation queries and dependency coverage
 
 81059e5 exposes --print-prefix and --print-libdir through Lean's own
