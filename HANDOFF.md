@@ -1,30 +1,34 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:38 PST
+## Resume here · 2026-12-16 13:45 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-The verified native baseline 3cdbbe0 covers 169 installed
-files. The parser reads 487/2,419 sources, 260 with declarations.
+Native tests cover 394 distinct installed files with stock dependencies.
+The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-All 169 installed files passed on Capitola, with 25 complete interface
-manifests. No live coverage jobs or uncommitted experiments. Morrobay
-had no LeanOx job when checked over SSH and its ~/src/leanox was at
-58f7c42. No remote changes. These checks used Capitola only. The stock
-suite supports --shard INDEX/COUNT with a common batch size and plan.
+No live tests. Capitola ran both suites. Morrobay was at 58f7c42 with
+no LeanOx job when checked over SSH. No remote changes. Both suites
+support --shard INDEX/COUNT with a common batch size and plan.
 
-Of 2,250 remaining sources, the $B/ord-coverage.tsv scan compared with
-$B/full169 gives 1,932 parser failures, 226 parsed without declarations
-and 92 parsed with declarations. Seven of nine further probe passes
-below are now covered. Next inspect $B/pass-check for Grind/Order/Util
-and its missing instDecidableLEWeight._proof_1. Std/Http/Data/Method
-has a private name registration mismatch in $B/levels-check. Preserve
-strict checks. Reproduce after release build with
-`python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 6 --workers 3 --batch-size 12`.
+3cdbbe0 passed the main 169 ($B/full169), with 25 complete public
+manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
+Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
+and STOCK_BATCH=12 and 20 respectively. Of 2,025 remaining files,
+1,932 fail parsing and 92 parse with declarations. The last file,
+Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
+as part of open Meta Term and fails namespace resolution.
+
+Next inspect Lean/Meta/WrapInstance.lean for inferInstanceAs. Stock
+Lean/Meta/Tactic/Grind/Order/Util exports instDecidableLEWeight._proof_1
+with type forall a b, Bool.Reflects ... ($B/eqtypes.lean). Std/Http/Data/Method
+lacks private protected Method.ctorIdx._impl ($B/levels-check). See
+Lean/Meta/Constructions/CtorIdx.lean for the unsafe getObjTagNat helper
+and builtin exclusions. Preserve safety boundaries and strict tests.
 
 ### Mathlib comparison complete for this closure
 
@@ -65,6 +69,18 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Verified 225 import modules
+
+363d6f3 adds check-facades. Initial session 50309 ($B/facades1.log)
+passed 205 and failed 21. Isolating Init passed session 81882
+($B/facades-init.log). Restricting selection to imports, scopes and
+settings removed MetaInstances. Session 46187 passed shards 8 and 9
+of 23 ($B/facades-{8,9}.log), covering all remaining affected siblings.
+Audited unique passes against $B/facades2-plan, zero-declaration
+replays and stock import comparisons using frozen records3.exe.
+Negative controls rejected different imports, nonempty declarations
+and empty --all. Parser scan and main suite membership unchanged.
 
 ## 2026-12-16 · Record helpers and 169 installed files
 
