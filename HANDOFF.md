@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Match the source bootstrap through BVDecide
+
+Extended the existing 1,728-module comparison by 196 modules on
+eight processes. The first pass took 859 s with concurrent work.
+After 888ecfc rebuilt Cutsat.Types and all 24 dependents on both
+frontends in 496 s. Reused the other 1,899 modules after checking
+their inputs and artifacts. This was a staged build. The last
+worker wakeup adjustment was tested separately in the release suite.
+
+The import plan, headers and ordered declarations including theorem
+proofs matched across 1,924 module pairs and 188,236 declarations.
+All five compiled examples matched on 256 declarations. Stock Lean
+ran 13 clients against both trees. All 26 generated library roots and
+five examples replayed uncached on eight domains with zero errors.
+The Sat client reports a generated native verification axiom for
+each bit-vector theorem on both builds. Proof checking kept IR off.
+
+Run `make bootstrap-bvdecide JOBS=8` for the full stage. Next add
+Lean.Elab.Tactic.Grind, another 90 modules on this toolchain.
+
 ## 2026-12-15 · Resume a suspended task directly on its worker
 
 Ir_task_pool owns the shared queue, the private queues and the

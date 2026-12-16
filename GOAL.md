@@ -320,10 +320,9 @@ The proof covers range membership. Translation and execution are trusted.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab.Parallel`, induction,
-arithmetic simplification and extensionality. Extend the tactic
-coverage through `Lean.Elab.Tactic.BVDecide`. Its dependency tree adds
-196 modules. The full `Lean` root adds 691 to the current 1,728. Compare
+The joint source comparison reached `Lean.Elab.Tactic.BVDecide`.
+Extend it through `Lean.Elab.Tactic.Grind`, which adds 90 modules
+to the current 1,924. The full `Lean` root adds 495. Compare
 proofs, run stock Lean clients against each build and check the
 generated roots independently.
 The regular frontend suite compares proof terms for all nine fixtures.
@@ -511,6 +510,15 @@ recurs.
    agreed on 197 declarations. The new one tests isolated metavariable
    assignments and ordered results in the presence of a failed job.
    Rebuild with `make bootstrap-tactics JOBS=8`.
+   Extending the staged build through `Lean.Elab.Tactic.BVDecide`
+   added 196 modules. One ordering difference in a nested mutual
+   declaration led to 888ecfc. Rebuilt that module and its 24
+   dependents on both sides. Both views of 1,924 modules agreed on
+   188,236 full declarations. All 26 library roots and five examples
+   passed uncached checks on eight domains. The examples agreed on
+   256 declarations and all 13 stock Lean clients matched. The two
+   bit-vector proofs depend on native verification axioms on both
+   builds. Rebuild with `make bootstrap-bvdecide JOBS=8`.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

@@ -78,6 +78,9 @@ derived equality, ordering, hashing and JSON on an inherited structure.
 `make bootstrap-tactics JOBS=8` reaches 1,728 modules. It checks
 induction, arithmetic simplification and extensionality, and runs
 parallel metaprograms that share an initial goal.
+`make bootstrap-bvdecide JOBS=8` reaches 1,924 modules. It checks
+bit-vector proofs, a counterexample at unsigned overflow and the
+axioms reported by stock Lean for both generated modules.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.

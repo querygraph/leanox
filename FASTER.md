@@ -2887,3 +2887,15 @@ retired instructions and peak RSS cover the whole process.
 The eight-caller mixed timings overlap. On the nested workload
 all six pairs favored the new pool and the median involuntary context
 switch count fell from 146,542 to 136,017.
+
+### Inductive declarations after restoring family order
+
+Compared ad35ea2 with 71915e0 using the same setup and four
+alternating pairs of `inductiveAdds 8` batches. This exercises the
+whole bridge, including pretty-printing the results. The change in
+888ecfc corrects declaration order. Here the timings are near parity.
+
+| Calls | Callers | Run min / median s | Median billion instructions | Median peak MB |
+| ---: | ---: | ---: | ---: | ---: |
+| 300 | 8 | .749 / .780 → .754 / .773 | 65.30 → 65.17 | 1106 → 1090 |
+| 100 | 1 | 1.569 / 1.593 → 1.547 / 1.577 | 28.32 → 28.28 | 841 → 841 |
