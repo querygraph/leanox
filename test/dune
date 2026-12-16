@@ -24,7 +24,7 @@
  (deps data/Bindings.lean)
  (action
   (run %{bin:leanox} compile --native --no-axioms --emit-module -o %{target}
-   data/Bindings.lean Policy.fee Policy.check Policy.members Policy.letters Policy.answer)))
+   data/Bindings.lean Policy.fee Policy.check Policy.members Policy.letters Policy.answer Policy.optional)))
 
 (test
  (name bindings_test)

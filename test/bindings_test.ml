@@ -3,6 +3,7 @@ let () =
   let big = Z.shift_left Z.one 100 in
   assert (Z.equal Policy.lean_answer (Z.of_int 42));
   assert (Z.equal (Policy.lean_fee big) (Z.succ big));
+  assert (Policy.lean_optional big = Some big);
   assert (Policy.lean_check false && not (Policy.lean_check true));
   let members = [Z.zero,"α";big,"😀"] in
   assert (Policy.lean_members members = members);

@@ -6,6 +6,7 @@ def members (xs : List (Nat × String)) := xs
 def letters (xs : Array Char) := xs
 def answer := 42
 def optional (n : Nat) : Option Nat := some n
+def applyTwice (f : Nat → Nat) (n : Nat) := f (f n)
 
 end Policy
 

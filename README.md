@@ -434,8 +434,10 @@ To use your own definitions, export monomorphic functions with distinct
 final names made of ASCII letters, digits, underscores or apostrophes.
 `A.f` becomes `lean_f`. The interface maps `Nat` to nonnegative `Z.t`,
 `Bool` to `bool`, `String` to UTF-8 `string` and `Char` to `Uchar.t`.
-Pairs, lists and arrays can nest. Arrays are copied across the boundary.
-For other types, write a Lean wrapper using those types.
+Pairs, options, lists and arrays can nest. Arrays are copied across the
+boundary. For records and variants, see [Verified OCaml libraries](#verified-ocaml-libraries).
+For higher-order arguments, write a Lean wrapper that applies the
+function before crossing the boundary.
 
 ### Compile and run
 

@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Exercise optional returns in plain module generation
+
+The full release suite still expected Policy.optional to fail after
+c501ab1 added Option support. Its generated interface now participates
+in bindings_test, where a 100-bit Nat must return as Some of the same
+value. The previous-file check now uses an unsupported higher-order
+argument and still checks duplicate names. Stock Lean accepts both
+definitions.
+
 ## 2026-12-16 · Unix process resources and Windows database diagnostics
 
 Compared slean 38b02f38d (`uv/system.rs`, `uv/sys.rs`, `io.rs`) with
