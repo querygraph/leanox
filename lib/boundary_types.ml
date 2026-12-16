@@ -17,9 +17,12 @@ type t = { names : (string,string) Hashtbl.t; mutable bindings : (string * strin
 let create () = {names=Hashtbl.create 8;bindings=[]}
 let contents t = List.split (List.rev t.bindings)
 
-let register t name describe =
+let identifiers name =
   let id = "lean_" ^ String.uncapitalize_ascii (leaf name) in
-  let codec = "codec_" ^ id in
+  id,"codec_" ^ id
+
+let register ?(recursive=false) t name describe =
+  let id,codec = identifiers name in
   (match Hashtbl.find_opt t.names id with
    | Some other when other <> name -> failwith ("duplicate OCaml type " ^ id)
    | Some _ -> ()
@@ -28,8 +31,8 @@ let register t name describe =
        let shape,into,out = describe () in
        let decl = sprintf "type %s = %s" id shape in
        let adapter = sprintf
-         "let %s : %s codec = { into = (%s); out = (function %s | _ -> failwith %S) }"
-         codec id into out ("expected " ^ name) in
+         "let %s%s : %s codec = { into = (%s); out = (function %s | _ -> failwith %S) }"
+         (if recursive then "rec " else "") codec id into out ("expected " ^ name) in
        t.bindings <- (decl,adapter)::t.bindings);
   id,codec
 

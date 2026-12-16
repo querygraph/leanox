@@ -435,6 +435,17 @@ For every ticket, the proofs require `review` to deny readers and locked
 editors and to grant unlocked editors the original request and ticket.
 The optional interface returns `None` on denial and preserves the supplied
 option on approval, including `None`.
+The same module exports a recursive rule tree. A leaf checks the
+request's edit permission. A branch requires both subtrees to pass.
+Lean proves these equations for arbitrary requests and subtrees.
+
+```ocaml
+let rule = Both (Single request, Single request)
+let reader = {request with lean_role=Reader}
+let restricted = lean_requireEditor rule reader
+let () = assert (lean_permits rule && not (lean_permits restricted))
+```
+
 The quota function has type `int -> int -> int`. Edit either Lean
 source and Dune checks its proofs before rebuilding the client.
 
@@ -454,10 +465,11 @@ source and Dune checks its proofs before rebuilding the client.
   proves the grant never exceeds the limit. Negative OCaml integers
   are rejected, intermediate arithmetic retains Lean's Nat semantics
   and the conversion back to `int` is checked.
-- Plain monomorphic Lean structures and nonrecursive inductives become
-  OCaml records and variants. Fields and constructor arguments can
-  themselves use supported types. Indexed types, inherited records
-  and recursive user types need a wrapper.
+- Plain monomorphic Lean structures and single inductives become OCaml
+  records and variants. Constructors can refer to their own type.
+  Pass finite, acyclic values. Conversion uses stack proportional to
+  tree depth and visits shared subtrees once per occurrence. Indexed
+  types, inherited records and mutually recursive types need a wrapper.
 
 The proof applies to the Lean definitions. The translation, runtime,
 data conversions and OCaml client remain trusted. Use Dune to manage

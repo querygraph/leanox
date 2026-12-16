@@ -654,7 +654,7 @@ The shared lowering pass projects known methods from closed dictionaries and com
 
 ## Executable code
 
-[Lower](lib/lower.ml) uses the output target to type each entry.
+[Entry_schema](lib/entry_schema.ml) uses the output target to type each entry.
 Programs only need schemas for arguments. The [JSON driver](lib/driver_codegen.ml)
 can print arbitrary constructed results. Libraries also require a schema
 for the result. [Binding_codegen](lib/binding_codegen.ml) derives the
@@ -673,6 +673,11 @@ must apply the entry to every Nat binder in order and compare the
 result to one binder with `Nat.le`. It changes only the boundary codec.
 [Boundary_types](lib/boundary_types.ml) emits record and variant
 declarations in dependency order, sharing one codec per Lean type.
+When a constructor argument names the enclosing inductive, the
+schema records a reference instead of unfolding the fields again.
+A recursive codec is a record of functions. Each direction calls
+the same codec for its children. Only finite acyclic inputs correspond
+to Lean values. Mutual families remain outside the boundary.
 The same signature seals the runtime and supplies the public .mli.
 Both files are staged before publication. Individual renames are
 atomic, so use the Dune rule to coordinate readers of the pair.

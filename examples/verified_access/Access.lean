@@ -48,4 +48,24 @@ theorem lockedNoTicket (ticket : Option Nat) :
 theorem editorTicket (ticket : Option Nat) :
     approvedTicket (Request.mk Role.editor false) ticket = ticket := by rfl
 
+inductive Rule where
+  | single (request : Request)
+  | both (left right : Rule)
+
+def permits : Rule → Bool
+  | .single r => canEdit r
+  | .both left right => permits left && permits right
+
+theorem singlePolicy (r : Request) :
+    permits (.single r) = canEdit r := by rfl
+
+theorem bothPolicy (left right : Rule) :
+    permits (.both left right) = (permits left && permits right) := by rfl
+
+def requireEditor (rule : Rule) (r : Request) : Rule :=
+  Rule.both rule (.single r)
+
+theorem requiredEditor (rule : Rule) (r : Request) :
+    permits (requireEditor rule r) = (permits rule && canEdit r) := by rfl
+
 end Access

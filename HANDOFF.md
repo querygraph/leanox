@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Recursive verified modules
+
+Entry_schema now separates public type discovery from term lowering.
+A self reference uses the enclosing variant's codec. The access example
+checks both directions on finite rule trees. Stock Lean checked the
+source, and LeanOx checked 1,265 declarations with zero axioms.
+Release @runtest and make verified-modules passed. The original policy
+and quota outputs matched byte for byte. Compiler timing and the
+remaining uncertainty in eight-domain instruction counts are in FASTER.md.
+The scheduler still explicitly trusts propext and Quot.sound.
+
+Dropped the explicit-release slot experiment after allocation samples
+showed less than 1% savings. The interpreter layout remains unchanged.
+Second-stage submissions continued throughout, passing 1,291 modules.
+
 ## 2026-12-16 · Lean shell frontend options
 
 `LeanOx.shell` passes frontend options to Lean 4.36's own processor.

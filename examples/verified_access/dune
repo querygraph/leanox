@@ -8,7 +8,10 @@
    --verified-module Access.lockedDenied --verified-module Access.grantedTicket
    --verified-module Access.readerNoTicket --verified-module Access.lockedNoTicket
    --verified-module Access.editorTicket
-   -o access.ml Access.lean Access.canEdit Access.review Access.approvedTicket)))
+   --verified-module Access.singlePolicy --verified-module Access.bothPolicy
+   --verified-module Access.requiredEditor
+   -o access.ml Access.lean Access.canEdit Access.review Access.approvedTicket
+   Access.permits Access.requireEditor)))
 
 (library
  (name policies)

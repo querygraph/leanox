@@ -3477,3 +3477,50 @@ or 8.2% of total allocation. This ignores constraints on consecutive
 join parameters and the cost of analysis. A smaller frame may also
 drop a reference sooner. Preserve observable finalizer and promise
 behavior before measuring a candidate.
+
+## 2026-12-16 · Reusing explicitly cleared slots
+
+A release experiment based on 1407e00 recycled slots after Dec and Del
+within each immutable branch scope. Parameter blocks stayed contiguous.
+An enclosing join protected its captured slots. The experiment also
+removed released variables from the scope, a stricter restriction than
+the installed IR checker enforces. Two alternating pairs after warmup
+ran alongside the second stage. Each frontend run matched all 94
+declarations. Times give minimum / median execution seconds. Ratios are
+paired medians, with RSS and instructions for the entire process.
+
+| Work | Domains | Current | Reuse | Run ratio | Wall ratio | Instruction ratio | RSS ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| mapBench 100000 | 1 | .742 / 1.015 | .774 / 1.018 | 1.150 | 1.027 | .994 | 1.000 |
+| mapBench 64000 | 8 | 1.631 / 1.643 | 1.922 / 2.123 | 1.292 | 1.165 | 1.307 | .996 |
+| Std.Data.HashMap.Basic | 1 | 8.604 / 9.604 | 7.715 / 7.873 | .827 | .851 | .974 | 1.002 |
+
+The busy machine makes these times inconclusive. Single-domain median
+allocation dropped from 143.855 to 143.255 million words on the map
+and from 970.872 to 964.017 million on the frontend. Explicit releases
+alone recovered less than 1% of total allocation. Discard this version.
+An analysis of implicit last uses would have to preserve observable
+drop points, including values held through a jump.
+
+## 2026-12-16 · Recursive verified bindings
+
+Compared the pre-existing Access.lean and its eight contracts with the
+1407e00 compiler and the recursive boundary, during the bootstrap.
+Every run compared both generated files byte for byte. The policy
+fixture and quota module also matched. Existing compiled clients
+therefore run identical code. One warmup and twelve alternating pairs,
+then forty pairs on eight domains with the first order reversed.
+Times in milliseconds give minimum / median. Ratios are paired medians.
+Instructions and peak RSS cover the whole compiler process.
+
+| Domains | Pairs | Generation before | Generation after | Wall before | Wall after | Generation ratio | Wall ratio | Instruction ratio | RSS ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 12 | .4 / .4 | .4 / .4 | 40 / 40 | 40 / 40 | 1.000 | 1.000 | 1.001 | 1.000 |
+| 8 | 12 | 2.1 / 5.6 | 1.7 / 3.95 | 50 / 60 | 40 / 60 | .895 | 1.000 | 1.267 | .977 |
+| 8 | 40 | 1.8 / 6.45 | 3.2 / 7.0 | 40 / 50 | 40 / 50 | .880 | 1.000 | 1.051 | .992 |
+
+Wall time was flat at the available resolution. The instruction increase
+on eight domains shrank on repetition, but remains uncertain. These
+short concurrent runs cannot establish a compiler speedup or rule out
+a small regression. New recursive values require a traversal in each
+direction, including repeated conversion of shared children.

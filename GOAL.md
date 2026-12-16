@@ -233,8 +233,11 @@ The proof covers range membership. Translation and execution are trusted.
 quota function into an OCaml library. Named proofs cover access decisions
 for both roles and both lock states. The OCaml client tests the same
 cases with zero and large tickets. An unconditional bound on the returned
-Nat permits a checked machine-int interface. Proof strength still needs review. Recursive
-data and general parameterized inductives remain open at this boundary.
+Nat permits a checked machine-int interface. The policy library also
+accepts and returns finite recursive rule trees. Theorems cover each
+constructor and the effect of adding a required editor. Review proof
+strength separately. Mutual and general parameterized inductives
+remain open at this boundary.
 
 **Coverage: the main gap.**
 - With the pinned toolchain, 864 runtime externs are implemented natively
@@ -409,7 +412,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 1,019 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 1,291 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
@@ -476,9 +479,10 @@ on this module. Reusing frames slowed eight-domain map updates, so
 keep fresh frames. Simple returns, forwarding and immediately returned
 bindings account for only 1.8% of ordinary direct frame allocation.
 Peak live slots suggest up to 79.8 million words of packing potential.
-Measure a layout that preserves drop points and join argument moves.
-Investigate the intermittent
-frontend stall seen in the first combined build if it recurs.
+Recycling slots after explicit drops saved under 1% of total allocation.
+Keep lexical slots. Any further packing needs a lifetime analysis for
+implicit last uses across jumps. Investigate the intermittent frontend
+stall seen in the first combined build if it recurs.
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
    (nested too), casesOn, evalConst, quotients and read-only kernel queries.

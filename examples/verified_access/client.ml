@@ -29,3 +29,13 @@ let () =
   match lean_approvedTicket request (Some Z.minus_one) with
   | exception Invalid_argument _ -> ()
   | _ -> failwith "accepted a negative ticket"
+
+let () =
+  let editor = {lean_role=Editor; lean_locked=false} in
+  let reader = {editor with lean_role=Reader} in
+  let rule = Both (Single editor, Single editor) in
+  assert (lean_permits rule);
+  let restricted = lean_requireEditor rule reader in
+  assert (restricted = Both (rule, Single reader));
+  assert (not (lean_permits restricted));
+  assert (not (lean_permits (Both (restricted, rule))))

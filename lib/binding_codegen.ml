@@ -1,6 +1,6 @@
 (* Public OCaml bindings for monomorphic Lean definitions. The signature
    seals the runtime and lets the OCaml compiler check every adapter. *)
-open Lower
+open Entry_schema
 open Printf
 
 (* Some entries need no closures, arrays or erased parameters. Scope
@@ -19,8 +19,9 @@ let rec boundary types = function
   | OptionArg t -> collection types "option" t
   | ListArg t -> collection types "list" t
   | ArrayArg t -> collection types "array" t
-  | VariantArg (name,ctors) ->
-      Boundary_types.register types name (fun () ->
+  | SelfArg name -> Boundary_types.identifiers name
+  | VariantArg {name;recursive;ctors} ->
+      Boundary_types.register ~recursive types name (fun () ->
         Boundary_types.variant (List.map (fun (ctor,ts) -> ctor,List.map (boundary types) ts) ctors))
   | RecordArg (name,ctor,fields) ->
       Boundary_types.register types name (fun () ->
