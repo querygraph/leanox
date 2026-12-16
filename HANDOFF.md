@@ -1,4 +1,19 @@
 # LeanOx development handoff
+## 2026-12-16 · All 964 modules and downstream complex proofs
+
+ae4e86f adds MathlibComplex. In _build/mathlib436/real-6539a94 the
+original runs finished. natlog has all 814, foreign.log all 404 package
+modules, and more.log all 16 additional modules. joint949.log covers
+the union. complete.py extended that audited stage into all964/ with
+15 more modules. See complete.log for both proofs, stock imports and
+uncached checks. The deprecated Mathlib.Data.Real.Basic wrapper warns
+as expected. Its canonical replacement is Mathlib.Basic.Real.Basic.
+
+expand.py uses all964/ as its base and wide/ for the 2,107-module run.
+Follow wide.log and retain the independent trees. The active build
+uses frozen natrunner and currentchecker, with six compiler jobs.
+Changes to the separate native parser do not affect this IR run.
+
 ## 2026-12-16 · Combined Real, package and Complex dependency audit
 
 In _build/mathlib436/real-6539a94, combined.py supersedes union.py.
