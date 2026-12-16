@@ -1,5 +1,28 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Async DNS, random bytes and the Lake comparison
+
+The release IR oracle passed at one and eight domains with forward
+and reverse DNS and System.random. The separate queue grows to four
+domains. A stress batch of 128 blockingQueries calls matched the pinned
+Lean result at both domain counts (726,912 steps each). Inputs were
+local. Unverified cases include IDNA conversion and resolver failures
+outside the local machine. Census 829 native + 66 exported, 134 open.
+Reachability remains three dynamic library calls and two Windows queries.
+
+Three alternating pairs of eight concurrent TCP probes before and
+after sharing address conversion gave min / median .441 / .461 →
+.240 / .362 s, 711 / 715 → 716 / 722 MB peak. Each ran 36,168 steps.
+Source builds overlapped and timings are too noisy to infer a speedup.
+
+The bootstrap-lake session exited zero. All 165 new sources, 2,584
+modules (224,183 declarations), ten examples (288 declarations), 20
+stock clients and 45 independent four-domain root checks passed.
+The extension in _build/bootstrap-toolchain started after those gates
+and verified its 2,584 reused modules. It runs the frozen 6f01d2a
+driver with the earlier runtime. The independent clean Lean build
+continues. Check both logs before updating GOAL.md.
+
 ## 2026-12-15 · Fourteen more Unix system externs
 
 Std.Internal.UV.System now shares the IO path operations. Ir_system

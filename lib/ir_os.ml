@@ -201,8 +201,15 @@ let read_dir path =
     of_array (Array.of_list (loop [])))
 
 let random_bytes n =
-  let ic = open_in_bin "/dev/urandom" in
-  Fun.protect ~finally:(fun () -> close_in ic) (fun () -> really_input_string ic n)
+  let buf = Bytes.create n in
+  let fd = Unix.openfile "/dev/urandom" [O_RDONLY; O_CLOEXEC] 0 in
+  Fun.protect ~finally:(fun () -> Unix.close fd) (fun () ->
+    let rec fill pos =
+      if pos = n then Bytes.unsafe_to_string buf else
+      match retry (fun () -> Unix.read fd buf pos (n-pos)) with
+      | 0 -> raise (Unix.Unix_error (Unix.EIO,"read","/dev/urandom"))
+      | count -> fill (pos + count) in
+    fill 0)
 
 (* Whether the target triple names this system. *)
 let on system =

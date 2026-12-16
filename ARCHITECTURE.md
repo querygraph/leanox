@@ -1404,6 +1404,19 @@ passed, reset may legitimately do nothing. The probe repeats only
 those missed trials and reports an error after three misses.
 TCP sockets use nonblocking descriptors. Each waiting operation registers
 a one-shot watcher that resolves its promise.
+
+[Ir_blocking](lib/ir_blocking.ml) gives blocking DNS and random-byte
+requests a FIFO separate from the event loop and the Lean task pool.
+Up to four domains start on demand. They take work under the queue
+lock and release it before entering libc or settling a promise.
+The [resolver binding](lib/ir_dns_stubs.c) retains address order,
+protocol duplicates and the EAI codes lost by OCaml's Unix.getaddrinfo.
+An empty hostname or oversized random request fails before a promise
+is returned. Lookup errors arrive through the promise as Except.error.
+TCP and DNS share IP address conversion. The [probe](test/data/ir/Probe/Blocking.lean)
+submits twelve lookups before waiting and compares the resulting
+addresses and errors with stock Lean.
+
 Lean's reference counts resolve a dropped promise to `none` as soon as
 its last holder lets go, and Lean's front end depends on it. Here the
 collector tells: `Ir_task` holds unresolved promises weakly, and when
@@ -1476,9 +1489,9 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 826 have a
+its IR instead. Of the installed library's 1,029 externs, 829 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 137 remain open. `tools/ir_reach` follows calls from Lean's
+Lean code and 134 remain open. `tools/ir_reach` follows calls from Lean's
 front end and every initializer. It reaches five open externs, three for
 dynamic libraries and two for Windows time zones.
 

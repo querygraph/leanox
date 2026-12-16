@@ -109,6 +109,8 @@ static const struct { int code; int kind; const char *text; } io_errors[] = {
   {EOPNOTSUPP, 4, "operation not supported on socket"},
 };
 
+extern const char *leanox_dns_message(int code);
+
 /* The IO.Error constructor, errno and details for a Unix error. */
 value leanox_io_error(value err) {
   CAMLparam1(err);
@@ -118,6 +120,7 @@ value leanox_io_error(value err) {
   const char *text = NULL;
   for (size_t i = 0; i < sizeof io_errors / sizeof io_errors[0]; i++)
     if (io_errors[i].code == e) { kind = io_errors[i].kind; text = io_errors[i].text; break; }
+  if (!text) text = leanox_dns_message(e);
   if (!text) { snprintf(unknown, sizeof unknown, "Unknown system error %d", -e); text = unknown; }
   r = caml_alloc_tuple(3);
   Store_field(r, 0, Val_int(kind));

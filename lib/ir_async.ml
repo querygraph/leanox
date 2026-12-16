@@ -174,14 +174,18 @@ let to_sockaddr what v =
   (* The port is a scalar after the address's one object field. *)
   Unix.ADDR_INET (Unix.inet_addr_of_string text,to_int (scalar a 8 Ir.UInt16))
 
+let ip_address a =
+  let text = Unix.string_of_inet_addr a in
+  let tag,ws = if String.contains text ':' then 1,Option.get (Ir_os.ipv6_of_string text)
+    else 0,Option.get (Ir_os.ipv4_of_string text) in
+  tag,of_array (Array.map of_int ws)
+
 let of_sockaddr = function
   | Unix.ADDR_INET (a,port) ->
-      let text = Unix.string_of_inet_addr a in
-      let tag,ws = if String.contains text ':' then 1,Option.get (Ir_os.ipv6_of_string text)
-        else 0,Option.get (Ir_os.ipv4_of_string text) in
+      let tag,ip = ip_address a in
       let scalars = Bytes.create 2 in
       Bytes.set_uint16_le scalars 0 port;
-      obj tag [|with_scalars 0 [|of_array (Array.map of_int ws)|] scalars|]
+      obj tag [|with_scalars 0 [|ip|] scalars|]
   | Unix.ADDR_UNIX _ -> raise (Unix.Unix_error (Unix.EAFNOSUPPORT,"",""))
 
 let descriptor s = match s.fd with Some fd -> fd | None -> raise (Unix.Unix_error (Unix.ENOTCONN,"",""))
