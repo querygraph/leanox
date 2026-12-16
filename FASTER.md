@@ -2814,3 +2814,25 @@ peak RSS in decimal MB. Instructions in billions.
 
 Timings on whole libraries are within normal variation. The reason
 to keep this change is the constant work on the constructed chain.
+
+## 2026-12-15 · Eight workers after the slean update
+
+Ran `make bench-references JOBS=8 ROUNDS=6` with `MODULE=Lean` and
+then `MODULE=_ref/arena/_build/tests/init.ndjson` on the M1 Max.
+Each release binary ran once to warm up. The starting checker
+rotated each round. Times include launch and exit. The module
+check used Lean 4.36.0 with `LEANOX_CACHE=off` and slean's
+`--cold-proofs`. All three export checks started from raw NDJSON.
+
+| Input | Checker | Reported declarations | Min / median seconds | Median peak MB | Median instructions (billions) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Lean modules | LeanOx 281ee2d | 212,552 | 2.210 / 2.315 | 1211 | 104.62 |
+| Lean modules | slean 425d51c3d | 204,450 | 3.140 / 3.340 | 1937 | 96.83 |
+| Init NDJSON | LeanOx 281ee2d | 59,979 | 1.500 / 1.530 | 856 | 61.83 |
+| Init NDJSON | slean 425d51c3d | 58,547 | .700 / .700 | 721 | 21.49 |
+| Init NDJSON | Gruszka 3e395ad | — | .580 / .580 | 473 | 24.70 |
+
+Each accepted the input. The checkers report different declaration
+counts, so compare time to check the input as a whole. On raw Init,
+LeanOx retired 2.5 times as many instructions as Gruszka. This
+remains the larger performance gap.

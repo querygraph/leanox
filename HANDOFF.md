@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Recheck the two input formats against Rust
+
+Six rotating rounds on eight workers with LeanOx 281ee2d, slean
+425d51c3d and Gruszka 3e395ad. Median times on installed Lean
+modules were 2.315 s for LeanOx and 3.340 s for slean. On the same
+raw Init export they took 1.530 s and .700 s, with Gruszka at .580 s.
+See FASTER.md for the counts, memory, instructions and commands.
+The verified scheduler example still prints `10 26 19 => 55`.
+
 ## 2026-12-15 · Meet earlier abbreviation applications in lazy delta reduction
 
 Reviewed the 30 slean changes up to 425d51c3d and rebuilt its release

@@ -83,12 +83,12 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx took 2.540 s
-median and slean 56015c282 took 3.430 s. They reported 212,552 and
+the installed Lean modules with proofs deferred, LeanOx 281ee2d took
+2.315 s median and slean 425d51c3d took 3.340 s. They reported 212,552 and
 204,450 declarations respectively. An earlier LeanOx build (79985fc)
 took 1.470 s with its mapped store. On the Init export LeanOx took
-1.615 s, slean .780 s and Gruszka 3e395ad .635 s on the same NDJSON
-file. Gruszka took .530 s on prepacked Susz. These are launch-to-exit
+1.530 s, slean .700 s and Gruszka 3e395ad .580 s on the same NDJSON
+file. An earlier Gruszka run took .530 s on prepacked Susz. These are launch-to-exit
 wall times from `make bench-references`. See FASTER.md for commands.
 The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
