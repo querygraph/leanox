@@ -1,37 +1,28 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 12:52 PST
+## Resume here · 2026-12-16 12:57 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-The previous committed native baseline 16ef8ac covered 158 installed
+The verified native baseline 8e5d4eb covers 163 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Ordering integration under validation
+### Next native coverage work
 
-Uncommitted lib/{application,native,synth_instance}.ml, proofs/SectionUniverses.lean
-and test/stock.py target 163 modules. Do not apply older prototypes.
-@runtest passed. SectionUniverses passed the stock oracle on one and eight
-domains with 1,419 declarations and zero axioms. Expanded alias dispatch
-passes priority.lean. All five additions passed five-check including 34
-ordering signatures. Of nine extra probe successes only BuiltinSimprocs/Util
-matched all exports. See pass-check and levels-check for seven missing
-auxiliary sets and Std/Http/Data/Method private name mismatch.
+The release tests and full installed suite passed. No open ordering
+experiment. Do not reapply any saved ordering patches. Reproduce after
+a release build with `python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2 --batch-size 12` in the normal Lean environment.
+Only the Mathlib expansion below is running. Check wide.log for FAILED
+or DIFFERENT and check free disk space before starting another corpus.
 
-Both full runs finished (priority-stock 51619 and ordering-stock 15216).
-Only the batch containing Lean/Meta/Match/Value failed. Standalone in
-$B/match, chain.log passes, priority.log exhausts 500,000 kernel steps.
-Removing just DecidableLT/LE fallback in scratch passes (nofamily.log).
-Keep the budget unchanged. children.log shows Std.Rio.instDecidableMemOfDecidableLT
-attempted for Bool equality. The new guard rejects candidates whose missing ordinary arguments cannot
-be inferred from any pending dictionary. Scratch session 39118 passed
-Value at unchanged budget (match/prune.log). Guard copied to working tree.
-Full stock session 35657 uses replay/bin/prune.exe (prune-stock), session
-57438 runs release @runtest and bin/main.exe (prune-tests). Check both
-before committing. Recovery patch in $(git rev-parse --git-path leanox-handoff)/ordering-163.patch
-includes guard. Update GOAL and ARCHITECTURE at checkpoint.
+Of the nine extra probe passes below, BuiltinSimprocs/Util is now covered.
+Next inspect $B/pass-check and $B/levels-check. Seven files lack generated
+declarations such as TreeMap.Raw.toList.eq_1 and List.values._f. Start
+with equation theorem generation and compare against the installed module
+with --names --all. Std/Http/Data/Method has a private name mismatch.
+Keep strict comparison enabled. No compilation speed work yet.
 
 ### Coverage runs
 
@@ -39,7 +30,7 @@ Verify with `ps -p 66984 -o pid,etime,command` or the session
 handles before restarting anything. Check the logs even if handles expire.
 
 - 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 786 additional pairs logged as same.
+  modules to 2,107. 844 additional pairs logged as same.
   Last audited snapshot auditwide7.log has 1,588 matches, 133,132 logical
   and 148,122 IR declarations, 38 maximal roots, and 307,467 declarations
   checked uncached on eight domains. Let the driver finish its final
@@ -62,6 +53,23 @@ handles before restarting anything. Check the logs even if handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Ordering instances and 163 installed modules
+
+8e5d4eb adds Init.Data.Ord.{String,BitVec,UInt,SInt} and
+Lean.Meta.Tactic.Simp.BuiltinSimprocs.Util with full signature and name
+checks. Session 35657 passed all 163 ($B/prune-stock, four jobs, two
+workers, batches of twelve). Release @runtest passed in 57438
+($B/prune-tests). The scratch build used for stock had identical lib
+sources. SectionUniverses covered applied Iff projections and alias
+dispatch on one and eight domains with 1,419 declarations and zero axioms
+before the final search guard.
+
+The earlier priority-stock and ordering-stock failures in Match.Value
+were caused by trying unrelated membership prerequisites for Bool
+equality. Rejecting candidates with missing arguments absent from every
+remaining dictionary domain fixed the isolated replay ($B/match/prune.log)
+and full suite without raising the 500,000 step budget.
 
 ## 2026-12-16 · Full-interface comparison and 158 installed modules
 
