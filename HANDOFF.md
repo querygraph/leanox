@@ -1,11 +1,11 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:58 PST
+## Resume here · 2026-12-16 14:06 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 394 distinct installed files with stock dependencies.
+Native tests cover 395 distinct installed files with stock dependencies.
 The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
@@ -15,22 +15,14 @@ No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-c8d3c5b passed the main 169 ($B/full169), with 25 complete public
+2104694 passed the main 170 ($B/full170), with 27 complete public
 manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,025 remaining files,
-1,932 fail parsing and 92 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,024 remaining files,
+1,932 fail parsing and 91 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next implement Lean/Elab/Deriving/DecEq.lean mkDecEqEnum in lib/derive.ml.
-Share the balanced Nat lookup table currently in lib/ctor_elim.ml with
-ofNat. Generate ofNat_ctorIdx by casesOn and the two instance proof
-helpers. See $B/eqversion.txt and $B/natcheck.lean. Account for names
-and positions in lib/parser.ml and lib/native.ml. The fifth missing
-declaration is instToString.match_1. Compare $B/size2.names and
-$B/tag-lean.names for Std/Http/Data/Method. Use strict --names --all
-($B/tagprobe.py). Keep Method out of counts until complete.
 For Grind/Order/Util inspect Lean/Meta/WrapInstance.lean for inferInstanceAs.
 The missing instDecidableLEWeight._proof_1 proves Bool.Reflects.
 
@@ -73,6 +65,23 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Checked enum equality and dense field matchers
+
+2104694 passed release @runtest ($B/enum3-tests), test/olean.sh
+($B/enum3-olean) and 170 stock tests ($B/enum3-full, frozen enum3.exe).
+Method and Version passed both name registration lists, --all and five
+exact bodies each. The two equality proof helpers use simpler checked
+proofs with stock signatures. Signal exercised an odd table, out-of-range
+lookup and both equality decisions. Matcher generation covers dense
+nullary enum matches in instance fields. Facades last ran at 363d6f3.
+
+$B/enum-bench/bench.py compares size2 vs enum3 on Enums.lean (eight
+families of 40 constructors, Init.Prelude, build including output, cache
+off, four alternating pairs). Results in $B/enum-bench/results. Minimum
+and median on one domain went from 3.79/3.86 s to 1.20/1.20 s, and
+on eight from 0.94/1.00 s to 0.34/0.35 s. Eight-domain median peak RSS
+fell from 510 to 269 MB. No general compilation speed claim.
 
 ## 2026-12-16 · Shared SizeOf generation
 
