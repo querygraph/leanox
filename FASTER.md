@@ -3065,3 +3065,28 @@ All 94 declarations matched including proofs. Concurrent source builds
 made timing inconclusive (5.50 / 10.08 → 8.66 / 13.61 seconds).
 Discard both designs. A future experiment should first reduce storage
 per resolved instruction.
+
+### 2026-12-16 · Sharing domains across compiler processes
+
+slean 3e5a66683 bounds concurrent Lake jobs using LEAN_NUM_THREADS.
+Our bootstrap already bounds processes, but each process can run its
+own parallel linker and task pool. Test whether dividing the ten hardware
+threads across four concurrent jobs helps. Compile Init.System.Promise,
+Lean.CompactedRegion, Lean.InternalExceptionId and Init.Data.Char.Order
+against installed dependencies, with LEANOX_MAX_DOMAINS set per process.
+All 88 declarations matched the stock source build after each batch.
+
+Three alternating pairs after warmup on the M1 Max. Minimum / median
+time covers a whole batch. Instructions and peak RSS sum per-process
+measurements, so the RSS sum is an upper bound on simultaneous use.
+
+| Cap per job | Seconds | Billion instructions | Sum of peak MB |
+| ---: | ---: | ---: | ---: |
+| 10 | 8.267 / 10.466 | 117.597 / 129.164 | 3760 / 3797 |
+| 2 | 10.308 / 11.792 | 92.713 / 92.993 | 3408 / 3408 |
+
+The two-domain cap saved work and memory but lost elapsed time.
+The clean bootstrap and toolchain checks ran concurrently. These timings
+support keeping the current default until a quieter comparison includes
+heavy modules. Sharing immutable compiler state across jobs would also
+avoid repeating link work, which a cap alone cannot do.

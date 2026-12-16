@@ -1,5 +1,28 @@
 # LeanOx development handoff
 
+## 2026-12-16 · UDP on the shared event loop
+
+All fifteen UDP externs resolve. The release IR oracle passed at one
+and eight domains. Probes include empty and oversized packets, loopback
+multicast membership, cancellation with and without a retained promise,
+IPv6 and rebinding. Stock Lean on macOS accepts a second bind, requiring
+SO_REUSEPORT. Unverified areas include multicast delivery, nonlocal
+networks and other platforms. Census 844 native + 66 exported leaves
+119 open. The frontend reaches the same five.
+
+Four alternating pairs on eight concurrent TCP probes before and after
+the shared socket changes gave .451 / .578 → .343 / .471 s in execution,
+1.900 / 2.135 → 1.990 / 2.260 s whole process, 712 / 713 → 712 / 715
+peak MB, min / median. Identical 36,168 steps. Builds overlapped and
+the timing spread exceeds the differences.
+
+slean advanced 32 commits to 38b02f38d and slean-kcheck rebuilt
+with --locked --release. Gruszka stayed at 3e395ad. The first scheduling
+comparison following 3e5a66683 is in FASTER.md. Keep the current cap.
+The toolchain build matched 2,591 modules, all ten examples and all 21
+stock clients. Check the final uncached root checks and exit status
+before recording the full pass. The clean Lean build continues.
+
 ## 2026-12-16 · Async DNS, random bytes and the Lake comparison
 
 The release IR oracle passed at one and eight domains with forward

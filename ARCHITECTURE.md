@@ -1405,6 +1405,18 @@ those missed trials and reports an error after three misses.
 TCP sockets use nonblocking descriptors. Each waiting operation registers
 a one-shot watcher that resolves its promise.
 
+[UDP sockets](lib/ir_udp.ml) use the same event loop, address
+conversion and byte-array concatenation as TCP. Each pending read
+owns a promise. Under the socket lock a ready callback checks that
+it still owns the read before consuming a datagram. Cancellation
+removes the watch and releases the promise, so a caller retaining
+the promise can still observe it unresolved. The loop keeps watcher
+snapshots alive through select to prevent premature descriptor closure.
+[Nonblocking native operations](lib/ir_udp_stubs.c) send a complete
+datagram in one call and inspect MSG_TRUNC on receive. Oversized packets
+yield a resource error and leave the next packet available.
+[The probe](test/data/ir/Probe/Datagrams.lean) uses local IPv4 and IPv6.
+
 [Ir_blocking](lib/ir_blocking.ml) gives blocking DNS and random-byte
 requests a FIFO separate from the event loop and the Lean task pool.
 Up to four domains start on demand. They take work under the queue
@@ -1489,9 +1501,9 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 829 have a
+its IR instead. Of the installed library's 1,029 externs, 844 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 134 remain open. `tools/ir_reach` follows calls from Lean's
+Lean code and 119 remain open. `tools/ir_reach` follows calls from Lean's
 front end and every initializer. It reaches five open externs, three for
 dynamic libraries and two for Windows time zones.
 

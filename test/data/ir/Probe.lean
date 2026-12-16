@@ -4,6 +4,7 @@ public import Probe.Blocking
 public import Probe.Cadical
 public import Probe.Calls
 public import Probe.Channels
+public import Probe.Datagrams
 public import Probe.Declarations
 public import Probe.Depth
 public import Probe.KernelBench

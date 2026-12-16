@@ -236,8 +236,8 @@ machine-int interface. Proof strength still needs review. Recursive
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 829 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 134 still open, Lean's own
+- With the pinned toolchain, 844 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 119 still open, Lean's own
   front end reaches five (`tools/ir_reach`). Three load native libraries
   and invoke initializers, and two query Windows time zones.
 - Fourteen Unix system operations in `Std.Internal.UV.System` cover
@@ -248,6 +248,10 @@ data and general parameterized inductives remain open at this boundary.
   random bytes. The oracle exercises local IPv4 and IPv6 addresses,
   malformed requests and the UInt64 request size limit. International
   domain names and nonlocal lookups still need comparison.
+- All 15 UDP socket externs resolve. Local IPv4 and IPv6 probes compare
+  delivery, packet boundaries, truncation, cancellation, port reuse and
+  socket options. IPv4 multicast membership is exercised on loopback.
+  Multicast delivery and cross-platform behavior still need testing.
 - The runtime now covers all 47 CaDiCaL externs. The IR oracle checks
   incremental solving, cancellation from another domain and reuse.
   Lean imports a LeanOx-built module that uses `bv_decide +uf` to prove
@@ -385,11 +389,18 @@ domains. That run started before import isolation.
 The next full build should check Lake under isolation too.
 `make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
 seven modules and checks the entire installed inventory (2,591 names).
-An installed-dependency pilot matched all seven and their 54 declarations.
-The five extra roots passed uncached four-domain kernel checks. Rebuilt
-LeanChecker replayed the compared LeanRoot example in stock Lean.
-The combined run started from the compared Lake tree with a frozen
-6f01d2a driver. Its declaration, client and root checks remain open.
+The combined run from the compared Lake tree with the frozen 6f01d2a
+driver matched all 224,237 declarations. Its ten examples matched all
+288 declarations. Stock clients including replay by LeanChecker passed.
+Independent four-domain root checks are running.
+
+Reviewed the latest slean changes through 38b02f38d. Gruszka remains
+at 3e395ad. The next scheduling question comes from slean 3e5a66683.
+Each of our concurrent source jobs can start a full set of domains.
+Across four simultaneous compilers, a two-domain cap saved 28% of
+instructions and 10% of summed peak RSS but raised median batch time
+from 10.47 to 11.79 s under load. Keep the current default and measure
+how much repeated linking a shared compiler could avoid (FASTER.md).
 
 Reviewed 16 slean commits through e2c976ddb. Gruszka stayed at
 3e395ad. Following slean's bceaecf6c bootstrap, a full LeanOx IR

@@ -37,9 +37,15 @@ let run_loop r () =
       let timeout = match Alarms.min_binding_opt !alarms with
         | Some ((deadline,_),_) -> max 0. (float_of_int (deadline - Ir_os.mono_nanos ()) /. 1e9)
         | None -> -1. in
-      timeout,List.map fst !readers,List.map fst !writers) in
+      timeout,!readers,!writers) in
     let rd,wr,_ =
-      try Unix.select (r :: rd) wr [] timeout
+      (* A cancelled UDP watch may own the last reference to its socket.
+         Keep both snapshots alive until select has released the fds. *)
+      try
+        let result = Unix.select (r :: List.map fst rd) (List.map fst wr) [] timeout in
+        ignore (Sys.opaque_identity rd);
+        ignore (Sys.opaque_identity wr);
+        result
       with Unix.Unix_error (Unix.EINTR,_,_) -> [],[],[] in
     if List.mem r rd then
       (try while Unix.read r scratch 0 64 > 0 do () done with Unix.Unix_error _ -> ());
@@ -164,15 +170,18 @@ let async f = let p = Ir_task.promise () in f p; of_foreign (Ir_task.Promise p)
 let blocked = function Unix.EAGAIN | Unix.EWOULDBLOCK | Unix.EINTR -> true | _ -> false
 
 (* Socket addresses: v4 and v6, each an address and a 16-bit port. *)
+let inet_addr what family addr =
+  let ws = Array.to_list (Ir_os.words what addr) in
+  let text = if family = 0 then String.concat "." (List.map string_of_int ws)
+    else String.concat ":" (List.map (Printf.sprintf "%x") ws) in
+  Unix.inet_addr_of_string text
+
 let to_sockaddr what v =
   if not (is_ctor v && is_ctor (field v 0)) then
     fail "%s: expected a socket address, found a %s" what (kind v);
   let a = field v 0 in
-  let ws = Array.to_list (Ir_os.words what (field a 0)) in
-  let text = if tag v = 0 then String.concat "." (List.map string_of_int ws)
-    else String.concat ":" (List.map (Printf.sprintf "%x") ws) in
   (* The port is a scalar after the address's one object field. *)
-  Unix.ADDR_INET (Unix.inet_addr_of_string text,to_int (scalar a 8 Ir.UInt16))
+  Unix.ADDR_INET (inet_addr what (tag v) (field a 0),to_int (scalar a 8 Ir.UInt16))
 
 let ip_address a =
   let text = Unix.string_of_inet_addr a in
@@ -212,8 +221,10 @@ let connect s addr =
           settle p (match Unix.getsockopt_error fd with None -> except_ok unit | Some e -> failure e))
     | exception Unix.Unix_error (e,_,_) -> settle p (failure e))
 
+let payload data = String.concat "" (List.map to_bytes (Array.to_list data))
+
 let send s data =
-  let data = String.concat "" (List.map to_bytes (Array.to_list data)) in
+  let data = payload data in
   let fd = descriptor s in
   async (fun p ->
     let n = String.length data in
