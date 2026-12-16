@@ -55,8 +55,11 @@ modules for `Init` and `Std`. A third client uses calendar arithmetic,
 IPv4 and bit vectors. `make bootstrap-environment JOBS=8` extends this
 to 1,209 modules through `Lean.Data.Json` and `Lean.Environment`.
 A fourth client parses a Unicode name, updates a persistent map and
-checks visibility of a kernel declaration. Allow more than an hour
-for a full bootstrap.
+checks visibility of a kernel declaration.
+`make bootstrap-lean-data JOBS=8` reaches 1,421 modules. The fifth
+client checks UTF-8 byte offsets against LSP UTF-16 columns through a
+JSON-RPC round trip and tests persistent name prefix lookup.
+Allow more than an hour for a full bootstrap.
 These tests require Python 3.9 or later.
 
 `make slean-kernel` compares Lean and LeanOx on twenty source fixtures

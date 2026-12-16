@@ -19,7 +19,10 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-BOOTSTRAPS = bootstrap-sets bootstrap-data bootstrap-std bootstrap-environment
+WITH_ENVIRONMENT = bootstrap-environment bootstrap-lean-data
+WITH_STD = bootstrap-std $(WITH_ENVIRONMENT)
+WITH_STD_DATA = bootstrap-data $(WITH_STD)
+BOOTSTRAPS = bootstrap-sets $(WITH_STD_DATA)
 SOURCE_TESTS = std-collections std-lemmas std-sets $(BOOTSTRAPS)
 .PHONY: $(SOURCE_TESTS)
 SOURCE_ROOTS = $(SOURCE_BASE) Std.Data.HashSet$(SET_SUFFIX) Std.Data.TreeSet$(SET_SUFFIX) $(EXTRA_ROOTS)
@@ -30,12 +33,14 @@ std-lemmas: CLIENTS = StdSetLemmas
 std-collections std-lemmas std-sets: SOURCE_EXTERNAL = --installed Init
 $(BOOTSTRAPS): SOURCE_BASE = Init
 std-sets $(BOOTSTRAPS): CLIENTS = StdSetRoots
-bootstrap-data bootstrap-std bootstrap-environment: EXTRA_ROOTS += Std.Data
-bootstrap-data bootstrap-std bootstrap-environment: CLIENTS += StdData
-bootstrap-std bootstrap-environment: EXTRA_ROOTS += Std
-bootstrap-std bootstrap-environment: CLIENTS += Std
-bootstrap-environment: EXTRA_ROOTS += Lean.Data.Json Lean.Environment
-bootstrap-environment: CLIENTS += LeanEnvironment
+$(WITH_STD_DATA): EXTRA_ROOTS += Std.Data
+$(WITH_STD_DATA): CLIENTS += StdData
+$(WITH_STD): EXTRA_ROOTS += Std
+$(WITH_STD): CLIENTS += Std
+$(WITH_ENVIRONMENT): EXTRA_ROOTS += Lean.Data.Json Lean.Environment
+$(WITH_ENVIRONMENT): CLIENTS += LeanEnvironment
+bootstrap-lean-data: EXTRA_ROOTS += Lean.Data
+bootstrap-lean-data: CLIENTS += LeanData
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \

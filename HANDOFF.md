@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Build the rest of Lean.Data
+
+Extended the two matched source trees from 1,209 to 1,421 modules.
+Checked the dependency closure, each prior source and each side's four
+artifacts against its own previous build before reuse. The runner at
+4bb23d0 and Lean 4.36.0 agreed on all 212 new files in 1,029 s at
+eight processes. Stock Lean agreed on all five clients, including
+JSON-RPC, LSP positions and persistent name prefix lookup. Uncached
+checks of all eight generated roots passed at eight domains. Lean.Data
+reaches 99,059 declarations. The roots overlap.
+
+Use `make bootstrap-lean-data JOBS=8` for a fresh comparison.
+Lean.PrettyPrinter.Delaborator.Builtins took 91.4 s against 3.3 s.
+A three-second sample found Ir_eval.body and Ir_eval.expr hottest,
+with most workers asleep. Lean.Elab.DocString took 114.2 s against
+4.4 s. Investigate worker utilization on long single modules.
+
 ## 2026-12-15 · Build Lean.Data.Json and Lean.Environment on generated Std
 
 The first 42-module extension stopped after 28 successes. Json and

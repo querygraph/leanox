@@ -246,11 +246,10 @@ source builds and Lean replays its 12 declarations, including
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Data.Json` and
-`Lean.Environment`. Next extend it through `Lean.Data`, including
-the language server data types. Run stock Lean clients against each
-build and check the generated roots independently. Profile interpreter
-calls on the longer modules. Investigate the intermittent frontend stall
+The joint source comparison reached `Lean.Data` including the language
+server data types. Next extend it through `Lean.Parser`. Run stock Lean
+clients against each build and check the generated roots independently.
+Profile IR evaluation and argument handling on the longer modules. Investigate the intermittent frontend stall
 seen in the first combined build if it recurs.
 
 1. The kernel bridge supports definitions, theorems, axioms, inductive types
@@ -365,6 +364,14 @@ seen in the first combined build if it recurs.
    checks at eight domains, including 54,598 declarations for JSON
    and 56,075 for the environment. Their imports overlap.
    `make bootstrap-environment JOBS=8` runs the full comparison.
+   The next 212 modules through `Lean.Data` matched in 1,029 s with
+   eight processes at 4bb23d0. This brings the staged total to 1,421.
+   All five clients agreed, including a JSON-RPC response carrying
+   an LSP position. The eight overlapping generated roots passed
+   uncached checks at eight domains. `Lean.Data` alone reached
+   99,059 declarations. `make bootstrap-lean-data JOBS=8` rebuilds
+   the comparison from source. Long modules still dominate elapsed
+   time. `Lean.Elab.DocString` took 114.2 s against 4.4 s for Lean.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

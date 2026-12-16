@@ -1042,6 +1042,12 @@ build in a fresh stock Lean process.
 decodes a name from JSON and retains two versions of a persistent map.
 After adding an axiom to an empty kernel environment, it checks the
 old and new views and the exception on a duplicate addition.
+`make bootstrap-lean-data` adds `Lean.Data` and its
+[client](test/data/front/LeanData.use.lean). The client converts a
+file offset after a Greek letter and a supplementary Unicode character
+into an LSP position. It checks the UTF-16 column and the inverse UTF-8
+offset after JSON-RPC serialization. Inserting that column into a name
+trie changes the longest matching prefix only in the new version.
 
 The optional [slean comparison](test/slean_kernel.py) uses source
 fixtures from a local checkout. Lean 4.36.0 supplies the expected
