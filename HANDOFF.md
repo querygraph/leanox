@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Verified module rejection tests
+
+Extended test/verified_module.sh with two well-typed theorems that
+cannot justify the requested interface. One uses the export only in
+the proof of a reflexive equality. The other takes the desired integer
+bound as a hypothesis. The release CLI rejected each with the expected
+diagnostic and preserved both generated files byte for byte.
+
 ## 2026-12-16 · Clean Lean closure and longest-path scheduling
 
 The frozen d6c6830 run exited successfully. All 2,419 module pairs

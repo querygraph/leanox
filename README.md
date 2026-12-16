@@ -403,7 +403,8 @@ source and Dune checks its proofs before rebuilding the client.
 
 - Repeat `--verified-module THEOREM` to require named proofs. Every
   export must occur in a required statement, directly or through a
-  definition. This catches stale or missing connections. Review the
+  definition. A reference confined to the proof body does not count.
+  This catches stale or missing connections. Review the
   statements themselves to decide whether they specify enough.
 - By default the proof and export dependencies must be free of axioms.
   `--allow-axiom NAME` explicitly trusts a declaration by name in the
