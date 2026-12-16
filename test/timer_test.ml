@@ -55,7 +55,12 @@ let () =
   Clock.time := Z.of_int 10_500_000;
   let second = next t in
   assert (Clock.deadline (Clock.current ()) = Z.of_int 11_000_000);
+  Clock.time := Clock.deadline (Clock.current ());
+  Clock.take () ();
+  let third = next t in
+  assert (not (pending second) && pending third && next t == third);
+  assert (Clock.deadline (Clock.current ()) = Z.of_int 12_000_000);
   let old = Clock.take () in
   stop t;
   old ();
-  assert (!Clock.queued = None && pending second)
+  assert (!Clock.queued = None && pending third)

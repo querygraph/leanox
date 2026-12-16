@@ -40,9 +40,17 @@ public def timers (n : Nat) : IO String := do
   let r1 ← rep.next
   let _ ← IO.wait r1.result?
   let r2 ← rep.next
-  let fresh := !(← IO.hasFinished r2.result?)
+  let tick ← IO.wait r2.result?
   rep.stop
   let r3 ← rep.next
+  -- A short timer can tick again before the caller checks the promise.
+  -- Repeating timers fire immediately, so a long period lets us observe
+  -- the next pending promise even if the caller was preempted.
+  let slow ← Timer.mk 600000 true
+  let first ← IO.wait (← slow.next).result?
+  let next ← slow.next
+  let fresh := tick.isSome && first.isSome && !(← next.isResolved)
+  slow.stop
   let stopped ← Timer.mk ms false
   let s ← stopped.next
   stopped.stop

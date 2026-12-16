@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Separate timer freshness from scheduling latency
+
+The eight-domain comparison observed an already completed third
+promise on a short repeating timer. A preempted caller may see this
+legitimately. Wait for the actual short tick and use a long period
+after the immediate first tick to check that a fresh promise is
+pending. The controlled clock now checks that exact third promise
+and its deadline before racing stop with a detached callback.
+The runtime timer code is unchanged.
+
 ## 2026-12-16 · Measure Lean frontend phases across fibers
 
 Ir_profile implements Lean.profileit and displayCumulativeProfilingTimes.
