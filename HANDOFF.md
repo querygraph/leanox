@@ -1,34 +1,35 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 14:14 PST
+## Resume here · 2026-12-16 14:26 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 396 distinct installed files with stock dependencies.
-The parser reads 487/2,419 sources, 260 with declarations.
+Native tests cover 399 distinct installed files with stock dependencies.
+The parser reads 489/2,419 sources, 262 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-No live jobs. Capitola ran both suites. Morrobay was at 58f7c42 with
+Uncommitted lib/synth_instance.ml defers unresolved quantified
+dictionaries. prio11 replays Init.Data.Format.Instances (9 declarations),
+6 registrations per view. --all misses instToFormatProd.match_1.
+No live jobs. Check $B/prio11-Instances.comp.
+Capitola ran both suites. Morrobay was at 58f7c42 with
 no LeanOx job when checked over SSH. No remote changes. Both suites
 support --shard INDEX/COUNT with a common batch size and plan.
 
-a7b3d91 passed the main 171 ($B/full171), with 28 complete public
+dc24aac passed the main 174 ($B/prio8-full), with 30 complete public
 manifests. 363d6f3 adds 225 verified import modules ($B/facades225).
 Run make check-stock and make check-facades with JOBS=6 STOCK_WORKERS=3
-and STOCK_BATCH=12 and 20 respectively. Of 2,023 remaining files,
-1,932 fail parsing and 90 parse with declarations. The last file,
+and STOCK_BATCH=12 and 20 respectively. Of 2,020 remaining files,
+1,930 fail parsing and 89 parse with declarations. The last file,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next implement instance priorities. Init/Data/Format/Instances and
-Init/Data/LawfulHashable currently treat (priority := low) as a binder.
-Read Init/Notation.lean lines 134–145 and Lean/Parser/Command.lean.
-Carry priority through Parser.command, Native.publish and Olean_write
-including readback. Test priority order in a local module and a client
-of the serialized file. Reprobe both installed files with --names --all.
+Init.Data.Zero still lacks npowRec.match_1 and nsmulRec.match_1.
+Compare the installed signature with lean --run "$B/npows.lean"
+"$(lean --print-libdir)/Init/Data/Zero.olean". See $B/fmtcheck.lean for String.toFormat.
 
 ### Mathlib comparison complete for this closure
 
@@ -69,6 +70,17 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Priorities and class declarations
+
+dc24aac passed @runtest, test/olean.sh and 174 stock modules on
+Capitola ($B/prio8-{tests,olean,full}, frozen prio8.exe). Parser
+coverage in $B/prio8-coverage.tsv. LawfulHashable and EPostSlot match
+26 signatures, four after universe normalization. Zero matches four
+instance bodies and eight recursive signatures. All three match both
+registration views. Zero still lacks two matcher wrappers. The union
+of $B/full174 and $B/facades225 has 399 distinct paths.
+
 
 ## 2026-12-16 · Decidable instance wrapping
 
