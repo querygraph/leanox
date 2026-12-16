@@ -48,8 +48,15 @@ let imports_of names root =
     let o = ctor image p 1 in
     Module_header.{id=name names (field o 0); all=bool o 0; exported=bool o 1; meta=bool o 2})
 
+let name_table image = {ctx=image;table=Ids.create 256;on_name=(fun _ _ -> ())}
+
+(* Extension readers need only names referenced by the entries. Leave
+   the constant table and imports to readers of the whole module. *)
+let extensions image root =
+  name (name_table image),array image (field root 4)
+
 let read_root path image root =
-  let names = {ctx=image;table=Ids.create 256;on_name=(fun _ _ -> ())} in
+  let names = name_table image in
   let header = imports_of names root in
   let imports = List.map (fun i -> i.Module_header.id) header in
   let keys = array image (field root 1) and values = array image (field root 2) in

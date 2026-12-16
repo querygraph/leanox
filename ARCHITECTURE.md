@@ -880,6 +880,14 @@ still follows the requested actions and entry owners. The two loaders
 share discovery and cycle checks, with separate file readers and
 resolvers. The kernel reader never loads executable bodies from IR.
 
+The IR companion supplies the imports. The linker also needs exports
+and initializer attributes from the public `.olean`. For that second
+read, [Olean_decode.extensions](lib/olean_decode.ml) opens the extension
+array with a name table private to that image. It checks the objects it
+reads and leaves unrelated constant and import data untouched. A full
+module import still validates the constant arrays and reads the header.
+The linker merges public and companion actions in their original order.
+
 [Ir_index](lib/ir_index.ml)
 counts the entries once, then fills a power-of-two array of nullable
 entry references. Each entry already holds its key. Linear probing

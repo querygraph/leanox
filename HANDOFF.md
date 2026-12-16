@@ -1,4 +1,20 @@
 # LeanOx development handoff
+## 2026-12-16 · Read public IR attributes without decoding constants
+
+The public companion lookup and Ir.entries share Olean_decode.extensions.
+An extension scan does not validate unrelated imports or constants. Full
+kernel imports still use read_root. Checked the public name exports of
+Init.Prelude and compared imports, exports and initializer lists across
+the whole LakeMain closure against 909bf23 at one and eight domains.
+
+Release @runtest, ir_link_test, test/ir_eval.py and the Lake CLI, cache
+and codegen aliases passed. Stock Lake matched on 12 commands and 24
+artifacts. Run python3 -B tools/bench_lake.py --incremental 8 BEFORE AFTER
+for the TOML no-op, setup and comment edit workload. See FASTER.md and
+_build/bench/aot-multi/scalar/lake-run/{metadata.ml,measure.py,res,repeat8,repeat1}.
+Next profile serial initialization. The discarded callee experiment
+saved little and the chosen change leaves all actions in place.
+
 ## 2026-12-16 · Per-domain alarms and UV liveness
 
 `Std.Internal.UV.Loop.alive` closes the last UV gap on the pinned Mac.

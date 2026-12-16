@@ -4810,3 +4810,63 @@ for that case. Private inputs and logs are in
 `_build/bench/aot-multi/scalar/alive` under `batch.py`, `notify.py`,
 `socket24.py`, `batch.log`, `notify.log`, `notify.tcp`, `control.tcp`,
 `probe/` and `allocation.ml`.
+
+## LakeMain public attributes, 2026-12-16
+
+Rebuilt slean-kcheck at a80dffe1b and Gruszka at cba7bc4. The slean
+Lake change 8f1a46ae7 delays frontend initialization. Here we kept
+every action in order and removed an earlier cost. Each IR companion
+already supplies its imports. Reading its public attributes used to
+decode a second header and name every public constant.
+
+For the installed 4.36.0 LakeMain closure on this Mac, the linker
+allocated 71.09 million words on one domain at 909bf23 and 54.83
+million with the extension reader. Measured with full collections
+bracketing link_dirs. Worker counters after pool shutdown do not
+measure aggregate allocation, so only the serial count is reported.
+Across both builds and both domain counts the per-module digests of
+imports, exports and initializer lists agreed for all 2,578 modules.
+
+Release ir_run with --root LakeMain --init LakeMain and an empty
+--calls file, one warm pair then seven alternating pairs. Minimum
+and median seconds include link and init. Instructions and RSS are
+process medians from macOS time -l.
+
+| Domains | Version | Link + init (s) | Billion instructions | Peak RSS (MB) |
+| --- | --- | --- | --- | --- |
+| 1 | 909bf23 | 1.256/1.280 | 10.52 | 675.8 |
+| 1 | extension reader | 1.119/1.219 | 9.53 | 672.9 |
+| 8 | 909bf23 | .630/.658 | 10.45 | 743.7 |
+| 8 | extension reader | .626/.641 | 9.47 | 740.0 |
+
+One eight-domain link took 1.447 s and other work overlapped the
+last serial pairs. The instruction reduction is clearer than timing.
+An earlier experiment deferred decoding callees until invocation,
+reading partial application arities from the image. Only 3,694
+pending functions remained after startup. Median link plus init
+changed from 1.247 to 1.234 s at one domain and .651 to .649 s at
+eight. Dropped the extra declaration states.
+
+Following slean ebe63613a, run
+`python3 -B tools/bench_lake.py --incremental 8 BEFORE AFTER`.
+Each sample builds a fresh TOML project, checks that a no-op build
+and setup preserve the trace and object timestamp, appends one
+comment and checks that the trace changes. Stock Lake supplies the
+setup output and rebuilt .olean bytes. All use stock Lean to compile
+Demo.lean. The three timed commands each start a separate process.
+
+Minimum/median seconds across three alternating rounds per comparison.
+The first eight-domain run overlapped the end of the startup probes.
+
+| Domains | Version | No-op | Setup | One edit |
+| --- | --- | --- | --- | --- |
+| 8 first | 909bf23 | .863/.874 | .839/.857 | 1.068/1.075 |
+| 8 first | extension reader | .832/.849 | .829/.872 | 1.039/1.044 |
+| 8 repeat | 909bf23 | .847/.879 | .859/.859 | 1.068/1.096 |
+| 8 repeat | extension reader | .831/.849 | .818/.848 | 1.051/1.066 |
+| 1 | 909bf23 | 1.423/1.424 | 1.418/1.423 | 1.646/1.648 |
+| 1 | extension reader | 1.332/1.338 | 1.315/1.334 | 1.545/1.557 |
+| stock (8 repeat control) | Lake | .148/.148 | .142/.144 | .358/.359 |
+
+Both eight-domain runs saved about 30 ms on a rebuild. Setup medians
+went in opposite directions. The gap to stock remains large.

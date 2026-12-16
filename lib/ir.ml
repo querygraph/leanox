@@ -84,8 +84,8 @@ let attributes ~public image name entries =
 let public_attributes path =
   if not (Sys.file_exists path) then [],[] else
   let image,root = open_module ~view:`Public path in
-  let src = Olean_decode.read_root path image root in
-  attributes ~public:true image (Olean_decode.name src.names) (array image src.entries)
+  let name,entries = Olean_decode.extensions image root in
+  attributes ~public:true image name entries
 
 (* Preserve a deterministic order when a specialization occurs in
    more than one companion. The linker keeps its first occurrence. *)
@@ -156,8 +156,7 @@ let entries path =
     else if Filename.check_suffix path ".olean.private" then
       open_module ~view:`Private (Filename.chop_suffix path ".private")
     else open_module ~view:`Public path in
-  let src = Olean_decode.read_root path image root in
+  let name,entries = Olean_decode.extensions image root in
   Iarray.to_list (Iarray.map (fun p ->
     let entry = ctor image p 2 in
-    Olean_decode.name src.names (field entry 0),Iarray.length (array image (field entry 1)))
-    (array image src.entries))
+    name (field entry 0),Iarray.length (array image (field entry 1))) entries)

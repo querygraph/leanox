@@ -428,6 +428,15 @@ higher-kinded parameters remain open at this boundary.
 
 ## Next milestone toward Beta
 
+Lake startup now reads public attributes directly. Linking LakeMain
+allocates 54.83 million words on one domain, down from 71.09 million.
+The 2,578 modules have identical import, export and initializer lists
+at one and eight domains. Use `tools/bench_lake.py --incremental` to
+track no-op builds, setup and one-edit rebuilds against stock Lake.
+The package compiler in this measurement is still stock Lean. Next
+measure the serial part of initialization, preserving action order
+and checking observable effects before attempting to defer any action.
+
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
 The isolated d6c6830 build matched all 2,419 modules in the Lean

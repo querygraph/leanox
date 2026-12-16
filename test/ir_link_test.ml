@@ -11,6 +11,9 @@ let () =
   assert (List.assoc "Lean.IR.declMapExt" (Ir.entries path) = Iarray.length m.decls);
   let main = Filename.concat dir "Init/Prelude.olean" in
   let public = Ir.entries main in
+  assert (List.assoc "Lean.exportAttr" public = List.length m.exports);
+  assert (List.assoc "lean_name_mk_string" m.exports = "Lean.Name.mkStr");
+  assert (List.assoc "lean_name_mk_numeral" m.exports = "Lean.Name.mkNum");
   let server = Ir.entries (main ^ ".server") in
   let private_ = Ir.entries (main ^ ".private") in
   assert (public <> server && server <> private_ && public <> private_);
