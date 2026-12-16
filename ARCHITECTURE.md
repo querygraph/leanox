@@ -1138,6 +1138,19 @@ A module becomes available to its
 dependents after both compilers succeed and their messages agree.
 Each side imports the modules it wrote. `--installed Init` selects a
 shared base library and refuses a local copy that would shadow it.
+
+For a full-source comparison, [bootstrap_stage](test/bootstrap_stage.py)
+records the toolchain and a SHA-256 digest per module over both trees'
+sources, three object parts, IR and IR signature. The driver removes
+stale outputs before each compilation and publishes the manifest
+after the library comparison succeeds. An explicit `--extend DIR`
+requires a subset closed under imports and a different output directory.
+The driver checks the copied files against the pinned sources and
+recorded digests before compiling dependents. It compares the entire
+graph again and checks the reused digests before publishing. Examples
+and clients always run again. This detects changes to trusted local
+artifacts. An earlier stage can come from another LeanOx revision.
+
 `make std-collections` tests the hash set and tree set dependency
 chains this way, then runs the same client against both outputs with
 stock Lean and checks the LeanOx roots with the separate proof checker.
@@ -1238,6 +1251,11 @@ normalizes a polynomial for the offset of a grid cell. A
 [stock Lean client](test/data/front/LeanGrind.use.lean) specializes
 the first two results, rewrites with the third and lists the axioms
 of each proof.
+`make bootstrap-all-tactics` adds the `Lean.Elab.Tactic` umbrella.
+The [cache example](test/data/front/LeanAllTactics.lean) uses
+`split`, `solve_by_elim`, `injection` and a focused `conv` rewrite.
+Its [client](test/data/front/LeanAllTactics.use.lean) evaluates a hit
+and a miss, uses the two-job theorem and lists the proof dependencies.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

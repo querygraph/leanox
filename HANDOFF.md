@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compare the Lean.Elab.Tactic umbrella
+
+The new bootstrap-all-tactics target builds from source by default.
+EXTEND=_build/bootstrap-grind reuses a previously compared library.
+Only closed subsets of the planned graph qualify. The driver checks
+both trees against the pinned sources and the recorded digests.
+Examples and clients always run again. Five manifest tests passed.
+In a separate two-stage build, extended Init.Prelude with
+Init.Data.OfScientific.Basic and compared all 2,363 declarations.
+
+For the large run, compared both existing Grind trees again to
+seed the manifest. At 2597df1 built another 164 modules in 415 s
+with eight processes. The 2,014 earlier digests stayed identical.
+All 9,455 imports and 197,671 full declarations matched across
+2,178 pairs. The seven examples matched on 273 declarations and all
+16 stock clients agreed. The new cache proofs use no axioms. All
+28 library roots and seven examples passed uncached kernel checks
+on eight domains. The Lean.Elab root adds another 54 modules.
+
 ## 2026-12-15 · Compare channel shutdown and cancellation with Lean
 
 Fast-forwarded slean from 4586985d4 to bd489c740 and rebuilt

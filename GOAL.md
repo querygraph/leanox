@@ -338,12 +338,12 @@ The proof covers range membership. Translation and execution are trusted.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab.Tactic.Grind`.
-Extend it through `Lean.Elab.Tactic`, which adds 164 modules
-to the current 2,014. The full `Lean` root adds 405. Compare
+The joint source comparison reached `Lean.Elab.Tactic`.
+Extend it through `Lean.Elab`, which adds 54 modules
+to the current 2,178. The full `Lean` root adds 241. Compare
 proofs, run stock Lean clients against each build and check the
 generated roots independently.
-The regular frontend suite compares proof terms for all eleven fixtures.
+The regular frontend suite compares proof terms for all twelve fixtures.
 The bootstrap now checks the planned dependencies against the emitted
 headers. Planning the full Lean tree took .882 s median, down from
 94.380 s on the development Mac during a source build.
@@ -549,6 +549,15 @@ recurs.
    against those trees including the larger arithmetic fixture.
    All 265 declarations and 15 stock clients agreed. Uncached
    eight-domain checks passed again on all 33 generated roots.
+   At 2597df1 extended the compared trees through `Lean.Elab.Tactic`.
+   The 164 new modules matched in 415 s on eight processes. Across
+   2,178 module pairs all 9,455 direct imports and 197,671 full
+   declarations matched. The seven examples matched on 273 declarations.
+   Stock Lean ran 16 clients and the uncached eight-domain checker
+   accepted all 35 roots. The new cache example's three theorems
+   use no axioms. Run `make bootstrap-all-tactics JOBS=8` for a fresh
+   comparison or add `EXTEND=_build/bootstrap-grind` to reuse the
+   recorded Grind stage.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as

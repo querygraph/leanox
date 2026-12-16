@@ -86,10 +86,20 @@ axioms reported by stock Lean for both generated modules.
 `make bootstrap-grind JOBS=8` reaches 2,014 modules. It compares
 proofs about splitting a batch, identifying jobs and computing grid
 offsets using `grind`.
+`make bootstrap-all-tactics JOBS=8` reaches 2,178 modules through
+`Lean.Elab.Tactic`. Its example proves that adding a valid cache
+entry preserves the result of every job.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.
 These tests require Python 3.9 or later.
+
+To extend a previous full-source comparison, run
+`make bootstrap-all-tactics JOBS=8 EXTEND=_build/bootstrap-grind`.
+The driver checks and copies the recorded library files, builds the
+remaining modules and compares the complete library again. It reruns
+examples, clients and kernel checks. Omit `EXTEND` to recompile every
+module with the current LeanOx revision.
 
 `make slean-kernel` compares Lean and LeanOx on twenty source fixtures
 from the slean checkout in `~/src/lean/slean`. Set `SLEAN` to use a

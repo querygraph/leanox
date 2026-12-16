@@ -9,6 +9,7 @@ By default every module is built from source, including Init.
 --compare checks the declarations of successful builds before running clients.
 --example also compiles a client with both frontends and compares its declarations.
 --client runs stock Lean on both trees and may import compiled examples.
+--extend DIR copies a compared library prefix and checks all declarations again.
 """
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
@@ -17,6 +18,7 @@ from pathlib import Path
 import sys
 import time
 
+import bootstrap_stage
 from frontend_oracle import CompileFailure, Frontend, Outputs
 
 parser = ArgumentParser(description=__doc__)
@@ -28,11 +30,17 @@ parser.add_argument('--installed', action='append', default=[], metavar='LIBRARY
 parser.add_argument('--client', type=Path, action='append', default=[])
 parser.add_argument('--example', type=Path, action='append', default=[])
 parser.add_argument('--compare', type=Path, help='compare_modules executable for checking both outputs')
+parser.add_argument('--extend', type=Path, metavar='DIR', help='previous full-source comparison')
 args = parser.parse_args()
 
 if args.jobs < 1:
     parser.error('jobs must be positive')
 out = args.out.resolve()
+if args.extend:
+    if not args.compare or args.installed:
+        parser.error('--extend requires --compare and a full source build')
+    if args.extend.resolve() == out:
+        parser.error('the previous stage and the output must be different directories')
 for lib in args.installed:
     if not lib.isidentifier() or any(m.split('.')[0] == lib for m in args.roots):
         parser.error(f'expected an external top-level library, got {lib}')
@@ -54,8 +62,20 @@ for source in args.example:
         parser.error(f'missing example {source}')
     examples[module] = source
 
-# External imports stay in the header check but have no build job.
-order = TopologicalSorter({m: [d for d in deps if d in graph] for m, deps in graph.items()})
+(out / bootstrap_stage.MANIFEST).unlink(missing_ok=True)
+prior = {}
+if args.extend:
+    try:
+        prior = bootstrap_stage.extend(args.extend, out, frontend.sources, graph)
+    except (OSError, ValueError) as error:
+        parser.error(f'cannot extend {args.extend}: {error}')
+    print(f'{len(prior)} modules reused from {args.extend}', flush=True)
+
+# External and previously compared imports stay in the header check
+# but have no build job.
+pending = graph.keys() - prior
+order = TopologicalSorter({m: [d for d in deps if d in pending]
+                           for m, deps in graph.items() if m in pending})
 order.prepare()
 done, failed, running = set(), set(), {}
 start = time.monotonic()
@@ -79,13 +99,15 @@ with ThreadPoolExecutor(args.jobs) as pool:
                 done.add(m)
                 print(f'{m} lean {lean_s:.1f}s leanox {ox_s:.1f}s same', flush=True)
 
-print(f'{len(done)} of {len(graph)} modules matched Lean compiler output, {len(failed)} failed, '
+print(f'{len(done)} of {len(pending)} modules matched Lean compiler output, {len(failed)} failed, '
       f'{time.monotonic() - start:.0f}s on {args.jobs} processes', flush=True)
-if len(done) != len(graph):
+if done != pending:
     sys.exit(1)
 
 if args.compare:
-    outputs.compare_modules(args.compare, args.jobs, done, imports=graph)
+    outputs.compare_modules(args.compare, args.jobs, graph, imports=graph)
+    if not args.installed:
+        bootstrap_stage.record(out, frontend.sources, graph, prior)
 
 # Exercise the same source as a stock client and as a compiled module.
 for module, source in examples.items():

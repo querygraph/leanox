@@ -391,6 +391,11 @@
  (action (run python3 ir_eval.py %{exe:../tools/ir_run.exe})))
 
 (rule
+ (alias runtest)
+ (deps bootstrap_stage_test.py bootstrap_stage.py frontend_oracle.py ../lean-toolchain)
+ (action (run python3 -B bootstrap_stage_test.py)))
+
+(rule
  (alias oracle)
  (deps front_end.py frontend_oracle.py (glob_files data/front/*.lean) ../lean-toolchain)
  (action (run python3 front_end.py %{exe:../tools/ir_run.exe} %{exe:../tools/compare_modules.exe})))

@@ -32,7 +32,8 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_BVDECIDE = bootstrap-bvdecide bootstrap-grind
+WITH_GRIND = bootstrap-grind bootstrap-all-tactics
+WITH_BVDECIDE = bootstrap-bvdecide $(WITH_GRIND)
 WITH_TACTICS = bootstrap-tactics $(WITH_BVDECIDE)
 WITH_DERIVING = bootstrap-deriving $(WITH_TACTICS)
 WITH_DECLARATION = bootstrap-declaration $(WITH_DERIVING)
@@ -74,29 +75,26 @@ $(WITH_SIMP): EXTRA_ROOTS += Lean.Elab.BuiltinCommand Lean.Elab.Tactic.Simp
 $(WITH_SIMP): CLIENTS += LeanSimp
 $(WITH_OMEGA): EXTRA_ROOTS += Lean.Elab.Tactic.Omega
 $(WITH_OMEGA): SOURCE_EXAMPLES += LeanOmega
-$(WITH_OMEGA): CLIENTS += LeanOmega
 $(WITH_DECLARATION): EXTRA_ROOTS += Lean.Elab.Declaration
 $(WITH_DECLARATION): SOURCE_EXAMPLES += LeanDeclaration
-$(WITH_DECLARATION): CLIENTS += LeanDeclaration
 $(WITH_DERIVING): EXTRA_ROOTS += Lean.Elab.Structure Lean.Elab.Deriving
 $(WITH_DERIVING): SOURCE_EXAMPLES += LeanDeriving
-$(WITH_DERIVING): CLIENTS += LeanDeriving
 $(WITH_TACTICS): EXTRA_ROOTS += Lean.Elab.Parallel Lean.Elab.Tactic.Induction \
   Lean.Elab.Tactic.SimpArith Lean.Elab.Tactic.RCases Lean.Elab.Tactic.Ext \
   Lean.Elab.Tactic.Calc Lean.Elab.Tactic.Decide Lean.Elab.Tactic.Simpa
 $(WITH_TACTICS): SOURCE_EXAMPLES += LeanTactics
-$(WITH_TACTICS): CLIENTS += LeanTactics
 $(WITH_BVDECIDE): EXTRA_ROOTS += Lean.Elab.Tactic.BVDecide
 $(WITH_BVDECIDE): SOURCE_EXAMPLES += Sat
-$(WITH_BVDECIDE): CLIENTS += Sat
-bootstrap-grind: EXTRA_ROOTS += Lean.Elab.Tactic.Grind
-bootstrap-grind: SOURCE_EXAMPLES += LeanGrind
-bootstrap-grind: CLIENTS += LeanGrind
+$(WITH_GRIND): EXTRA_ROOTS += Lean.Elab.Tactic.Grind
+$(WITH_GRIND): SOURCE_EXAMPLES += LeanGrind
+bootstrap-all-tactics: EXTRA_ROOTS += Lean.Elab.Tactic
+bootstrap-all-tactics: SOURCE_EXAMPLES += LeanAllTactics
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/tools/ir_run.exe _build/$@ $(JOBS) \
 	  $(SOURCE_ROOTS) $(SOURCE_EXTERNAL) --compare _build/default/tools/compare_modules.exe \
-	  $(foreach c,$(CLIENTS),--client test/data/front/$(c).use.lean) \
+	  $(if $(EXTEND),--extend "$(EXTEND)") \
+	  $(foreach c,$(CLIENTS) $(SOURCE_EXAMPLES),--client test/data/front/$(c).use.lean) \
 	  $(foreach c,$(SOURCE_EXAMPLES),--example test/data/front/$(c).lean)
 	for module in $(SOURCE_ROOTS) $(SOURCE_EXAMPLES); do \
 	  path=$$(echo "$$module" | tr . /); \

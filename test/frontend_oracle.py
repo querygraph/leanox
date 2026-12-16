@@ -11,6 +11,7 @@ import time
 HERE = Path(__file__).resolve().parent
 DATA = HERE / 'data/front'
 TOOLCHAIN = HERE.parent / 'lean-toolchain'
+LIBRARY_OUTPUTS = ('.olean', '.olean.server', '.olean.private', '.ir.sig', '.ir')
 
 
 class CompileFailure(RuntimeError):
@@ -76,7 +77,8 @@ class Frontend:
 
     def compile(self, directory, module, *, leanox, source=None, timeout=None, expect_error=None,
                 extra_env=None):
-        src, obj = stem(module) + '.lean', stem(module) + '.olean'
+        prefix = stem(module)
+        src, obj = prefix + '.lean', prefix + '.olean'
         (directory / src).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source or self.sources / src, directory / src)
         env = dict(os.environ, LEAN_PATH=str(directory), PATH=self.path)
@@ -89,7 +91,8 @@ class Frontend:
         else:
             cmd = ['lean', '-o', obj, src]
         # A previous attempt in the same tree must not count as success.
-        (directory / obj).unlink(missing_ok=True)
+        for suffix in LIBRARY_OUTPUTS:
+            (directory / (prefix + suffix)).unlink(missing_ok=True)
         start = time.monotonic()
         result = run(cmd, cwd=directory, env=env, text=True, capture_output=True, timeout=timeout)
         elapsed = time.monotonic() - start
