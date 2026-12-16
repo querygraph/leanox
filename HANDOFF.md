@@ -1,43 +1,42 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 13:23 PST
+## Resume here · 2026-12-16 13:27 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-The verified native baseline 1a7467d covers 166 installed
+The verified native baseline e25ad51 covers 167 installed
 files. The parser reads 487/2,419 sources, 260 with declarations.
 The IR compiler coverage is tracked separately.
 
-### Structural helper work in progress
+### Native source coverage
 
-91f9e0b fixes shared thunk forcing. Wide.log:1041 has one failed
-Mathlib.Data.Fin.Tuple.NatAntidiagonal. Let session 21801 finish
-and publish wide/compared-library.json before extending wide into
-a new target with the rebuilt AOT runner. Three isolated retries
-passed. Rebuild AOT for the last packed-view adjustment.
+e25ad51 is committed with 167 installed files passing and 22 complete
+interface manifests. No pending native experiments. Reproduce after
+a release build with `python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2 --batch-size 12`.
+Of nine extra probe passes below, five are covered (BuiltinSimprocs/Util,
+two Raw/Iterator modules, List/Defs and Monadic/Set). Next inspect
+$B/pass-check for Lean/Meta/Tactic/Grind/Order/OrderM and constructor
+injEq declarations. Also outstanding are _proof_1, mk.sizeOf_spec
+and the Std/Http/Data/Method private registration mismatch.
 
-Working tree lib/structural_helpers.ml, native.ml, olean_write.ml,
-olean_encode.ml plus tests. Rec3 replayed 15/15 List.Defs signatures
-including runtime safety (rec3safety). Session 75847 rec3-full had
-two failed ToExpr groups, caused by multiple recursive fields.
-Session 18371 passed @runtest before adding the new project test.
-Session 58206 rec4-tests failed viaStep lookup, fixed private name.
-Session 36923 tests the new PProdN traversal via rec5-build,
-rec5-project and rec5-check. Inspect both logs. Next run final
-@runtest and full 167-file suite. Update docs at checkpoint.
+### Mathlib extension still running
+
+Session 79923 PID 38257 runs $B/finishwide.py using widerunner
+and the verified wide/compared-library.json to build complete2107.
+See $B/finishwide.log. The original failed module now matched.
+Verify all seven, both comparisons, manifest publication and uncached
+eight-domain audit before updating GOAL. No duplicate runs.
 
 ### Coverage runs
 
-Verify with `ps -p 66984 -o pid,etime,command` or the session
-handles before restarting anything. Check the logs even if handles expire.
+Check the logs even if session handles expire.
 
-- 21801, PID 66984, expand.py, wide.log. Six workers extending 964
-  modules to 2,107. 1135 additional pairs logged as same.
-  Last audited snapshot auditwide8.log has 1,911 matches, 167,527 logical
-  and 162,450 IR declarations, 41 maximal roots, and 342,416 declarations
-  checked uncached on eight domains. Let the driver finish its final
-  audit. Keep wide/ours and wide/theirs intact. Never enable IR in proof checking.
+- Session 21801 finished with one failed job in wide.log and six blocked.
+  The 2,100 completed pairs passed both comparisons (186,562 logical,
+  172,477 IR declarations). Uncached checking of 18 maximal roots accepted
+  361,430 declarations with four axioms on six domains. Keep wide intact
+  as the verified extension base. Never enable IR for proof checking.
 - Finished session 61807, probe.py, probe.log. 94 failed. The frozen 2c19f54 binary
   probes 113 files from the former 148-file plan. 113 results,
   19 passes, first ten included in 16ef8ac. Probe output
@@ -56,6 +55,19 @@ handles before restarting anything. Check the logs even if handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Structural helper generation and 167 installed modules
+
+e25ad51 derives _f and _sunfold for ordinary direct recursive fields.
+Multiple fields use the right-associated PProdN layout. Only the module
+writer creates the partial _unsafe_rec function. Rec5-project exercises
+Nat.brecOn and verifies the logical environment omits the runtime name.
+Session 54036 passed release @runtest with LEANOX_AOT=1 and produced
+widerunner. Session 31289 passed all 167 files (rec5-full). Session
+25169 rec5-deep used stricter --names --all on both Grind ToExpr files
+and --names --levels --all on List.Defs. All 35 signatures, four instance
+bodies and all runtime safety tags matched. The earlier rec3 failures
+for two recursive fields are resolved.
 
 ## 2026-12-16 · Shared thunk forcing
 
