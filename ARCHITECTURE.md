@@ -1295,6 +1295,10 @@ For unsafe inductives a field such as `Unit → m (Stream m)` mentions
 the family but returns an application of a local type constructor.
 That occurrence affects the recursive and reflexive flags. It supplies
 no induction hypothesis. Direct recursive fields still supply hypotheses.
+For unsafe declarations, the written type determines whether a nested
+inductive application is visible. An array of `IO.Ref Tree` introduces
+array and list recursors. Unfolding the reference alias would incorrectly
+introduce recursors for the reference implementation and its proof field.
 The source checker and binary replay both use `Recursor.analyze` for
 these unsafe families. Replay checks the rules independently in Nbe.
 Safe families retain the positivity check and reject this pattern.

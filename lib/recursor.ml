@@ -170,12 +170,18 @@ let analyze ~positive c all =
       if positive && List.exists (fun x -> occurs (local_type x)) binders then
         fail "negative occurrence in %s" (show ty);
       if not (occurs result) then None else
-      (* In an unsafe family, a parameter may hide an occurrence, as
-         in Unit → m (Stream m). The field contributes to the recursive
-         flag, but its result is not a family application and supplies
-         no induction hypothesis. Safe declarations still require one. *)
+      (* Lean discovers nested families on the written type, before
+         reducing aliases. An unsafe field can hide recursion under a
+         parameter or an alias such as IO.Ref. Only a direct recursive
+         result still supplies a hypothesis after unfolding an alias. *)
+      let rec written_head t = match t.node with
+        | Pi (_,body) -> written_head body
+        | App (fn,_) -> written_head fn
+        | _ -> t.node in
       match spine result with
       | {node=Local _;_},_ when not positive -> None
+      | {node=Const (name,_);_},_ when not positive && not (List.mem name all)
+          && (match written_head ty with Const (s,_) -> s <> name | _ -> true) -> None
       | application ->
           let target,indices = resolve result application in
           Some {field;binders;target;indices}

@@ -28,7 +28,16 @@ with TemporaryDirectory() as tmp:
 
     # The step field has an induction hypothesis. The suspend field
     # contributes to the recursive flag but provides no hypothesis.
-    source.write_text(family.replace('inductive Hidden', 'unsafe inductive Hidden'))
+    # Arrays and lists supply nested recursors. Unfolding IO.Ref would
+    # introduce an extra structure and a proof field in another universe.
+    source.write_text(family.replace('inductive Hidden', 'unsafe inductive Hidden') + """
+structure Links (α : Type) where
+  parent : IO.Ref α
+  children : Array (IO.Ref α)
+
+unsafe inductive Tree where
+  | mk (links : Links Tree)
+""")
     outputs.check(frontend, 'Hidden', source=source, timeout=120)
     outputs.compare_modules(sys.argv[2], 1, ['Hidden'])
     for jobs in ('1', '8'):

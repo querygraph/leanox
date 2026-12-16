@@ -449,13 +449,14 @@ The MathlibInt example also matched both proof terms on the interpreter
 and checked compiler, including an axiom-free proof about casting a sum.
 Uncached eight-domain checks accepted 145,445 and 148,029 declarations
 respectively. In the 814-module Mathlib.Data.Real.Basic
-comparison, 545 completed modules matched 29,551 declarations and 91,321
-IR entries. Five failures blocked 264 further modules. Stock imports and uncached checking passed for this subset.
-Three failed Aesop frontend modules (Attribute, Command and Saturate)
-now match in isolated retries, including 74 logical and 1,032 IR
-declarations. Initializer lookup had confused the imported Extension.Init
-with Lean's Init. Recheck the newly reachable modules and resolve
-Batteries.Data.Char.Basic and Aesop.Tree.Data. Full Mathlib remains open.
+comparison, 562 completed modules matched 29,970 declarations and
+92,932 IR entries after fixing initializer resolution. Stock Lean
+imported all 105 maximal roots on each side. Uncached checking accepted
+203,287 declarations. Two failures blocked 250 further modules.
+Aesop.Tree.Data now matches separately (568 logical and 413 IR
+declarations) after preserving alias boundaries in unsafe nested
+recursion. Continue the comparison and resolve the kernel depth error
+in Batteries.Data.Char.Basic. Full Mathlib remains open.
 
 Lake startup now reads public attributes directly. Linking LakeMain
 allocates 54.83 million words on one domain, down from 71.09 million.
