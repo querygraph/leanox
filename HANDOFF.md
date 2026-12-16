@@ -1,4 +1,14 @@
 # LeanOx development handoff
+## 2026-12-16 · Infer explicit types from dependent results
+
+75ff5ba passes @runtest and stock replay of 1,384 declarations at
+one and eight domains without axioms. Lean and LeanOx both reject
+the ordinary definition used as a class in the negative test.
+Vector reaches line 93. mono-stock passed 147/147 on 6fb755d.
+alias-stock uses the frozen 75ff5ba runner. auditwide5.log records
+1,366 equal modules, stock imports through 21 roots and an uncached
+eight-domain check of 285,744 declarations.
+
 ## 2026-12-16 · Recover rewrite dictionaries
 
 6fb755d passes @runtest. Both new Simplification rules failed on
