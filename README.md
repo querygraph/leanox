@@ -106,6 +106,13 @@ generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.
 These tests require Python 3.9 or later.
 
+Run `make bootstrap-lean-stage2 JOBS=8` after `bootstrap-lean` to
+recompile every library module using the compared compiler IR. To
+select a different complete first stage, pass `STAGE1=DIR`. The driver
+checks the pinned sources, toolchain, both sets of artifacts and exact
+compiler IR membership. Keep that directory unchanged during the run.
+The small Front entry point is still built by the pinned toolchain.
+
 To extend a previous full-source comparison, run
 `make bootstrap-all-tactics JOBS=8 EXTEND=_build/bootstrap-grind`.
 The driver checks and copies the recorded library files, builds the

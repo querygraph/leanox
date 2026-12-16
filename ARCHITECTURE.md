@@ -1307,6 +1307,13 @@ passed declaration comparison, `init_build.py` switches the interpreter's
 library search root to the rebuilt tree for the examples. Only the small
 `Front.compile` entry module still comes from the stock build.
 
+`--compiler-stage` selects the compiler separately from the module
+search path. The driver verifies the exact Lean import closure against
+the saved comparison before linking and rejects extra IR companions.
+Every module is a new job. Only the compiler reads IR from the previous
+stage. Both output trees use their own freshly produced imports. The
+stock frontend provides the reference build in each stage.
+
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use
 the same toolchain and sources. Once both finish, the driver supplies

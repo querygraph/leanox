@@ -49,17 +49,44 @@ def record(root, sources, graph, prior):
     temp.replace(root / MANIFEST)
 
 
-def extend(base, root, sources, graph):
+def manifest(base):
     stage = json.loads((base / MANIFEST).read_text())
     if not isinstance(stage, dict) or stage.get('toolchain') != TOOLCHAIN.read_text():
         raise ValueError(f'{base} was built with a different toolchain')
     prior = stage.get('modules')
-    if not isinstance(prior, dict) or not prior or not prior.keys() <= graph.keys():
+    if not isinstance(prior, dict) or not prior:
+        raise ValueError(f'{base} has no compared modules')
+    return prior
+
+
+def verify(base, sources, prior, *, destination=None):
+    for m, expected in prior.items():
+        actual = (fingerprint(base, sources, m) if destination is None else
+                  fingerprint(destination, sources, m, copy_from=base))
+        if actual != expected:
+            raise ValueError(f'{base}: {m} changed since the comparison')
+
+
+def compiler(base, sources, lean_graph):
+    """The IR linker scans a directory recursively, including unrelated files."""
+    prior = manifest(base)
+    if 'Lean' not in lean_graph or prior.keys() != lean_graph.keys():
+        raise ValueError(f'{base} must contain exactly the Lean import closure')
+    library = base / 'ours'
+    expected = {library / (stem(m) + '.ir') for m in lean_graph}
+    for path in library.rglob('*.ir'):
+        if path not in expected:
+            raise ValueError(f'uncompared compiler IR: {path}')
+    verify(base, sources, prior)
+    return library
+
+
+def extend(base, root, sources, graph):
+    prior = manifest(base)
+    if not prior.keys() <= graph.keys():
         raise ValueError(f'{base} must be a nonempty subset of this build')
     for m in prior:
         if not set(graph[m]) <= prior.keys():
             raise ValueError(f'{base} is missing dependencies of {m}')
-    for m, expected in prior.items():
-        if fingerprint(root, sources, m, copy_from=base) != expected:
-            raise ValueError(f'{base}: {m} changed since the comparison')
+    verify(base, sources, prior, destination=root)
     return prior

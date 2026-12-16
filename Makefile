@@ -35,7 +35,9 @@ slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe
 	python3 -B test/slean_kernel.py _build/default/tools/ir_run.exe "$(SLEAN)"
 
-WITH_META = bootstrap-meta bootstrap-lean
+STAGE1 ?= _build/bootstrap-lean
+WITH_LEAN = bootstrap-lean bootstrap-lean-stage2
+WITH_META = bootstrap-meta $(WITH_LEAN)
 WITH_ELAB = bootstrap-elab $(WITH_META)
 WITH_ALL_TACTICS = bootstrap-all-tactics $(WITH_ELAB)
 WITH_GRIND = bootstrap-grind $(WITH_ALL_TACTICS)
@@ -99,8 +101,9 @@ $(WITH_ELAB): EXTRA_ROOTS += Lean.Elab
 $(WITH_ELAB): SOURCE_EXAMPLES += proofs/Scheduler.lean
 $(WITH_META): EXTRA_ROOTS += Lean.Meta
 $(WITH_META): SOURCE_EXAMPLES += test/data/front/LeanMeta.lean
-bootstrap-lean: EXTRA_ROOTS += Lean.Compiler Lean.Server Lean
-bootstrap-lean: SOURCE_EXAMPLES += test/data/front/LeanRoot.lean
+bootstrap-lean-stage2: SOURCE_EXTERNAL = --compiler-stage "$(STAGE1)"
+$(WITH_LEAN): EXTRA_ROOTS += Lean.Compiler Lean.Server Lean
+$(WITH_LEAN): SOURCE_EXAMPLES += test/data/front/LeanRoot.lean
 EXAMPLE_NAMES = $(basename $(notdir $(SOURCE_EXAMPLES)))
 $(SOURCE_TESTS):
 	$(DUNE) build --profile release bin/main.exe tools/ir_run.exe tools/compare_modules.exe

@@ -10,6 +10,7 @@ By default every module is built from source, including Init.
 --example also compiles a client with both frontends and compares its declarations.
 After a full Lean build the examples use the newly compared frontend IR.
 --client runs stock Lean on both trees and may import compiled examples.
+--compiler-stage DIR uses a compared Lean closure as the compiler, rebuilding every module.
 --extend DIR copies a compared library prefix and checks all declarations again.
 """
 from argparse import ArgumentParser
@@ -31,12 +32,19 @@ parser.add_argument('--installed', action='append', default=[], metavar='LIBRARY
 parser.add_argument('--client', type=Path, action='append', default=[])
 parser.add_argument('--example', type=Path, action='append', default=[])
 parser.add_argument('--compare', type=Path, help='compare_modules executable for checking both outputs')
+parser.add_argument('--compiler-stage', type=Path, metavar='DIR', help='compared Lean frontend IR')
 parser.add_argument('--extend', type=Path, metavar='DIR', help='previous full-source comparison')
 args = parser.parse_args()
 
 if args.jobs < 1:
     parser.error('jobs must be positive')
 out = args.out.resolve()
+if args.compiler_stage:
+    if not args.compare or args.installed or args.extend:
+        parser.error('--compiler-stage requires --compare without --installed or --extend')
+    base = args.compiler_stage.resolve()
+    if base == out or base in out.parents or out in base.parents:
+        parser.error('compiler stage and output must be separate directories')
 if args.extend:
     if not args.compare or args.installed:
         parser.error('--extend requires --compare and a full source build')
@@ -53,6 +61,14 @@ frontend = Frontend(args.runner, out / 'front')
 outputs = Outputs(out)
 
 graph = frontend.import_graph(args.roots, args.installed)
+
+compiler_ir = None
+if args.compiler_stage:
+    try:
+        compiler_ir = bootstrap_stage.compiler(base, frontend.sources, frontend.import_graph(['Lean']))
+    except (OSError, ValueError) as error:
+        parser.error(f'cannot load compiler from {base}: {error}')
+    print(f'Rebuilding {len(graph)} modules with compiler IR from {compiler_ir}', flush=True)
 
 examples = {}
 for source in args.example:
@@ -83,7 +99,7 @@ start = time.monotonic()
 with ThreadPoolExecutor(args.jobs) as pool:
     while order.is_active():
         for module in order.get_ready():
-            running[pool.submit(outputs.check, frontend, module)] = module
+            running[pool.submit(outputs.check, frontend, module, compiler_ir=compiler_ir)] = module
         if not running:
             break  # All remaining modules depend on a failed import.
         finished, _ = wait(running, return_when=FIRST_COMPLETED)
@@ -113,7 +129,6 @@ if args.compare:
 # Exercise the same source as a stock client and as a compiled module.
 # Loading the new compiler requires the entire Lean initialization tree.
 # Only switch after both builds agree, including the imported proofs.
-compiler_ir = None
 if args.compare and not args.installed and 'Lean' in graph:
     compiler_ir = outputs.ours
     print('Compiling examples with the rebuilt Lean IR', flush=True)

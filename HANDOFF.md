@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Separate compiler inputs from fresh library builds
+
+Started the full clean comparison at d6c6830 with eight jobs, stable
+copies of the three executables, SHA-256 sums and the expanded Make
+recipe under `_build/bootstrap-clean-d6c6830`. Check its live process
+and build.log before starting another. Still in progress at this point.
+
+`bootstrap-lean-stage2` validates the complete compiler stage, then
+rebuilds all sources without --extend. Seven stage tests passed.
+With the earlier full stage as compiler, Init.Prelude, Init.Grind.ToInt
+and Lean.Server.Test.Refs matched on 2,372 declarations. See GOAL.md
+for the full second-stage command after the fresh run passes.
+
 ## 2026-12-15 · Reach Lean and compile examples with the rebuilt frontend IR
 
 `make bootstrap-lean JOBS=8 EXTEND=_build/bootstrap-meta` adds 178

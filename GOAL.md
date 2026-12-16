@@ -359,8 +359,11 @@ Compare runtime results on one and eight domains with Lean 4.36.0.
 The staged source comparison reached the full 2,419-module closure
 of `Lean` using Lean's pinned frontend IR on the OxCaml runtime.
 The rebuilt IR then compiled all ten examples, including Scheduler.
-Next run a clean bootstrap with one runner revision, then use the
-rebuilt frontend IR to compile the full library a second time. Compare
+A clean run started from d6c6830. The second-stage driver matched all
+2,372 declarations of three modules including Init.Prelude with the
+earlier compared IR. Once the clean run passes, use
+`make bootstrap-lean-stage2 STAGE1=_build/bootstrap-clean-d6c6830`
+to compile the full library a second time. Compare
 proofs, run stock clients and check each generated root independently.
 The native OxCaml source frontend remains a separate coverage target.
 The regular frontend suite compares proof terms for all fourteen fixtures.

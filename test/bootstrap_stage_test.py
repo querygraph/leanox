@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from bootstrap_stage import MANIFEST, PARTS, extend, record
+from bootstrap_stage import MANIFEST, PARTS, compiler, extend, record
 
 
 class Stage(unittest.TestCase):
@@ -56,6 +56,30 @@ class Stage(unittest.TestCase):
             with self.assertRaises(ValueError):
                 extend(self.base, self.out, self.src, graph)
         self.assertFalse(self.out.exists())
+
+    def test_compiler_requires_complete_library(self):
+        with self.assertRaisesRegex(ValueError, 'Lean import closure'):
+            compiler(self.base, self.src, {'A': [], 'Lean': ['A']})
+
+    def test_compiler_checks_exact_ir_tree(self):
+        graph = {'Lean': ['A'], 'A': []}
+        (self.src / 'Lean.lean').write_text('module')
+        for side in ('ours', 'theirs'):
+            for suffix in PARTS:
+                path = self.base / side / ('Lean' + suffix)
+                path.write_text('module' if suffix == '.lean' else side + suffix)
+        record(self.base, self.src, graph, {})
+        library = compiler(self.base, self.src, graph)
+        self.assertEqual(library, self.base / 'ours')
+        extra = library / 'Extra' / 'Stale.ir'
+        extra.parent.mkdir()
+        extra.write_text('stale')
+        with self.assertRaisesRegex(ValueError, 'uncompared compiler IR'):
+            compiler(self.base, self.src, graph)
+        extra.unlink()
+        (library / 'A.ir.sig').write_text('changed')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            compiler(self.base, self.src, graph)
 
     def test_toolchain(self):
         path = self.base / MANIFEST
