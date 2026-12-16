@@ -451,8 +451,9 @@ for 612,937 calls. ByteArray.push occurs only 115 times. Persistent
 prefixes reduced the eight-domain 24k byte construction median from
 195 to 4 ms with unchanged outputs. The search loop inside Lean.Data.Trie.upsert
 accounted for all 306,353 ByteArray.get calls and 45% of the direct
-primitive calls. Next measure compiling that loop with the existing
-AOT emitter, keeping initializer order unchanged.
+primitive calls. The loop was already in the 246-function AOT selection.
+On eight domains it alone saved 17 ms median for LakeMain startup.
+The full selection saved 60 ms in a separate comparison.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
@@ -500,7 +501,10 @@ extension of the isolated first stage. The second stage is separate.
 
 The isolated toolchain also matched all 420,772 decoded declarations
 in 2,588 separate IR files. LeanChecker, LeanExport and Leanc have
-no separate IR file.
+no separate IR file. Their public .olean files contain 90, 16 and 58
+IR entries respectively. Next link these embedded declarations for
+explicit roots and their imports. Keep separate companions authoritative
+for modular files and preserve the search path order.
 
 Updated and rebuilt slean-kcheck at 488e74392 and Gruszka at
 757d777. The assignment probe follows slean 41b831fb4, where a
@@ -606,6 +610,11 @@ client returned 84. Reuse, stale refusal and selective regeneration
 passed on installed IR and on the isolated rebuilt toolchain with
 the compiled runner. The shell now accepts frontend options after
 file operands. Both shell generations matched again on stage two.
+
+Checked selections now follow executable roots. LeanIR no longer needs
+an extra Lean root for the compiled runner. Eight-domain startup fell
+from 470 to 301 ms median and peak RSS from 697 to 333 MB. Both
+installed and rebuilt postponed code generation passed again.
 
 The Balancing sample showed limited cost in the replacement cache.
 Across four frontend probes 67–72% of primitive operands are immediate.

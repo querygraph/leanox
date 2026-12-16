@@ -233,8 +233,8 @@ initializers and registered plugin modules. The first matching
 `-I` directory supplies each module. An entry's owner initializes
 automatically. Use `--init` to request additional initialization.
 With no roots the runner links all companions in path order.
-The compiled frontend needs its complete checked selection. When
-running LeanIR with that binary use `--root LeanIR --root Lean`.
+The compiled frontend follows the same roots. Use `--root LeanIR`
+for postponed code generation. Only linked selections are installed.
 
 `--entry NAME` calls a trusted `List String → IO UInt32` function.
 It forwards every subsequent argument literally and returns the program's

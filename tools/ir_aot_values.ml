@@ -120,16 +120,20 @@ let emit (p:Ir_eval.program) selection dir =
   current := "";
   (* Registration: every compiled function, under its Lean name. *)
   let reg = Buffer.create (1 lsl 16) in
-  Buffer.add_string reg (header ^ "let register p =\n  Ir_selection.check p [|\n");
-  Ir_selection.capture p l.fns |> List.iter (fun (name,scope,expected) ->
-    let kind = match scope with Ir_selection.Body -> "Body" | Interface -> "Interface" in
+  Buffer.add_string reg (header ^ "let register p =\n  let install = Ir_selection.installer p [|\n");
+  let selected = match selection with Selected _ -> true | Reach _ -> false in
+  Ir_selection.capture ~selected p l.fns |> List.iter (fun (name,scope,expected) ->
+    let kind = match scope with
+      | Ir_selection.Body -> "Body"
+      | Selected owner -> Printf.sprintf "Selected %S" owner
+      | Interface -> "Interface" in
     let bytes = match expected with None -> "None" | Some s -> Printf.sprintf "Some %S" s in
     Printf.bprintf reg "    (%S, Ir_selection.%s, %s);\n" name kind bytes);
-  Buffer.add_string reg "  |];\n";
+  Buffer.add_string reg "  |] in\n";
   List.iter (fun (d:Ir.decl) ->
     let n = Iarray.length d.params in
     let xs = List.init n (Printf.sprintf "a%d") in
-    Printf.bprintf reg "  Ir_eval.register p %S (fun m -> function [%s] -> %s m %s | _ -> fail \"IR arity mismatch for %%s\" %S);\n"
+    Printf.bprintf reg "  install %S (fun m -> function [%s] -> %s m %s | _ -> fail \"IR arity mismatch for %%s\" %S);\n"
       d.id (String.concat "; " xs) (fname d.id) (if n = 0 then "()" else String.concat " " xs) d.id) l.fns;
   Buffer.add_string reg "  ()\n";
   write dir "aot_root.ml" (Buffer.contents reg);

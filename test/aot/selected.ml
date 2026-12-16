@@ -1,7 +1,12 @@
 let prepare program =
   Aot_root.register program;
   let registered = Hashtbl.mem program.Leanox.Ir_eval.compiled in
-  if not (List.for_all registered ["exampleCall"; "twice"; "chooseCall"; "captureCall"]) || registered "bump" then
-    failwith "unexpected AOT selection"
+  let check owner names =
+    let linked = Hashtbl.mem program.modules owner in
+    List.iter (fun name ->
+      if registered name <> linked then failwith ("unexpected AOT selection for " ^ name)) names in
+  check "Sample" ["exampleCall"; "twice"; "chooseCall"; "captureCall"];
+  check "Separate" ["independent"];
+  if registered "bump" then failwith "compiled an unselected callee"
 
 let () = Leanox.Ir_main.main ~prepare ()

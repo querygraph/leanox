@@ -20,6 +20,12 @@ for runner in (interpreter, selected):
     exact = call(runner, '.', 6)
     assert exact.returncode == 0 and exact.stdout == '42\n' and '6 steps' in exact.stderr, exact
 
+# The same binary can link either root without importing the other.
+for root, entry, expected in [('Sample', 'exampleCall', '42'), ('Separate', 'independent', '22')]:
+    p = run([selected, '-I', '.', '-I', lib, '--root', root, entry, '20'],
+            text=True, capture_output=True, check=True)
+    assert p.stdout.strip() == expected, p
+
 source = Path('Sample.lean').read_text()
 # Stay inside the project so elan selects the pinned Lean compiler.
 with TemporaryDirectory(dir='.') as tmp:
@@ -41,6 +47,8 @@ with TemporaryDirectory(dir='.') as tmp:
     # The interpreted callee can change independently of the selected functions.
     live = rebuild('n + 1', 'n + 2')
     assert live.returncode == 0 and live.stdout == '44\n', live
+    missing = rebuild('def captureCall', 'def renamedCall')
+    assert missing.returncode and 'compiled IR mismatch for captureCall' in missing.stderr, missing
     stale = rebuild('n + n', 'n + 3')
     assert stale.returncode and 'compiled IR mismatch for twice' in stale.stderr, stale
     extern = rebuild('@[noinline] public def bump (n : Nat) := n + 1',

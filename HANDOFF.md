@@ -1,4 +1,23 @@
 # LeanOx development handoff
+## 2026-12-16 · Checked AOT follows linked roots
+
+The trie byte search was already compiled. Checked named selections
+can now run LeanIR on its own closure. All linked bodies and their
+direct and partial callee contracts are checked before installation.
+Five pairs at eight domains gave .470 → .301 s median for LeanIR
+startup. The full LakeMain control stayed within 4 ms. See FASTER.md
+and _build/bench/aot-multi/scalar/lake-run/profile/mix/trie.
+
+Release runtest, IR AOT, Lake CLI, cache and postponed codegen passed.
+The rebuilt checked runner passed test/lake_codegen.py on installed
+and _build/bootstrap-toolchain-isolated-3d7121d/ours IR without the
+extra root. The selection tests check both roots separately and reject
+stale or deleted selected bodies and changed callee interfaces.
+
+Init, Std, LeanIR and LakeMain initialized independently. LeanChecker,
+LeanExport and Leanc still fail root lookup. tools/ir_show --entries
+confirmed their IR in public .olean files. Investigate those next.
+
 ## 2026-12-16 · Persistent byte-array prefixes
 
 Byte_vector lets one child extend the buffer while concurrent branches

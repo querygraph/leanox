@@ -1039,10 +1039,20 @@ once and read its operands with `Ir_value.leaf`. No domain shares a
 machine or frame through those bindings.
 
 Each linked program owns its compiled table. Before initialization,
-[Ir_selection](lib/ir_selection.ml) compares every selected declaration
-with the generator's input, including its entire body. An unselected
-callee may change implementation, but its signature, body versus extern
-status and export binding must still match. The runner compares exact
+[Ir_selection](lib/ir_selection.ml) compares every linked selection
+with the generator's input, including its entire body. A named
+selection records each defining module. A function may be omitted
+only if both its module and its name are absent and no installed
+body refers to it. A specialization provided by a different module
+is still checked. The complete selection needs no additional traversal.
+For a smaller closure the installer gathers all direct and partial
+calls from the present bodies, whose bytes must match before any
+registration. This lets LeanIR run from its own imports. The separate
+`--emit --values` mode follows exported symbols and always checks
+its complete graph.
+
+An unselected callee may change implementation, but its signature,
+body versus extern status and export binding must still match. The runner compares exact
 bytes emitted by the same OxCaml serializer with sharing disabled.
 It never unmarshals the bytes. All checks finish before registration
 because direct calls can bypass the table. This guards against stale

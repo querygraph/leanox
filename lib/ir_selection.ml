@@ -2,7 +2,9 @@
    Check the entire selection before installing any of them. For calls
    back into the interpreter only the calling convention is baked in,
    including erased arguments, closure arity and extern resolution. *)
-type scope = Body | Interface
+(* Reach follows exported symbols as well as IR edges and requires the
+   complete graph. A named selection can span independent executables. *)
+type scope = Body | Selected of string | Interface
 
 (* Compare exact bytes, independent of sharing. Both sides use the
    same OxCaml build. No serialized data is ever read as an ML value. *)
@@ -11,19 +13,45 @@ let encode (program:Ir_eval.program) scope name =
   | None -> None
   | Some d ->
       let target = Option.bind d.symbol (Hashtbl.find_opt program.exported) in
-      let code = match scope with Body -> d.code | Interface -> None in
+      let code = match scope with Body | Selected _ -> d.code | Interface -> None in
       Some (Marshal.to_string
         (d.params,d.result,d.symbol,target,Option.is_some d.code,code) [Marshal.No_sharing])
 
-let capture program bodies =
+let capture ~selected program bodies =
   let required = Hashtbl.create 256 in
   List.iter (fun d ->
     List.iter (fun name -> Hashtbl.replace required name Interface) (Ir.callees d)) bodies;
-  List.iter (fun (d:Ir.decl) -> Hashtbl.replace required d.id Body) bodies;
+  List.iter (fun (d:Ir.decl) ->
+    let scope = if selected then Selected (Option.get (Ir_eval.compiled_in program d.id)) else Body in
+    Hashtbl.replace required d.id scope) bodies;
   Hashtbl.to_seq required |> List.of_seq |> List.sort compare
   |> List.map (fun (name,scope) -> name,scope,encode program scope name)
 
-let check program requirements =
+(* Omit a selection only when both its module and its name are absent.
+   A specialization may also be supplied by a different linked module.
+   For a partial selection, retain all edges from every present body,
+   including calls to missing definitions. A stale caller cannot hide
+   an edge because its entire body must match before registration. *)
+let installer (program:Ir_eval.program) requirements =
+  let absent = function
+    | name,Selected owner,_ ->
+        not (Hashtbl.mem program.modules owner || Ir_index.mem program.decls name)
+    | _ -> false in
+  let required =
+    if not (Array.exists absent requirements) then fun _ -> true else
+    let live = Hashtbl.create 256 in
+    let mark name = Hashtbl.replace live name () in
+    Array.iter (fun ((name,scope,_) as entry) ->
+      match scope with
+      | Interface -> ()
+      | Body | Selected _ ->
+          if not (absent entry) then begin
+            mark name;
+            Option.iter (fun d -> List.iter mark (Ir.callees d))
+              (Ir_eval.compiled_decl program name)
+          end) requirements;
+    Hashtbl.mem live in
   Array.iter (fun (name,scope,expected) ->
-    if encode program scope name <> expected then
-      failwith ("compiled IR mismatch for " ^ name)) requirements
+    if required name && encode program scope name <> expected then
+      failwith ("compiled IR mismatch for " ^ name)) requirements;
+  fun name run -> if required name then Ir_eval.register program name run

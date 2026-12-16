@@ -5018,3 +5018,55 @@ immediate conversion on the same path as get and uget.
 The timings cover linear construction. Extending a previously extended
 version can still cost a copy. Retaining all snapshots of successive
 prefixes can still use quadratic space.
+
+## Checked selections across executable roots, 2026-12-16
+
+The ByteArray.findIdx? loop specialized for Lean.Data.Trie.upsert
+was already in tools/aot/frontend.txt. The whole 246-function list
+covered callers of 2,930,941 of 3,253,854 direct primitive operations
+at Lake startup. Measured the loop alone with a one-line selection and
+the full checked runner against the release interpreter at ed2dcb6.
+Five alternating pairs after warmup. Minimum/median seconds with
+`--root LakeMain --init LakeMain --calls /dev/null`.
+
+| Selection | Domains | Interpreted link + init | Compiled link + init | Init medians |
+| --- | ---: | ---: | ---: | ---: |
+| One loop | 1 | 1.144/1.182 | 1.122/1.132 | .350 → .330 |
+| One loop | 8 | .634/.639 | .618/.622 | .399 → .383 |
+| Full | 1 | 1.134/1.145 | 1.079/1.092 | .346 → .279 |
+| Full | 8 | .634/.654 | .577/.594 | .408 → .303 |
+
+With tools/bench_lake.py on eight domains the three-round median
+for --version was .819 → .763 s, cached setup 3.243 → 2.776 s and
+fresh setup 3.805 → 3.175 s. Stock Lake took .040, .643 and .708 s
+respectively and supplied the expected output. Other build work
+overlapped those rounds. Keep the full selection.
+
+The old checked runner rejected `--root LeanIR` because the linked
+closure lacked Lean.Meta.Grind.Origin.key. Compare the earlier
+workaround `--root Lean --root LeanIR` with just `--root LeanIR`
+on the updated checked runner. Both used the same 246 functions
+as generator input, the installed Lean 4.36 library and
+`--init LeanIR --calls /dev/null`. Five alternating pairs after
+warmup. Minimum/median seconds, median process counters from time -l.
+
+| Domains | Roots | Link | Link + init | Billion instructions | Peak RSS MB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Lean and LeanIR | .758/.791 | .932/.963 | 7.79 | 628 |
+| 1 | LeanIR | .310/.322 | .481/.490 | 4.18 | 270 |
+| 8 | Lean and LeanIR | .274/.278 | .458/.470 | 7.49 | 697 |
+| 8 | LeanIR | .119/.121 | .301/.301 | 4.14 | 333 |
+
+Both runs initialized 1,223 modules and 402 values. One-domain
+allocation fell from 76.02 to 43.84 million words. Omitting the extra
+root saves linking work. The eight-domain median initialization
+time changed by just 2 ms. As a control, linking and initializing
+LakeMain with the complete selection took 1.103 → 1.097 s median on
+one domain and .595 → .591 s median on eight. Median RSS changed by
+less than a megabyte on both.
+
+Also tried assembling dotted names in one allocation in both input
+readers. LakeMain link plus initialization went from 1.170 to 1.112 s
+median on one domain but only .659 to .648 s on eight. The eight-domain
+Init import median went from 1.373 to 1.395 s with slightly more
+instructions. Dropped the custom copying code.

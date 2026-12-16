@@ -27,9 +27,6 @@ name = "Pc"
 
 def check(runner, comparator, lib=None):
     prefix, env = toolchain()
-    # A bootstrap may use the compiled frontend. Its checked selection
-    # includes Lean functions outside LeanIR's own import closure.
-    extra = ('--root', 'Lean') if lib else ()
     lib = (lib or prefix / 'lib/lean').resolve()
 
     with TemporaryDirectory() as tmp:
@@ -94,7 +91,7 @@ def check(runner, comparator, lib=None):
 
         install(lean, [runner, '-j', '8', '-I', shell, '-I', lib, '--root', 'Run',
                        '--init', 'Lean', '--fuel', str(2**62-1), '--entry', 'LeanOx.shell'])
-        install(leanir, executable(runner, lib, 'LeanIR', '-j', '8', *extra))
+        install(leanir, executable(runner, lib, 'LeanIR', '-j', '8'))
         command = executable(runner, lib, 'LakeMain', '-j', '8')
         actual = exercise(command, track=True)
         assert actual == expected, (actual, expected)
