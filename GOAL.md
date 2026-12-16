@@ -83,11 +83,11 @@ individual proofs. Pair the value counts with `LEANOX_SLOWEST` before
 changing session sizes or the evaluator layout.
 
 **Rust comparison refreshed on 2026-12-15.** At eight workers, reading
-the installed Lean modules with proofs deferred, LeanOx took 2.410 s
-median and slean 77ec0492d took 3.380 s. They reported 212,552 and
+the installed Lean modules with proofs deferred, LeanOx took 2.260 s
+median and slean 77ec0492d took 3.210 s. They reported 212,552 and
 204,450 declarations respectively. An earlier LeanOx build (79985fc)
 took 1.470 s with its mapped store. On the Init export LeanOx took
-4.010 s and slean .710 s on NDJSON. Gruszka 3e395ad took .500 s on
+3.045 s and slean .715 s on NDJSON. Gruszka 3e395ad took .495 s on
 packed Susz, excluding packing. These are launch-to-exit wall times.
 The review through slean f639ef078 verified pending
 cancellation, missing locals and metadata on loaded constants.
@@ -101,7 +101,9 @@ domains and 12.33 to 9.12 s on one. At eight domains, peak memory
 fell from 1,801 to 1,391 MB. Workers now split records in reusable
 buffers. Against 2794220, eight-domain Init checks went from 4.08 to
 3.01 s and Std from 6.97 to 5.32 s. Reading still takes 1.87 s of
-the 3.01 s on Init. These series use the internal checker timer.
+the 3.01 s on Init. All changes together against 4df2dbe reduced
+eight-domain Init time from 5.62 to 3.05 s and peak RSS from 1,822
+to 1,365 MB. These series use the internal checker timer.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial
@@ -257,6 +259,8 @@ separate build of the two sets on installed `Init` has passed.
    region tests exchange integers through 2,097,153 bits with Lean
    in both directions, including three wrapped size fields. An
    invalid limb count extending past the region is rejected.
+   Whole-module checks, named checks and exports now reject a
+   negative integer in a Nat field through one compacted decoder.
    LeanOx still rejects replacement of an existing constant via
    `addDeclWithoutChecking`, which the pinned kernel permits.
 2. ~~Lean's `importModules` on the runtime.~~ Done.

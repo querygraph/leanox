@@ -1,5 +1,25 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Reject negative Nat fields on every module path
+
+Changed the sign of the GMP numeral in a fresh Imported.olean.private.
+The whole checker rejected it. Checking by name accepted huge and
+exporting by name emitted a negative Nat. Compact.nat_field now serves
+the store, named declarations and persistent extensions. The regression
+first checks valid topScalar and huge values and then requires all three
+commands to reject the malformed module. Both release suites passed.
+
+Nine pairs of named checks on one and eight domains and seven direct
+Lean pairs are in FASTER.md. A separate run of slean's unsafe source
+fixture exposed a frontend wait after a worker exception. The waiting
+caller was blocked on a different promise. Preserve the normal promise
+semantics while propagating host exceptions to the originating call.
+
+The cumulative comparison against 4df2dbe took Init from 5.62 to
+3.05 s at eight domains. Repeated the external comparisons with
+slean 77ec0492d and Gruszka 3e395ad. The export reader remains the
+largest gap. See GOAL.md for the current figures and input formats.
+
 ## 2026-12-15 · Split export lines on worker domains
 
 Record_stream owns the input and hands the same bounded batch of

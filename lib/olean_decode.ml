@@ -5,8 +5,7 @@ open Env
 open Term
 open Compact
 
-(* Compacted objects, read by address. A Nat field may be a scalar using
-   all 63 payload bits, so it is read before any pointer conversion. *)
+(* Compacted objects, read by address. *)
 module Objects = struct
   type ctx = image
   type ptr = int
@@ -22,10 +21,7 @@ module Objects = struct
   let u32 = u32
   let string = string
   let array = array
-  let nat img (o:obj) i =
-    let bits = i64 o.region.data (o.pos+8+8*i) in
-    if Int64.logand bits 1L = 1L then Z.of_int64 (Int64.shift_right_logical bits 1)
-    else bignum img (pointer o (8+8*i))
+  let nat = nat_field
   let describe p = Printf.sprintf "0x%x" p
 end
 

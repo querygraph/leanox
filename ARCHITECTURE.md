@@ -323,6 +323,10 @@ verifies the pointer before reading any limbs. [Compact_write](lib/compact_write
 uses the same size calculation. The ordinary constructor size check
 is unchanged. The [region test](test/data/ir/Probe/Region.lean)
 exchanges wide signed values with stock Lean in both directions.
+The type of the field determines whether the sign is legal.
+`Compact.nat_field` reads all 63 bits of a scalar or checks the sign
+of a heap integer. The full store, named imports and persistent
+extensions all use it for natural numbers.
 
 [Olean_write](lib/olean_write.ml) collects local declarations in source order, including generated eliminators, projections and flat constructors. Module names are relative to the source root. Each file retains its direct imports. Each declaration carries the leading binder names available during elaboration, including generalized section parameters and remaining parameters of partial applications. The writer uses the same metadata as callers in other source files. Renaming a binder invalidates cached callers even if the nameless kernel term is unchanged.
 

@@ -58,6 +58,28 @@ test "$("$checker" eval -I "$lib" "$tmp/Imported.olean" topScalar)" = 9223372036
 "$checker" native --oracle --no-axioms --prelude "$lib/Init.olean" --prelude-root Nat.gcd ../examples/Binary.lean
 test "$("$checker" eval --no-axioms "$lib/Init/Data/Nat/Gcd.olean" Nat.gcd 504 156)" = 12
 
+# A signed GMP value is legal for Int. Change the sign of 'huge'
+# in its Nat field, after the positive tests and before removing
+# the private part. Both checkers and the exporter must reject it.
+python3 - "$checker" "$lib" "$tmp/Imported.olean" <<'PY'
+from pathlib import Path
+from struct import pack_into, unpack_from
+from subprocess import run
+import sys
+
+checker, lib, module = sys.argv[1:]
+part = Path(module + '.private')
+data = bytearray(part.read_bytes())
+# 'huge' is 10 * 2^64 in two limbs after the GMP header.
+offset, = (p for p in range(96, len(data)-39, 8)
+           if data[p+7] == 250 and unpack_from('<ii8xQQ', data, p+8) == (2, 2, 0, 10))
+pack_into('<i', data, offset+12, -2)
+part.write_bytes(data)
+for mode, roots in [('check', []), ('check', ['huge']), ('export', ['huge'])]:
+    result = run([checker, mode, '-I', lib, module, *roots], text=True, capture_output=True)
+    assert result.returncode != 0 and 'negative Nat literal' in result.stderr, result
+PY
+
 # A private dependency cannot be silently replaced by the public view.
 mv "$tmp/Imported.olean.private" "$tmp/missing"
 if "$checker" check -I "$lib" "$tmp/Imported.olean" twice; then exit 1; fi

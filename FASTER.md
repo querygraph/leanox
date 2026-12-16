@@ -2090,3 +2090,51 @@ Std used about 0.4% more instructions. The gain comes from moving
 the scan off the coordinator. One domain also benefits from fewer
 channel operations. The 16 KiB target bounds the normal read size.
 A long record stays intact, even if it spans many times that size.
+
+## One compacted Nat decoder, 2026-12-15
+
+Following slean 77ec0492d's negative_literal fixture, changed the
+signed limb count of the value of `huge` in a throwaway build of
+test/data/Imported.lean. The flat checker rejected it. Checking only
+`huge` accepted all ten declarations, and the exporter produced a
+negative natVal. Both paths now call the same Compact.nat_field.
+The region reader still supports signed Int. The oracle test first
+checks the original values, then flips the sign and requires a
+negative Nat diagnostic for all three commands.
+
+Alternating pairs against cd91713 after a warm-up. The named check
+selected huge, topScalar and balancedResidue in a clean copy. Lean
+used direct loading with deferred proofs. Minimum / median seconds
+are from the internal timer.
+
+| Input | Domains | Pairs | Before | After | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Named | 1 | 9 | .1806 / .1819 | .1809 / .1819 | 1.540 → 1.541 | 327 → 327 |
+| Named | 8 | 9 | .0875 / .0897 | .0888 / .0907 | 1.494 → 1.497 | 330 → 329 |
+| Lean | 8 | 7 | 2.197 / 2.270 | 2.213 / 2.248 | 105.38 → 105.49 | 1209 → 1217 |
+
+The eight-domain named check took a millisecond longer at the median.
+The installed workload moved in the other direction.
+
+### Cumulative export change
+
+Five alternating pairs of Init NDJSON checks against 4df2dbe at
+eight domains. Median time fell 45.7% and median RSS fell 25.1%.
+Both measurements include all phases of a direct check.
+
+| Release | Total minimum / median s | Median load s | Median kernel s | Median instructions, B | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4df2dbe | 5.439 / 5.622 | 3.360 | 2.259 | 113.28 | 1822 |
+| Through the shared Nat decoder | 2.874 / 3.051 | 1.873 | 1.174 | 88.32 | 1365 |
+
+Repeated the external wall-time comparison with the same Rust builds,
+inputs, warm-ups and run order as above. The installed Lean commands
+still report different declaration totals. Gruszka reads packed data.
+
+| Input | Checker | Minimum / median s | Median peak MB | Median instructions, B |
+| --- | --- | ---: | ---: | ---: |
+| Installed Lean | LeanOx | 2.200 / 2.260 | 1212 | 105.70 |
+| Installed Lean | slean 77ec0492d | 3.120 / 3.210 | 1934 | 96.76 |
+| Init NDJSON | LeanOx | 2.970 / 3.045 | 1365 | 88.32 |
+| Init NDJSON | slean 77ec0492d | .700 / .715 | 733 | 21.65 |
+| Init Susz | Gruszka 3e395ad | .480 / .495 | 323 | 22.31 |

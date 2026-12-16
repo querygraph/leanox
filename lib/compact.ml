@@ -127,9 +127,11 @@ let pointer o offset =
     fail "invalid child 0x%x of 0x%x" p (address o);
   p
 
-let field o i =
+let[@inline] field_offset o i =
   if i < 0 || i >= o.fields || o.tag > 243 then fail "invalid field at 0x%x" (address o);
-  pointer o (8+8*i)
+  8+8*i
+
+let field o i = pointer o (field_offset o i)
 
 let scalar_at o off n =
   let i = 8 + 8*o.fields + off in
@@ -180,19 +182,9 @@ let small o i =
    Always bound the full limb count against the region first. *)
 let gmp_header_size limbs = (24 + 8 * limbs) land 0xffff
 
-(* Scalar Nat can occupy all 63 payload bits, including those above
-   max_int. Read that field before converting pointer words to int. *)
-let rec literal_nat img lit =
-  let bits = i64 lit.region.data (lit.pos+8) in
-  if Int64.logand bits 1L = 1L then Z.of_int64 (Int64.shift_right_logical bits 1) else
-  let ptr = field lit 0 in
-  let n = bignum img ptr in
-  if Z.sign n < 0 then fail "negative Nat literal at 0x%x" ptr;
-  n
-
 (* A big number object, in GMP's layout or Lean's own: a sign and a
    magnitude in limbs. *)
-and bignum img ptr =
+let bignum img ptr =
   let o = locate img ptr in
   let p = o.region in
   let available = p.limit - o.pos in
@@ -214,6 +206,20 @@ and bignum img ptr =
     end in
   let m = Z.of_bits (sub p.data (o.pos+off) len) in
   if negative then Z.neg m else m
+
+(* A Nat scalar can use all 63 payload bits. Inspect the raw word
+   before converting a pointer to int. Only Int fields may hold a
+   negative heap number. *)
+let nat_field img o i =
+  let offset = field_offset o i in
+  let bits = i64 o.region.data (o.pos+offset) in
+  if Int64.logand bits 1L = 1L then Z.of_int64 (Int64.shift_right_logical bits 1) else
+  let ptr = pointer o offset in
+  let n = bignum img ptr in
+  if Z.sign n < 0 then fail "negative Nat literal at 0x%x" ptr;
+  n
+
+let literal_nat img lit = nat_field img lit 0
 
 let open_module path =
   let main = part path in
