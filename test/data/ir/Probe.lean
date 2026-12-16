@@ -1,4 +1,5 @@
 module
+public import Probe.Assignments
 public import Probe.Bitvectors
 public import Probe.Blocking
 public import Probe.Cadical

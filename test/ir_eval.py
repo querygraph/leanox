@@ -19,7 +19,7 @@ root = Path(__file__).resolve().parent
 pure = ('sumTo ranges digits arrays insertions repeatedAppend lists big strings chars words scramble mapBench hashing json '
         'options names structures thunks frameCalls benchClosure changingClosure primitiveCalls integerObjects signedWords wordEdges crossWidths floats '
         'runtimeMisc identities expressions wideRoundTrip bvEvaluate '
-        'printed metavariables compilerFlags').split()
+        'printed metavariables assignmentKeys compilerFlags').split()
 actions = ('refs files tasks channels lockKinds processes timers timerQueue timerResume timerDrop '
            'sockets tcpCancel datagrams datagrams6 '
            'blockingQueries resourceQueries hardwareQueries interfaceQueries windowsQueries initialized oleans '

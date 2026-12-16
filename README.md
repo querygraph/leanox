@@ -216,7 +216,13 @@ with the same runner, imports and environment, replace the last line with
   --init Lean --entry LeanOx.shell -Dpp.universes=true --run Example.lean --flag
 ```
 
-Without `--run`, the shell checks the file. Use `-o Example.olean` to
+Without `--run`, the shell checks the file. To see cumulative frontend
+timings, pass `--profile` before the file. Add `-Dprofiler.threshold=0`
+for individual timings down to the smallest actions. Nested actions
+report their own time and different workers may overlap. Native Lean's
+startup and interpreter timings are specific to that runtime.
+
+Use `-o Example.olean` to
 write an importable module or `--deps-json` to inspect its header.
 Options end at `--`, the first file or `--run` (`-r`). Short options can
 be grouped. For example, `-qDpp.universes=true` sets quiet mode and

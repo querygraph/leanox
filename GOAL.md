@@ -466,6 +466,15 @@ The isolated toolchain also matched all 420,772 decoded declarations
 in 2,588 separate IR files. LeanChecker, LeanExport and Leanc have
 no separate IR file.
 
+Updated and rebuilt slean-kcheck at 488e74392 and Gruszka at
+757d777. The assignment probe follows slean 41b831fb4, where a
+specialization hashing a metavariable ID by its name broke Mathlib.
+The binder check follows Gruszka ad6a342 and exercises the export
+reader, term header and kernel on both sides of the 16, 25, 32,
+62 and 64-bit boundaries. Exit status and diagnostic must agree.
+The shell comparison now checks cumulative frontend profiling
+through --profile on a theorem with an overloaded numeral.
+
 Rebuilt slean-kcheck at c6dc5e614. Gruszka stayed at bdaa3bd.
 The slean changes in 6869cda34 and 7cdf989b0 remove the fallback
 to compiled IR for their standard library. The tool drivers now run

@@ -1827,8 +1827,13 @@ lifting and lowering of bound variables, search, replacement and the
 kernel's printer (`Expr.dbgToString`). [Ir_mvars](lib/ir_mvars.ml) is
 `instantiateMVars`: a pass that replaces assigned metavariables and
 writes normalized assignments back, then, only when needed, a pass that
-resolves delayed assignments by substituting free variables. Its cache
-has one table per substitution scope; an entry records the outermost
+resolves delayed assignments by substituting free variables.
+Reads and writes of the context use Lean's exported operations.
+The persistent assignment map uses the derived hash of `MVarId`.
+Only private tables keyed by names can use the name hash directly.
+The [assignment probe](test/data/ir/Probe/Assignments.lean) mixes
+all three insertion paths and reads each result back.
+The traversal cache has one table per substitution scope; an entry records the outermost
 scope its result depends on, and moves down when a deeper scope ends. New
 expressions come from Lean's own exported constructors (`Lean.mkAppEx`
 and the rest), so the hash and cached data word of an expression have one

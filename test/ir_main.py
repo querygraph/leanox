@@ -77,5 +77,16 @@ with TemporaryDirectory() as tmp:
     (root / 'Client.lean').write_text('import Example\n#check main\n')
     client = invoke('lean', 'Client.lean')
     assert not client.returncode and 'main' in client.stdout, client
+    # Use a high threshold so only cumulative totals appear. Native
+    # startup and interpreter timings differ between the two runtimes.
+    (root / 'Profile.lean').write_text('theorem answer : (42 : Nat) = 42 := rfl\n')
+    for program in (['lean'], shell):
+        result = invoke(*program, '--profile', '-Dprofiler.threshold=600000', 'Profile.lean')
+        assert result.returncode == 0 and not result.stdout, result
+        header, *rows = result.stderr.splitlines()
+        assert header == 'cumulative profiling times:', result
+        categories = {row.strip().rsplit(' ', 1)[0] for row in rows}
+        assert {'import', 'parsing', 'elaboration', 'typeclass inference', 'type checking'} <= categories, result
+
     unsupported = invoke(*shell, '--timeout=1', args[0])
     assert unsupported.returncode == 1 and 'Unknown command line option' in unsupported.stderr, unsupported

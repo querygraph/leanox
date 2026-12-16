@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Check binder boundaries and metavariable keys
+
+Pulled and rebuilt Gruszka 757d777 and slean-kcheck 488e74392.
+Gruszka's binder_indices test passed. LeanOx's selector has two
+valid binders, so truncation to either would accept an invalid term.
+The new assignment probe exercises the three insertion paths in
+slean 41b831fb4 with 96 keys. Keep the name hash confined to private
+name tables. The shell test checks the shared frontend categories
+without requiring native startup or interpreter timings.
+
 ## 2026-12-16 · Inline expression dispatch at bindings
 
 The two busiest CPU symbols on the long list proofs were Ir_eval.run
