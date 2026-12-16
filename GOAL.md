@@ -480,9 +480,9 @@ the uncached checker accepted its 239,037 declarations including imports.
 Next compare the 2,107-module closure adding category theory, primes,
 topology, finite types, determinants, polynomials and complex analysis.
 This run reuses the 964 modules and builds 1,143 more on both sides.
-The latest audited subset has 1,588 matches with 133,132 logical and
-148,122 IR declarations. Stock Lean imported all 38 maximal roots from
-both trees. Uncached checking accepted 307,467 declarations.
+The latest audited subset has 1,911 matches with 167,527 logical and
+162,450 IR declarations. Uncached checking through 41 maximal roots
+accepted 342,416 declarations on eight domains with four axioms.
 The Mathlib driver now accepts an explicit prior
 comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 
