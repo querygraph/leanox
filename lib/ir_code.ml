@@ -102,8 +102,8 @@ let resolve ~lookup ~arity ~compiled (d:Ir.decl) body =
         if c.size = 0 && words = 0 then Value (of_int c.cidx)
         else Make {tag=c.cidx;words;fields}
     | Proj (i,x) -> Field (i,var sc x)
-    | UProj (i,x) -> Scalar (8*i,USize,var sc x)
-    | SProj (n,off,x) -> Scalar (8*n + off,t,var sc x)
+    | UProj (i,x) -> Scalar (Ir.scalar_byte_offset i 0,USize,var sc x)
+    | SProj (n,off,x) -> Scalar (Ir.scalar_byte_offset n off,t,var sc x)
     | Box (_,x) | Unbox x -> Copy (var sc x)
     (* Every value counts as shared, so a reset never yields a cell. *)
     | IsShared _ -> Value (of_bool true)
@@ -127,8 +127,8 @@ let resolve ~lookup ~arity ~compiled (d:Ir.decl) body =
          | None -> fail "%s: jump to join point %d out of scope" d.id j)
     | Set (x,i,y,k) -> Set (var sc x,i,arg sc y,code sc k)
     | SetTag (x,c,k) -> SetTag (var sc x,c,code sc k)
-    | USet (x,i,y,k) -> SSet (var sc x,8*i,USize,var sc y,code sc k)
-    | SSet (x,n,off,y,t,k) -> SSet (var sc x,8*n + off,t,var sc y,code sc k)
+    | USet (x,i,y,k) -> SSet (var sc x,Ir.scalar_byte_offset i 0,USize,var sc y,code sc k)
+    | SSet (x,n,off,y,t,k) -> SSet (var sc x,Ir.scalar_byte_offset n off,t,var sc y,code sc k)
     | Inc (_,_,k) -> code sc k
     | Dec (x,_,k) | Del (x,k) -> Clear (var sc x,code sc k)
     | Case (_,x,_,alts) ->

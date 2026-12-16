@@ -161,23 +161,28 @@ module Region = struct
   let tag p = Compact.u8 p.region.part.data (p.at+7)
   let address p = p.region.part.base + p.at
 
-  (* A constructor's field count and size in bytes, checked. *)
-  let shape p =
+  (* Read and validate the whole layout once, even when a caller needs
+     both the object fields and the scalar suffix. *)
+  type layout = #{ objects : int; start : int; length : int }
+
+  let layout p =
     let d = p.region.part.data in
-    let n = Compact.u8 d (p.at+6) and size = Compact.u16 d (p.at+4) in
-    if tag p > max_ctor || size < 8+8*n || size > p.region.part.limit - p.at then
+    let objects = Compact.u8 d (p.at+6) and size = Compact.u16 d (p.at+4) in
+    let prefix = 8 + 8 * objects in
+    if tag p > max_ctor || size < prefix || size > p.region.part.limit - p.at then
       fail "invalid compacted constructor at 0x%x" (address p);
-    n,size
+    #{ objects; start = p.at + prefix; length = size - prefix }
+
+  let object_at p i = child p.region (p.at+8+8*i)
 
   let field p i =
-    let n,_ = shape p in
+    let n = (layout p).#objects in
     if i < 0 || i >= n then fail "field %d of a compacted constructor with %d" i n;
-    child p.region (p.at+8+8*i)
+    object_at p i
 
-  (* The scalar area: where it starts in the part, and its length. *)
-  let scalars p =
-    let n,size = shape p in
-    p.at+8+8*n,size-8-8*n
+  let fields p l = Array.init l.#objects (object_at p)
+  let scalars p l =
+    Bytes.unsafe_of_string (Compact.sub p.region.part.data l.#start l.#length)
 
   (* Length and capacity of an array, scalar array or string, checked. *)
   let sized p width header =
@@ -266,10 +271,8 @@ let unpack p t =
   let id = Region.address p in
   match t with
   | t when t <= Region.max_ctor ->
-      let n,_ = Region.shape p in
-      let off,len = Region.scalars p in
-      let o = with_scalars t (Array.init n (fun i -> Region.child p.region (at+8+8*i)))
-          (Bytes.unsafe_of_string (Compact.sub d off len)) in
+      let l = Region.layout p in
+      let o = with_scalars t (Region.fields p l) (Region.scalars p l) in
       if is_obj o then ignore (L.claim o id);
       o
   | 246 ->
@@ -309,7 +312,7 @@ let[@inline] tag v =
 let nfields v =
   if is_obj v then L.objects v
   else match host v with
-    | Packed p -> fst (Region.shape p)
+    | Packed p -> (Region.layout p).#objects
     | _ -> 0
 let[@inline] obj_field v i =
   if i < 0 || i >= L.objects v then fail "field %d of a constructor with %d" i (L.objects v);
@@ -332,7 +335,7 @@ let field_of v i = leaf (field v i)
 let fields v =
   if is_obj v then Array.init (L.objects v) (L.field v)
   else match host v with
-    | Packed p -> Array.init (fst (Region.shape p)) (Region.field p)
+    | Packed p -> Region.fields p (Region.layout p)
     | _ -> fail "expected a constructor, found a %s" (kind v)
 
 (* Updates, which only code that owns a constructor it built makes. *)
@@ -351,27 +354,35 @@ let scalars_of v =
     for i = 0 to L.words v - 1 do Bytes.set_int64_le b (8*i) (L.word v i) done;
     b,0,Bytes.length b
   end else match host v with
-    | Packed p -> let off,len = Region.scalars p in Bytes.unsafe_of_string (Compact.sub p.region.part.data off len),0,len
+    | Packed p -> let l = Region.layout p in Region.scalars p l,0,l.#length
     | _ -> fail "expected a constructor, found a %s" (kind v)
 
-(* The WIDTH-byte scalar at byte OFF of the scalar area, zero-extended. *)
-let bits_of v off width =
+(* IR offsets include the object fields. Runtime accessors count from
+   the scalar area. Check before subtracting, even for extreme offsets. *)
+type origin = Payload | Scalars
+
+let[@inline] scalar_offset origin off width objects length =
+  let base = match origin with Payload -> 8 * objects | Scalars -> 0 in
+  if off < base || off - base > length - width then fail "scalar field out of range";
+  off - base
+
+let bits_of origin v off width =
   if is_obj v then begin
-    if off < 0 || off+width > 8 * L.words v then fail "scalar field out of range";
-    L.get_scalar v off width
+    let i = scalar_offset origin off width (L.objects v) (8 * L.words v) in
+    L.get_scalar v i width
   end else match host v with
     | Packed p ->
-        let start,len = Region.scalars p and d = p.region.part.data in
-        if off < 0 || off+width > len then fail "scalar field out of range";
+        let l = Region.layout p and d = p.region.part.data in
+        let i = l.#start + scalar_offset origin off width l.#objects l.#length in
         (match width with
-         | 1 -> Int64.of_int (Compact.u8 d (start+off))
-         | 2 -> Int64.of_int (Compact.u16 d (start+off))
-         | 4 -> Int64.logand (Int64.of_int32 (Compact.i32 d (start+off))) 0xffffffffL
-         | _ -> Compact.i64 d (start+off))
+         | 1 -> Int64.of_int (Compact.u8 d i)
+         | 2 -> Int64.of_int (Compact.u16 d i)
+         | 4 -> Int64.logand (Int64.of_int32 (Compact.i32 d i)) 0xffffffffL
+         | _ -> Compact.i64 d i)
     | _ -> fail "expected a constructor, found a %s" (kind v)
-(* Scalars by byte offset into the scalar area. *)
-let u64_of v off = bits_of v off 8
-let u8_of v off = Int64.to_int (bits_of v off 1)
+
+let u64_of v off = bits_of Scalars v off 8
+let u8_of v off = Int64.to_int (bits_of Scalars v off 1)
 
 let bytes_of (t:Ir.ty) = match t with
   | UInt8 -> 1 | UInt16 -> 2 | UInt32 | Float32 -> 4 | UInt64 | USize | Ir.Float -> 8
@@ -387,18 +398,12 @@ let of_bits (t:Ir.ty) w = match t with
 
 (* A scalar of type T, as a value, at byte OFF of a constructor counting
    its object fields, as the IR's sproj and sset count. *)
-let scalar v off t =
-  let width = bytes_of t in
-  if is_obj v then of_bits t (bits_of v (off - 8 * L.objects v) width)
-  else match host v with
-    | Packed p -> of_bits t (bits_of v (off - 8 * fst (Region.shape p)) width)
-    | _ -> fail "expected a constructor, found a %s" (kind v)
+let scalar v off t = of_bits t (bits_of Payload v off (bytes_of t))
 
 let set_scalar x off (t:Ir.ty) v =
   let o = the_obj x in
-  let off = off - 8 * L.objects o in
   let width = bytes_of t in
-  if off < 0 || off + width > 8 * L.words o then fail "scalar field out of range";
+  let off = scalar_offset Payload off width (L.objects o) (8 * L.words o) in
   let bits = match t with
     | UInt8 | UInt16 | UInt32 | UInt64 | USize when is_num v -> to_uint64 v
     | Ir.Float -> (match host v with

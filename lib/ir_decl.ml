@@ -24,6 +24,14 @@ let scalar_words (c:ctor) =
     fail "invalid scalar area for constructor %s" c.name;
   c.usize + (c.ssize + 7) / 8
 
+(* The interpreter and both emitters resolve a word prefix and a byte
+   displacement before accessing the actual constructor. Reject a
+   wrapped offset here, since it could look in range at execution. *)
+let scalar_byte_offset words bytes =
+  if words < 0 || bytes < 0 || words > (max_int - bytes) / 8 then
+    fail "invalid scalar offset";
+  8 * words + bytes
+
 type expr =
   | Ctor of ctor * arg iarray
   | Reset of int * int

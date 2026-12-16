@@ -8,8 +8,6 @@ and region = { part : Compact.part; deps : region list; }
 (* A closure's function: compiled, or supplied by the host. *)
 and target = Named of string | Host of (value list -> value)
 and varray = value Varray.t
-(* An object of a compacted region, read where it lies. *)
-and packed
 type context = {
   apply : value -> value list -> value;
   call : string -> value list -> value;
@@ -22,18 +20,9 @@ type context = {
 }
 val fail : ('a, unit, string, 'b) format4 -> 'a
 val kind : value -> string
-module Region :
-  sig
-    val max_ctor : int
-    val child : region -> int -> value
-    val pointer : region -> int64 -> value
-    val tag : packed -> int
-    val address : packed -> int
-    val shape : packed -> int * int
-    val field : packed -> int -> value
-    val scalars : packed -> int * int
-    val sized : packed -> int -> int -> int
-  end
+module Region : sig
+  val pointer : region -> int64 -> value
+end
 module Varray = Varray
 val unit : value
 val of_z : Z.t -> value

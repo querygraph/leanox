@@ -55,10 +55,13 @@ let emit ?(stub=false) (p:Ir_eval.program) root dir =
   let call f ys =
     let d = decl (target f) in
     if Iarray.length d.params = 0 then fname f ^ " ()" else fname f ^ " " ^ args ys in
-  let view i = Hashtbl.replace views i (); Printf.sprintf "Aot_shapes.v_%d" i in
-  let word_at x i = Printf.sprintf "(Obj.obj %s : %s).w" x (view i) in
-  let small_read x n off t =
-    let word = word_at x (n + off / 8) and shift = 8 * (off mod 8) in
+  let view off =
+    let i = off / 8 in
+    Hashtbl.replace views i ();
+    Printf.sprintf "Aot_shapes.v_%d" i in
+  let word_at x off = Printf.sprintf "(Obj.obj %s : %s).w" x (view off) in
+  let small_read x off t =
+    let word = word_at x off and shift = 8 * (off mod 8) in
     let mask = match t with Ir.UInt8 -> "0xff" | UInt16 -> "0xffff" | _ -> "0xffffffff" in
     Printf.sprintf "(Int64.to_int (Int64.shift_right_logical (Aot_rt.u64 %s) %d) land %s)" word shift mask in
   let num t n = match kind t with
@@ -84,11 +87,13 @@ let emit ?(stub=false) (p:Ir_eval.program) root dir =
     | Ir.Ctor (c,ys) | Reuse (_,c,_,ys) -> ctor c ys
     | Reset _ -> "Aot_rt.box0"
     | Proj (i,x) -> Printf.sprintf "(Obj.field %s %d)" (var x) i
-    | UProj (i,x) -> word_at (var x) i
-    | SProj (n,off,x) -> (match kind t with
-        | Word -> word_at (var x) (n + off / 8)
-        | Flt -> Printf.sprintf "(Int64.float_of_bits (Aot_rt.u64 %s))" (word_at (var x) (n + off / 8))
-        | Int -> small_read (var x) n off t
+    | UProj (i,x) -> word_at (var x) (Ir.scalar_byte_offset i 0)
+    | SProj (n,off,x) ->
+        let off = Ir.scalar_byte_offset n off in
+        (match kind t with
+        | Word -> word_at (var x) off
+        | Flt -> Printf.sprintf "(Int64.float_of_bits (Aot_rt.u64 %s))" (word_at (var x) off)
+        | Int -> small_read (var x) off t
         | Obj -> failwith "sproj of an object")
     | Fap (f,ys) -> call f ys
     | Pap (f,ys) ->
@@ -130,9 +135,10 @@ let emit ?(stub=false) (p:Ir_eval.program) root dir =
        object counts as shared. *)
     | SetTag _ -> never !result
     | USet (x,i,y,k) ->
-        Printf.sprintf "(Obj.obj %s : %s).w <- %s;%s%s" (var x) (view i) (var y) nl (body ind k)
+        let off = Ir.scalar_byte_offset i 0 in
+        Printf.sprintf "(Obj.obj %s : %s).w <- %s;%s%s" (var x) (view off) (var y) nl (body ind k)
     | SSet (x,n,off,y,t,k) ->
-        let i = n + off / 8 in
+        let off = Ir.scalar_byte_offset n off in
         let value = match kind t with
           | Word -> var y
           | Flt -> Printf.sprintf "(Aot_rt.w64 (Int64.bits_of_float %s))" (var y)
@@ -140,9 +146,9 @@ let emit ?(stub=false) (p:Ir_eval.program) root dir =
               let shift = 8 * (off mod 8) in
               let mask = match t with Ir.UInt8 -> "0xffL" | UInt16 -> "0xffffL" | _ -> "0xffffffffL" in
               Printf.sprintf "(Aot_rt.w64 (Int64.logor (Int64.logand (Aot_rt.u64 (Obj.obj %s : %s).w) (Int64.lognot (Int64.shift_left %s %d))) (Int64.shift_left (Int64.of_int %s) %d)))"
-                (var x) (view i) mask shift (var y) shift
+                (var x) (view off) mask shift (var y) shift
           | Obj -> failwith "sset of an object" in
-        Printf.sprintf "(Obj.obj %s : %s).w <- %s;%s%s" (var x) (view i) value nl (body ind k)
+        Printf.sprintf "(Obj.obj %s : %s).w <- %s;%s%s" (var x) (view off) value nl (body ind k)
     | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> body ind k
     | Case (_,x,t,alts) ->
         let scrutinee = match kind t with

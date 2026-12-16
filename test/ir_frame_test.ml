@@ -78,6 +78,14 @@ let () =
   define "badCall" [:param 3:]
     (Let (4,Object,Fap ("swap",[:Var 3;Irrelevant:]),Ret (Var 4)));
   reject "badCall" "IR arity mismatch for swap";
+  let overflow = max_int / 8 + 1 in
+  List.iter (fun (name,body) ->
+    define name [:param 1:] body;
+    reject name "invalid scalar offset")
+    ["badUProj", Let (2,USize,UProj (overflow,1),Ret (Var 2));
+     "badSProj", Let (2,UInt8,SProj (1,max_int,1),Ret (Var 2));
+     "badUSet", USet (1,overflow,1,Ret (Var 1));
+     "badSSet", SSet (1,1,max_int,1,UInt8,Ret (Var 1))];
   (* Two pointers, one USize and nine packed bytes. A clear releases
      the argument after construction and consumes no step. *)
   let c = {name="Pair";cidx=1;size=2;usize=1;ssize=9} in
@@ -185,17 +193,59 @@ let () =
   let run m = Ir_value.to_bool (Ir_eval.call m "dispatch" [shared]) in
   assert (run first && not (run second) && run first && not (run second))
 
+(* Invalid IR must not wrap an offset into an apparently valid slot. *)
+let () =
+  assert (scalar_byte_offset (max_int / 8) 7 = max_int);
+  List.iter (fun (n,off) ->
+    match scalar_byte_offset n off with
+    | exception Failure message -> assert (message = "invalid scalar offset")
+    | _ -> assert false)
+    [(-1,8); (1,-1); (max_int / 8 + 1,0); (1,max_int)]
+
+let mapped root =
+  let path = Filename.temp_file "primitive" ".olean" in
+  Fun.protect ~finally:(fun () -> Sys.remove path) (fun () ->
+    ignore (Ir_region.save ~path ~key:Ir_value.unit root None);
+    snd (Ir_region.read path []))
+
+(* IR offsets include object fields even when the scalar suffix lives
+   in a separate block. Check both coordinate systems at each boundary. *)
+let () =
+  let open Ir_value in
+  let reject f =
+    match f () with
+    | exception Failure message -> assert (message = "scalar field out of range")
+    | _ -> assert false in
+  List.iter (fun count ->
+    let base = 8 * count in
+    let heap = with_scalars 0 (Array.init count of_int) (Bytes.make 8 '\000') in
+    let word = 0xfedcba9876543210L in
+    set_scalar heap base UInt64 (of_uint64 word);
+    List.iter (fun off ->
+      reject (fun () -> set_scalar heap off UInt64 unit))
+      [min_int; base-1; base+1; max_int];
+    let packed = mapped heap in
+    List.iter (fun v ->
+      assert (Array.map to_int (fields v) = Array.init count Fun.id);
+      assert (u64_of v 0 = word && to_uint64 (scalar v base UInt64) = word);
+      assert (u8_of v 7 = 0xfe && to_int (scalar v (base+7) UInt8) = 0xfe);
+      assert (to_int (scalar v (base+6) UInt16) = 0xfedc);
+      assert (to_int (scalar v (base+4) UInt32) = 0xfedcba98);
+      List.iter (fun off -> reject (fun () -> scalar v off UInt64))
+        [min_int; base-1; base+1; max_int];
+      List.iter (fun off -> reject (fun () -> u64_of v off))
+        [min_int; -1; 1; max_int])
+      [heap; packed; view packed])
+    [0; 2; 254; 255]
+
 (* Direct primitives can carry a mapped constructor through an array
    without copying it. The mapped array and string still need decoding. *)
 let () =
   let open Ir_value in
-  let path = Filename.temp_file "primitive" ".olean" in
   let slice = obj 0 [|of_string "aλ!";of_int 1;of_int 3|] in
   let big = Z.shift_left Z.one 128 in
   let root = obj 0 [|of_array [||];of_string "mapped";slice;of_z big|] in
-  let _,packed = Fun.protect ~finally:(fun () -> Sys.remove path) (fun () ->
-    ignore (Ir_region.save ~path ~key:unit root None);
-    Ir_region.read path []) in
+  let packed = mapped root in
   let machine,define = fixture () in
   let params = [:param 1;param 2:] in
   Ir_eval.define machine.program

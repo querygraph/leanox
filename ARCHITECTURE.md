@@ -972,6 +972,16 @@ to the raw words in a separate block. Both layouts keep the scalars and
 identity outside the collector's scan. The [layout test](test/lean_obj_test.ml)
 checks the boundary through promotion and compaction.
 
+The interpreter and both emitters compute scalar byte offsets with
+`Ir.scalar_byte_offset` before execution. At access time `Ir_value`
+distinguishes offsets from the start of the payload (IR) and from
+the scalar suffix (runtime helpers). It checks the lower bound before
+subtracting the base and checks the remaining space without adding
+the width to the supplied offset. For a mapped constructor, one
+unboxed layout supplies the field count, suffix start and byte length
+to the reader. The [frame tests](test/ir_frame_test.ml) exercise both
+origins and the wide layout before and after saving and mapping.
+
 Resolution computes the scalar word count and folds fieldless
 constructors into immediate values. For a block, `Ir_value.map_ctor`
 reads fields from the current frame into their final slots. The

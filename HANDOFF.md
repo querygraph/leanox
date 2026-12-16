@@ -1,4 +1,18 @@
 # LeanOx development handoff
+## 2026-12-16 · Check scalar layouts once
+
+A private unboxed layout describes the fields and scalar suffix of
+a mapped constructor. The interpreter and both emitters now share
+checked offset arithmetic. The frame probe exercises invalid IR,
+extreme offsets and constructors with 0, 2, 254 and 255 fields.
+Compiled Balancing allocated 4% fewer words across two comparisons.
+See FASTER.md for variable map timings and the worker capacity sample.
+
+Release tests, AOT, Lake CLI, cache and postponed codegen, IR profile,
+link, census, reachability, stock interpreter and compiled probes on
+one and eight domains, and verified modules passed. Dynamic initializer
+execution remains open. The diagnostic Nbe build is isolated under
+_build/bench/aot-multi/scalar/retention. No kernel changes in this commit.
 ## 2026-12-16 · Import the Vermod contracts and shared test driver
 
 The source of truth is querygraph/vermod at 44e2d4c. See

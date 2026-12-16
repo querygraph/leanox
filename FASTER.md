@@ -4658,3 +4658,69 @@ retired 891.3 vs 873.5 billion instructions, allocated 11.637 vs 11.645
 billion words and peaked at 2.75 vs 2.82 GB. No timing or memory win
 inferred from that pair. Both list declarations and all 356 Balancing
 declarations matched stock Lean each time.
+
+## 2026-12-16 · One layout per scalar projection
+
+The earlier eight-domain Balancing profile attributed 1,021 top
+samples to bits_of and 676 to scalar. Separate shape checks had
+156, child reads 28, pointer decoding 228 and region search 49.
+Inlined work appears under its caller. The scalar path classified
+the same object twice and, for mapped objects, checked the same
+layout twice. An unboxed record now carries the field count and
+scalar span. A single reader accepts either offset origin.
+
+Release comparison against the previous leaf reader. The first
+trial changed the reader, then the final build also checked offset
+arithmetic during resolution and code generation. All list and
+Balancing declarations matched stock Lean. The map outputs and
+step counts agreed. One warmup, alternating pairs, eight domains,
+minimum/median run seconds and median process instructions in billions.
+
+| Work | Build | Pairs | Before | After | Instructions before / after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Two lists of 250, interpreted | Trial | 3 | 4.884/4.911 | 4.837/4.847 | 66.806 / 66.889 |
+| Two lists of 250, compiled | Trial | 3 | 3.789/3.797 | 3.704/3.741 | 51.649 / 50.869 |
+| mapBench 120k | Trial | 5 | .737/.743 | .726/.779 | 51.385 / 51.356 |
+| mapBench 120k, reverse start | Final | 10 | .715/.794 | .736/.786 | 51.404 / 51.406 |
+
+Median paired before/after map times were 0.962 and 0.999. The first
+series was slower and the repeat was inconclusive. On one domain,
+list allocations in millions of words fell from 901.8 to 869.6 and
+902.3 to 866.1 interpreted, 751.1 to 718.2 and 750.6 to 718.1 compiled.
+
+For compiled Std.Data.DTreeMap.Internal.Balancing on eight domains,
+the first pair ran in 40.910 and 41.024 seconds and the reverse pair
+in 44.571 and 39.204 seconds (before and after). Allocations fell from
+11.633 to 11.162 and 11.638 to 11.168 billion words. Instructions fell
+from 877 to 873 and 857 to 846 billion. Peak RSS moved from 2.816 to
+2.841 and 2.804 to 2.753 GB. The repeatable result is the reduction in
+allocated words. The effect on peak memory and time remains uncertain.
+
+## 2026-12-16 · What survives a checker session?
+
+Rebuilt slean-kcheck at a7f889c39 and gruszka at c2d1ea5.
+The latter changed contributor guidance. slean 2935aedbc accounts
+for an undo log and shrinks it after a large session. LeanOx has
+different storage. An instrumented copy of 5084f94 measured Int32
+buffer capacities at Nbe.reset and just before Kernel.finish_workers
+releases the batch. Each worker belongs to the batch alone.
+
+Uncached checks, one run per row. All 66,150 Init and 212,552 Lean
+declarations passed. Data includes values, spines, environments,
+slots and the application stack. Index capacity covers vtab, etab and
+the eight Int_table buffers reset together. Excludes the store, fixed
+memo caches, ordinary OCaml arrays and all other memory. Final columns
+are capacities at batch end in decimal MB, not peak residency.
+
+| Module | Domains | Resets | Above twice session size | Data | Indices | Median worker total | Largest worker total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Init | 1 | 48 | 1 | 28.42 | 12.63 | 41.06 | 41.06 |
+| Init | 8 | 106 | 1 | 87.73 | 35.14 | 13.00 | 33.09 |
+| Lean | 1 | 95 | 1 | 41.03 | 15.70 | 56.73 | 56.73 |
+| Lean | 8 | 218 | 2 | 117.21 | 54.71 | 15.61 | 43.56 |
+
+On eight domains the largest value buffer was 16.78 MB in both checks,
+compared with 4.20 MB for the median worker. Returning that one buffer
+to ordinary capacity would release about 12.6 MB after the reset if it
+never grew again. The collector may retain the pages. Measure total
+RSS and regrowth costs before deciding whether to shrink any buffers.

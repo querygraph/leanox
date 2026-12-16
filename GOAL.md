@@ -583,9 +583,19 @@ The Balancing sample showed limited cost in the replacement cache.
 Across four frontend probes 67–72% of primitive operands are immediate.
 Inlining only that check lowered eight-domain median list proof times
 from 5.072 to 4.985 s interpreted and 3.921 to 3.814 s compiled.
-See FASTER.md for the map repeat and allocation measurements. Next
-measure the cost of validating mapped constructor layouts separately
-from resolving their child pointers.
+See FASTER.md for the map repeat and allocation measurements.
+
+A mapped constructor now supplies its scalar span and field count in
+one checked layout. The interpreter and both emitters reject offset
+overflow before execution. Compiled Balancing matched all 356 stock
+declarations with about 4% fewer allocated words in both comparisons.
+Peak RSS and elapsed time varied.
+
+Updated slean-kcheck to a7f889c39 and gruszka to c2d1ea5. Following
+slean's session memory work, measured eight-domain Lean worker buffers.
+Two resets out of 218 followed sessions above twice the usual size.
+Next test whether returning exceptional capacity reduces peak RSS
+enough to justify regrowth. Keep the normal reset path cheap.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

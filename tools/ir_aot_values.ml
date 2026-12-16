@@ -55,8 +55,8 @@ let emit (p:Ir_eval.program) selection dir =
     | Ir.Ctor (c,ys) | Reuse (_,c,_,ys) -> ctor c ys
     | Reset _ -> "unit"
     | Proj (i,x) -> Printf.sprintf "(field %s %d)" (var x) i
-    | UProj (i,x) -> Printf.sprintf "(scalar %s %d Ir.USize)" (var x) (8*i)
-    | SProj (n,off,x) -> Printf.sprintf "(scalar %s %d %s)" (var x) (8*n+off) (scalar_ty t)
+    | UProj (i,x) -> Printf.sprintf "(scalar %s %d Ir.USize)" (var x) (Ir.scalar_byte_offset i 0)
+    | SProj (n,off,x) -> Printf.sprintf "(scalar %s %d %s)" (var x) (Ir.scalar_byte_offset n off) (scalar_ty t)
     | Fap (f,ys) -> call f ys
     | Pap (f,ys) ->
         Printf.sprintf "(closure (Named %S) %d %s)" f (Iarray.length (l.decl (l.target f)).params) (list ys)
@@ -83,9 +83,9 @@ let emit (p:Ir_eval.program) selection dir =
     | SetTag (x,c,k) ->
         Printf.sprintf "set_tag %s %d;%s%s" (var x) c nl (body ind k)
     | USet (x,i,y,k) ->
-        Printf.sprintf "set_scalar %s %d Ir.USize %s;%s%s" (var x) (8*i) (var y) nl (body ind k)
+        Printf.sprintf "set_scalar %s %d Ir.USize %s;%s%s" (var x) (Ir.scalar_byte_offset i 0) (var y) nl (body ind k)
     | SSet (x,n,off,y,t,k) ->
-        Printf.sprintf "set_scalar %s %d %s %s;%s%s" (var x) (8*n+off) (scalar_ty t) (var y) nl (body ind k)
+        Printf.sprintf "set_scalar %s %d %s %s;%s%s" (var x) (Ir.scalar_byte_offset n off) (scalar_ty t) (var y) nl (body ind k)
     | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> body ind k
     | Case (_,x,_,alts) ->
         let arms = Iarray.to_list alts |> List.map (function
