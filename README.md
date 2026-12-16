@@ -91,6 +91,8 @@ offsets using `grind`.
 entry preserves the result of every job.
 `make bootstrap-elab JOBS=8` reaches 2,232 modules and compiles the
 [scheduler proof](proofs/Scheduler.lean) used by the OxCaml demo.
+`make bootstrap-meta JOBS=8` reaches 2,241 modules and checks
+that rewriting an expression under two binders preserves scope.
 Each bootstrap compares the ordered public and full declarations of every
 generated module, including theorem proofs, against a stock source
 build. Allow more than an hour for a full bootstrap.

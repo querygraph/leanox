@@ -1265,6 +1265,12 @@ from each build. It checks the three demo ranges and proves that
 the worker owning a live index is unique. The client reports
 `propext` for coverage and `propext` and `Quot.sound` for ownership
 and disjointness.
+`make bootstrap-meta` adds `Lean.Meta`. Its
+[example](test/data/front/LeanMeta.lean) opens two lambda binders,
+checks which local variable the body refers to, then increments that
+variable with `replaceSubexpr` and type checks the result.
+The [client](test/data/front/LeanMeta.use.lean) imports the metaprogram
+and checks the resulting function on pairs of distinct arguments.
 
 **Comparing generated modules.** slean's `xtask core-modules` inspired
 [compare_modules](tools/compare_modules.ml). The two source builds use

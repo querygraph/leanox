@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compare Lean.Meta and rewrite under binders
+
+Ran make bootstrap-meta JOBS=8 EXTEND=_build/bootstrap-elab. The
+2,232 earlier pairs kept their recorded digests. Nine new modules
+matched in 72 s. Across 2,241 pairs the comparator checked 9,789
+imports and 201,241 full declarations. All 286 declarations in nine
+examples agreed. The 18 stock clients matched, and all 39 roots
+passed uncached replay on eight domains.
+
+LeanMeta uses viewSubexpr and replaceSubexpr to turn the projection
+of the outer variable into its successor. An imported client checks
+four applications by definitional equality. The library comparison
+used a5acc01. Replay used the pending natural arithmetic change.
+Lean.Compiler adds another 98 modules.
+
 ## 2026-12-15 · One scheduler source for the OxCaml demo and Lean.Elab
 
 With 303a2f4, ran make bootstrap-elab JOBS=8 with

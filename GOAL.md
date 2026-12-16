@@ -345,12 +345,12 @@ The proof covers range membership. Translation and execution are trusted.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.
-The joint source comparison reached `Lean.Elab`. Extend the current
-2,232 modules through `Lean.Meta` (nine more), then `Lean.Compiler`
-(another 98). There are 187 modules left to reach the `Lean` root.
+The joint source comparison reached `Lean.Meta`. Extend the current
+2,241 modules through `Lean.Compiler` (another 98). There are 178
+modules left to reach the `Lean` root.
 Compare proofs, run stock Lean clients against each build and check
 the generated roots independently.
-The regular frontend suite compares proof terms for all twelve fixtures.
+The regular frontend suite compares proof terms for all thirteen fixtures.
 The bootstrap now checks the planned dependencies against the emitted
 headers. Planning the full Lean tree took .882 s median, down from
 94.380 s on the development Mac during a source build.
@@ -575,6 +575,12 @@ recurs.
    passed uncached checks on eight domains. Run
    `make bootstrap-elab JOBS=8 EXTEND=_build/bootstrap-all-tactics`
    to repeat this stage, or omit `EXTEND` for a fresh build.
+   The next nine modules through `Lean.Meta` matched in 72 s on
+   eight processes. All 9,789 direct imports and 201,241 full
+   declarations matched across 2,241 module pairs. The nine examples
+   agreed on 286 declarations. All 18 stock clients and all 39
+   uncached eight-domain root checks passed. Repeat with
+   `make bootstrap-meta JOBS=8 EXTEND=_build/bootstrap-elab`.
 4. The runtime redesign, in this order:
    1. `Lean_obj`: the value representation of the AOT prototype as the
       one runtime library (immediates and Z.t Nats; constructors as
