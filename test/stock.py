@@ -679,6 +679,9 @@ files = [
     ("Init/Data/UInt/Package", "--names-instances", "--all"),
     ("Init/Data/SInt/Package", "--names-instances", "--private-only"),
     ("Lean/Elab/Tactic/Grind/Anchor", "--names", "--all"),
+    ("Init/Control/Lawful/MonadLift/Basic", "--names-instances", "--all", "--bodies",
+     *(name for owner in ("LawfulMonadLift", "LawfulMonadLiftT")
+       for name in members(owner, "casesOn recOn mk._flat_ctor monadLift_pure monadLift_bind"))),
 ]
 
 def report(path):

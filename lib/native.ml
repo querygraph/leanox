@@ -101,7 +101,8 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
       | _ -> us in
     let synth hints = elab ?call ~hints c ctx None in
     let check_hint ty t = elaborate ~hint:true ?call scope c ctx (Some ty) t in
-    let apply ?(synth=synth) d = Application.elaborate ~hint ~check_hint ~ascribe c ctx ~synth ~check ~expected ?monad ?residual
+    let with_family monad = elab ?call ~monad c ctx None in
+    let apply ?(synth=synth) d = Application.elaborate ~hint ~with_family ~check_hint ~ascribe c ctx ~synth ~check ~expected ?monad ?residual
         ?receiver ~complete ~explicit d us args in
     match name,args with
     | "inferInstanceAs",[_] when not explicit ->

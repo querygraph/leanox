@@ -313,7 +313,7 @@ let rec receiver_domain c owner dom =
   if head_name dom = Some owner then Some dom
   else Option.bind (Synth_instance.unfold c dom) (receiver_domain c owner)
 
-let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
+let elaborate ?(hint=false) ?with_family ?check_hint ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
   let symbolic = function Parser.Ref ("_",[]) -> true | _ -> false in
   (* A projected polymorphic theorem has a synthesized lambda head.
      Instantiate its universe parameters along with its telescope. *)
@@ -476,6 +476,19 @@ let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?
         Option.map (fun owner -> Parser.Ref ("_root_." ^ owner ^ "." ^ id,[])) (head_name dom)
     | Apply (f,arg) -> Option.map (fun f -> Parser.Apply (f,arg)) (qualify dom f)
     | _ -> None in
+  (* In lift (pure a), the receiver fixes the input family before
+     the element type is known. Retry with just that family, leaving
+     the inner application free to infer its own argument. *)
+  let synth_argument dom arg =
+    match synth [] arg with
+    | v -> v
+    | exception (Failure _ as err) when c.fuel>0 ->
+        match with_family,dom.node with
+        | Some retry,App (({node=Local _;_} as f),_) ->
+            (match Synth_instance.resolve s f with
+             | family -> retry family arg
+             | exception Not_found -> raise err)
+        | _ -> raise err in
   List.iter (function
     | _,dom,Syntax (Parser.Anonymous fields) when need () -> learn_fields dom fields
     | _,_,Syntax (Parser.Lambda _ | Record _ | Dot _ | ListLit [] | Bounds | Refl | Assumption | Anonymous _ | Hole | ProofBlock _ | Refine _ | Decide) -> ()
@@ -489,7 +502,7 @@ let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?
     | x,dom,Syntax arg when need () ->
         (match qualify dom arg with
          | None ->
-             (match synth [] arg with
+             (match synth_argument dom arg with
               | v -> learn x dom v
               | exception Failure _ when c.fuel>0 &&
                   (match dom.node,arg with

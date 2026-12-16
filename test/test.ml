@@ -501,6 +501,25 @@ theorem selected (x : Nat) : tagged (marker 1) x = x + 1 := by simp
       let deps = Env.dependencies (Env.Names.find "selected" env.names) in
       require (List.mem "nextTag" deps && not (List.mem "firstTag" deps))
         "simp ignored nested literal discrimination") [1;8]);
+  (* Only proof fields permit projection-based large elimination. *)
+  with_input {|
+structure Witnessed : Prop where
+  witness : True
+
+theorem reduceCases (h : Witnessed) :
+    @Witnessed.casesOn (fun _ => Nat) h (fun _ => 42) = 42 := rfl
+theorem reduceRec (h : Witnessed) :
+    @Witnessed.recOn (fun _ => Nat) h (fun _ => 42) = 42 := rfl
+inductive HasData : Prop where
+  | mk (x : Nat)
+|} (fun file ->
+    List.iter (fun jobs ->
+      let env = native jobs file in
+      let uses name dep = List.mem dep (Env.dependencies (Env.Names.find name env.names)) in
+      require (uses "Witnessed.recOn" "Witnessed.casesOn") "proof recOn alias";
+      require (uses "HasData.casesOn" "HasData.rec") "data field needs the recursor";
+      require (Iarray.for_all Option.is_none (Kernel.run ~jobs ~fuel:500000 env))
+        "elimination over propositions") [1;8]);
   (* Expose the receiver's parameters in their underlying order. *)
   with_input {|
 abbrev Flipped (α β : Type) := Prod β α

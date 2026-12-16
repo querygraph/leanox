@@ -277,42 +277,54 @@ let generate ?auxiliary ?(cases_on=false) ?construct ?(positive=true) c all =
       let f = fs.(i) in
       let last = f.indices @ [f.major] in
       let result = motive i f.indices f.major in
-      let define suffix implicit args rhs =
-        add {name=name ^ suffix;params;labels=[];domains=[];body_binders=[];synth_order=[];binders=hidden implicit;
-             ty=pi args result;kind=Definition (max_int,lam args rhs);line=main.line} in
       let common = ps @ Array.to_list motives in
-      define ".recOn" (List.length common + List.length f.indices)
-        (common @ last @ Array.to_list minors)
-        (app c f.rec_name rec_levels (prefix @ last));
-      (* Other families of a mutual block have constant unit motives.
-         No additional elimination principle is assumed. *)
-      if cases_on then begin
-        let unit_ty = mk c (Const ("PUnit",[level])) in
-        let dummy = mk c (Const ("PUnit.unit",[level])) in
-        let motives' = Array.mapi (fun j (g:family) ->
-          if i=j then motives.(i) else lam (g.indices @ [g.major]) unit_ty) fs in
-        let selected = ref [] in
-        let methods = Array.map (fun case ->
-          let ihs = List.map (fun r ->
-            let body = if r.target=i then motive i r.indices (apps c.a r.field r.binders)
-              else unit_ty in
-            fresh c.a (pi r.binders body)) case.recursive in
-          let body = if case.family<>i then dummy else begin
-            let intro = app c case.ctor f.levels (f.arguments @ case.fields) in
-            let ty = pi case.fields (motive i case.result_indices intro) in
-            let minor = fresh c.a ty in
-            selected := minor :: !selected;
-            apps c.a minor case.fields
-          end in
-          lam (case.fields @ ihs) body) cases in
-        let actual = ps @ Array.to_list motives' @ Array.to_list methods @ last in
-        define ".casesOn" (List.length ps + 1 + List.length f.indices)
-          (ps @ [motives.(i)] @ last @ List.rev !selected)
-          (app c f.rec_name rec_levels actual);
-        if large && not (Level.zero f.universe) then
-          Option.iter (fun build ->
-            let own = Array.to_list cases |> List.filter (fun k -> k.family=i) in
-            build c add params f own) construct
+      let args = common @ last @ Array.to_list minors in
+      let define suffix implicit args value =
+        add {name=name ^ suffix;params;labels=[];domains=[];body_binders=[];synth_order=[];binders=hidden implicit;
+             ty=pi args result;kind=Definition (max_int,value);line=main.line} in
+      let implicit = List.length common + List.length f.indices in
+      (* Lean.Meta.Constructions.CasesOn. A proof may be opaque, so the
+         recursor cannot necessarily reduce on it. For a nonrecursive,
+         unindexed proposition with one constructor, large elimination
+         guarantees that every field can be projected from the proof. *)
+      let recursive,_,_ = flags in
+      if cases_on && large && Level.zero universe && not recursive &&
+         f.indices=[] && Array.length cases=1 then begin
+        let fields = List.mapi (fun j _ -> mk c (Proj (name,j,f.major))) cases.(0).fields in
+        define ".casesOn" implicit args (lam args (apps c.a minors.(0) fields));
+        define ".recOn" implicit args (mk c (Const (name ^ ".casesOn",rec_levels)))
+      end else begin
+        define ".recOn" implicit args (lam args (app c f.rec_name rec_levels (prefix @ last)));
+        (* Other families of a mutual block have constant unit motives.
+           No additional elimination principle is assumed. *)
+        if cases_on then begin
+          let unit_ty = mk c (Const ("PUnit",[level])) in
+          let dummy = mk c (Const ("PUnit.unit",[level])) in
+          let motives' = Array.mapi (fun j (g:family) ->
+            if i=j then motives.(i) else lam (g.indices @ [g.major]) unit_ty) fs in
+          let selected = ref [] in
+          let methods = Array.map (fun case ->
+            let ihs = List.map (fun r ->
+              let body = if r.target=i then motive i r.indices (apps c.a r.field r.binders)
+                else unit_ty in
+              fresh c.a (pi r.binders body)) case.recursive in
+            let body = if case.family<>i then dummy else begin
+              let intro = app c case.ctor f.levels (f.arguments @ case.fields) in
+              let ty = pi case.fields (motive i case.result_indices intro) in
+              let minor = fresh c.a ty in
+              selected := minor :: !selected;
+              apps c.a minor case.fields
+            end in
+            lam (case.fields @ ihs) body) cases in
+          let actual = ps @ Array.to_list motives' @ Array.to_list methods @ last in
+          let args = ps @ [motives.(i)] @ last @ List.rev !selected in
+          define ".casesOn" (List.length ps + 1 + List.length f.indices)
+            args (lam args (app c f.rec_name rec_levels actual));
+          if large && not (Level.zero f.universe) then
+            Option.iter (fun build ->
+              let own = Array.to_list cases |> List.filter (fun k -> k.family=i) in
+              build c add params f own) construct
+        end
       end) all) auxiliary;
   flags,recs
 

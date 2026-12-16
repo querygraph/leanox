@@ -228,11 +228,17 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 489 of 2,419 modules.
-The main installed build suite includes 179 modules across Init (60),
+The main installed build suite includes 180 modules across Init (61),
 Std (48) and Lean (71). Lean.Elab.Tactic.Grind.Anchor now replays and
 matches its complete public signature. Dot notation recognizes receivers
 behind abbreviations such as Syntax.HexNum. The Anchor body still differs
 in let annotations and conditional control flow.
+
+Init.Control.Lawful.MonadLift.Basic matches all 16 public signatures,
+ten definition bodies and four name registrations in each view. The
+receiver can supply the input family to a nested application before
+the element type is known. Eligible propositions now eliminate opaque
+proofs via projections, as in Lean's `casesOn`.
 
 Record injectivity and SizeOf generation bring
 in Std.Data.DHashMap.RawDef and Lean.Meta.Tactic.Grind.Order.OrderM.
@@ -309,10 +315,10 @@ A separate native suite rebuilt 225 import modules (89 Init, 74 Std,
 62 Lean) and checked both import lists, empty constant tables and name
 registrations against stock Lean. Run it with
 `make check-facades JOBS=6 STOCK_WORKERS=3 STOCK_BATCH=20`.
-Together the suites cover 404 distinct files using installed dependencies.
+Together the suites cover 405 distinct files using installed dependencies.
 This adds no declaration elaboration coverage.
 
-Of the 2,015 remaining files, 1,930 fail parsing and 84 parse with
+Of the 2,014 remaining files, 1,930 fail parsing and 83 parse with
 declarations. Lean.Elab.ConfigEval.MetaInstances parses with zero
 declarations because the parser absorbs a custom command into an open
 directive. It fails during namespace resolution.
