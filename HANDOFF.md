@@ -1,4 +1,19 @@
 # LeanOx development handoff
+## 2026-12-16 · Recover rewrite dictionaries
+
+6fb755d passes @runtest. Both new Simplification rules failed on
+their respective baselines. The combined fixture replays 1,240
+declarations with no axioms on one and eight domains in stock Lean.
+method-stock passed all 147 installed modules. mono-stock repeats
+the suite with the rewrite changes. Both logs are under
+_build/mathlib436/real-6539a94 alongside wide.log.
+
+Init.Data.Ord.Vector now stops at ReflOrd on line 68. In the
+scratch diag tree, following the result head of an abbreviation
+in Application.is_class accepts that binder. Next infer the index
+of Vector.compareLex inside inferInstanceAs from the result type.
+The scratch change is outside this checkpoint.
+
 ## 2026-12-16 · Delegate methods through a wrapper
 
 2cc4a54 passes @runtest and stock replay on one and eight domains.
