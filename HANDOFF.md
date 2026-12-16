@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Compare channel shutdown and cancellation with Lean
+
+Fast-forwarded slean from 4586985d4 to bd489c740 and rebuilt
+slean-kcheck with the lockfile. Gruszka stayed at 3e395ad. Reviewed
+the channel and cancellation ports in aeedf886c and 714208fc0.
+The new probe runs Lean's definitions through our existing task,
+promise and lock primitives. It distinguishes a blocked send to
+a full buffer from a rendezvous after close. A second test cancels
+a subtree and waits for a descendant before cancelling the root.
+
+The IR suite matched all 344 calls on one and eight domains.
+The twenty slean source fixtures still match the pinned Lean.
+
 ## 2026-12-15 · Verify bit-vector hashes and large-literal proofs
 
 Pulled slean from 46b98a4fb to 4586985d4 and rebuilt slean-kcheck

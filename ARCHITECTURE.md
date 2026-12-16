@@ -1403,12 +1403,18 @@ _build/default/tools/ir_run.exe -I "$(lean --print-libdir)" Nat.toSuperscriptStr
 `ir_run` links the given directories and runs one function, or with
 `--calls FILE` one call per line on separate domains. Arguments are natural
 numbers or strings with a leading quote. [The oracle test](test/ir_eval.py)
-builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares 320 calls
+builds [Probe.lean](test/data/ir/Probe.lean) with Lake and compares 344 calls
 with standard Lean byte for byte on one and on eight domains. The probe
 covers loops and ranges, lists, arrays and sorting, Unicode strings,
 machine words and hashing, `Std.HashMap` and `Std.TreeMap`, JSON printing
 and parsing, `Except` and `Option`, names, derived `Repr`, `BEq`, `Hashable`
 and `Ord` instances, references in `IO`, thunks and closures.
+The [channel probe](test/data/ir/Probe/Channels.lean) creates the
+waiters before closing each channel. An empty channel wakes pending
+receivers with `none`. A full buffer rejects the pending send and
+retains its earlier values. A zero-capacity channel can still deliver
+the pending value. The cancellation test checks a waiting descendant,
+its sibling branch, the surviving reasons and live token counts.
 
 In single runs on the Apple Silicon machine, linking the whole library took
 about 1.1s. Three larger calls took 0.5s, 1.6s and 5.0s in the evaluator

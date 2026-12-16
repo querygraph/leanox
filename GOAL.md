@@ -128,6 +128,12 @@ constructors. The source comparison checks an `omega` proof that
 uses the same large literal repeatedly and a client that consumes
 the proof. This checks terms and behavior. Binary sharing and file
 layout may differ between implementations.
+The next eight commits through bd489c740 included Rust ports of
+channels and cancellation contexts. LeanOx runs the pinned library's
+definitions over its task cells. Closing a full buffer, rendezvous
+after close and cancelling one branch before its parent agree with
+Lean on one and eight domains. The twenty slean fixtures still agree.
+Gruszka remains at 3e395ad.
 
 Overlapping parsing and ordered resolution first cut the export
 time from 6.62 to 5.55 s. Direct packing, typed binder records and
