@@ -285,6 +285,18 @@ def main (args : List String) : IO Unit := do
   if args.isEmpty then throw (IO.userError "expected declaration names")
   let left ← readInterface out
   let right ← readInterface original
+  if args == ["--facade"] then
+    unless left.imports == right.imports && !right.imports.isEmpty do
+      throw (IO.userError "expected matching nonempty public import lists")
+    let actual ← full out
+    let expected ← full original
+    unless actual.imports == expected.imports do
+      throw (IO.userError "private imports differ")
+    unless left.constants.isEmpty && right.constants.isEmpty &&
+        actual.constants.isEmpty && expected.constants.isEmpty do
+      throw (IO.userError "unexpected declarations in import module")
+    IO.println s!"{original} matches both import lists and has no declarations"
+    return
   -- Derive the manifest from the reference and reject extra exports too.
   let args ← if args.contains "--all" then do
     let names := right.constants.toList.map Prod.fst

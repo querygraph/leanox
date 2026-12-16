@@ -42,7 +42,8 @@ let check jobs prefix =
     |> List.sort String.compare |> Iarray.of_list in
   let coverage = Array.length Sys.argv > 3 && Sys.argv.(3)="--coverage" in
   let graph = Array.length Sys.argv > 3 && Sys.argv.(3)="--imports" in
-  if coverage then begin
+  let facades = Array.length Sys.argv > 3 && Sys.argv.(3)="--facades" in
+  if coverage || facades then begin
     let parse i =
       let path = Iarray.get inputs i in
       try
@@ -50,16 +51,22 @@ let check jobs prefix =
             (fun ic -> Parser.read (Lexing.from_channel ic)) in
         let items = Parser.body ~jobs:1 stream in
         let count = Iarray.fold_left (fun n -> function Parser.Declaration _ -> n+1 | _ -> n) 0 items in
-        path,Ok count
+        (* An open or a deriving command need not contain a declaration
+           node, but can still require elaboration or generate constants. *)
+        let facade = facades && Iarray.for_all (function
+          | Parser.Enter _ | Section _ | End _ | Setting _ | LeanLimit _ -> true
+          | _ -> false) items in
+        path,Ok (count,facade)
       with Failure msg | Sys_error msg -> path,Error msg in
     let results = Parallel.init ~jobs ~grain:1 (Iarray.length inputs) parse in
     let parsed = ref 0 and active = ref 0 in
     Iarray.iter (function
-      | path,Ok count ->
+      | path,Ok (count,facade) ->
           incr parsed;
           if count>0 then incr active;
-          Printf.printf "%s\t%d\n" path count
-      | path,Error msg -> Printf.printf "%s\terror\t%s\n" path msg) results;
+          if facade then print_endline path
+          else if coverage then Printf.printf "%s\t%d\n" path count
+      | path,Error msg -> if coverage then Printf.printf "%s\terror\t%s\n" path msg) results;
     Printf.eprintf "%d/%d files parsed, %d with declarations\n%!" !parsed (Iarray.length inputs) !active
   end else begin
     let start = Unix.gettimeofday () in

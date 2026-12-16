@@ -681,16 +681,20 @@ if "--coverage" in options:
     sys.exit(0)
 
 
+def header_rows(jobs, mode):
+    headers = (options[options.index("--headers") + 1] if "--headers" in options else
+               Path(checker).parent.parent / "tools/check_headers.exe")
+    return check_output([headers, str(jobs), root, mode], text=True).splitlines()
+
+
 def batches(entries, size, jobs):
     if size == 1:
         return [[entry] for entry in entries]
 
     # Only siblings may share a build. If A transitively imports B, then
     # adding B's source would shadow the installed dependency of A.
-    headers = (options[options.index("--headers") + 1] if "--headers" in options else
-               Path(checker).parent.parent / "tools/check_headers.exe")
     graph = {}
-    for line in check_output([headers, str(jobs), root, "--imports"], text=True).splitlines():
+    for line in header_rows(jobs, "--imports"):
         name, *parents = line.split("\t")
         graph[name] = parents
 
@@ -710,7 +714,9 @@ def batches(entries, size, jobs):
     if len(pending) != len(entries):
         sys.exit("duplicate stock module")
     deps = {name: closure(name) for name in pending}
-    result = []
+    # Init is an implicit dependency in the project loader. Only an
+    # explicit source root builds it instead of loading installed Init.
+    result = [[pending.pop("Init")]] if "Init" in pending else []
     while pending:
         name = max(pending, key=lambda n: len(deps[n]))
         group = [pending.pop(name)]
@@ -805,6 +811,14 @@ if jobs < 1:
 size = option("--batch-size", 1)
 if size < 1:
     sys.exit("batch size must be positive")
+if "--facades" in options:
+    if "--full" in options:
+        sys.exit("choose either --full or --facades")
+    covered = {path for path, *_ in files}
+    selected = [(path, "--names", "--facade")
+                for path in header_rows(jobs, "--facades") if path not in covered]
+    if not selected:
+        sys.exit("no additional declaration-free sources in scan")
 groups = batches(selected, size, jobs)
 if "--shard" in options:
     # Partition *after* grouping so the hosts can have different budgets.

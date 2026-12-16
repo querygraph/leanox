@@ -355,12 +355,14 @@ prove-kernel: build
 bench-derive: build
 	python3 -B tools/bench_derive.py $(JOBS)
 
-.PHONY: check-stock
+.PHONY: check-stock check-facades
 STOCK_WORKERS ?= 1
 STOCK_BATCH ?= 1
 STOCK_SHARD ?= 1/1
-check-stock: build
-	python3 -B test/stock.py _build/default/bin/main.exe --full --jobs $(JOBS) --workers $(STOCK_WORKERS) --batch-size $(STOCK_BATCH) --shard $(STOCK_SHARD)
+check-stock: STOCK_SUITE = --full
+check-facades: STOCK_SUITE = --facades
+check-stock check-facades: build
+	python3 -B test/stock.py _build/default/bin/main.exe $(STOCK_SUITE) --jobs $(JOBS) --workers $(STOCK_WORKERS) --batch-size $(STOCK_BATCH) --shard $(STOCK_SHARD)
 
 .PHONY: check-headers
 check-headers: build

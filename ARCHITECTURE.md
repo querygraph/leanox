@@ -871,6 +871,19 @@ With `STOCK_BATCH` above one, [the stock runner](test/stock.py) reads the import
 
 The source oracle stages the installed dependencies of a local package next to the locally compiled files. This preserves lookup of installed siblings once the first local file creates a package directory. It links individual module parts and IR companions. The temporary directories are removed without following the links.
 
+`make check-facades` rebuilds installed modules containing only imports,
+scope delimiters and settings, excluding sources exercised by `check-stock`.
+The runner builds `Init` as its own root because the project loader
+resolves an imported `Init` from the installed library.
+The scan selects candidates only. Stock Lean must replay each output and
+confirm that both public and private regions on both sides contain no
+constants. The ordered imports must agree in both regions, including
+export, meta and import-all flags. The extension comparison also checks
+aliases, protected names and match patterns. These files exercise module
+assembly against installed dependencies and count separately from tests
+of declaration elaboration. The ordinary `--all` comparison continues
+to reject empty reference interfaces.
+
 The runner compiles [Stock.lean](test/Stock.lean) into a temporary Lean module once per suite invocation. Only comparison processes see that directory on their Lean search path. Each comparison starts a new Lean process and reads both public interfaces once. Private parts are indexed separately for structural body checks. The temporary directory lives until all workers finish.
 
 [Stock.lean](test/Stock.lean) checks signatures of rebuilt modules against the installed public declarations. An explicit `--levels` group allows Lean to normalize universe expressions in the signatures of `instHashableProd`, `Std.DTreeMap.toList_iter` and selected hash map iterator lemmas. The default comparison keeps the order of maxima. The `--option-callback` mode checks equality of two applications whose last argument is a function out of `Option`. It builds a proof using `Option.rec` for the two cases, `funext` for the continuations and `congrArg` for the applications. Lean’s kernel checks that the proof has the equality of the complete bodies as its type. For selected definitions it also compares the terms from both private module parts after renaming universe parameters by position. For the `--convert` signatures in the string slicing and dependent hash map tests, Lean checks both types and their definitional equality in an environment built from the shared imports alone. For `--defeq` bodies, Lean checks conversion in the installed environment so it can unfold its own generated helpers. The test first expands local definitions and theorem proofs from the generated module to prevent an accidental lookup of Lean's version.
