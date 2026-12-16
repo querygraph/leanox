@@ -26,12 +26,29 @@ module Relocation = struct
     else Term.Ids.add t.other id i
 end
 
-let of_env (env : Env.t) =
+module Node = Store_node
+
+(* [failwith] returns a boxed value. Eliminate its impossible result
+   where the surrounding match produces an unboxed node. *)
+type empty = |
+let reject msg : Node.t = match (failwith msg : empty) with _ -> .
+
+(* Specialize the recursive walk to each input so an integer link
+   needs no indirect calls and a Term.t reuses its cached header. *)
+let[@inline always] pack ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarray) =
   let open Term in
-  let count = Iarray.length env.decls in
+  let count = Iarray.length ds in
   let ids = Hashtbl.create (2 * count) in
-  Iarray.iteri (fun i (d : Env.decl) -> Hashtbl.replace ids d.name i) env.decls;
+  Iarray.iteri (fun i (d : 'e Env.declaration) ->
+    if Hashtbl.mem ids d.name then failwith ("duplicate declaration " ^ d.name);
+    Hashtbl.add ids d.name i) ds;
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
+  let parent name =
+    let i = constant name in
+    if i < 0 then -1 else
+    match (Iarray.get ds i).kind with
+    | Env.Constructor k -> constant k.parent
+    | _ -> -1 in
   let params = Hashtbl.create 64 and param_names = Dynarray.create () in
   let param_id s = match Hashtbl.find_opt params s with
     | Some i -> i
@@ -63,48 +80,40 @@ let of_env (env : Env.t) =
   ignore (level_list []);
   let nats = Dynarray.create () and strs = Dynarray.create () in
   let nodes = Ints.reserve (width * max_terms) and latest = Ints.reserve max_terms in
-  let terms = ref 0 in
   let line i =
-    if i < 0 then 0x3FFFFFFF else Stdlib.min (Iarray.get env.decls i).line 0x3FFFFFFF in
+    if i < 0 then 0x3FFFFFFF else Stdlib.min (Iarray.get ds i).line 0x3FFFFFFF in
   let nat_line = line (constant "Nat") and str_line = line (constant "String") in
   let late k a b c = latest_line latest ~line ~nat_line ~str_line k a b c in
-  let seen = Relocation.create env.last_id in
-  let support i = op_at nodes i 4 in
-  let rec term (e : Term.t) =
-    let old = Relocation.find seen e.id in
+  let word = op_at nodes and terms = ref 0 in
+  let seen = Relocation.create last_id in
+  let rec term e =
+    let key = id e in
+    let old = Relocation.find seen key in
     if old >= 0 then old else begin
-      let k,a,b,c,m = match e.node with
-        | Bound i -> bound,i,0,0,bound_support i
-        | Sort u -> sort,level u,0,0,0
-        | Const (s,us) -> const,constant s,level_list us,0,0
-        | App (f,x) ->
-            let f = term f in let x = term x in
-            (* The third word of an application is its spine length. *)
-            let len = if kind_at nodes f = app then op_at nodes f 3 + 1 else 1 in
-            app,f,x,len,support f lor support x
-        | Lam (d,body) ->
-            let d = term d in let body = term body in
-            lam,d,body,0,support d lor under (support body)
-        | Pi (d,body) ->
-            let d = term d in let body = term body in
-            pi,d,body,0,support d lor under (support body)
-        | Let (ty,v,body) ->
-            let ty = term ty in let v = term v in let body = term body in
-            let_,ty,v,body,support ty lor support v lor under (support body)
-        | Nat n -> Dynarray.add_last nats n; nat,Dynarray.length nats - 1,0,0,0
-        | Str s -> Dynarray.add_last strs s; str,Dynarray.length strs - 1,0,0,0
-        | Proj (s,i,x) -> let x = term x in proj,constant s,projection_index i,x,support x
-        | Local _ -> failwith "local constant in a declaration" in
+      let n = match node e with
+        | Bound i -> Node.bound i
+        | Sort u -> Node.sort (level u)
+        | Const (s,us) -> Node.const (constant s) (level_list us)
+        | App (f,x) -> let f = term f in Node.app word f (term x)
+        | Lam (d,b) -> let d = term d in Node.binder word lam d (term b)
+        | Pi (d,b) -> let d = term d in Node.binder word pi d (term b)
+        | Let (ty,v,b) ->
+            let ty = term ty in let v = term v in Node.let_ word ty v (term b)
+        | Nat n -> Dynarray.add_last nats n; Node.nat (Dynarray.length nats - 1)
+        | Str s -> Dynarray.add_last strs s; Node.str (Dynarray.length strs - 1)
+        | Proj (s,i,x) -> Node.proj word (constant s) i (term x)
+        | Local _ -> reject "local constant in a declaration" in
       let i = !terms in
       if i >= max_terms then failwith "Store: too many terms";
       incr terms;
-      let h = k lor (if e.poly then 16 else 0) lor (e.loose lsl range_shift) in
-      write_term nodes latest i h a b c m (late k a b c);
-      Relocation.add seen e.id i; i
+      let h = n.#kind lor flags e n.#flags in
+      let last = late n.#kind n.#x n.#y n.#z in
+      write_term nodes latest i h n.#x n.#y n.#z n.#support last;
+      Relocation.add seen key i; i
     end in
   let scopes = Hashtbl.create 64 and proofs = Dynarray.create () in
   let decls = Array.init count (fun i ->
-    let d : Env.decl = Iarray.get env.decls i in
+    let d : 'e Env.declaration = Iarray.get ds i in
     let params = Array.of_list (List.map param_id d.params) in
     let scope = match Hashtbl.find_opt scopes params with
       | Some s -> s
@@ -126,14 +135,9 @@ let of_env (env : Env.t) =
       | Constructor k ->
           Ctor { parent = constant k.parent; index = k.index; params = k.params; fields = k.fields }
       | Recursor r ->
-          let rules = Array.of_list (List.map (fun (x : Env.rule) ->
+          let rules = Array.of_list (List.map (fun (x : 'e Env.reduction_rule) ->
             { ctor = constant x.ctor; fields = x.fields; rhs = term x.rhs }) r.rules) in
-          let major = match r.rules with
-            | [] -> -1
-            | x::_ ->
-                (match Env.Names.find_opt x.ctor env.names with
-                 | Some { kind = Constructor k; _ } -> constant k.parent
-                 | _ -> -1) in
+          let major = match r.rules with [] -> -1 | x::_ -> parent x.ctor in
           Rec { params = r.params; indices = r.indices; prefix = r.prefix; k = r.k; rules; major;
                 all = Array.of_list (List.map constant r.all); motives = r.motives; minors = r.minors }
       | Quotient ->
@@ -149,3 +153,10 @@ let of_env (env : Env.t) =
     proofs = Dynarray.to_array proofs; chunks = chunks terms;
     decode = (fun _ _ _ -> invalid_arg "Store.decode: every proof is a term");
     checked = ignore }
+
+let of_env (env : Env.t) =
+  let flags e _ = (if e.Term.poly then 16 else 0) lor (e.loose lsl range_shift) in
+  pack ~flags ~last_id:env.last_id ~id:(fun e -> e.Term.id) ~node:(fun e -> e.Term.node) env.decls
+
+let[@inline always] of_graph ~last_id ~node ds =
+  pack ~last_id ~node ~id:Fun.id ~flags:(fun _ inferred -> inferred) ds

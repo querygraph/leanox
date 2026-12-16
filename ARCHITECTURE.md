@@ -5,7 +5,7 @@ The design follows slean's separate term store, checker, build scheduling and re
 | slean area | Leanox implementation | Status |
 | --- | --- | --- |
 | slean-term | `lib/term.ml`, `lib/level.ml` | Shared expression DAG, universe substitution, closed instantiation and abstraction |
-| slean-export, slean-ndjson | `lib/record.ml`, `lib/record_stream.ml`, `lib/reader.ml`, `lib/export.ml`, `lib/emit.ml` | Format 3.x reader, sparse references, typed applications and binders and parallel 3.1 writer |
+| slean-export, slean-ndjson | `lib/record.ml`, `lib/record_stream.ml`, `lib/reader.ml`, `lib/export_store.ml`, `lib/export.ml`, `lib/emit.ml` | Format 3.x reader, sparse references, typed applications and binders and parallel 3.1 writer |
 | slean-olean | `lib/compact.ml`, `lib/olean_decode.ml`, `lib/olean.ml`, `lib/olean_extensions.ml`, `lib/imports.ml` | Read compacted module parts, decode kernel declarations and order their dependencies |
 | slean-olean, slean-term | `lib/compact_write.ml`, `lib/lean_hash.ml`, `lib/olean_encode.ml`, `lib/olean_write.ml` | Encode ordinary and multipart binary modules and validate the staged output |
 | slean-kernel (nbe) | `lib/nbe.ml`, `lib/store_recursor.ml`, `lib/store.ml`, `lib/ints.ml`, `lib/int_table.ml`, `lib/memo_cache.ml` | Evaluation kernel for definitions, theorems, opaque constants and axioms. See The evaluation kernel |
@@ -55,7 +55,25 @@ signatures and reconstructs recursor shapes when evaluation could erase
 syntax. The elaborator also uses this checker. For exports,
 `LEANOX_KERNEL=subst` selects it throughout.
 
-**Frozen terms.** [Store.of_env](lib/store_pack.ml) visits the terms
+**Two views of an export.** The child link in `Term.shape` and the
+expression in `Env.declaration` are type parameters. The reader resolves
+references and validates all records once in source order. Elaboration
+needs `Term.t` links and the binder annotations. A normal NDJSON check
+uses [Export_store](lib/export_store.ml) with dense integer links.
+Applications and binders occupy unboxed entries in fixed-size pages.
+Other nodes retain their original payloads. The graph freezes when
+reading ends and remains available to every domain.
+
+Both inputs use the same export checker. Definitions, theorems, axioms
+and opaque declarations go through evaluation. Inductive blocks,
+quotients and comparisons with pinned primitives need the original
+syntax. Each worker reconstructs that syntax on demand with a private
+memo. Unresolved names survive for diagnostics. The alternate
+`LEANOX_STORE=1` check keeps its own inductive and recursor algorithms.
+The [equivalence test](test/export_store_test.ml) compares the frozen
+words, side tables, reconstructed declarations and diagnostics.
+
+**Frozen terms.** [Store_pack](lib/store_pack.ml) visits the terms
 reachable from declarations, children first. It writes them directly
 into the store's reserved arrays. A temporary array maps each positive
 arena id through the environment's high-water mark to its packed id
@@ -65,8 +83,11 @@ being consecutive.
 
 The [store](lib/store.ml) uses five 32-bit words per term off the heap.
 They hold a head (kind, universe flag and loose variable range), three
-operands and a support mask for loose variables. The export and
-`.olean` loaders share the rule for computing the last declaration
+operands and a support mask for loose variables. [Store_node](lib/store_node.ml)
+computes these fields from the children for exports and `.olean` files.
+It returns an unboxed record so each destination can write the words
+directly. In-memory terms reuse their existing loose range and universe
+flag. Both formats share the rule for computing the last declaration
 line a term depends on. Both loaders validate projection indices and
 bound variable ranges before conversion to signed 32-bit words.
 The range takes the bits above the six flags and kind bits. Its

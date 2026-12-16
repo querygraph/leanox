@@ -63,6 +63,8 @@ module type TARGET = sig
 end
 
 module Make (T : TARGET) = struct
+  module Node = Store_node
+
   let const_at o t ptr =
     let at = where o ptr in
     let m = T.recall t at in
@@ -124,50 +126,44 @@ module Make (T : TARGET) = struct
         let i = 8 + 8*fields + off in
         if i > size-1 then fail "invalid scalar at 0x%x" p;
         u8 data (pos+i) in
-      let head i = T.word t i 0 and support i = T.word t i 4 in
-      let loose i = head i lsr S.range_shift and poly i = head i land 16 in
-      let add k a b c range flag mask = T.add t (k lor flag lor (range lsl S.range_shift)) a b c mask in
+      let word = T.word t in
+      let[@inline] add (n : Node.t) =
+        T.add t (n.#kind lor n.#flags) n.#x n.#y n.#z n.#support in
       let r = match tag,fields with
         | 0,1 ->
             let i = small 0 in
-            add S.bound i 0 0 (i+1) 0 (S.bound_support i)
-        | 3,1 -> add S.sort (level o t (field 0)) 0 0 0 16 0
+            add (Node.bound i)
+        | 3,1 -> add (Node.sort (level o t (field 0)))
         | 4,2 ->
             let c = const_at o t (field 0) in
             let us = level_list o t (field 1) in
-            add S.const c us 0 0 (if us = 0 then 0 else 16) 0
+            add (Node.const c us)
         | 5,2 ->
             let f = expr o t (field 0) in
             let x = expr o t (field 1) in
-            (* The third word of an application is its spine length. *)
-            let len = if head f land 15 = S.app then T.word t f 3 + 1 else 1 in
-            add S.app f x len (max (loose f) (loose x)) (poly f lor poly x) (support f lor support x)
+            add (Node.app word f x)
         | (6|7),3 ->
             if byte 8 > 3 then fail "invalid binder info";
             let dom = expr o t (field 1) in
             let body = expr o t (field 2) in
-            add (if tag = 6 then S.lam else S.pi) dom body 0
-              (max (loose dom) (loose body - 1)) (poly dom lor poly body)
-              (support dom lor S.under (support body))
+            add (Node.binder word (if tag = 6 then S.lam else S.pi) dom body)
         | 8,4 ->
             if byte 8 > 1 then fail "invalid boolean at 0x%x" p;
             let ty = expr o t (field 1) in
             let v = expr o t (field 2) in
             let body = expr o t (field 3) in
-            add S.let_ ty v body (max (loose v) (max (loose ty) (loose body - 1)))
-              (poly ty lor poly v lor poly body)
-              (support ty lor support v lor S.under (support body))
+            add (Node.let_ word ty v body)
         | 9,1 ->
             let lit = locate img (field 0) in
             (match lit.tag,lit.fields with
-             | 0,1 -> add S.nat (T.nat t (if T.walk then Z.zero else literal_nat img lit)) 0 0 0 0 0
-             | 1,1 -> add S.str (T.str t (if T.walk then "" else string img (Compact.field lit 0))) 0 0 0 0 0
+             | 0,1 -> add (Node.nat (T.nat t (if T.walk then Z.zero else literal_nat img lit)))
+             | 1,1 -> add (Node.str (T.str t (if T.walk then "" else string img (Compact.field lit 0))))
              | _ -> fail "invalid literal at 0x%x" p)
         | 10,2 -> expr o t (field 1)
         | 11,3 ->
             let s = const_at o t (field 0) in
             let x = expr o t (field 2) in
-            add S.proj s (S.projection_index (small 1)) x (loose x) (poly x) (support x)
+            add (Node.proj word s (small 1) x)
         | _ -> fail "invalid or open Expr %d/%d at 0x%x" tag fields p in
       T.remember t at (r + 1); r
     end

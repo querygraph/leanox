@@ -46,12 +46,15 @@ let check_decl ?rules ?positive ~required ~fuel env d =
 let check ~fuel env d =
   check_decl ~required:(Primitive.required env) ~fuel env d
 
+let[@inline] diagnostic f =
+  try f (); None with
+  | Failure msg | Invalid_argument msg -> Some msg
+  | Stack_overflow -> Some "kernel stack exhausted"
+  | Not_found -> Some "invalid substitution"
+
 let verdict_with ?positive ~required (c : checker) =
-  let d = c.decl in
-  try check_with ?positive ~required c; None with
-  | Failure msg | Invalid_argument msg -> Some (d,msg)
-  | Stack_overflow -> Some (d,"kernel stack exhausted")
-  | Not_found -> Some (d,"invalid substitution")
+  diagnostic (fun () -> check_with ?positive ~required c)
+  |> Option.map (fun msg -> c.decl,msg)
 
 let verdict ?positive ~required ~fuel env d =
   verdict_with ?positive ~required (checker ~fuel env d)
@@ -73,25 +76,47 @@ let workers ~jobs ~crowded store =
   Array.init (min jobs Parallel.capacity) (fun _ ->
     lazy (Nbe.create ~crowded store))
 
-(* Exported terms already have bodies. Only the flat-store path
-   needs the bridge and private proof chunks. *)
+let finish_workers counts store evaluators =
+  Array.iter (fun worker -> if Lazy.is_val worker then begin
+    let w = Lazy.force worker in
+    Store.release_chunks store w.Nbe.arena;
+    Option.iter (fun total ->
+      Array.iteri (fun i _ -> total.(i) <- total.(i) + Nbe.counted w i) Nbe.count_names) counts
+  end) evaluators
+
+(* An export checks inductive blocks and quotients on the original
+   syntax. Ordinary declarations need syntax only for the comparisons
+   against pinned primitive definitions. *)
+let check_export ?counts ~jobs ~fuel ~syntax (store : Store.t) =
+  let evaluators = workers ~jobs ~crowded:false store in
+  let required = Primitive.required (fst (syntax 0)) in
+  let name i = store.decls.(i).name in
+  let check slot i =
+    diagnostic (fun () ->
+      match store.decls.(i).kind with
+       | Store.Thm _ | Defn _ | Opaque _ | Axiom ->
+           if Names.mem (name i) required then begin
+             let _,decl = syntax slot in
+             Primitive.check required (decl i)
+           end;
+           evaluate_decl evaluators.(slot) ~fuel Nbe.check i
+       | _ ->
+           let env,decl = syntax slot in
+           check_decl ~required ~fuel env (decl i)) in
+  Fun.protect ~finally:(fun () -> finish_workers counts store evaluators) (fun () ->
+    Schedule.run ~jobs ~name (Array.length store.decls) check)
+
 let run_export ~jobs ~fuel env =
-  let required = Primitive.required env in
-  let workers = if evaluating then Some (workers ~jobs ~crowded:false (Store_pack.of_env env)) else None in
-  let name i = (Iarray.get env.decls i).name in
-  Schedule.run ~jobs ~name (Iarray.length env.decls) (fun slot i ->
-    let d = Iarray.get env.decls i in
-    match workers,d.kind with
-    | Some ws,(Theorem _ | Definition _ | Opaque _ | Axiom) ->
-        (try
-           Primitive.check required d;
-           evaluate_decl ws.(slot) ~fuel Nbe.check i;
-           None
-         with
-         | Failure msg | Invalid_argument msg -> Some (d,msg)
-         | Stack_overflow -> Some (d,"kernel stack exhausted")
-         | Not_found -> Some (d,"invalid substitution"))
-    | _ -> verdict ~required ~fuel env d)
+  let decl i = Iarray.get env.decls i in
+  if evaluating then begin
+    let syntax = env,decl in
+    let results = check_export ~jobs ~fuel ~syntax:(fun _ -> syntax) (Store_pack.of_env env) in
+    Iarray.mapi (fun i -> Option.map (fun msg -> decl i,msg)) results
+  end else
+    let required = Primitive.required env in
+    let name i = (decl i).name in
+    Schedule.run ~jobs ~name (Iarray.length env.decls) (fun _ i ->
+      verdict ~required ~fuel env (decl i))
 
 (* Evaluate a closed application in the same, fully checked environment. *)
 let evaluate ~fuel env name args =
@@ -118,12 +143,7 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
   let evaluators = workers ~jobs ~crowded:(jobs > 2) store in
   let bridges = Array.map (fun _ -> lazy (Store_bridge.create store)) evaluators in
   let finish () =
-    Array.iter (fun worker -> if Lazy.is_val worker then begin
-      let w = Lazy.force worker in
-      Store.release_chunks store w.Nbe.arena;
-      Option.iter (fun total ->
-        Array.iteri (fun i _ -> total.(i) <- total.(i) + Nbe.counted w i) Nbe.count_names) counts
-    end) evaluators;
+    finish_workers counts store evaluators;
     Array.iter (fun b -> if Lazy.is_val b then
       Store.release_chunks store (Lazy.force b).Store_bridge.proofs) bridges in
   let t0 = Unix.gettimeofday () in
@@ -139,8 +159,8 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
     let nbe check c = evaluate_decl evaluators.(slot) ~fuel check c in
     let d = store.decls.(c) in
     if only <> None && only <> Some d.name then None else
-    try
-      (match d.kind with
+    diagnostic (fun () ->
+      match d.kind with
        | Store.Axiom | Defn _ | Thm _ | Opaque _ ->
            if Names.mem d.name required then Primitive.check required (term_decl c);
            nbe Nbe.check c
@@ -156,12 +176,7 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
        | Induct _ | Ctor _ ->
            if Names.mem d.name required then Primitive.check required (term_decl c);
            nbe (Nbe.check_inductive ~positivity:(d.safety <> Store.unsafe)) c
-       | _ -> check_decl ~positive:(d.safety <> Store.unsafe) ~required ~fuel (bridge ()).env (term_decl c));
-      None
-    with
-    | Failure msg | Invalid_argument msg -> Some msg
-    | Stack_overflow -> Some "kernel stack exhausted"
-    | Not_found -> Some "invalid substitution" in
+       | _ -> check_decl ~positive:(d.safety <> Store.unsafe) ~required ~fuel (bridge ()).env (term_decl c)) in
   let decl i = store.decls.(store.order.(i)) in
   let name i = (decl i).name in
   let is_block i = match (decl i).kind with
@@ -170,6 +185,13 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
   Fun.protect ~finally:finish (fun () ->
     Schedule.run ~jobs ~plan:(Schedule.for_store store) ~is_block ~name
       (Array.length store.order) check)
+
+let run_graph ?counts ~jobs ~fuel input =
+  let store = Export_store.store input in
+  if Sys.getenv_opt "LEANOX_STORE" <> None then run_store ?counts ~jobs ~fuel store
+  else
+    let views = Array.init (min jobs Parallel.capacity) (fun _ -> lazy (Export_store.syntax input)) in
+    check_export ?counts ~jobs ~fuel ~syntax:(fun slot -> Lazy.force views.(slot)) store
 
 (* LEANOX_STORE=1 checks an export the way an .olean file is checked:
    every kind of declaration through the flat store. *)

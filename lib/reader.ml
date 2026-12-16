@@ -41,22 +41,13 @@ let at line f =
   try f () with
   | Failure s | Yojson.Json_error s | Invalid_argument s -> fail "line %d: %s" line s
 
-let load ~jobs fill =
+(* Decode and validate in file order. The target chooses how to
+   represent expression links and whether to retain binder metadata. *)
+let[@inline always] decode ~jobs ~make ~abstraction ~declare fill =
   let add_name,name,name_id = table "name" and add_level,level,_ = table "level"
   and add_expr,expr,expr_id = table "expression" in
   add_name 0 ""; add_level 0 Level.Zero;
-  let a = arena ~shared:true and decls = ref [] in
-  let hidden = Ids.create 128 in
-  let binders t = Option.value ~default:[] (Ids.find_opt hidden t.id) in
-  let abstraction kind ty body =
-    match kind with
-    | Record.Lambda -> make a (Lam (ty,body))
-    | Forall info ->
-        let term = make a (Pi (ty,body)) in
-        let args = Env.cons info (binders body) in
-        if args <> [] then Ids.add hidden term.id args;
-        term
-  in
+  let decls = ref [] in
   let consume line x =
     let k,v = tag x in
     let keys = List.filter_map (function
@@ -72,7 +63,7 @@ let load ~jobs fill =
       if List.length (List.sort_uniq String.compare params) <> List.length params
       then fail "duplicate universe parameter in %s" name;
       let ty = expr (get d "type") in
-      decls := { name; params; labels=[];domains=Env.domains binders ty;body_binders=Env.body_binders binders kind;synth_order=[]; binders=binders ty; ty; kind; line } :: !decls
+      decls := declare ~name ~params ~line ty kind :: !decls
     in
     match keys with
     | ["in"] ->
@@ -103,7 +94,7 @@ let load ~jobs fill =
                 | _,Some (`String info) -> Forall (Record.binder_info info)
                 | _ -> Forall Explicit in
               abstraction kind ty body
-          | _ -> make a (match k with
+          | _ -> make (match k with
             | "bvar" -> Bound (int v)
             | "sort" -> Sort (level v)
             | "natVal" ->
@@ -189,9 +180,28 @@ let load ~jobs fill =
           ignore (name_id name);
           let ty = expr_id ty and body = expr_id body in
           add_expr id (abstraction kind ty body)
-      | Application (id,fn,arg) -> add_expr id (make a (App (expr_id fn,expr_id arg)))));
+      | Application (id,fn,arg) -> add_expr id (make (App (expr_id fn,expr_id arg)))));
   if !decls = [] then fail "no declarations";
-  Env.of_list ~last_id:a.next (List.rev !decls)
+  List.rev !decls
+
+let load ~jobs fill =
+  let a = arena ~shared:true in
+  let hidden = Ids.create 128 in
+  let binders t = Option.value ~default:[] (Ids.find_opt hidden t.id) in
+  let abstraction kind ty body =
+    match kind with
+    | Record.Lambda -> make a (Lam (ty,body))
+    | Forall info ->
+        let term = make a (Pi (ty,body)) in
+        let args = Env.cons info (binders body) in
+        if args <> [] then Ids.add hidden term.id args;
+        term
+  in
+  let declare ~name ~params ~line ty kind =
+    { (Env.signature ~name ~params ~line ty) with kind; binders=binders ty;
+      domains=Env.domains binders ty; body_binders=Env.body_binders binders kind } in
+  let ds = decode ~jobs ~make:(make a) ~abstraction ~declare fill in
+  Env.of_list ~last_id:a.next ds
 
 let read ~jobs ic = load ~jobs (Record_stream.channel ic)
 

@@ -1,5 +1,42 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Integer links for checking exports
+
+Follow slean-ndjson's use of compact links. One reader checks the ids,
+names, declarations and blocks. For checking, it keeps applications
+and binders inline in pages of unboxed entries. Freeze only reachable
+nodes in the same order as an in-memory environment. Each worker
+materializes the syntax required by primitive and block checks on
+demand. A trial using the binary checker directly changed 20 error
+reports. The shared export checker preserves all 232 verdicts and
+diagnostics across Arena and test/data. Both Arena modes passed 223
+cases each. Release @runtest and @oracle passed.
+
+Compare with 4bb23d0 on the M1 Max. The checker totals below include
+packing, now timed in load. Figures are minimum/median in seconds,
+with the median of peak RSS readings in decimal MB.
+
+| Input | Jobs | Pairs | Before | After | MB before/after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Init NDJSON | 8 | 5 | 2.941/2.964 | 1.877/1.896 | 1365/985 |
+| Std NDJSON | 8 | 5 | 5.234/5.394 | 3.392/3.406 | 2171/1479 |
+| Init NDJSON | 1 | 3 | 8.731/8.739 | 7.221/7.405 | 1070/699 |
+| Lean .olean direct | 8 | 5 | 2.207/2.347 | 2.175/2.268 | 1235/1235 |
+| Init .olean direct | 1 | 3 | 4.100/4.160 | 4.113/4.154 | 407/412 |
+
+`tools/bench_export.exe JOBS FILE [SNAPSHOT]` uses the environment
+path by default and the new reader with `LEANOX_GRAPH=1`. On one
+domain, loading and freezing Init allocated 3,439 MB before, 2,867 MB
+via the revised environment path and 2,657 MB via the graph. Snapshots
+of all 6,137,092 nodes, latest lines and side tables were identical.
+
+An initial shared writer slowed standalone environment packing to
+435 ms median from 364 ms. Return an unboxed record and reuse the
+environment's existing header. Four pairs gave 376 to 369 ms median
+and the last six gave 359 to 367 ms with minima of 334 ms on both sides.
+Packing allocated 30.54 and 30.55 MB respectively. Treat that small
+difference as unresolved timing noise, with no speedup claimed there.
+
 ## 2026-12-15 · Build the rest of Lean.Data
 
 Extended the two matched source trees from 1,209 to 1,421 modules.

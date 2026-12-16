@@ -2,11 +2,12 @@
    The shared input DAG has positive ids. Each checker owns a disjoint
    scratch arena with negative ids. No scratch node escapes a check. *)
 type t = { id : int; loose : int; top : int; poly : bool; node : node }
-and node =
-  | Bound of int | Local of int * t or_null | Sort of Level.t
+and node = t shape
+and 'a shape =
+  | Bound of int | Local of int * 'a or_null | Sort of Level.t
   | Const of string * Level.t list | Nat of Z.t | Str of string
-  | App of t * t | Pi of t * t | Lam of t * t | Let of t * t * t
-  | Proj of string * int * t
+  | App of 'a * 'a | Pi of 'a * 'a | Lam of 'a * 'a | Let of 'a * 'a * 'a
+  | Proj of string * int * 'a
 
 (* Scratch terms are interned by immediate children. Comparing subtrees
    recursively would revisit shared nodes once per path. *)
@@ -309,3 +310,17 @@ let close a ~lambda xs body =
           | Some i when n > i -> make a (Bound (n-1-i))
           | Some _ -> invalid_arg "out-of-scope telescope variable"
           | None -> e)
+
+let map_children f = function
+  | Bound i -> Bound i
+  | Local (i,Null) -> Local (i,Null)
+  | Local (i,This t) -> Local (i,This (f t))
+  | Sort u -> Sort u
+  | Const (s,us) -> Const (s,us)
+  | Nat n -> Nat n
+  | Str s -> Str s
+  | App (g,x) -> App (f g,f x)
+  | Pi (d,b) -> Pi (f d,f b)
+  | Lam (d,b) -> Lam (f d,f b)
+  | Let (d,v,b) -> Let (f d,f v,f b)
+  | Proj (s,i,t) -> Proj (s,i,f t)

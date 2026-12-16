@@ -106,11 +106,22 @@ paged id tables then took Init from 5.58 to 4.05 s median on eight
 domains and 12.33 to 9.12 s on one. At eight domains, peak memory
 fell from 1,801 to 1,391 MB. Workers now split records in reusable
 buffers. Against 2794220, eight-domain Init checks went from 4.08 to
-3.01 s and Std from 6.97 to 5.32 s. Reading still takes 1.87 s of
+3.01 s and Std from 6.97 to 5.32 s. Reading took 1.87 s of
 the 3.01 s on Init. All changes together against 4df2dbe reduced
 eight-domain Init time from 5.54 to 3.01 s and peak RSS from 1,805
 to 1,355 MB in the final five pairs. These series use the internal
 checker timer.
+
+**Compact export graph.** Applying slean's integer links to the same
+validated reader reduced eight-domain median Init checks from 2.964
+to 1.896 s and Std from 5.394 to 3.406 s in five interleaved pairs
+against 4bb23d0. Median peak RSS fell from 1,365 to 985 MB and from
+2,171 to 1,479 MB respectively. Three one-domain Init pairs went
+from 8.739 to 7.405 s. The timer now counts packing in load. On Init
+the median load was 1.183 s at eight domains. The ordinary and compact
+readers froze byte-identical snapshots. All 232 small exports retained
+the same diagnostics and exit codes. The main remaining costs are
+decoding, resolving references and packing the reachable graph.
 See FASTER.md for the workloads and counts.
 The open-term inference cache now returns the environment and type
 together, saving 128 KiB per worker. Neither application-prefix trial

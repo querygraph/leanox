@@ -1,12 +1,15 @@
-type rule = { ctor : string; fields : int; rhs : Term.t }
-type kind =
-  | Axiom | Definition of int * Term.t | Theorem of Term.t | Opaque of Term.t
+type 'a reduction_rule = { ctor : string; fields : int; rhs : 'a }
+type 'a declaration_kind =
+  | Axiom | Definition of int * 'a | Theorem of 'a | Opaque of 'a
   | Inductive of { params : int; indices : int; ctors : string list; recursive : bool;
                     all : string list; nested : int; reflexive : bool }
   | Constructor of { parent : string; index : int; params : int; fields : int }
-  | Recursor of { params : int; indices : int; prefix : int; k : bool; rules : rule list;
+  | Recursor of { params : int; indices : int; prefix : int; k : bool; rules : 'a reduction_rule list;
                    all : string list; motives : int; minors : int }
   | Quotient
+type rule = Term.t reduction_rule
+type kind = Term.t declaration_kind
+
 (* Binder information belongs to the elaborator. Trailing explicit
    binders are omitted. The kernel ignores this metadata. *)
 type binder = Explicit | Implicit | Strict | Instance
@@ -39,10 +42,11 @@ let rec domains binders ty = match ty.Term.node with
   | Term.Pi (dom,b) -> domain_cons (binders dom) (domains binders b)
   | _ -> []
 
-type decl = {
+type 'a declaration = {
   name : string; params : string list; binders : binder list; labels : string list;
-  domains : binder list list; body_binders : binder list; synth_order : int list; ty : Term.t; kind : kind; line : int;
+  domains : binder list list; body_binders : binder list; synth_order : int list; ty : 'a; kind : 'a declaration_kind; line : int;
 }
+type decl = Term.t declaration
 (* A checker can start from the signature alone. No body is visible. *)
 let signature ~name ~line ~params ty =
   {name;line;params;ty;kind=Axiom;binders=[];labels=[];domains=[];body_binders=[];synth_order=[]}
@@ -208,3 +212,19 @@ let same_kind a b = match a,b with
       x.motives=y.motives && x.minors=y.minors && x.k=y.k && x.all=y.all &&
       List.equal same_rule x.rules y.rules
   | _ -> a=b
+
+(* Change the representation of every expression link, leaving all
+   names intact, including references to missing declarations. *)
+let map_terms f d =
+  let kind = match d.kind with
+    | Definition (rank,e) -> Definition (rank,f e)
+    | Theorem e -> Theorem (f e)
+    | Opaque e -> Opaque (f e)
+    | Recursor r ->
+        let rules = List.map (fun x -> { x with rhs=f x.rhs }) r.rules in
+        Recursor { r with rules }
+    | Inductive k -> Inductive k
+    | Constructor k -> Constructor k
+    | Axiom -> Axiom
+    | Quotient -> Quotient in
+  { d with ty=f d.ty; kind }

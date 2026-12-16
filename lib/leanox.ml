@@ -4,6 +4,7 @@ module Codegen = Codegen
 module Emit = Emit
 module Equation = Equation
 module Export = Export
+module Export_store = Export_store
 module Inductive = Inductive
 module Incremental = Incremental
 module Kernel = Kernel

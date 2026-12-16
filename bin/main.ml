@@ -59,8 +59,11 @@ let main () =
       (loaded -. start) (finish -. loaded) (finish -. start) jobs;
     if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
   in
+  let check_export_options () =
+    if includes <> [] || prelude_roots <> [] || !prelude <> None || !root <> None || !native then failwith "native options require native source input"
+  in
   let exported file action path =
-    if includes <> [] || prelude_roots <> [] || !prelude <> None || !root <> None || !native then failwith "native options require native source input";
+    check_export_options ();
     let env = if path = "-" then Export.read ~jobs stdin else Export.file ~jobs path in
     if !oracle then Frontend.replay path;
     run file "export line" env; action env
@@ -119,6 +122,45 @@ let main () =
       Frontend.with_source ~jobs file roots (exported file action)
     else exported file action file
   in
+  let check_store file label (store : Store.t) check =
+    let loaded = Unix.gettimeofday () in
+    if Sys.getenv_opt "LEANOX_STATS" <> None then begin
+      let g = Gc.quick_stat () in
+      Printf.eprintf "  after load: minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
+        g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6)
+    end;
+    let counts = Kernel.counts () in
+    let results = check counts in
+    let finish = Unix.gettimeofday () in
+    let errors = ref 0 and assumptions = ref 0 and imports = ref 0 in
+    Array.iteri (fun i c ->
+      let d = store.decls.(c) in
+      (match d.kind with
+       (* An unsafe axiom is out of reach of every safe declaration. *)
+       | Store.Axiom when d.safety <> Store.unsafe ->
+           incr assumptions;
+           if !no_axioms then Printf.eprintf "disallowed axiom %s\n" d.name
+       | Induct _ | Quot _ -> incr imports
+       | _ -> ());
+      match Iarray.get results i with
+      | None -> ()
+      | Some msg ->
+          incr errors;
+          Printf.eprintf "%s (%s %d): %s: %s\n" file label d.line d.name msg) store.order;
+    Printf.eprintf "%d declarations, %d errors, %d axioms, %d inductives/quotients\n"
+      (Array.length store.order) !errors !assumptions !imports;
+    Printf.eprintf "load %.4fs  kernel %.4fs  total %.4fs  max domains %d\n%!"
+      (loaded -. start) (finish -. loaded) (finish -. start) jobs;
+    if Sys.getenv_opt "LEANOX_STATS" <> None then begin
+      let g = Gc.quick_stat () in
+      Printf.eprintf "  minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
+        g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6);
+      Printf.eprintf "  store terms %d, arena term ids claimed %d\n"
+        store.terms (Atomic.get store.chunks.next - store.terms);
+      Kernel.report_counts counts
+    end;
+    if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
+  in
   match List.rev !files with
   | ["build";file] ->
       let output = match !output with
@@ -166,43 +208,11 @@ let main () =
         | Some n when n > 0 -> n
         | _ -> max jobs (Domain.recommended_domain_count ()) in
       let store = Store_cache.load ~jobs:load_jobs ~includes file in
-      let loaded = Unix.gettimeofday () in
-      if Sys.getenv_opt "LEANOX_STATS" <> None then begin
-        let g = Gc.quick_stat () in
-        Printf.eprintf "  after load: minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
-          g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6)
-      end;
-      let counts = Kernel.counts () in
-      let results = Kernel.run_store ~counts ~jobs ~fuel store in
-      let finish = Unix.gettimeofday () in
-      let errors = ref 0 and assumptions = ref 0 and imports = ref 0 in
-      Array.iteri (fun i c ->
-        let d = store.decls.(c) in
-        (match d.kind with
-         (* An unsafe axiom is out of reach of every safe declaration. *)
-         | Store.Axiom when d.safety <> Store.unsafe ->
-             incr assumptions;
-             if !no_axioms then Printf.eprintf "disallowed axiom %s\n" d.name
-         | Induct _ | Quot _ -> incr imports
-         | _ -> ());
-        match Iarray.get results i with
-        | None -> ()
-        | Some msg ->
-            incr errors;
-            Printf.eprintf "%s (environment position %d): %s: %s\n" file d.line d.name msg) store.order;
-      Printf.eprintf "%d declarations, %d errors, %d axioms, %d inductives/quotients\n"
-        (Array.length store.order) !errors !assumptions !imports;
-      Printf.eprintf "load %.4fs  kernel %.4fs  total %.4fs  max domains %d\n%!"
-        (loaded -. start) (finish -. loaded) (finish -. start) jobs;
-      if Sys.getenv_opt "LEANOX_STATS" <> None then begin
-        let g = Gc.quick_stat () in
-        Printf.eprintf "  minor collections %d, major %d, minor words %.0fM, promoted %.0fM\n"
-          g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6);
-        Printf.eprintf "  store terms %d, arena term ids claimed %d\n"
-          store.terms (Atomic.get store.chunks.next - store.terms);
-        Kernel.report_counts counts
-      end;
-      if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
+      check_store file "environment position" store (fun counts -> Kernel.run_store ~counts ~jobs ~fuel store)
+  | ["check";file] when not (binary file) && not !oracle && Kernel.evaluating ->
+      check_export_options ();
+      let input = if file = "-" then Export_store.read ~jobs stdin else Export_store.file ~jobs file in
+      check_store file "export line" (Export_store.store input) (fun counts -> Kernel.run_graph ~counts ~jobs ~fuel input)
   | "check"::file::roots when binary file -> compiled_module file roots ignore
   | "export"::file::roots when binary file -> compiled_module ~export:true file roots ignore
   | ["check";file] -> exported file ignore file
