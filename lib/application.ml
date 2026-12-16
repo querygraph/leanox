@@ -10,16 +10,19 @@ include Constraints
 
 (* A class abbreviation can expose another abbreviation under its
    parameters. Ordinary definitions do not confer class status. *)
-let rec is_class env name = Env.is_class env name ||
-  (Synth_instance.decision_family name && Env.is_class env "Decidable" &&
-   Option.is_some (Env.find env name)) ||
+let rec class_name env name =
+  if Env.is_class env name ||
+     (Synth_instance.decision_family name && Env.is_class env "Decidable" &&
+      Option.is_some (Env.find env name)) then Some name else
   match Env.find env name with
   | Some {kind=Definition (rank,body);_} when rank=max_int ->
       let rec result t = match t.node with
         | Lam (_,b) | Pi (_,b) -> result b
-        | _ -> Option.fold ~none:false ~some:(is_class env) (head_name t) in
+        | _ -> Option.bind (head_name t) (class_name env) in
       result body
-  | _ -> false
+  | _ -> None
+
+let is_class env name = Option.is_some (class_name env name)
 
 (* A local dictionary can be a family, e.g. [∀ i, C (F i)]. *)
 let rec class_type env ty = match ty.node with
@@ -32,19 +35,24 @@ let rigid env ty =
       (match head_name arg with Some id when inductive env id -> Some id | _ -> None)
   | _ -> None
 
+(* Dispatch uses only term heads. Universes are matched later by
+   Synth_instance against the original declaration. *)
+let rec dispatch_view env scratch t =
+  match spine t with
+  | ({node=Const (name,_);_},args) as view ->
+      (match Env.find env name with
+       | Some {kind=Definition (rank,body);_} when rank=max_int ->
+           dispatch_view env scratch (beta (Lazy.force scratch) body args)
+       | _ -> view)
+  | view -> view
+
 (* DiscrTree.getUnify visits the exact edge ahead of the wildcard
    during synthesis. Preserve that order at each argument position
    inside an equal-priority group, including nested applications. *)
 let specificity env target =
   let buf = Buffer.create 8 and scratch = lazy (arena ~shared:false) in
-  let rec visit t = match spine t with
-    | {node=Const (name,_);_},xs ->
-        (* Discrimination keys see through reducible type aliases.
-           A concrete alias can be more specific than its head alone. *)
-        (match Env.find env name with
-         | Some {kind=Definition (r,body);_} when r=max_int ->
-             visit (beta (Lazy.force scratch) body xs)
-         | _ -> Buffer.add_char buf '1'; List.iter visit xs)
+  let rec visit t = match dispatch_view env scratch t with
+    | {node=Const _;_},xs -> Buffer.add_char buf '1'; List.iter visit xs
     | _ -> Buffer.add_char buf '0' in
   List.iter visit (snd (spine target));
   Buffer.contents buf
@@ -88,16 +96,31 @@ let register ?(imported=false) env priority d =
   match head_name target with
   | None when imported -> env
   | None -> fail "expected class in result of instance %s" d.name
-  | Some name when not imported && not (is_class env name) ->
-      fail "%s is not a class" name
   | Some name ->
-      let index = Option.value ~default:{next=0;general=[];by_head=Names.empty}
-        (Names.find_opt name env.dispatch) in
-      let candidate = priority,specificity env target,index.next,d in
-      let instances = Names.update name (fun xs ->
-        Some (insert candidate (Option.value ~default:[] xs))) env.instances in
-      let dispatch = Names.add name (add_candidate index (rigid env target) candidate) env.dispatch in
-      {env with instances;dispatch}
+      let base = class_name env name in
+      if not imported && base=None then fail "%s is not a class" name;
+      let add env name target =
+        let index = Option.value ~default:{next=0;general=[];by_head=Names.empty}
+          (Names.find_opt name env.dispatch) in
+        let candidate = priority,specificity env target,index.next,d in
+        let instances = Names.update name (fun xs ->
+          Some (insert candidate (Option.value ~default:[] xs))) env.instances in
+        let dispatch = Names.add name (add_candidate index (rigid env target) candidate) env.dispatch in
+        {env with instances;dispatch} in
+      let env = add env name target in
+      (* An alias can supply or reorder class arguments. Compute both
+         the dispatch key and specificity from the expanded application
+         so a concrete alias still wins over a generic instance. *)
+      match base with
+      | Some cls when cls<>name ->
+          let a = arena ~shared:false in
+          let rec open_result t = match t.node with
+            | Pi (dom,b) -> open_result (inst a b (fresh a dom))
+            | _ -> t in
+          (match dispatch_view env (lazy a) (open_result d.ty) with
+           | ({node=Const (n,_);_} as f),args when n=cls -> add env cls (apps a f args)
+           | _ -> env)
+      | _ -> env
 
 (* Instance attributes are absent from the kernel export. Only use
    entries which are actually present in this imported environment. *)

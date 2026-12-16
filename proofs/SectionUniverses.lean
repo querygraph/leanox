@@ -251,4 +251,26 @@ theorem reflected {α : Type u} {β : Type v} (f : α → β)
     (hf : ∀ a b, dst (f a) (f b) = src a b) {a b : α} (h : f a = f b) : a = b :=
   ZeroTest.reflect ((hf a b).symm.trans (h ▸ ZeroTest.self))
 
+theorem viaIdentity {α : Type u} (f : α → α) (hf : ∀ x, f x = x) {a b : α} :
+    f a = b ↔ a = b := by
+  simp only [hf]
+
+theorem getForward {a b : Nat} (h : a = b) : a = b :=
+  (viaIdentity (fun n : Nat => n) (fun _ => rfl)).mp h
+theorem getBackward {a b : Nat} (h : a = b) : a = b :=
+  (viaIdentity (fun n : Nat => n) (fun _ => rfl)).mpr h
+
+instance sampleNat : NatSample := ⟨42⟩
+def chooseNat : Nat := readSample
+theorem choseNat : chooseNat = 42 := rfl
+
+-- An alias fixes the carrier even though it has no written arguments.
+class Label (α : Type) where
+  tag : Nat
+abbrev NatLabel := Label Nat
+instance specific : NatLabel := ⟨7⟩
+instance genericLabel (α : Type) : Label α := ⟨3⟩
+def getLabel (α : Type) [l : Label α] := @Label.tag α l
+theorem selected : getLabel Nat = 7 := rfl
+
 end SectionUniverses

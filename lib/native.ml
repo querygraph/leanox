@@ -227,7 +227,8 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
          let field = match part with "1" -> "mp" | "2" -> "mpr" | _ -> part in
          let fn = Recursor.app c ("Iff." ^ field) [] [a;b;value] in
          let head = close c.a ~lambda:true xs fn in
-         let ty = close c.a ~lambda:false xs (infer c true fn) in
+         let arrow = if field="mp" then Pi (a,b) else Pi (b,a) in
+         let ty = close c.a ~lambda:false xs (mk c arrow) in
          let synth hints = elab ?call ~hints c ctx None in
          Application.elaborate c ctx ~synth ~check ~expected ~head ~complete
            ~explicit:false {d with ty} [] args
@@ -623,6 +624,14 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?monad ?(macro=false)
            (match resolve s with
             | Some n -> projected args n part
             | None -> fields (synth r) [part] args)
+       | Field ((Apply _ as r),("mp"|"mpr" as part)),_ ->
+           (match unapply [] r with
+            | Ref (id,[]),before when local ctx id=None ->
+                (match Option.bind (resolve id) (Env.find c.env) with
+                 | Some d when Constraints.head_name (Synth_instance.result_type d.ty)=Some "Iff" ->
+                     projected (before @ args) d.name part
+                 | _ -> fields (synth r) [part] args)
+            | _ -> fields (synth r) [part] args)
        | Field (r,part),_ -> fields (synth r) [part] args
        | Dot name,_ ->
            (* In a function position, e.g. .ok : α → Except ε α, the

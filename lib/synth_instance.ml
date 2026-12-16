@@ -178,8 +178,12 @@ let candidate c solve q d accept =
         open_type ((x,k)::args) ks (inst c.a b x)
     | _ -> List.rev args,t in
   let args,result = open_type [] d.binders d.ty in
-  let cls,us,params = split result in
-  if cls<>q.cls || List.length us<>List.length q.us || List.length params<>List.length q.args
+  let rec view result =
+    let cls,us,params = split result in
+    if cls=q.cls then us,params else
+      match unfold c result with None -> raise Mismatch | Some t -> view t in
+  let us,params = view result in
+  if List.length us<>List.length q.us || List.length params<>List.length q.args
   then raise Mismatch;
   List.iter2 (fun p -> Option.iter (collect_level s p)) us q.us;
   List.iter2 (fun p -> Option.iter (constrain s p)) params q.args;
@@ -226,6 +230,12 @@ let candidate c solve q d accept =
       if k=Instance && Unify.find s.values x=None then Some x else None) d.synth_order in
     if List.length ordered<>List.length pending then raise Mismatch;
     ordered in
+  (* Only solving a pending dictionary can supply a missing argument,
+     and only through a variable in that dictionary's domain. *)
+  List.iter (fun (x,k) ->
+    if k<>Instance && Unify.find s.values x=None &&
+       not (List.exists (fun y -> Matcher.occurs x (local_type y)) pending)
+    then raise Mismatch) args;
   schedule s pending
 
 (* A local family has fixed universe levels. Only its freshly opened
@@ -313,7 +323,7 @@ let create ~candidates c ctx =
                   v
               | _ -> raise Mismatch)
          | _ -> raise Mismatch)
-    | ("DecidablePred"|"DecidableRel"),_,Some ty ->
+    | name,_,Some ty when decision_family name && name<>"DecidableEq" ->
         (match whnf c ty with
          | {node=Pi _;_} as family ->
              let xs,body = Recursor.binders c ~reduce:false family in

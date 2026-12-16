@@ -633,6 +633,11 @@ files = [
     ("Lean/Data/Html/Spec", "--names", "--all"),
     ("Lean/Elab/PreDefinition/Structural/Preprocess", "--names", "--all"),
     ("Lean/Elab/PreDefinition/WF/FloatRecApp", "--names", "--all"),
+    ("Init/Data/Ord/String", "--names", "--all"),
+    ("Init/Data/Ord/BitVec", "--names", "--all"),
+    ("Init/Data/Ord/UInt", "--names", "--all"),
+    ("Init/Data/Ord/SInt", "--names", "--all"),
+    ("Lean/Meta/Tactic/Simp/BuiltinSimprocs/Util", "--names", "--all"),
 ]
 
 def report(path):
