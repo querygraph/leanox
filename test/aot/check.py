@@ -24,11 +24,11 @@ source = Path('Sample.lean').read_text()
 # Stay inside the project so elan selects the pinned Lean compiler.
 with TemporaryDirectory(dir='.') as tmp:
     calls = Path(tmp, 'calls')
-    calls.write_text('chooseCall 0\nchooseCall 20\n' * 16)
+    calls.write_text('chooseCall 0\nchooseCall 20\ncaptureCall 13\n' * 16)
     def batch(binary):
         result = run([binary, '-j', '8', '-I', '.', '-I', lib, '--calls', calls],
                      capture_output=True, text=True, check=True)
-        assert result.stdout == '14\n42\n' * 16, result
+        assert result.stdout == '14\n42\n20\n' * 16, result
         return re.search(r'(\d+) steps', result.stderr)[1]
 
     assert batch(interpreter) == batch(selected)

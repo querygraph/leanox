@@ -1,4 +1,20 @@
 # LeanOx development handoff
+## 2026-12-16 · Immutable closure captures and fresh IR frames
+
+The interpreter and AOT emitter share immutable capture arrays. Saturated
+calls gather captures and operands directly into fresh frames. Young
+slots are initialized once, including on invalid operand paths before
+raising. Large frames retain the runtime write barrier.
+
+Against 56d5a6d the eight-domain closure median fell from 269 to 241 ms
+with unchanged allocation. Lake linking varied. See FASTER.md and
+_build/bench/aot-multi/scalar/lake-run/profile/mix for the measurements.
+Next profile the 3.25 million primitive calls during Lake initialization.
+
+Release runtest, IR AOT, Lake CLI, codegen, cache and test/ir_eval.py
+passed. The Vermod comparison matched six Rust reports and 20 observations
+with sibling main at 579018e. The scheduler demo returned 55.
+
 ## 2026-12-16 · Compact object identities and standalone import memory
 
 Olean_decode folds the word address into the full pointer for the

@@ -5,7 +5,7 @@
  (action
   (bash "set -eu
     lean -o Sample.olean Sample.lean
-    printf 'chooseCall\\nexampleCall\\ntwice\\ntwice\\n' > names
+    printf 'captureCall\\nchooseCall\\nexampleCall\\ntwice\\ntwice\\n' > names
     %{exe:../../tools/ir_aot.exe} -I . -I \"$(lean --print-libdir)\" --select names gen
     printf 'twice\\nmissing\\n' > invalid
     if %{exe:../../tools/ir_aot.exe} -I . --select invalid bad 2>error; then exit 1; fi

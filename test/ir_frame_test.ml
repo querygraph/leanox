@@ -292,7 +292,17 @@ let () =
     let result = Ir_eval.call machine "send" [unit] in
     assert (field result 0 == unit);
     assert (to_int (ref_get (field result 1)) = 42)
-  done
+  done;
+  (* The closure is the sole source of this young reference. The
+     captured prefix and erased suffix must survive the same GC. *)
+  let rest = Iarray.init (count-1) (fun _ -> Irrelevant) in
+  define "sendCaptured" [:param 1:]
+    (Let (2,Object,Fap ("young",[:Irrelevant:]),
+     Let (3,Object,Pap ("wide",[:Var 2:]),
+     Let (4,Object,Ap (3,rest),Ret (Var 4)))));
+  let result = Ir_eval.call machine "sendCaptured" [unit] in
+  assert (to_int (ref_get (field result 0)) = 42);
+  assert (field result 1 == unit)
 
 (* Registration is local to a link, even with identical declarations. *)
 let () =

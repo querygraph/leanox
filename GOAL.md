@@ -442,9 +442,12 @@ track no-op builds, setup and one-edit rebuilds against stock Lake.
 The package compiler in this measurement is still stock Lean. A probe
 with exact prior knowledge of the 42,161 referenced function names
 spent 63 ms decoding on eight domains and 347 ms initializing, versus
-394 ms for ordinary initialization. Next measure instruction mix and
-frame allocation during startup before proposing any changes to action
-scheduling.
+394 ms for ordinary initialization. Frames account for 16.13 million
+words during LakeMain initialization. With immutable closure captures
+and single initialization of young frame slots, eight-domain closure
+execution fell from 269 to 241 ms. Total Lake startup remains noisy.
+Next profile the 3.25 million direct primitive calls during startup,
+keeping initializer order unchanged.
 
 Keep the many-domain checker fast while expanding Lean's own front end.
 Compare runtime results on one and eight domains with Lean 4.36.0.

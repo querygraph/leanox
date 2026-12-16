@@ -21,7 +21,7 @@ and packed = { region : region; at : int }
 and region = { part : Compact.part; deps : region list }
 (* Heap values that Lean may compare by address carry an identity, zero
    until ptrAddrUnsafe first asks for it. *)
-and closure = { fn : target; arity : int; args : value list; mutable id : int [@atomic] }
+and closure = { fn : target; arity : int; args : value iarray; mutable id : int [@atomic] }
 (* A compiled function, or a function supplied by the host. *)
 and target = Named of string | Host of (value list -> value)
 (* Arrays are persistent; see Varray. *)
@@ -225,10 +225,15 @@ let of_array a = of_varray (Varray.of_array a)
 let to_array v = Varray.to_array (to_varray v)
 
 (* Closures: a function, its arity and the arguments it has so far. *)
-let closure fn arity args = of_host (Closure {fn;arity;args;id=0})
-let[@inline] to_closure v = match host v with
+let closure_of_iarray fn arity args = of_host (Closure {fn;arity;args;id=0})
+let closure fn arity args = closure_of_iarray fn arity (Iarray.of_list args)
+let[@inline] closure_parts v = match host v with
   | Closure c -> c.fn,c.arity,c.args
   | _ -> fail "expected a closure, found a %s" (kind v)
+
+let to_closure v =
+  let fn,arity,args = closure_parts v in
+  fn,arity,Iarray.to_list args
 
 (* References (ST.Ref), thunks, and host objects. *)
 let of_ref v = of_host (Cell {contents=v;id=0})

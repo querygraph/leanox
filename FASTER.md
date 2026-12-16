@@ -4918,3 +4918,57 @@ Init gave total check medians of 4.896 to 5.110 s on one and .822 to
 gave 4.795 to 4.689 s and .843 to .831 s. The kernel phase accounted
 for almost all the serial variation. Paired instruction medians
 differed by at most .3%. No speedup claim for either control.
+
+## Captures and fresh IR frames, 2026-12-16
+
+Instrumenting the 56d5a6d interpreter on LakeMain startup gave
+12,735,742 steps. Of 7,660,600 bindings and 1,015,972 tail calls,
+3,253,854 expressions were direct primitives. Other instructions
+included 2,396,965 cases, 701,686 jumps and 926,604 returns.
+The 1,524,401 clears are outside the fuel count. Summing frame
+lengths plus headers gave the following allocation counts.
+
+| Source | Frames | Words |
+| --- | ---: | ---: |
+| Direct transfers | 1,283,261 | 13,166,537 |
+| Saturated closure transfers | 621,003 | 2,814,803 |
+| List entry | 38,312 | 144,150 |
+
+Of 621,816 applications, 621,003 transferred directly. Moving list
+prefix copying into the allocator reduced closure loop instructions
+about 3% but left two list walks. Immutable captured arrays let both
+the saturation check and target check use the length. Using a single
+generic allocator slowed direct recursion. The compiler left a call to
+the shared helper. Separate direct and bound entry points now share
+the checked layout and operand copy. Young frames initialize each
+parameter once. Every frame is fresh.
+
+Release comparison with 56d5a6d on the development Mac. One warm pair
+then four alternating pairs. Each domain executes the given count plus
+its zero-based index. Run times are minimum/median seconds, excluding
+link and initialization. Instructions in billions and peak RSS in MB
+are process medians from time -l. The loops used --root Probe.Calls or
+--root Probe.WordBench. HashMap.Basic used Front.compile.
+
+| Work | Domains | Before | After | Instructions | RSS |
+| --- | ---: | --- | --- | --- | --- |
+| frameCalls 6M | 1 | .420/.420 | .398/.400 | 6.12 → 5.95 | 68.7 → 68.8 |
+| frameCalls 3M | 8 | .218/.223 | .210/.213 | 22.44 → 21.74 | 123 → 124 |
+| benchClosure 2.5M | 1 | .450/.451 | .409/.410 | 6.98 → 6.52 | 68.7 → 68.7 |
+| benchClosure 1.2M | 8 | .251/.269 | .232/.241 | 25.17 → 23.14 | 121 → 121 |
+| changingClosure 1.2M | 8 | .258/.276 | .242/.247 | 25.29 → 23.63 | 122 → 123 |
+| mapBench 64k | 8 | .382/.407 | .381/.389 | 24.22 → 23.82 | 272 → 277 |
+| Std.Data.HashMap.Basic | 8 | 3.479/3.611 | 3.506/3.531 | 58.64 → 58.44 | 1115 → 1110 |
+
+Each loop matched output and steps. Every frontend run matched all 94
+declarations. The frontend timing difference was small relative to
+noise. With OCAMLRUNPARAM=v=0x1000 the serial loops frameCalls 3M,
+benchClosure 2.5M and changingClosure 1.5M used 43.27, 62.40 and
+40.38 million words respectively on both builds.
+
+Five alternating pairs after warmup with --root LakeMain --init
+LakeMain and an empty call file gave .349/.354 → .344/.344 s for
+initialization on one domain and .373/.411 → .350/.373 s on eight.
+Link plus init changed from 1.140/1.153 to 1.138/1.182 s on one and
+.646/.656 to .632/.647 s on eight. Link time varied more than the
+saving on one domain. No overall startup speedup claim.

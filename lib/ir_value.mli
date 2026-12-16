@@ -54,6 +54,8 @@ val is_array : value -> bool
 val to_varray : value -> varray
 val of_array : value array -> value
 val to_array : value -> value array
+val closure_of_iarray : target -> int -> value iarray -> value
+val closure_parts : value -> target * int * value iarray
 val closure : target -> int -> value list -> value
 val to_closure : value -> target * int * value list
 val of_ref : value -> value

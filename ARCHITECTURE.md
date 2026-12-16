@@ -949,17 +949,28 @@ source. What remains is a permutation, handled by swaps along each
 cycle. The interpreter follows the plan and jumps to the shared body
 without allocating a temporary array. [The exhaustive test](test/ir_moves_test.ml)
 compares the plan with reading a frozen frame first.
-Resolved calls read directly from the caller into a fresh frame.
-[The frame allocator](lib/ir_frame_stubs.c) receives the resolved
-`Ir.arg` array and checks both the destination range and each source
-index. It allocates an ordinary scanned array. Erased parameters
-and unused slots keep the allocator's unit value. Private young
-frames need no write barrier before publication. Major frames use
-`caml_initialize` so the collector sees references into the nursery.
-The [frame test](test/ir_frame_test.ml) forces a minor collection
-inside a 300-parameter callee.
 
-A closure holds its target name, arity and a list of captured values.
+Resolved calls read directly from the caller into a fresh frame.
+[The frame allocator](lib/ir_frame_stubs.c) has separate entry points
+for direct calls and closures. Both check the destination range, copy
+caller arguments with source checks and represent erased arguments
+by unit. A closure also supplies an immutable prefix. No frame aliases
+the caller, even on a tail call.
+
+For a small nonempty frame, the allocator initializes just the local
+slots before installing the parameters. Between allocation and the
+last store it cannot call back or allocate. If a source index is
+invalid, it fills the remaining slots with unit before raising.
+A major frame starts fully initialized and uses `caml_initialize`
+for references into the nursery. The [allocator tests](test/ir_gather_test.ml)
+exercise valid and invalid transfers across the size boundary.
+The [frame test](test/ir_frame_test.ml) forces a minor collection
+inside a 300-parameter callee with a young caller argument or capture.
+
+A closure holds its target, arity and an immutable array of captures.
+Both the interpreter and the [native emitter](tools/ir_aot_values.ml)
+create this representation directly. The host list interface converts
+at the boundary. Saturation uses the array length.
 Each resolved application site remembers the first named function
 it calls with exactly the remaining arguments. The reference belongs
 to the machine that resolved the site. An identical name object leads

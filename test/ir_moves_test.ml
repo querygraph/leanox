@@ -12,9 +12,13 @@ let check n =
         expected.(k+1) <- (match src with Ir.Var j -> before.(j) | Irrelevant -> Ir_value.unit)) args;
       (* A new callee reads the same operands as a jump, with no
          destination overlap. Check its allocator against the model. *)
-      let frame = Ir_eval.Frame.gather (n+2) 1 before args in
-      for k = 1 to n do assert (frame.(k) == expected.(k)) done;
-      assert (frame.(0) == Ir_value.unit && frame.(n+1) == Ir_value.unit);
+      let direct = Ir_eval.Frame.gather (n+1) before args in
+      let frame = Ir_eval.Frame.gather_bound (n+2) before args [:before.(0):] in
+      for k = 1 to n do
+        assert (frame.(k) == expected.(k) && direct.(k-1) == expected.(k))
+      done;
+      assert (frame.(0) == before.(0));
+      assert (frame.(n+1) == Ir_value.unit && direct.(n) == Ir_value.unit);
       Ir_moves.apply actual (Ir_moves.plan ~base:1 args);
       assert (Array.for_all2 (==) actual expected)
     end else begin

@@ -194,12 +194,12 @@ and context m = {
 and apply m f args = match args with
   | [] -> f
   | _ ->
-      let fn,arity,bound = to_closure f in
+      let fn,arity,bound = closure_parts f in
       apply_args m fn arity bound args
 
 and apply_args m fn arity bound args =
-  let all = bound @ args in
-  let n = List.length all in
+  let all = Iarray.fold_right List.cons bound args in
+  let n = Iarray.length bound + List.length args in
   let enter args = match fn with
     | Named name -> invoke m (lookup m name) args
     | Host run -> run args in
@@ -210,13 +210,13 @@ and apply_args m fn arity bound args =
 and apply_frame m vars site =
   let f = vars.(site.slot) and ys = site.args in
   if Array.length ys = 0 then f else
-  let fn,arity,bound = to_closure f in
+  let fn,arity,bound = closure_parts f in
   match fn with
-  | Named name when List.length bound = arity - Array.length ys ->
+  | Named name when Iarray.length bound = arity - Array.length ys ->
       let g = resolve_target m site name in
       (match g.state with
        | Code c -> run m g c.body (Frame.bind name c bound vars ys)
-       | _ -> invoke m g (bound @ Frame.values vars ys))
+       | _ -> invoke m g (Iarray.fold_right List.cons bound (Frame.values vars ys)))
   | _ -> apply_args m fn arity bound (Frame.values vars ys)
 
 (* Pass the frame directly between expression and instruction dispatch.
@@ -236,7 +236,7 @@ and expr m vars e =
   | Unary (run,a) -> run (primitive_arg a)
   | Binary (run,a,b) -> run (primitive_arg a) (primitive_arg b)
   | Ternary (run,a,b,c) -> run (primitive_arg a) (primitive_arg b) (primitive_arg c)
-  | Partial (g,arity,ys) -> closure (Named g.name) arity (Frame.values vars ys)
+  | Partial (g,arity,ys) -> closure_of_iarray (Named g.name) arity (Frame.capture vars ys)
   | Apply site -> apply_frame m vars site
   | Make {tag;words;fields} -> map_ctor tag fields ~words (Frame.read vars)
   | Field (i,x) -> field vars.(x) i

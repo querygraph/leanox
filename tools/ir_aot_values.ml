@@ -26,9 +26,10 @@ let emit (p:Ir_eval.program) selection dir =
         Hashtbl.replace constants text k; order := (k,text) :: !order; k in
   let var x = Printf.sprintf "x_%d" x in
   let arg = function Ir.Var x -> var x | Irrelevant -> "unit" in
-  let list ys = "[" ^ String.concat "; " (List.map arg (Iarray.to_list ys)) ^ "]" in
+  let args sep ys = String.concat sep (List.map arg (Iarray.to_list ys)) in
+  let list ys = "[" ^ args "; " ys ^ "]" in
   let call f ys =
-    if direct f then Printf.sprintf "%s m %s" (fname f) (String.concat " " (List.map arg (Iarray.to_list ys)))
+    if direct f then Printf.sprintf "%s m %s" (fname f) (args " " ys)
     else
       (* Use exactly the interpreter's extern selection and erased arguments.
          Resolve the operation once per generated unit, outside the loop. *)
@@ -50,7 +51,7 @@ let emit (p:Ir_eval.program) selection dir =
   let ctor (c:Ir.ctor) ys =
     if c.size = 0 && c.usize = 0 && c.ssize = 0 then constant (Printf.sprintf "of_int %d" c.cidx)
     else Printf.sprintf "(map_ctor %d [|%s|] ~words:%d Fun.id)" c.cidx
-        (String.concat "; " (List.map arg (Iarray.to_list ys))) (Ir.scalar_words c) in
+        (args "; " ys) (Ir.scalar_words c) in
   let expr (t:Ir.ty) = function
     | Ir.Ctor (c,ys) | Reuse (_,c,_,ys) -> ctor c ys
     | Reset _ -> "unit"
@@ -59,7 +60,8 @@ let emit (p:Ir_eval.program) selection dir =
     | SProj (n,off,x) -> Printf.sprintf "(scalar %s %d %s)" (var x) (Ir.scalar_byte_offset n off) (scalar_ty t)
     | Fap (f,ys) -> call f ys
     | Pap (f,ys) ->
-        Printf.sprintf "(closure (Named %S) %d %s)" f (Iarray.length (l.decl (l.target f)).params) (list ys)
+        Printf.sprintf "(closure_of_iarray (Named %S) %d [:%s:])" f
+          (Iarray.length (l.decl (l.target f)).params) (args "; " ys)
     | Ap (x,ys) -> Printf.sprintf "(Ir_eval.apply m %s %s)" (var x) (list ys)
     | Box (_,x) | Unbox x -> var x
     | Num n -> constant (Printf.sprintf "of_z (Z.of_string %S)" (Z.to_string n))
