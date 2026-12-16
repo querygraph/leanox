@@ -322,6 +322,8 @@ Run `make verified-modules` to build and test two libraries of Lean
 definitions with OxCaml clients. The [policy example](examples/verified_access)
 needs only the built-in prelude to generate its code. The Make target also
 checks the sources with stock Lean and runs the parallel scheduler below.
+It tests that a broken proof, an unrelated theorem or an undeclared
+assumption stops generation and leaves both previous files unchanged.
 
 Write a policy and its theorems in [Access.lean](examples/verified_access/Access.lean).
 List the required theorems and public definitions in [Dune](examples/verified_access/dune).
@@ -346,10 +348,14 @@ open Access
 
 let request = {lean_role=Editor; lean_locked=false}
 let decision = lean_review request (Z.of_int 17)
+let ticket = lean_approvedTicket request (Some (Z.of_int 17))
 let approved = Quota.lean_grant 12 8
 ```
 
 The public result type is `Denied | Granted of lean_request * Z.t`.
+Lean `Option Nat` becomes `Z.t option` in both directions. The policy
+proves that readers and locked editors receive `None` and that unlocked
+editors receive exactly the supplied ticket, including `None`.
 The quota function has type `int -> int -> int`. Edit either Lean
 source and Dune checks its proofs before rebuilding the client.
 

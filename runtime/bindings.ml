@@ -30,6 +30,16 @@ let pair a b = {
     | _ -> failwith "expected Prod");
 }
 
+let option a = {
+  into = (function
+    | None -> C ("Option.none",[: :])
+    | Some x -> C ("Option.some",[: a.into x :]));
+  out = (function
+    | C ("Option.none",[: :]) -> None
+    | C ("Option.some",[: x :]) -> Some (a.out x)
+    | _ -> failwith "expected Option");
+}
+
 let list a =
   let rec read acc = function
     | C ("List.nil",_) -> List.rev acc

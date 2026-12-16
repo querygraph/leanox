@@ -441,8 +441,12 @@
  (modules task_cell_test)
  (libraries leanox leanox_core))
 
+(alias
+ (name runtest)
+ (deps (alias verified-modules)))
+
 (rule
- (alias runtest)
+ (alias verified-modules)
  (deps verified_module.sh)
  (action (run sh verified_module.sh %{bin:leanox})))
 

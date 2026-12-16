@@ -16,6 +16,7 @@ let rec boundary types = function
   | Pair (x,y) ->
       let a,f = boundary types x and b,g = boundary types y in
       sprintf "(%s * %s)" a b, sprintf "(pair %s %s)" f g
+  | OptionArg t -> collection types "option" t
   | ListArg t -> collection types "list" t
   | ArrayArg t -> collection types "array" t
   | VariantArg (name,ctors) ->

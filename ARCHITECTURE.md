@@ -660,7 +660,8 @@ can print arbitrary constructed results. Libraries also require a schema
 for the result. [Binding_codegen](lib/binding_codegen.ml) derives the
 public signature and the corresponding input and output conversions in
 one traversal. Each [codec](runtime/bindings.ml) has a single OCaml type
-for both directions. A sealed signature keeps the runtime representation
+for both directions. A Lean `Option α` uses OCaml `option` and delegates
+the payload to the same codec as a standalone `α`. A sealed signature keeps the runtime representation
 private. Both targets use the same lowered functions and optimizer.
 
 [Module_contract](lib/module_contract.ml) checks named theorems after

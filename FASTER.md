@@ -3051,3 +3051,17 @@ Separate one-domain builds printed Gc.quick_stat at exit. The map
 benchmark used 143.138 → 139.661 million minor words. Two frontend
 runs used 996.97–998.82 → 964.56–969.13 million, including startup.
 The frontend may schedule slightly different work across runs.
+
+### 2026-12-15 · Keep the typed IR dispatch loop
+
+Of 207.7 million interpreter steps on Std.Data.HashMap.Basic, 138.6
+million were bindings and 44.2 million were branches. Two experiments
+compiled instructions to tail-calling OCaml closures during resolution.
+The first added 58 MB peak RSS on an eight-domain frontend pilot.
+Fusing expression evaluation with its destination also increased memory.
+Two alternating pairs after warmup gave 1124 / 1126 → 1195 / 1195 MB
+minimum / median peak RSS and 963 / 966 → 981 / 981 million minor words.
+All 94 declarations matched including proofs. Concurrent source builds
+made timing inconclusive (5.50 / 10.08 → 8.66 / 13.61 seconds).
+Discard both designs. A future experiment should first reduce storage
+per resolved instruction.

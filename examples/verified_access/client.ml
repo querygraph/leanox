@@ -2,9 +2,15 @@ open Policies
 open Access
 
 let () =
+  let tickets = [None; Some Z.zero; Some (Z.shift_left Z.one 100)] in
+  let check request allowed =
+    assert (lean_canEdit request = allowed);
+    List.iter (fun ticket ->
+      let expected = if allowed then ticket else None in
+      assert (lean_approvedTicket request ticket = expected)) tickets in
   List.iter (fun lean_locked ->
-    assert (not (lean_canEdit {lean_role=Reader; lean_locked}));
-    assert (lean_canEdit {lean_role=Editor; lean_locked} = not lean_locked))
+    check {lean_role=Reader; lean_locked} false;
+    check {lean_role=Editor; lean_locked} (not lean_locked))
     [false; true]
 
 let () =
@@ -19,4 +25,7 @@ let () =
   let request = {lean_role=Editor; lean_locked=false} in
   let ticket = Z.shift_left Z.one 100 in
   assert (lean_review request ticket = Granted (request,ticket));
-  assert (lean_review {request with lean_locked=true} ticket = Denied)
+  assert (lean_review {request with lean_locked=true} ticket = Denied);
+  match lean_approvedTicket request (Some Z.minus_one) with
+  | exception Invalid_argument _ -> ()
+  | _ -> failwith "accepted a negative ticket"

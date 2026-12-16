@@ -33,4 +33,16 @@ theorem grantedTicket (ticket : Nat) :
     review (Request.mk Role.editor false) ticket =
       Decision.granted (Request.mk Role.editor false) ticket := by rfl
 
+def approvedTicket (r : Request) (ticket : Option Nat) : Option Nat :=
+  if canEdit r then ticket else Option.none
+
+theorem readerNoTicket (locked : Bool) (ticket : Option Nat) :
+    approvedTicket (Request.mk Role.reader locked) ticket = Option.none := by rfl
+
+theorem lockedNoTicket (ticket : Option Nat) :
+    approvedTicket (Request.mk Role.editor true) ticket = Option.none := by rfl
+
+theorem editorTicket (ticket : Option Nat) :
+    approvedTicket (Request.mk Role.editor false) ticket = ticket := by rfl
+
 end Access

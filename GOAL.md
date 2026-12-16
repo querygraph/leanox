@@ -229,7 +229,7 @@ derives a typed OCaml interface from selected Lean definitions.
 `make verified-scheduler` checks the partition proofs, generates the
 functions from the same file and links them into a parallel array sum.
 The proof covers range membership. Translation and execution are trusted.
-`make verified-modules` also links a record and variant policy and a
+`make verified-modules` also links a record and variant policy with optional tickets and a
 quota function into an OCaml library. Named proofs guard both generated
 files. An unconditional bound on the returned Nat permits a checked
 machine-int interface. Proof strength still needs review. Recursive

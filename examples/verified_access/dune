@@ -5,7 +5,9 @@
   (run %{bin:leanox} compile --no-axioms
    --verified-module Access.readerDenied --verified-module Access.editorPolicy
    --verified-module Access.lockedDenied --verified-module Access.grantedTicket
-   -o access.ml Access.lean Access.canEdit Access.review)))
+   --verified-module Access.readerNoTicket --verified-module Access.lockedNoTicket
+   --verified-module Access.editorTicket
+   -o access.ml Access.lean Access.canEdit Access.review Access.approvedTicket)))
 
 (library
  (name policies)

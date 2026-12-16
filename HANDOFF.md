@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Optional values in verified modules
+
+The library boundary derives OCaml option codecs in both directions.
+Access proves the full role and lock policy for arbitrary optional
+tickets. The client exercises all four states with absent, zero and
+100-bit tickets and rejects a negative payload. make verified-modules
+passed, including stock Lean, the scheduler and the newly included
+contract rejection and output preservation tests at test/verified_module.sh.
+
+The preceding release suite passed, with the late empty-tree frontend
+check run separately. All 20 slean kernel comparisons passed at e2c976ddb.
+Two closure-dispatch pilots increased frontend memory (FASTER.md).
+Keep the typed loop. The Lake extension and clean Lean rebuild are
+still running. Check their logs before recording completion.
+
 ## 2026-12-15 · Isolate frontend imports and start the Lake comparison
 
 slean fast-forwarded aae365118 → e2c976ddb and slean-kcheck rebuilt

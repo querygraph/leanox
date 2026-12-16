@@ -414,6 +414,7 @@ let program ~jobs ~fuel env roots =
   List.sort order functions |> Iarray.of_list
 
 type input = Natural | Boolean | StringArg | CharArg | NameArg | ListArg of input | ArrayArg of input | Pair of input * input
+           | OptionArg of input
            | Enum of string list
            | VariantArg of string * (string * input list) list
            | RecordArg of string * string * (string * input) list
@@ -436,6 +437,7 @@ let entry (type a) (target : a target) ~fuel env name =
     | Const ("String",[]),[] -> StringArg
     | Const ("Char",[]),[] -> CharArg
     | Const ("Lean.Name",[]),[] -> NameArg
+    | Const ("Option",_),[x] when library -> OptionArg (input x)
     | Const ("List",_),[x] -> ListArg (input x)
     | Const ("Array",_),[x] -> ArrayArg (input x)
     | Const ("Prod",_),[x;y] -> Pair (input x,input y)
