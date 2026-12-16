@@ -14,7 +14,7 @@ print(f'slean {revision}', flush=True)
 # A broken import on both sides cannot stand in for a kernel rejection.
 accepted = ('queries', 'other_imports', 'unsafe_blocks', 'word_literals',
             'quot', 'unchecked_inductives')
-rejected = ('add_decl', 'exceptions', 'mutual_block', 'big_name_number')
+rejected = ('add_decl', 'exceptions', 'mutual_block', 'big_name_number', 'heartbeats')
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)

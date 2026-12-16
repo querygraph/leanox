@@ -5,18 +5,7 @@
 open Ir_value
 open Ir_kernel_env
 
-(* Init.System.CancelToken sets its Boolean reference after resolving
-   the promise. Read that same flag at the start of kernel checking.
-   Name and header errors precede interruption. *)
-type checking = Unchecked | Checked | Cancellable of value
-
-let checked token =
-  if is_num token then Checked
-  else Cancellable (field_of (field_of token 0) 1)
-
-let check_interrupt = function
-  | Cancellable flag when to_bool (ref_get flag) -> Error.interrupted ()
-  | _ -> ()
+open Ir_kernel_scope
 
 let insert (ctx:context) env ci =
   ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.add" [env;ci]
@@ -49,19 +38,19 @@ let diagnose ctx env safety params term error =
    with Failure _ -> ());
   raise error
 
-let check_signature ctx env check safety before h cv #(name,params) =
+let[@inline always] with_signature ctx env check safety before h cv #(name,params) f =
   let n = D.ident cv and ty = D.type_expr cv in
   fresh ctx env n;
   D.check_params params;
   closed env n ty;
   check_interrupt check;
   let d = Env.signature ~name ~params ~line:1 (D.expr (here ()) ty) in
-  let checker = Type_checker.checker ~fuel:max_int before d in
-  (try Kernel.check_signature ~theorem:(h.D.tag = 2) checker with
-   | Kernel.Invalid (Kernel.Not_type _) -> Error.type_expected env (empty ctx) ty
-   | Kernel.Invalid Not_prop -> Error.thm_type_is_not_prop env n ty
-   | Failure _ as error -> diagnose ctx env safety params ty error);
-  checker
+  with_checker check before d (fun checker ->
+    (try Kernel.check_signature ~theorem:(h.D.tag = 2) checker with
+     | Kernel.Invalid (Kernel.Not_type _) -> Error.type_expected env (empty ctx) ty
+     | Kernel.Invalid Not_prop -> Error.thm_type_is_not_prop env n ty
+     | Failure _ as error when checker.fuel >= 0 -> diagnose ctx env safety params ty error);
+    f checker)
 
 let check_body ctx env safety required decl h checker kind =
   let d = checker.Type_checker.decl in
@@ -70,7 +59,8 @@ let check_body ctx env safety required decl h checker kind =
   | Env.Axiom -> ()
   | Definition (_,v) | Theorem v | Opaque v ->
       (try Kernel.check_value checker v with
-       | Failure _ as error -> diagnose ctx env safety d.params (D.value_expr h) error
+       | Failure _ as error when checker.fuel >= 0 ->
+           diagnose ctx env safety d.params (D.value_expr h) error
        | Kernel.Invalid (Kernel.Mismatch _) ->
            (* Only the diagnostic needs the original binder names, annotations
               and binder kinds. Replay inference with the query's syntax table. *)
@@ -96,8 +86,8 @@ let recursive ctx env check required decl infos safety =
     if Hashtbl.mem seen name then
       fail "invalid mutual definition, duplicate declaration name '%s'" name;
     Hashtbl.add seen name ();
-    let checker = check_signature ctx env check safety before h cv #(name,params) in
-    (h,checker.decl)::acc in
+    with_signature ctx env check safety before h cv #(name,params) (fun checker ->
+      (h,checker.decl)::acc) in
   let headers = List.rev (List.fold_left check_header [] infos) in
   let extended = List.fold_left (insert ctx) env infos in
   (* A body can refer to a later member whose body is still open. Its
@@ -112,8 +102,8 @@ let recursive ctx env check required decl infos safety =
   let after = {(env_of ctx extended safety) with names} in
   List.iter (fun (h,d) ->
     closed extended (D.ident (D.constant_val () h)) (D.value_expr h);
-    let checker = Type_checker.checker ~fuel:max_int after d in
-    check_body ctx extended safety required decl h checker (Env.Names.find d.name names).kind) headers;
+    with_checker check after d (fun checker ->
+      check_body ctx extended safety required decl h checker (Env.Names.find d.name names).kind)) headers;
   extended
 
 let add ctx env ~check ~required decl infos =
@@ -132,7 +122,7 @@ let add ctx env ~check ~required decl infos =
           let safety = if h.tag = 0 then h.safety else D.Safe in
           let cv = D.constant_val () h in
           let before = env_of ctx env safety in
-          let checker = check_signature ctx env check safety before h cv (D.identity (here ()) cv) in
-          if h.tag <> 0 then closed env (D.ident cv) (D.value_expr h);
-          check_body ctx env safety (required ()) decl h checker (D.kind (here ()) h checker.decl.name);
+          with_signature ctx env check safety before h cv (D.identity (here ()) cv) (fun checker ->
+            if h.tag <> 0 then closed env (D.ident cv) (D.value_expr h);
+            check_body ctx env safety (required ()) decl h checker (D.kind (here ()) h checker.decl.name));
           insert ctx env ci

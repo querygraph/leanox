@@ -25,6 +25,7 @@ let render v =
   | None -> show v
 
 let invoke ~fuel program fn args =
+  Ir_task.set_kernel_ticks 0;
   let m = Ir_eval.machine ~fuel program in
   let d = match Ir_eval.compiled_decl program fn with
     | Some d -> d | None -> failwith ("unknown function " ^ fn) in

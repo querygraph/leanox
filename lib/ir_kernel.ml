@@ -11,7 +11,7 @@
 
    Inductive types (Ir_inductive) and init_quot build the constants
    Lean's kernel generates. Ir_kernel_query handles the three
-   read-only queries. Heartbeat limits are still open.
+   read-only queries. Ir_kernel_scope owns declaration budgets.
    Ir_kernel_decl handles signatures, bodies and mutual definitions. *)
 open Ir_value
 
@@ -46,7 +46,7 @@ let decode_new ?(sequential=false) infos =
 (* What LeanOx's kernel decides about an inductive block, from its types
    and constructors: Recursor.generate, the construction its check
    compares Lean's recursors with. *)
-let analyze ctx kenv infos : Ir_inductive.analysis =
+let analyze ctx kenv check infos : Ir_inductive.analysis =
   let decoded = decode_new infos in
   let block = List.map fst decoded in
   let main = List.hd block in
@@ -54,8 +54,9 @@ let analyze ctx kenv infos : Ir_inductive.analysis =
     | Inductive k -> k.all | _ -> fail "expected an inductive type" in
   let safety = snd (List.hd decoded) in
   let env = env_of ~block ctx kenv safety in
-  let c = Type_checker.checker ~fuel:max_int env {main with line=2} in
-  let (recursive,reflexive,nested),recs = Recursor.generate ~positive:(safety <> D.Unsafe) c all in
+  let (recursive,reflexive,nested),recs =
+    Ir_kernel_scope.with_checker check env {main with line=2} (fun c ->
+      Recursor.generate ~positive:(safety <> D.Unsafe) c all) in
   let r = recs.(0) in
   let elim = if List.length r.params > List.length main.params then Some (List.hd r.params) else None in
   let k = match r.kind with Recursor x -> x.k | _ -> false in
@@ -101,17 +102,17 @@ let quotient (ctx:context) kenv =
      ["Quot";"lift"],["u";"v"],lift_type; ["Quot";"ind"],["u"],ind_type]
 
 (* The ConstantInfo values a declaration adds, with what to check. *)
-let constants_of ctx kenv decl =
+let constants_of ctx kenv check decl =
   match tag decl with
   | (0|1|2|3) as t -> [obj t [|field_of decl 0|]]
   | 5 -> List.map (fun v -> obj 1 [|v|]) (list_of "mutual definitions" (field_of decl 0))
   | 4 -> quotient ctx kenv
   | 6 ->
       let find n = to_option (ctx.call "Lean.Kernel.Environment.find?" [kenv;n]) in
-      Ir_inductive.build ctx ~find decl (analyze ctx kenv)
+      Ir_inductive.build ctx ~find decl (analyze ctx kenv check)
   | t -> fail "unknown declaration kind %d" t
 
-let check_block ctx kenv decl infos =
+let check_block ctx kenv check decl infos =
   let decoded = decode_new ~sequential:(tag decl = 4) infos in
   match decoded with
   | (_,safety)::_ ->
@@ -121,21 +122,21 @@ let check_block ctx kenv decl infos =
       let positive = safety <> D.Unsafe in
       let required = required () in
       List.iter (fun (d,_) ->
-        match Kernel.verdict ~positive ~required ~fuel:max_int env d with
+        match Ir_kernel_scope.with_checker check env d (Kernel.verdict_with ~positive ~required) with
         | None -> ()
         | Some (_,msg) -> Error.fail msg) decoded
   | [] -> fail "empty inductive block"
 
 let add (ctx:context) kenv decl ~check =
   Error.except (fun () ->
-    let infos = constants_of ctx kenv decl in
+    let infos = constants_of ctx kenv check decl in
     match tag decl with
     | (4|6) as kind ->
         (* Lean always constructs and validates the inductive and
            quotient packages, even for addDeclWithoutChecking. *)
         Ir_kernel_decl.check_names ctx kenv infos;
-        Ir_kernel_decl.check_interrupt check;
-        check_block ctx kenv decl infos;
+        Ir_kernel_scope.check_interrupt check;
+        check_block ctx kenv check decl infos;
         let kenv = List.fold_left (Ir_kernel_decl.insert ctx) kenv infos in
         if kind = 4 then ctx.call "_private.Lean.Environment.0.Lean.Kernel.Environment.markQuotInit" [kenv]
         else kenv
@@ -151,10 +152,10 @@ let elab_add (ctx:context) env decl ~check =
 
 let resolve name : (context -> value list -> value option) option =
   let checked add = Some (fun ctx -> function
-    | [env;_;_;decl;token] -> Some (add ctx env decl ~check:(Ir_kernel_decl.checked token))
+    | [env;limit;_;decl;token] -> Some (add ctx env decl ~check:(Ir_kernel_scope.checked limit token))
     | _ -> None) in
   let unchecked add = Some (fun ctx -> function
-    | [env;decl] -> Some (add ctx env decl ~check:Ir_kernel_decl.Unchecked)
+    | [env;decl] -> Some (add ctx env decl ~check:Ir_kernel_scope.Unchecked)
     | _ -> None) in
   match name with
   | "_private.Lean.Environment.0.Lean.Environment.addDeclCheck" -> checked elab_add

@@ -1920,3 +1920,63 @@ and Std snapshots still matched byte for byte.
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 3 | 12.101 / 12.329 | 9.076 / 9.119 | 117.29 → 87.22 | 1512 → 1118 |
 | 8 | 5 | 5.487 / 5.582 | 3.994 / 4.053 | 113.57 → 88.70 | 1801 → 1391 |
+
+## Rust review through slean 77ec0492d, 2026-12-15
+
+Reviewed 24 commits after f639ef078. Gruszka remained at 3e395ad.
+Rebuilt slean-kcheck in release mode. It accepted 58,547 declarations
+in the Arena Init export (digest ea07620ec9855f13) and 204,450 in the
+installed Lean closure with cold proofs.
+
+- 77ec0492d meters the fallback checker used to report kernel errors.
+  LeanOx had discarded the heartbeat argument at both checked entry
+  points. The same fixture reproduced a type mismatch for fib 10000
+  where Lean stopped at its limit. Both already reported a type
+  mismatch for fib 10.
+- 15c3b358b distinguishes a constant named Name.anonymous from an
+  internal placeholder. The upstream recovery fixture also caught
+  a LeanOx error resolving that constant. The name of a single empty
+  component is different again.
+- e3aaac436 omits erased arguments when constants call externs.
+  Ir_eval already filters Erased and Void on direct and dynamic calls.
+  4f61f3153 measures Meta reduction under a second checker. LeanOx
+  executes Lean's compiled Meta code and has no matching second
+  implementation. The other changes mainly affect import images,
+  Lake, crate organization, releases and compatibility with versions
+  other than our pinned Lean 4.36.
+
+### Declaration budgets
+
+Lean supplies 500,000 units for the upstream test's maxHeartbeats 500.
+An instrumented LeanOx run found 220,065 checker steps and 630,220
+fresh scratch terms for the large declaration, 285 steps and 864
+terms for the small one. Raw steps alone miss the timeout. The bridge
+charges the larger count for each checker. This uses the existing
+fuel and arena counters. No allocation hook or timer runs in the
+reduction loop. The resulting thresholds can differ from Lean's.
+In particular, freshly allocated terms count when a checker exits.
+The step budget still applies throughout the check.
+
+A one-heartbeat axiom check succeeded once and timed out on the next
+call in the same task in Lean. Each new top-level #eval started fresh.
+LeanOx now records the counter across calls and restores it with a
+task's continuation. A regression test holds more jobs than workers
+at a barrier, then checks each resumed job's counter.
+
+The first timing against 4df2dbe showed a slower unlimited control
+at eight domains (.402 to .419 s median). Repeated against 6f02c5d
+with the plain and inlined versions in rotation. Each run checks
+96,028 definitions in eight independent kernelBinders calls. The
+metered control uses an explicit allowance of one billion. Times
+are minimum / median run seconds after linking. The last two
+columns compare the original and retained inlined builds.
+
+| Domains | Limit | Rounds | Before | Plain | Inlined | Median instructions, B | Median peak MB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | Unlimited | 9 | .400 / .410 | .393 / .411 | .400 / .409 | 35.61 → 35.20 | 943 → 945 |
+| 8 | One billion | 6 | .399 / .421 | .402 / .427 | .394 / .410 | 35.50 → 35.26 | 945 → 942 |
+| 1 | Unlimited | 6 | 2.132 / 2.143 | 2.127 / 2.149 | 2.115 / 2.132 | 34.32 → 34.70 | 852 → 852 |
+
+The unlimited control is effectively level in elapsed time. The
+one-domain median instruction count increased about 1.1%. Inlining
+both higher-order functions added 17 KB to the release executable.

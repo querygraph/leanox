@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## 2026-12-15 · Track kernel declaration budgets by task
+
+Updated slean through 77ec0492d and rebuilt slean-kcheck. Gruszka
+remained at 3e395ad. Reproduced the new heartbeat fixture's missing
+timeout and added it to make slean-kernel. Both checked environment
+APIs now share one scope. Task suspension preserves its counter.
+The allocation component is sampled at checker boundaries and the
+units can differ from stock Lean. The standalone checker keeps its
+own fuel. This does not implement general IO heartbeat accounting.
+
+All eleven fixtures, release tests and the oracle passed before
+final inlining. The repeated binder timing against 6f02c5d showed
+level elapsed time on one and eight domains. See FASTER.md for the
+one-domain instruction cost. Recheck the final build with the
+anonymous-name and large-number fixes. Both discrepancies surfaced
+in additional slean fixtures. The lazy and own-term checks agreed.
+
 ## 2026-12-15 · Share one binder decoder and grow id tables by pages
 
 Reviewed slean's canonical binder grammar and counted 834,224 binder

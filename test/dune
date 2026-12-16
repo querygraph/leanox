@@ -347,6 +347,11 @@
  (libraries leanox))
 
 (test
+ (name task_budget_test)
+ (modules task_budget_test)
+ (libraries leanox))
+
+(test
  (name timer_test)
  (modules timer_test)
  (libraries leanox))

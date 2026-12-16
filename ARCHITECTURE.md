@@ -738,9 +738,9 @@ reference goes; its own code takes the input only to write it and drop
 it before reading the child's output, so here the taken input closes when
 the parent first reads that output or waits for the child. Host objects
 such as handles extend `Ir_value.foreign`, an open type, so each module
-adds its own without touching the value type. Heartbeats are
-not counted: a domain's count changes only when set, so heartbeat limits
-never fire.
+adds its own without touching the value type. The general IO heartbeat
+counter changes only when explicitly set. The kernel keeps a separate
+task counter.
 
 [Decode](lib/decode.ml) is the one decoder of Lean's `Name`, `Level`,
 `Expr` and `ConstantInfo` into kernel declarations, a functor over a view
@@ -798,7 +798,24 @@ and checking with an `IO.CancelToken`. For an ordinary declaration the
 bridge tests the token after name, universe parameter and closedness
 checks, before type inference. A pending interruption cannot replace a
 more specific header error. An unchecked addition has no token.
-Heartbeat accounting and interruption during inference remain open.
+
+[Ir_kernel_scope](lib/ir_kernel_scope.ml) applies a declaration's
+heartbeat limit against work already done in the current task.
+Zero lets the check proceed without a limit. Each checker charges
+the larger of reduction and inference steps or fresh scratch terms.
+Steps can stop a reduction in progress. Allocation is sampled when
+the checker returns or raises, before publishing an extension.
+All signatures and bodies in a mutual block share that allowance.
+The compiled front end gets `Kernel.Exception.deterministicTimeout`
+on exhaustion. The standalone proof checker keeps its own fuel.
+
+Each top-level IR call and submitted task starts at zero. A suspended
+fiber saves its count and restores it on resumption, as exercised by
+the [task test](test/task_budget_test.ml). The units are local to
+LeanOx. Exact cutoffs can differ from Lean, whose kernel takes
+different reduction steps. Standalone kernel queries and general
+runtime allocations are still unmetered. Polling for cancellation
+during inference remains open.
 [Probe.Declarations](test/data/ir/Probe/Declarations.lean)
 compares exceptions and environment visibility with the pinned kernel.
 

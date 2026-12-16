@@ -25,11 +25,37 @@ private def describe (e : Kernel.Exception) : String :=
     s!"app{context l} {e.dbgToString} {f.dbgToString} {a.dbgToString}"
   | .thmTypeIsNotProp _ n e => s!"theorem {n} {e.dbgToString}"
   | .interrupted => "interrupted"
+  | .deterministicTimeout => "timeout"
   | .other msg => s!"other {msg}"
   | _ => "unexpected"
 
 private def definition (name : Name) (safety : DefinitionSafety) (body : Expr) : DefinitionVal :=
   { name, safety, type := .sort 1, value := body, hints := .abbrev, levelParams := [] }
+
+/-- The first axiom spends the task's one heartbeat. Check the same
+limit again, then try unlimited, unchecked and larger limits. -/
+public def kernelBudget (n : Nat) : IO String := do
+  let env ← mkEmptyEnvironment
+  let k := env.toKernelEnv
+  let name := Name.num `budget n
+  let d := Declaration.defnDecl (definition name .safe (.sort 0))
+  let a := Declaration.axiomDecl {name, type := .sort 0, levelParams := [], isUnsafe := false}
+  let result := fun {α : Type} (r : Except Kernel.Exception α) =>
+    match r with
+    | .ok _ => "ok"
+    | .error e => describe e
+  let tk ← IO.CancelToken.new
+  let b := Declaration.axiomDecl {name := Name.num name 1, type := .sort 0,
+                                  levelParams := [], isUnsafe := false}
+  let out := [
+    result (k.addDeclCore 1 0 a none),
+    result (k.addDeclCore 1 0 b none),
+    result (k.addDeclCore 1 0 d (some tk)),
+    result (k.addDeclCore 0 0 d none),
+    result (env.addDeclCore 1 0 d none),
+    result (env.addDeclCore 1 0 d none false),
+    result (env.addDeclCore 1000000000 0 d none)]
+  return String.intercalate " " out
 
 /-- An already set token interrupts type checking. Structural errors
 can precede it, and the explicit unchecked API ignores the token. -/

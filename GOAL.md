@@ -237,9 +237,14 @@ separate build of the two sets on installed `Init` has passed.
    Errors inside applications, projections, lets and binders carry
    Lean's local context. The bridge respects pending cancellation
    after structural checks. The focused probe matched all 112 output
-   lines on one and eight domains. Remaining work includes heartbeat
-   limits, cancellation during inference and more precise errors in
-   inductive declarations.
+   lines on one and eight domains. The review through slean 77ec0492d
+   added task-local declaration budgets. The bridge now reports the
+   deterministic timeout on the large Fibonacci fixture and keeps the
+   original type error on the small one. All eleven kernel fixtures
+   matched. The meter uses LeanOx steps and fresh scratch terms, so
+   exact cutoffs can differ. General allocation heartbeats, standalone
+   query limits, cancellation during inference and more precise errors
+   in inductive declarations remain open.
    LeanOx still rejects replacement of an existing constant via
    `addDeclWithoutChecking`, which the pinned kernel permits.
 2. ~~Lean's `importModules` on the runtime.~~ Done.

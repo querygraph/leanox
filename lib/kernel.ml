@@ -21,9 +21,9 @@ let check_value c v =
   | None -> ()
   | Some actual -> raise (Invalid (Mismatch (v,actual)))
 
-let check_decl ?(rules=true) ?(positive=true) ~required ~fuel env d =
+let check_with ?(rules=true) ?(positive=true) ~required (c : checker) =
+  let d = c.decl in
   Primitive.check required d;
-  let c = checker ~fuel env d in
   try
     (* Without rules, the caller checks a recursor's type and rules. *)
     (match d.kind with
@@ -40,14 +40,21 @@ let check_decl ?(rules=true) ?(positive=true) ~required ~fuel env d =
   | Invalid Not_prop -> fail "theorem must have type Prop"
   | Invalid (Mismatch (v,actual)) -> report_mismatch v actual d.ty
 
+let check_decl ?rules ?positive ~required ~fuel env d =
+  check_with ?rules ?positive ~required (checker ~fuel env d)
+
 let check ~fuel env d =
   check_decl ~required:(Primitive.required env) ~fuel env d
 
-let verdict ?positive ~required ~fuel env d =
-  try check_decl ?positive ~required ~fuel env d; None with
+let verdict_with ?positive ~required (c : checker) =
+  let d = c.decl in
+  try check_with ?positive ~required c; None with
   | Failure msg | Invalid_argument msg -> Some (d,msg)
   | Stack_overflow -> Some (d,"kernel stack exhausted")
   | Not_found -> Some (d,"invalid substitution")
+
+let verdict ?positive ~required ~fuel env d =
+  verdict_with ?positive ~required (checker ~fuel env d)
 
 module Schedule = Kernel_schedule
 

@@ -175,9 +175,8 @@ let swap i s =
   let old = current.(i) in
   current.(i) <- s; old
 
-(* Lean counts heartbeats as small allocations. LeanOx's collector does
-   not count them, so a domain's count changes only when it is set, and
-   heartbeat limits never fire. *)
+(* IO's general allocation counter changes only when explicitly set.
+   Ir_kernel_scope meters kernel work separately for each task. *)
 let heartbeats = Domain.DLS.new_key (fun () -> ref Z.zero)
 
 (* True while module initializers run; the initializer driver sets it. *)

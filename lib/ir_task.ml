@@ -146,6 +146,12 @@ let started = Atomic.make false
 let worker : int option Domain.DLS.key = Domain.DLS.new_key (fun () -> None)
 let current : cell option Domain.DLS.key = Domain.DLS.new_key (fun () -> None)
 
+(* Kernel heartbeats belong to this job. Restore its count when
+   resuming a fiber, even if other jobs ran on this domain meanwhile. *)
+let ticks = Domain.DLS.new_key (fun () -> 0)
+let kernel_ticks () = Domain.DLS.get ticks
+let set_kernel_ticks n = Domain.DLS.set ticks n
+
 let push queue job =
   Mutex.lock lock; Atomic.incr queued; Queue.push job queue; Condition.broadcast work; Mutex.unlock lock
 
@@ -164,10 +170,13 @@ let fiber i job =
     exnc = raise;
     effc = fun (type a) (e : a Effect.t) -> match e with
       | Await c -> Some (fun (k : (a,unit) Effect.Deep.continuation) ->
-          let task = Domain.DLS.get current in
+          let task = Domain.DLS.get current and used = kernel_ticks () in
           Atomic.incr waiting;
           on_fill c (fun () ->
-            push resumes.(i) (fun () -> Domain.DLS.set current task; Effect.Deep.continue k ());
+            push resumes.(i) (fun () ->
+              Domain.DLS.set current task;
+              set_kernel_ticks used;
+              Effect.Deep.continue k ());
             Atomic.decr waiting))
       | _ -> None }
 
@@ -192,6 +201,7 @@ let start () =
 let submit c body =
   let job () =
     Domain.DLS.set current (Some c);
+    set_kernel_ticks 0;
     Atomic.set c.state 1;
     (* Lean code never fails a task: its errors are values. An exception
        is LeanOx's, and whoever waits may never look, so say it here. *)
