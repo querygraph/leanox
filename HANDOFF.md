@@ -1,4 +1,17 @@
 # LeanOx development handoff
+## 2026-12-16 · Audit partial Mathlib builds automatically
+
+95ec80a enables --audit-partial in make bootstrap-mathlib. @runtest
+passed. A four-module integration probe compiled two modules, failed
+one deliberately and skipped its dependent. The partial audit checked
+66,152 declarations and the build still returned status 1.
+
+In _build/mathlib436/real-6539a94, snapshot.py invokes the audit on
+the successful modules from the ongoing checked compiler build. The
+628-module snapshot matched 38,145 logical and 100,939 IR declarations.
+Stock imports of 39 roots agreed and eight domains accepted 212,542
+declarations uncached. See snapshot.log and rerun after natlog settles.
+
 ## 2026-12-16 · Checked compiler reaches Batteries.Data.Char
 
 The checked frontend built Basic, AsciiCasing and the Char root.
