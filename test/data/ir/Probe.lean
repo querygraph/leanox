@@ -7,6 +7,7 @@ public import Probe.Channels
 public import Probe.Datagrams
 public import Probe.Declarations
 public import Probe.Depth
+public import Probe.Flags
 public import Probe.KernelBench
 public import Probe.Locks
 public import Probe.Primitive

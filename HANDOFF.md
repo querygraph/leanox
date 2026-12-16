@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Toolchain-specific compiler flags
+
+Reviewed slean 38b02f38d's config.rs and slean-leanc. LeanOx captures
+the installed 4.36.0 values, including leading spaces, at build time.
+The IR oracle passed on one and eight domains for raw and expanded flags,
+both link modes and paths with spaces. In _build/bench/resources/ffi,
+Link.lean evaluated by LeanOx supplied arguments for the bundled clang.
+Both modes linked hello.c. Static execution printed Lean ABI after a
+Lean string allocation. The shared mode was only linked.
+
+The census found 854 native or family implementations, 66 exports and
+109 open externs. The same three Dynlib calls remain reachable. With
+Lean absent from PATH the checker built and checked demo.ndjson. That
+build lacks both CaDiCaL and flags, leaving 160 open. The isolated source
+bootstrap is still running against its own frozen binaries.
+
 ## 2026-12-16 · Exercise optional returns in plain module generation
 
 The full release suite still expected Policy.optional to fail after

@@ -144,6 +144,11 @@ limit can reproduce Lean's refusal of large kernel computations.
 LeanOx also keeps its own allocation budget of 8,000,000 bits.
 Changing the environment variable cannot lift that budget.
 
+When the pinned Lean version is available at build time, LeanOx records
+its C compiler and linker flags for `Lean.Compiler.FFI`. The standalone
+checker still builds without Lean. In that configuration those four IR
+calls stay unresolved. Rebuild after replacing a toolchain in place.
+
 The IR runtime uses the pinned toolchain's static CaDiCaL 2.1.2 library
 for incremental SAT solving. The checker builds without it. Set
 `LEANOX_CADICAL=off` at build time to omit the binding. To run

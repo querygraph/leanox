@@ -253,7 +253,7 @@ let resolve_named name : (context -> value list -> value option) option =
            else if is_ctor v then Z.of_int (tag v) else Z.zero))
   | "System.Platform.getNumBits" -> unary (fun _ -> nat (Z.of_int 64))
   | "panicCore" -> binary (fun default msg -> prerr_endline (to_string msg); Some default)
-  | _ -> None
+  | _ -> Ir_ffi.resolve name
 
 (* Lean's object model as far as LeanOx has one, and string and number
    operations outside the families. Values are immutable once built and

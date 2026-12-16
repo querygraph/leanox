@@ -237,11 +237,15 @@ Nat permits a checked machine-int interface. Proof strength still needs review. 
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 850 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 113 still open, Lean's own
+- With the pinned toolchain, 854 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 109 still open, Lean's own
   front end reaches three (`tools/ir_reach`), all for dynamic library
   loading, symbol lookup and initialization. The two Windows time zone
   calls reproduce Lean's errors on Unix. Windows itself is untested.
+- Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.
+  Lean code handles root substitution and the static or shared choice.
+  A C smoke test linked both ways and ran with static linking on macOS.
+  Of the remaining 109 externs, 82 are in `Lean.LLVM`.
 - Eighteen synchronous Unix operations in `Std.Internal.UV.System` cover
   process identity and priority, time, resource usage, working directories,
   executable paths, environment, host and account lookups. CPU inventory,

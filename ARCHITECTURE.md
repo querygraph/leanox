@@ -1508,11 +1508,19 @@ Lean's `result?` and `result!` behavior.
 For an extern without an OxCaml definition, the
 evaluator looks for a Lean definition exported under the same C symbol with
 `@[export]`, read from `Lean.exportAttr` in the module's `.olean`, and runs
-its IR instead. Of the installed library's 1,029 externs, 850 have a
+its IR instead. Of the installed library's 1,029 externs, 854 have a
 native definition or belong to a covered family, 66 run as exported
-Lean code and 113 remain open. `tools/ir_reach` follows calls from Lean's
+Lean code and 109 remain open. `tools/ir_reach` follows calls from Lean's
 front end and every initializer. The three open externs it reaches are
 `Lean.Dynlib.load`, `Lean.Dynlib.get?` and `Lean.Dynlib.Symbol.runAsInit`.
+
+[Ir_ffi](lib/ir_ffi.ml) serves four private `Lean.Compiler.FFI` calls.
+At build time [Flags.lean](lib/ffi/Flags.lean) imports the pinned module
+with private declarations visible and captures the exact bytes for C,
+internal C, internal linker, static and shared linker flags. The generated
+module holds immutable strings shared across domains. The public Lean
+functions split and relocate those flags. A missing or different Lean
+version leaves the four externs unresolved.
 
 [Ir_cadical](lib/cadical/ir_cadical.ml) translates Lean's signed words
 and solver operations. Each [solver](lib/cadical/solver.ml) owns a

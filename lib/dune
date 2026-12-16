@@ -20,6 +20,11 @@
  (deps ../lean-toolchain (source_tree cadical) (env_var LEANOX_CADICAL) (env_var PATH))
  (action (run sh cadical/configure.sh)))
 
+(rule
+ (target ffi_flags.ml)
+ (deps ../lean-toolchain ffi/Flags.lean ffi/configure.sh (env_var PATH) (env_var ELAN_TOOLCHAIN))
+ (action (with-stdout-to %{target} (run sh ffi/configure.sh))))
+
 (ocamllex lexer)
 
 (rule
