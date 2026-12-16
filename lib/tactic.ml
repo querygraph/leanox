@@ -88,12 +88,22 @@ let rec discharge ?(facts=[]) ~premises c ctx (s:Constraints.constraints) =
      Solve them in telescope order so later classes see the same
      dictionaries that were matched in the candidate. *)
   let search = lazy (Synth_instance.create ~candidates:Application.candidates c ctx) in
+  (* Class projections make earlier dictionaries implicit when the
+     receiver determines them. A rewrite can lack that receiver too. *)
+  let rec required_by_instance x kinds = function
+    | [] -> false
+    | y::ys ->
+        let kind,rest = Env.next_binder kinds in
+        (kind=Env.Instance && Unify.occurs x (local_type y)) ||
+        required_by_instance x rest ys in
   let rec fill kinds = function
     | [] -> ()
     | x::xs ->
         let kind,rest = Env.next_binder kinds in
         if Unify.find s.values x=None then begin
-          if kind=Env.Instance then
+          if kind=Env.Instance ||
+             (kind=Env.Implicit && Application.class_type c.env (local_type x) &&
+              required_by_instance x rest xs) then
             match resolve (local_type x) with
             | Some goal ->
                 let dict = Synth_instance.require (Lazy.force search) goal in
@@ -223,7 +233,14 @@ let specialize_rule ?obligations ?(root_only=false) ?instances ?conditions ?acce
               let s = Application.start c d [] in
               s.vars <- vars;
               (match Unify.solve c vars [] pattern candidate with
-               | values -> s.values <- values
+               | values ->
+                   s.values <- values;
+                   (* A type variable may occur only in the domain of a
+                      matched operand, as in the left side of f x = g x. *)
+                   if List.length values < List.length vars then
+                     List.iter (fun (x,v) ->
+                       let dom = local_type x in
+                       if dom.top>0 then Application.collect s dom (infer c true v)) values
                | exception Unify.Mismatch when Option.is_some obligations ->
                    (* Indexing carries a dependent validity predicate.
                       Collect under its lambdas, then check the entire

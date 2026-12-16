@@ -71,4 +71,25 @@ theorem useFact (p : Nat → Prop) (hp : ∀ i : Nat, p i) (n : Nat) : p n := by
 
 theorem premise (P : Nat → Prop) (n : Nat) : P (inc n) → P (n + 1) := by simp [inc_eq]
 
+-- A rewrite can mention a dictionary only on its right side.
+universe u
+class Action (α : Type u) where
+  act : α → Nat
+
+class Agrees {α : Type u} [Action α] (f : α → Nat) : Prop where
+  agree (x : α) : f x = Action.act x
+
+theorem actionRule {α : Type u} {a : Action α} {f : α → Nat} [h : @Agrees α a f] (x : α) :
+    f x = @Action.act α a x := @Agrees.agree α a f h x
+
+theorem useAgreement {α : Type u} [Action α] (f : α → Nat) [Agrees f] (x : α) :
+    f x = Action.act x := by simp only [actionRule]
+
+-- Here the carrier must be recovered from a matched operand.
+theorem actionRuleSmall {α : Type} {a : Action α} {f : α → Nat} [h : @Agrees α a f] (x : α) :
+    f x = @Action.act α a x := @Agrees.agree α a f h x
+
+theorem useSmall {α : Type} [Action α] (f : α → Nat) [Agrees f] (x : α) :
+    f x = Action.act x := by simp only [actionRuleSmall]
+
 end Simplification

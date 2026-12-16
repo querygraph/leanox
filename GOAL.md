@@ -233,9 +233,10 @@ can now defer an incompatible vector and use its array projection.
 The ReflCmp instance at line 52 now infers n from a partial application
 and specializes the section sort for cmp. ReflCmp.compare_self now
 uses the supplied array comparator. Simplifying the premise closes
-LawfulEqCmp at line 55. Line 58 still needs the equivalence from
-LawfulBEqCmp.compare_eq_iff_beq. The
-SectionUniverses regression passes Lean replay on one and eight domains.
+LawfulEqCmp at line 55. The simplifier recovers implicit class
+arguments in LawfulBEqCmp.compare_eq_iff_beq at line 58. The build
+now stops on the class abbreviation ReflOrd at line 68. The
+SectionUniverses and Simplification regressions exercise both paths.
 
 Inline Verso terms now see parameters of
 the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
