@@ -56,7 +56,25 @@ let check_hosts () =
   Gc.compact ();
   List.iter verify cases
 
+(* All contenders reach the same suspended computation before it
+   finishes. A plain Lazy.force raises Undefined for the other domains. *)
+let check_shared_thunk () =
+  let open Ir_value in
+  let count = 4 in
+  let calls = Atomic.make 0 and entered = Atomic.make 0 in
+  let thunk = of_thunk (lazy (
+    Atomic.incr calls;
+    while Atomic.get entered<count do Domain.cpu_relax () done;
+    unit)) in
+  let spawn = (Domain.spawn [@alert "-do_not_spawn_domains-unsafe_multidomain"]) in
+  let jobs = Array.init count (fun _ -> spawn (fun () ->
+    Atomic.incr entered;
+    force thunk)) in
+  Array.iter (fun job -> check "shared thunk value" (Domain.join job == unit)) jobs;
+  check "thunk evaluated once" (force thunk == unit && Atomic.get calls=1)
+
 let () =
+  check_shared_thunk ();
   check_hosts ();
   List.iter check_wide [254;255];
   let name = L.repr "part" in

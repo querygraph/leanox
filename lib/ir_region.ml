@@ -93,8 +93,8 @@ let save ~path ~key data prev =
         Compact_write.raw h (Int64.of_int n); Compact_write.raw h (Int64.of_int n);
         Buffer.add_string h.data s; Compact_write.pad h n;
         addr
-    | Suspension t ->
-        let value = write (Lazy.force t) in
+    | Suspension ->
+        let value = write (force (view v)) in
         let addr = Compact_write.header h 24 0 251 in
         Compact_write.field h value; Compact_write.raw h 0L;
         addr

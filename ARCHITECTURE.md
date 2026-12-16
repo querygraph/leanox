@@ -1143,6 +1143,13 @@ constructor blocks are the wide ones described above. This lets
 `Ir_value.value` is abstract with the kind `value non_float`, so
 arrays of values are pointer arrays.
 
+Lean tasks can share a suspended computation. [Ir_value](lib/ir_value.ml)
+stores its state in an atomic cell. The first domain to acquire its mutex
+evaluates the suspension. Waiting domains recheck the cell after taking
+the mutex, and every later read of a successful result is lock-free.
+Region serialization uses the same force operation as the interpreter.
+A compacted thunk already stores the result.
+
 Lean's IR distinguishes an unboxed scalar from the object passed
 through a polymorphic function or saved in an environment extension.
 On a 64-bit target `UInt64`, `USize`, `Float` and `Float32` boxes are

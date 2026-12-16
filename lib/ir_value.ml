@@ -28,6 +28,10 @@ and target = Named of string | Host of (value list -> value)
 and varray = value Varray.t
 and reference = { mutable contents : value; mutable id : int [@atomic] }
 
+(* A thunk may escape to several Lean tasks. Only its first evaluation
+   needs exclusion. Publishing the result drops the lock and closure. *)
+type thunk = Ready of value | Pending of Mutex.t * value Lazy.t
+
 (* The values that are not numbers, strings or constructors. A float is
    one too: an OxCaml boxed float would make every array of values that
    starts with one a flat float array. *)
@@ -38,7 +42,7 @@ type Lean_obj.host +=
   | Bytes of Byte_vector.t
   | Closure of closure
   | Cell of reference
-  | Thunk of value Lazy.t
+  | Thunk of thunk Atomic.t
   | Foreign of foreign
   | Packed of packed
   (* Never a value: what [host] answers for one that is not a host value. *)
@@ -261,9 +265,23 @@ let[@inline] the_ref v = match host v with
   | _ -> fail "expected a reference, found a %s" (kind v)
 let ref_get v = (the_ref v).contents
 let ref_set v x = (the_ref v).contents <- x
-let[@inline] of_thunk t = of_host (Thunk t)
+let[@inline] of_thunk t =
+  let state = if Lazy.is_val t then Ready (Lazy.force t) else Pending (Mutex.create (),t) in
+  of_host (Thunk (Atomic.make state))
+
+let force_thunk cell = match Atomic.get cell with
+  | Ready v -> v
+  | Pending (lock,t) ->
+      Mutex.protect lock (fun () ->
+        match Atomic.get cell with
+        | Ready v -> v
+        | Pending _ ->
+            let v = Lazy.force t in
+            Atomic.set cell (Ready v);
+            v)
+
 let force v = match host v with
-  | Thunk t -> Lazy.force t
+  | Thunk t -> force_thunk t
   | _ -> fail "expected a thunk, found a %s" (kind v)
 let[@inline] of_foreign f = of_host (Foreign f)
 let[@inline] to_foreign v = match host v with
@@ -485,7 +503,7 @@ type view =
   | Constructor
   | Function of target
   | Reference
-  | Suspension of value Lazy.t
+  | Suspension
   | Opaque of foreign
 
 let rec classify v = match L.kind v with
@@ -499,7 +517,7 @@ let rec classify v = match L.kind v with
     | Bytes s -> Byte_array (Byte_vector.to_string s)
     | Closure c -> Function c.fn
     | Cell _ -> Reference
-    | Thunk t -> Suspension t
+    | Thunk _ -> Suspension
     | Foreign f -> Opaque f
     | Packed _ -> if is_ctor v then Constructor else classify (view v)
     | _ -> fail "not a Lean value: an unknown host value"

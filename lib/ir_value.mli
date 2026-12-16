@@ -110,7 +110,7 @@ type view =
   | Constructor
   | Function of target
   | Reference
-  | Suspension of value Lazy.t
+  | Suspension
   | Opaque of foreign
 val classify : value -> view
 val address : value -> int

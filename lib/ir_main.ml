@@ -12,7 +12,7 @@ let rec show v = match Ir_value.classify v with
       (String.concat "" (List.map (fun v -> " " ^ show v) (Array.to_list (Ir_value.fields v))))
   | Function (Named name) -> "<closure " ^ name ^ ">"
   | Function _ -> "<closure>"
-  | Reference -> "<ref>" | Suspension _ -> "<thunk>" | Opaque _ -> "<host object>"
+  | Reference -> "<ref>" | Suspension -> "<thunk>" | Opaque _ -> "<host object>"
 
 (* A string, or a structure whose one field is a string, prints bare. *)
 let render v =

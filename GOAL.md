@@ -488,6 +488,13 @@ This run reuses the 964 modules and builds 1,143 more on both sides.
 The latest audited subset has 1,911 matches with 167,527 logical and
 162,450 IR declarations. Uncached checking through 41 maximal roots
 accepted 342,416 declarations on eight domains with four axioms.
+The expansion hit an intermittent CamlinternalLazy.Undefined in
+Mathlib.Data.Fin.Tuple.NatAntidiagonal. A four-domain test reproduced
+the exception when several tasks forced one thunk. The synchronized
+runtime passed that test and three isolated comparisons of the module,
+each matching 65 logical and 27 IR declarations. The old runner also
+succeeded on a retry, so the specific failing call remains unconfirmed.
+
 The Mathlib driver now accepts an explicit prior
 comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 
