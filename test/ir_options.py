@@ -20,7 +20,7 @@ with TemporaryDirectory() as tmp:
     out = Outputs(root)
     frontend = Frontend(sys.argv[1])
     for name, header, expected in [
-        ('LocalOption', '''module
+        ('Local.Init', '''module
 public meta import Lean
 public import Lean
 public meta section
@@ -29,8 +29,8 @@ def highBit : UInt64 := 0x8000000000000000
 register_option checkInit : Bool := { defValue := true }
 ''', "cannot evaluate `[init]` declaration 'checkInit' in the same module"),
         ('UseOption', '''module
-meta import LocalOption
-import LocalOption
+meta import Local.Init
+import Local.Init
 meta section
 open Lean Elab Command
 run_cmd do
@@ -48,4 +48,4 @@ run_cmd do
             _, output = frontend.compile(directory, name, source=src, leanox=directory == out.ours,
                                          options=['autoImplicit=false', 'weak.checkInit=false'], timeout=180)
             assert output.strip() == expected, (name, output)
-    out.compare_modules(sys.argv[2], 1, ['LocalOption', 'UseOption'])
+    out.compare_modules(sys.argv[2], 1, ['Local.Init', 'UseOption'])

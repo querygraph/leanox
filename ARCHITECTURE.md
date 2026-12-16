@@ -1850,7 +1850,15 @@ preserve declaration order). An entry with an initializer function gives
 its declaration the function's result; an entry without one is an
 `IO Unit` action. The program publishes each result under a lock, so
 an `IO.Ref` made by an initializer is one object everywhere. Later
-imports and plugin loads use the same traversal. The recursive mutex
+imports and plugin loads use the same traversal.
+
+When Lean asks whether a module initializer is linked, the demangled
+symbol must match the entire module name and its optional package from
+`modPkgExt`. A suffix match would let the linked `Init` claim a module
+such as `Local.Init` and suppress its interpreted initializers. Explicit
+plugin bindings already identify the module directly.
+
+The recursive mutex
 from [Ir_sync](lib/ir_sync.ml) lets the initializing task load another
 module while other tasks wait, even on the same domain. Each module
 is marked started before entering its imports, as in generated Lean C.

@@ -7,6 +7,15 @@ let () =
   let path = Filename.concat dir "Init/Prelude.ir" in
   let program = Ir_eval.link ~dirs:[dir ^ "/"] ~jobs:8 [path] in
   let m = Hashtbl.find program.modules "Init.Prelude" in
+  let resolve = Ir.initializer_module program.modules in
+  assert (resolve ["Init"; "Prelude"] = Some "Init.Prelude");
+  assert (resolve ["Other"; "Init"; "Prelude"] = None);
+  let packaged = Hashtbl.copy program.modules in
+  Hashtbl.replace packaged m.module_name {m with package=Some "pkg"};
+  let resolve = Ir.initializer_module packaged in
+  assert (resolve ["pkg"; "Init"; "Prelude"] = Some "Init.Prelude");
+  assert (resolve ["Other"; "Init"; "Prelude"] = None);
+  assert (resolve ["Init"; "Prelude"] = None);
   assert (Iarray.length m.decls > 0);
   assert (List.assoc "Lean.IR.declMapExt" (Ir.entries path) = Iarray.length m.decls);
   let main = Filename.concat dir "Init/Prelude.olean" in
@@ -43,7 +52,7 @@ let () =
 let () =
   let modules = Hashtbl.create 4 and started = Hashtbl.create 4 in
   let add module_name imports inits =
-    let md : Ir.t = {module_name; imports; inits; path=""; decls=[: :]; exports=[]} in
+    let md : Ir.t = {module_name; package=None; imports; inits; path=""; decls=[: :]; exports=[]} in
     Hashtbl.add modules module_name md in
   add "Base" [] ["counter",Some "seed"; "register",None];
   add "Left" ["Base"] ["left",None];

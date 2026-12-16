@@ -197,8 +197,14 @@ and context m = {
   apply = apply m;
   call = (fun name args -> invoke m (lookup m name) args);
   local = (fun () -> context (here m.program));
-  initialize = (fun name ->
-    Hashtbl.mem m.program.modules name && (initialize_module m ~startup:false name; true));
+  initialize = (fun target ->
+    let modules = m.program.modules in
+    let name = match target with
+      | `Plugin name -> if Hashtbl.mem modules name then Some name else None
+      | `Symbol parts -> Ir.initializer_module modules parts in
+    match name with
+    | None -> false
+    | Some name -> initialize_module m ~startup:false name; true);
   decl = find_decl m.program;
   compiled_in = compiled_in m.program;
   define = define m.program;

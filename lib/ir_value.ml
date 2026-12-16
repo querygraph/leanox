@@ -53,7 +53,7 @@ type context = {
   local : unit -> context;
   (* Run a module's initializers if the program has the module, as a
      program does for a module linked into it (runModInitCore). *)
-  initialize : string -> bool;
+  initialize : [ `Plugin of string | `Symbol of string list ] -> bool;
   (* The program's declaration of a name; the module the program was
      compiled with it from, if any; adding one that the running program compiled
      (evalConst). A name, once declared, keeps its declaration. *)

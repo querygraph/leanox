@@ -49,7 +49,7 @@ let initialize plugins ctx owner sym =
   match to_foreign owner,to_foreign sym with
   | Library lib,Symbol (source,name,_) when lib == source ->
       (match Key.find_opt (lib.path,name) plugins with
-       | Some m when ctx.initialize m -> unit
+       | Some m when ctx.initialize (`Plugin m) -> unit
        | _ -> fail "no IR plugin binding for %s in %s" name lib.path)
   | _ -> fail "Dynlib.Symbol.runAsInit: symbol does not belong to this library"
 

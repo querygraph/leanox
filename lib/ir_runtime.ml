@@ -114,11 +114,9 @@ let float_array_op op : (value list -> value option) option =
       | _ -> None)
   | _ -> None
 
-(* The module whose initialization function a symbol names
-   (Lean.mkModuleInitializationFunctionName): an optional phase prefix,
-   "initialize_", then the mangled module name, after the mangled
-   package if any. Lean's own demangler reads it; a package shows as
-   leading components, dropped until a module of the program matches. *)
+(* Match the entire initialization stem. A suffix such as Init can be
+   a different linked module, in which case Lean would skip the imported
+   module's interpreted initializers. *)
 let module_of_symbol (ctx:context) sym =
   let strip prefix s =
     if String.starts_with ~prefix s
@@ -127,18 +125,16 @@ let module_of_symbol (ctx:context) sym =
   let sym = match strip "meta_" sym with
     | Some s -> s | None -> Option.value (strip "runtime_" sym) ~default:sym in
   match strip "initialize_" sym with
-  | None -> []
+  | None -> None
   | Some stem ->
       match to_option (ctx.call "Lean.Name.demangle?" [of_string stem]) with
-      | None -> []
+      | None -> None
       | Some name ->
           let rec parts acc n = if is_ctor n then
               let c = field_of n 1 in
               let c = if is_string c then to_string c else if is_num c then Z.to_string (to_z c) else "?" in
               parts (c :: acc) (field_of n 0) else acc in
-          let rec suffixes = function
-            | [] -> [] | _ :: rest as l -> String.concat "." l :: suffixes rest in
-          suffixes (parts [] name)
+          Some (`Symbol (parts [] name))
 
 let resolve_object name : (context -> value list -> value option) option =
   let ok = Option.some in
@@ -149,7 +145,7 @@ let resolve_object name : (context -> value list -> value option) option =
   | "_private.Lean.Compiler.InitAttr.0.Lean.runModInitCore" -> Some (fun ctx -> function
       | [sym] ->
           Some (Ir_os.result (fun () ->
-            of_bool (List.exists ctx.initialize (module_of_symbol ctx (to_string sym)))))
+            of_bool (Option.fold ~none:false ~some:ctx.initialize (module_of_symbol ctx (to_string sym)))))
       | _ -> None)
   | "Nat.powMod" -> Some (fun _ -> function
       | [b;e;m] ->

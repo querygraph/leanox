@@ -11,6 +11,7 @@ val decode : entry -> decl
 type t = {
   path : string;
   module_name : string;
+  package : string option;
   decls : entry iarray;
   exports : (string * string) list;
   imports : string list;
@@ -34,3 +35,5 @@ val entries : string -> (string * int) list
 val iter_initializers :
   modules:(string,t) Hashtbl.t -> started:(string,unit) Hashtbl.t ->
   string -> (decl:string -> action:string -> stores:bool -> unit) -> unit
+
+val initializer_module : (string, t) Hashtbl.t -> string list -> string option

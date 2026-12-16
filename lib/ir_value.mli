@@ -12,7 +12,7 @@ type context = {
   apply : value -> value list -> value;
   call : string -> value list -> value;
   local : unit -> context;
-  initialize : string -> bool;
+  initialize : [ `Plugin of string | `Symbol of string list ] -> bool;
   decl : string -> Ir.decl option;
   compiled_in : string -> string option;
   define : Ir.decl -> unit;

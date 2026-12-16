@@ -451,8 +451,11 @@ Uncached eight-domain checks accepted 145,445 and 148,029 declarations
 respectively. In the 814-module Mathlib.Data.Real.Basic
 comparison, 545 completed modules matched 29,551 declarations and 91,321
 IR entries. Five failures blocked 264 further modules. Stock imports and uncached checking passed for this subset.
-Failures include Batteries.Data.Char.Basic, Aesop.Tree.Data and three
-Aesop frontend modules that access declaredRuleSetsRef. Full Mathlib remains open.
+Three failed Aesop frontend modules (Attribute, Command and Saturate)
+now match in isolated retries, including 74 logical and 1,032 IR
+declarations. Initializer lookup had confused the imported Extension.Init
+with Lean's Init. Recheck the newly reachable modules and resolve
+Batteries.Data.Char.Basic and Aesop.Tree.Data. Full Mathlib remains open.
 
 Lake startup now reads public attributes directly. Linking LakeMain
 allocates 54.83 million words on one domain, down from 71.09 million.

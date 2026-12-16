@@ -13,11 +13,24 @@ type entry = {
 type t = {
   path : string;
   module_name : string;
+  package : string option;
   decls : entry iarray;
   exports : (string * string) list;
   imports : string list;
   inits : (string * string option) list;
 }
+
+(* A package contributes exactly one component to the demangled stem.
+   Never drop arbitrary prefixes. Even Init can be an unrelated suffix. *)
+let initializer_module modules parts =
+  let lookup package path =
+    let name = String.concat "." path in
+    match Hashtbl.find_opt modules name with
+    | Some md when md.package = package -> Some name
+    | _ -> None in
+  match lookup None parts, parts with
+  | None, pkg :: (_ :: _ as path) -> lookup (Some pkg) path
+  | result, _ -> result
 
 (* Mark before descending so a diamond or a reentrant plugin load
    cannot repeat an action. Startup and static analysis use the same
@@ -124,11 +137,17 @@ let load ?(dirs=[]) path =
     let src = Olean_decode.read_root path image root in
     let name = Olean_decode.name src.names in
     let entries = array image src.entries in
-    let found = ref [] in
+    let found = ref [] and package = ref None in
     Iarray.iter (fun p ->
       let entry = ctor image p 2 in
-      if name (field entry 0)="Lean.IR.declMapExt" then
-        found := index module_name image name (field entry 1) :: !found) entries;
+      match name (field entry 0) with
+      | "Lean.IR.declMapExt" ->
+          found := index module_name image name (field entry 1) :: !found
+      | "_private.Lean.Compiler.ModPkgExt.0.Lean.modPkgExt" ->
+          (match array image (field entry 1) with
+           | [:p:] when p <> 1 -> package := Some (string image (field (ctor image p 1) 0))
+           | _ -> ())
+      | _ -> ()) entries;
     let decls = match !found with
       | [] -> [::]
       | [ds] -> ds
@@ -139,7 +158,7 @@ let load ?(dirs=[]) path =
       let exports,inits = public_attributes (Filename.remove_extension path ^ ".olean") in
       let _,extra = attributes ~public:false image name entries in
       exports,inits @ List.filter (fun e -> not (List.mem e inits)) extra in
-    {path;module_name;decls;exports;inits;imports=src.imports},src.header
+    {path;module_name;package= !package;decls;exports;inits;imports=src.imports},src.header
   with Failure msg -> fail "%s: %s" path msg
 
 (* A directory can contain independent executables that all define
