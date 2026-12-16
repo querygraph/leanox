@@ -18,7 +18,8 @@ signatures and the name checks passed. These four are **outside** the
 158-file baseline until the experiment is reviewed and integrated.
 
 From the repo root on the development Mac, preserve this directory.
-It contains the active runs and the only local copy of the prototype.
+It contains the active runs and the scratch build. A backup of the patch and fixture is in
+`$(git rev-parse --git-path leanox-handoff)/ordering-16ef8ac` on this Mac.
 Do not run dune clean.
 
 ```sh
@@ -62,7 +63,7 @@ python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2
 ### Running work · verify before restarting
 
 - Session 21801, PID 66984, expand.py, wide.log. Six workers extending
-  964 modules to 2,107. At least 659 additional pairs logged as same.
+  964 modules to 2,107. At least 666 additional pairs logged as same.
   The last **audited** snapshot is auditwide7.log, 1,588 modules,
   133,132 logical and 148,122 IR declarations, 38 maximal roots, and
   307,467 declarations checked uncached on eight domains with zero errors.
@@ -70,7 +71,11 @@ python3 -B test/stock.py _build/default/bin/main.exe --full --jobs 4 --workers 2
   from the live wide/ours and wide/theirs trees. Never enable IR in proof checking.
 - Session 61807, PID 45278, probe.py, probe.log. This frozen 2c19f54
   runner probes the 113 remaining nonempty sources from the previous
-  148-file plan. At 77 results, ten passes were already added in 16ef8ac.
+  148-file plan. At 80 results, ten passes were already added in 16ef8ac.
+  Newly replayed, pending signature checks
+  - Lean/Meta/Tactic/Grind/Order/OrderM
+  - Lean/Meta/Tactic/Grind/Order/Util
+
   Compare any further passes against installed signatures before counting
   them. The probe-2c19f54 directory stores one result per module. The
   driver skips existing results, so use a fresh output directory for new code.
@@ -82,6 +87,8 @@ grep -E 'FAILED|DIFFERENT' "$B/wide.log" | head
 awk 'NR>1 {n[$2]++} END {for (s in n) print s,n[s]}' "$B/probe.log"
 grep ' pass ' "$B/probe.log" | cut -d' ' -f1
 ```
+
+The handoff refresh rule is committed in AGENTS.md at e7aefb4.
 
 ### Checkpoint history
 
