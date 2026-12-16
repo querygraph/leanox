@@ -35,6 +35,10 @@ let poke () = match Atomic.get wake with
 
 let now () = Z.of_int (Ir_os.mono_nanos ())
 
+let poll = Ir_poll.create ()
+let configure ~measure ~block_sigprof =
+  if Ir_poll.enable poll ~measure ~block_sigprof then poke ()
+
 (* Keep UInt64 milliseconds exact, even after conversion to nanoseconds.
    Only the OS wait is bounded. Recheck distant deadlines each day. *)
 let timeout () = match Alarms.min_binding_opt !alarms with
@@ -64,7 +68,8 @@ let run_loop r () =
       (* A cancelled UDP watch may own the last reference to its socket.
          Keep both snapshots alive until select has released the fds. *)
       try
-        let result = Unix.select (r :: List.map fst rd) (List.map fst wr) [] timeout in
+        let reads = r :: List.map fst rd and writes = List.map fst wr in
+        let result = Ir_poll.select poll reads writes timeout in
         ignore (Sys.opaque_identity rd);
         ignore (Sys.opaque_identity wr);
         result

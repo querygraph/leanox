@@ -3350,3 +3350,32 @@ Map outputs and step counts matched. Every frontend run matched all 94
 declarations and proofs. In two separate one-domain pairs the median
 allocation sample in millions of words (minor + major − promoted) was
 143.855 → 143.855 for mapBench and 973.918 → 974.920 for the frontend.
+
+## 2026-12-16 · Event loop configuration on Unix
+
+Measured the default path against the 6acf8d8 release runner (unchanged
+in 0f7ccd9). Each caller repeatedly creates a zero-delay one-shot timer
+and waits on its promise before creating the next one. All calls observed
+every timer. The first implementation built a six-word callback on every
+wait. Building it only for configured waits still moved a temporary
+descriptor list from local storage to the heap, costing three words per
+poll. Giving the callback and descriptor lists local mode restored local
+allocation, also visible in the generated ARM64 code.
+
+Seven alternating pairs after warmup with both bootstrap queues drained.
+Minimum / median execution seconds. Ratios are medians of paired new /
+old readings. Wall, instructions and RSS cover the entire process.
+
+| Callers | Timers per caller | Original | Configurable | Run | Wall | Instructions | Peak RSS |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 12000 | .089 / .094 | .089 / .091 | .969 | 1.000 | 1.003 | .999 |
+| 8 | 3000 | .085 / .088 | .083 / .086 | .988 | 1.000 | 1.000 | 1.043 |
+
+Three separate pairs sampled allocation at exit. Median millions of
+words (minor + major − promoted) were 11.753 → 11.753 with one caller
+and 4.500 → 4.485 with eight. The latter samples omit retired workers.
+Eight-caller peak RSS varied substantially. The paired ratio was .966
+in those instrumented pairs and .939 over sixteen more uninstrumented
+pairs alongside the builds. Neither a consistent memory change nor a
+wall-time speedup is established. Enabling either option explicitly
+adds the corresponding clock or signal-mask operations.

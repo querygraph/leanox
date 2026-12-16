@@ -221,7 +221,14 @@ let socket_op name : (context -> value list -> value option) option =
       | _ -> bad ())
   | _ -> None
 
-let resolve name =
-  match Ir_timer.resolve name with
-  | Some _ as op -> op
-  | None -> socket_op name
+let resolve = function
+  | "Std.Internal.UV.Loop.configure" when Sys.unix ->
+      Some (fun _ -> function
+        | [opts] -> ok (Ir_os.result (fun () ->
+            Ir_loop.configure ~measure:(u8_of opts 0 <> 0) ~block_sigprof:(u8_of opts 1 <> 0);
+            unit))
+        | _ -> None)
+  | name ->
+      match Ir_timer.resolve name with
+      | Some _ as op -> op
+      | None -> socket_op name

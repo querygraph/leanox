@@ -1,14 +1,16 @@
 module
 public import Std.Internal.UV.Timer
+import Std.Internal.UV.Loop
 
 open Std.Internal.UV
 
 -- Reset is a no-op once a one-shot timer finishes. If preemption cost
--- us the original deadline, start a new trial. Never retry a measured
+-- us the original deadline, double the window. Never retry a measured
 -- failure after an on-time reset.
 private def checkReset (ms : UInt64) : IO Bool := do
-  let period := ms * 4
+  let mut ms := ms
   for _ in [0:3] do
+    let period := ms * 4
     let t ← Timer.mk period false
     let start ← IO.monoMsNow
     let p ← t.next
@@ -20,6 +22,7 @@ private def checkReset (ms : UInt64) : IO Bool := do
       -- A reset should take the total from 4 to 6 units. Allow for
       -- millisecond rounding without accepting an ignored reset.
       return decide ((← IO.monoMsNow) - start ≥ (ms * 5).toNat)
+    ms := ms * 2
   throw (IO.userError "missed the timer reset window three times")
 
 /-- Timers of Lean's event loop: one-shot, repeating, stopped, cancelled
@@ -119,3 +122,11 @@ public def timerOwned (n : Nat) : IO String := do
   let p ← t.next
   let r ← IO.wait p.result?
   return s!"{r.isSome}"
+
+public def configureLoop (n : Nat) : IO String := do
+  let t ← Timer.mk 2 false
+  let p ← t.next
+  Loop.configure { accumulateIdleTime := n % 2 == 0, blockSigProfSignal := n % 3 == 0 }
+  Loop.configure {}
+  let fired ← IO.wait p.result?
+  return s!"{fired.isSome} {← timerOwned n}"

@@ -1438,6 +1438,15 @@ the first possible deadline after now, then runs the due callbacks in
 order outside the queue lock. The one-day cap on individual waits keeps
 the OS timeout representable even for a UInt64 millisecond timer.
 
+[Ir_poll](lib/ir_poll.ml) implements the two Unix options of
+`Std.Internal.UV.Loop.configure`. They accumulate across calls.
+Enabling an option wakes the event domain so it can apply the change
+at the next wait. The default path calls `select` directly. With idle
+accounting enabled, the event domain adds the monotonic elapsed time
+of each wait to its nanosecond counter. With profiling signals blocked,
+it restores its previous signal mask before dispatching callbacks,
+including after an interrupted wait. Other domains keep their masks.
+
 [Ir_timer](lib/ir_timer.ml) gives each timer its own lock. Its armed
 state pairs the current alarm key with a promise. Only a callback with
 the current key can fire. Reset, cancellation and stop invalidate the

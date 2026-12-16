@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Unix event polling options
+
+Ir_poll enables cumulative idle measurement and SIGPROF masking for
+Loop.configure. Release @runtest and test/ir_eval.py passed. The first
+run missed all three reset windows under load. Only a missed deadline
+now doubles the next trial's window. The test still fails immediately
+for an on-time reset with an early firing. See FASTER.md for the local
+callback and descriptor list measurements. ir_census decoded 2,588
+companions without errors, with 864 native or family implementations,
+66 exported definitions and 99 open.
+
+The rebuilt toolchain matched all 288 declarations in the ten examples
+and passed its clients. Its uncached checks are running. Benchmarking
+paused new submissions from 02:18:44 to 02:19:41 and from 02:21:41 to
+02:22:42 local time. Both queues resumed.
+
 ## 2026-12-16 · IR step boundaries and binding dispatch
 
 Release ir_frame_test passed with the retained dispatcher. A nested

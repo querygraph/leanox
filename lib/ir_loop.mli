@@ -2,6 +2,8 @@
     run under the queue lock. Cancellation can race with dispatch. *)
 type alarm
 
+val configure : measure:bool -> block_sigprof:bool -> unit
+
 (** Absolute monotonic times in nanoseconds. *)
 val now : unit -> Z.t
 val deadline : alarm -> Z.t

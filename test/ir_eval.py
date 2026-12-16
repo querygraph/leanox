@@ -93,6 +93,8 @@ with TemporaryDirectory() as tmp:
     compare_calls([(op, n) for op in ('sockets', 'timerOwned', 'blockingQueries') for n in arguments],
                   dict(os.environ, LEANOX_GC_TRACE='1'), owned=True)
     compare_calls(calls, os.environ)
+    # Configuration persists on the event domain. Keep other probes at defaults.
+    compare_calls([('configureLoop', n) for n in range(1, 7)], os.environ)
     library = Path(tmp) / 'libLeanOx Test.so'
     run(['cc', '-shared', '-fPIC', '-x', 'c', '-', '-o', library], check=True,
         text=True, input='int leanox_present(void) { return 42; }\n')

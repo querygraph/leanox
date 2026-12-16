@@ -237,8 +237,8 @@ Nat permits a checked machine-int interface. Proof strength still needs review. 
 data and general parameterized inductives remain open at this boundary.
 
 **Coverage: the main gap.**
-- With the pinned toolchain, 863 runtime externs are implemented natively
-  or by family and 66 by exported Lean code. Of 100 still open, Lean's own
+- With the pinned toolchain, 864 runtime externs are implemented natively
+  or by family and 66 by exported Lean code. Of 99 still open, Lean's own
   front end reaches one (`tools/ir_reach`), `Lean.Dynlib.Symbol.runAsInit`.
   Unix library loading and symbol lookup work. With explicit
   `--plugin-ir LIB SYMBOL MODULE` bindings, the runner can initialize
@@ -250,7 +250,7 @@ data and general parameterized inductives remain open at this boundary.
 - Four `Lean.Compiler.FFI` externs use the pinned toolchain's raw flags.
   Lean code handles root substitution and the static or shared choice.
   A C smoke test linked both ways and ran with static linking on macOS.
-  Of the remaining 100 externs, 82 are in `Lean.LLVM`.
+  Of the remaining 99 externs, 82 are in `Lean.LLVM`.
 - The [shell entry](tools/Run.lean) executes trusted Lean source through
   `Lean.shellMain`. The runtime loads `main` from the resulting environment.
   The full shell option parser and its process limits remain open.
@@ -259,7 +259,11 @@ data and general parameterized inductives remain open at this boundary.
   executable paths, environment, host and account lookups, CPU inventory
   and memory. Process titles and environment updates remain open.
   Five hardware calls and `Std.Net.interfaceAddresses` use libuv from
-  the Lean toolchain. Without that archive 106 externs remain open.
+  the Lean toolchain. Without that archive 105 externs remain open.
+- Unix `Std.Internal.UV.Loop.configure` supports idle time accounting
+  and masking SIGPROF while polling. `Loop.alive` still needs to count
+  active handles and outstanding requests, including work that has
+  already left the event queue.
 - A shared queue handles forward and reverse DNS and asynchronous
   random bytes. The oracle exercises local IPv4 and IPv6 addresses,
   malformed requests and the UInt64 request size limit. International
@@ -403,7 +407,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. Its first module matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 657 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
@@ -420,12 +424,14 @@ passed. The 50 distinct roots passed uncached on four domains. The
 manifest names exactly match the installed Lean 4.36.0 inventory.
 This staged run reused 2,584 modules compiled before import isolation.
 The isolated extension in `_build/bootstrap-toolchain-isolated-3d7121d`
-verified and reused the 2,419-module library. It is building the other
-172 modules with the new queue on two workers. The full comparison,
-examples, clients and 50 uncached checks are still pending.
+verified and reused the 2,419-module library. It matched the other
+172 modules with the new queue on two workers. The full comparison
+matched all 224,237 declarations, and all 288 example declarations
+matched. The 21 stock clients passed. The uncached checks are running.
 
-Reviewed slean through d129492e0, including its Unix CPU and interface
-bindings. Gruszka remains at 3e395ad. Following slean-build's dag.rs,
+Rebuilt slean at b5a345d3d and Gruszka at bdaa3bd. The latest review
+covered slean's recursion and heartbeat errors and Gruszka's cache
+sizing (see FASTER.md). Following slean-build's dag.rs,
 new bootstrap jobs prioritize the longest remaining chain of imports.
 Replaying the 2,419 measured module pairs projects 10.5% less time at
 eight workers. A live 12-module comparison saved 5.5% by paired

@@ -474,3 +474,8 @@
  (name ir_lifetime_test)
  (modules ir_lifetime_test)
  (libraries leanox))
+
+(test
+ (name ir_poll_test)
+ (modules ir_poll_test)
+ (libraries leanox unix zarith))
