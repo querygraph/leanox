@@ -149,6 +149,24 @@ EOF
 "$checker" build -j 4 --oracle -R "$tmp/src" -I "$lib" -o "$tmp/prio" "$tmp/src/Priorities.lean"
 LEAN_PATH="$tmp/prio" lean "$tmp/src/PriorityClient.lean"
 
+# Choose determines the family needed by the earlier quantified dictionary.
+cat > "$tmp/src/Delayed.lean" <<'EOF'
+module
+prelude
+public import Init.Meta
+public class Choose (α : Type) (β : outParam Type) where
+  pick : α → β
+public instance : Choose Nat Nat where
+  pick n := n
+public class Score (α : Type) (i : Nat) where
+  score : α → Nat
+public def via {α β : Type} [∀ i : Nat, Score β i] [Choose α β] (a : α) : Nat :=
+  @Score.score β 0 inferInstance (Choose.pick a)
+public def delayed [∀ i : Nat, Score Nat i] (n : Nat) : Nat := via n
+EOF
+lean "$tmp/src/Delayed.lean"
+"$checker" build -j 2 --oracle -R "$tmp/src" -I "$lib" -o "$tmp/delayed" "$tmp/src/Delayed.lean"
+
 # A name is data even if the corresponding constant has no checked term.
 cat > "$tmp/src/Quoted.lean" <<'EOF'
 module

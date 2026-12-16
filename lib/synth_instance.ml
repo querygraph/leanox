@@ -145,7 +145,11 @@ let subgoal ?(allow_inputs=false) s dom =
   match resolve s dom with
   | t -> known t
   | exception Not_found ->
-      let cls,us,args = split dom in
+      (* A quantified dictionary needs a closed telescope. A later
+         dictionary can still determine its dependencies. *)
+      let cls,us,args = match dom.node with
+        | Pi _ -> raise Not_found
+        | _ -> split dom in
       let us = List.map (fun u -> try Some (Level.subst s.levels u) with Not_found -> None) us in
       let decl = lookup s.c cls in
       (* Class.checkOutParam also marks instance binders depending on

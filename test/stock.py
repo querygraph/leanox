@@ -671,6 +671,10 @@ files = [
      *(name + suffix for name in ("npowRec", "nsmulRec")
        for suffix in ("", "._f", "._sunfold", "._unsafe_rec")),
      "--bodies", "Zero.toOfNat0", "Zero.ofOfNat0", "One.toOfNat1", "One.ofOfNat1"),
+    # instToFormatProd.match_1 is still absent from the public interface.
+    ("Init/Data/Format/Instances", "--names-instances", "List.format", "Option.format",
+     "instToFormatArray", "--levels", "instToFormatProd", "--bodies", "String.toFormat",
+     "instToFormatOfToString", "instToFormatList", "instToFormatOption", "instToFormatRaw"),
 ]
 
 def report(path):

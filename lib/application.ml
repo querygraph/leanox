@@ -556,7 +556,7 @@ let elaborate ?(hint=false) ?check_hint ?ascribe c ctx ~synth ~check ~expected ?
              let trial = {s with values= !cached @ s.values} in
              (match Synth_instance.subgoal ~allow_inputs:true trial dom with
               | q when Synth_instance.agrees c q ty -> collect s dom ty
-              | _ | exception Unify.Mismatch -> ())
+              | _ | exception (Not_found | Unify.Mismatch) -> ())
          | _ -> ())
     | _ -> ()) slots;
   (* Delay unannotated lambdas until their input types have been
