@@ -44,6 +44,8 @@ parser.add_argument('--audit-partial', type=Path, metavar='CHECKER',
                     help='import and kernel-check completed branches after a failed comparison build')
 parser.add_argument('--compare', type=Path, help='compare_modules executable for checking both outputs')
 parser.add_argument('--compiler-stage', type=Path, metavar='DIR', help='compared Lean frontend IR')
+parser.add_argument('--input-dir', type=Path, action='append', default=[],
+                    help='fingerprint a shared resource directory for stage reuse')
 parser.add_argument('--extend', type=Path, metavar='DIR', help='previous full-source comparison')
 args = parser.parse_args()
 
@@ -59,8 +61,8 @@ if args.compiler_stage:
     if base == out or base in out.parents or out in base.parents:
         parser.error('compiler stage and output must be separate directories')
 if args.extend:
-    if not args.compare or args.installed:
-        parser.error('--extend requires --compare and a full source build')
+    if not args.compare or (args.installed and not args.sources):
+        parser.error('--extend requires --compare and a full source build or --sources')
     if args.extend.resolve() == out:
         parser.error('the previous stage and the output must be different directories')
 for lib in args.installed:
@@ -106,11 +108,16 @@ for source in args.example:
         parser.error(f'missing example {source}')
     examples[module] = source
 
+def stage_inputs():
+    return bootstrap_stage.stage_inputs(args.installed, options, args.input_dir)
+
+
 (out / bootstrap_stage.MANIFEST).unlink(missing_ok=True)
+inputs = stage_inputs()
 prior = {}
 if args.extend:
     try:
-        prior = bootstrap_stage.extend(args.extend, out, frontend.sources, graph)
+        prior = bootstrap_stage.extend(args.extend, out, frontend.sources, graph, inputs=inputs)
     except (OSError, ValueError) as error:
         parser.error(f'cannot extend {args.extend}: {error}')
     print(f'{len(prior)} modules reused from {args.extend}', flush=True)
@@ -155,13 +162,20 @@ completed = graph.keys() if done == pending else done.union(prior)
 if args.compare and completed:
     outputs.compare_modules(args.compare, args.jobs, completed, headers=graph)
     bootstrap_stage.compare_ir(out, args.compare, args.jobs, completed)
+if done != pending and completed and args.audit_partial:
+    bootstrap_stage.audit_partial(graph, completed, outputs, args.audit_partial,
+                                  frontend.installed, args.jobs)
+
+# A failed third-party build can publish its audited, dependency-closed subset.
+# Full toolchain stages still require every requested module to succeed.
+if args.compare and completed and (not args.installed or args.sources):
+    if done == pending or (args.sources and args.audit_partial):
+        if inputs != stage_inputs():
+            raise ValueError('external inputs changed during the build')
+        subset = {m: graph[m] for m in completed}
+        bootstrap_stage.record(out, frontend.sources, subset, prior, inputs=inputs)
 if done != pending:
-    if completed and args.audit_partial:
-        bootstrap_stage.audit_partial(graph, completed, outputs, args.audit_partial,
-                                      frontend.installed, args.jobs)
     sys.exit(1)
-if args.compare and not args.installed:
-    bootstrap_stage.record(out, frontend.sources, graph, prior)
 
 # Exercise the same source as a stock client and as a compiled module.
 # Loading the new compiler requires the entire Lean initialization tree.

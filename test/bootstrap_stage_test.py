@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from frontend_oracle import Header, check_inventory
-from bootstrap_stage import MANIFEST, PARTS, compiler, completed_roots, extend, record
+from bootstrap_stage import MANIFEST, PARTS, compiler, completed_roots, extend, record, stage_inputs
 
 
 class PartialBuild(unittest.TestCase):
@@ -50,6 +50,32 @@ class Stage(unittest.TestCase):
             record(self.out, self.src, {'A': Header()}, prior)
         self.assertFalse((self.out / MANIFEST).exists())
         self.assertEqual((self.base / 'ours/A.ir').read_text(), 'ours.ir')
+
+    def test_external_stage(self):
+        graph = {'A': Header(('Init.Prelude',))}
+        assets = self.src / 'widget'
+        assets.mkdir()
+        script = assets / 'main.js'
+        script.write_text('one')
+        flags = {'A': ['autoImplicit=false']}
+        inputs = stage_inputs(['Init'], flags, [assets])
+        record(self.base, self.src, graph, {}, inputs=inputs)
+        script.write_text('two')
+        for changed in (None, stage_inputs(['Init'], flags, [assets]),
+                        dict(inputs, installed=['Std']), dict(inputs, options={})):
+            with self.assertRaisesRegex(ValueError, 'different external'):
+                extend(self.base, self.out, self.src, graph, inputs=changed)
+        script.write_text('one')
+        prior = extend(self.base, self.out, self.src, graph,
+                       inputs=stage_inputs(['Init'], flags, [assets]))
+        self.assertEqual(set(prior), {'A'})
+
+    def test_external_stage_requires_local_dependencies(self):
+        graph = {'A': Header(('Init', 'Library.B')), 'Library.B': Header()}
+        inputs = stage_inputs(['Init'])
+        record(self.base, self.src, {'A': graph['A']}, {}, inputs=inputs)
+        with self.assertRaisesRegex(ValueError, 'missing dependencies'):
+            extend(self.base, self.out, self.src, graph, inputs=inputs)
 
     def test_lake_layout(self):
         # Source roots differ, while compiled modules keep their Lean names.

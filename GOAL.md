@@ -453,12 +453,14 @@ respectively.
 
 The 814-module Mathlib.Data.Real.Basic closure and all 404 external
 dependencies of Mathlib together cover 933 distinct modules. The
-combined audit includes 699 modules from the Real closure and 12
-additional Batteries modules. All 711 matched 51,481 declarations
-and 105,685 IR entries. Stock Lean imported 42 maximal roots on each
-side. Uncached checking on eight domains accepted 225,877 declarations.
+combined audit includes 753 modules from the Real closure and 37
+additional dependencies. All 790 matched 59,403 declarations
+and 108,251 IR entries. Stock Lean imported 40 maximal roots on each
+side. Uncached checking on eight domains accepted 233,793 declarations.
 All five initial failures now pass. Continue both comparisons and
-audit the union of successful modules. Full Mathlib remains open.
+the extension toward Mathlib.Basic.Complex.Basic. Audit the union of
+successful modules. The Mathlib driver now accepts an explicit prior
+comparison with `EXTEND` and a separate `MATHLIB_OUT`. Full Mathlib remains open.
 
 Lake startup now reads public attributes directly. Linking LakeMain
 allocates 54.83 million words on one domain, down from 71.09 million.

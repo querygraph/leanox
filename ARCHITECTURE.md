@@ -1763,6 +1763,14 @@ output and replays the LeanOx tree without a cache. Failed or blocked
 jobs contribute no roots, even if older artifacts remain on disk.
 The original build still exits with failure.
 
+For third-party builds the stage manifest records the installed library
+names, compiler options by library and hashes of shared resource files.
+The Mathlib driver supplies both widget directories. An explicit
+`--extend` requires the same inputs and checks each copied source and
+compiler product before use. Only imports from declared installed
+libraries can lie outside the recorded subset. Full toolchain stages
+still require every requested module to succeed.
+
 [bootstrap-shell](test/bootstrap_shell.py) reuses a verified Lean
 compiler tree. The direct compiler entry compiles Run.lean. This shell
 compiles Run.lean into a fresh directory. The second shell compiles

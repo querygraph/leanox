@@ -47,6 +47,7 @@ def main():
     parser.add_argument('roots', nargs='+')
     parser.add_argument('--jobs', type=int, default=8)
     parser.add_argument('--packages', type=Path)
+    parser.add_argument('--extend', type=Path, help='reuse an explicitly selected comparison stage')
     parser.add_argument('--audit-partial', type=Path, metavar='CHECKER')
     parser.add_argument('--headers', action='store_true', help='compare source headers only')
     args = parser.parse_args()
@@ -70,17 +71,22 @@ def main():
             edges = sum(len(header.imports) for header in graph.values())
             print(f'{len(graph)} headers and {edges} ordered imports matched on 1 and 8 workers')
             return 0
+        widgets = {'src': root / 'widget/src', 'js': packages / 'proofwidgets/widget/js'}
         for side in ('ours', 'theirs'):
             # Both libraries use include_str relative to the package root.
             widget = args.out / side / 'widget'
             widget.mkdir(parents=True, exist_ok=True)
-            for name, package in [('src', root), ('js', packages / 'proofwidgets')]:
-                target = (package / 'widget' / name).resolve(strict=True)
+            for name, path in widgets.items():
+                target = path.resolve(strict=True)
                 link = widget / name
                 if link.resolve() != target:
                     link.symlink_to(target)
         cmd = [sys.executable, '-B', HERE / 'init_build.py', args.runner, args.out,
                str(args.jobs), *args.roots, '--sources', tree, '--compare', args.comparator]
+        for path in widgets.values():
+            cmd.extend(['--input-dir', path])
+        if args.extend:
+            cmd.extend(['--extend', args.extend])
         if args.audit_partial:
             cmd.extend(['--audit-partial', args.audit_partial])
         for lib in INSTALLED:

@@ -209,6 +209,21 @@ checks the root with caching off.
 Set `MATHLIB_ROOTS` to a space-separated list of modules to select
 a different closure. The installed Lean libraries are shared. Each
 compiler reads third-party imports from its own output directory.
+To extend a comparison into a new directory, include the earlier
+modules in the new import closure. For example, after the commands above
+run the following.
+
+```sh
+make bootstrap-mathlib MATHLIB=../mathlib4 JOBS=8 AOT=1 \
+  EXTEND=_build/bootstrap-mathlib MATHLIB_OUT=_build/mathlib-int \
+  MATHLIB_ROOTS=Mathlib.Data.Int.Basic
+```
+
+When a module fails but
+the build finishes auditing the other branches, the manifest covers
+only the verified subset. Reused modules are compared again, but the
+new compiler only builds the remaining modules. Omit `EXTEND` to test
+every module with the current compiler.
 Full Mathlib compilation and stock import compatibility remain open.
 
 `make slean-kernel` compares Lean and LeanOx on twenty source fixtures

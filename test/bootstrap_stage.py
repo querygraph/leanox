@@ -104,7 +104,21 @@ def fingerprint(root, sources, module, header, *, copy_from=None):
     return digest.hexdigest()
 
 
-def record(root, sources, graph, prior):
+def stage_inputs(installed=(), options=None, directories=()):
+    """Pin the external inputs shared by both compilers, independent of checkout paths."""
+    resources = []
+    for directory in directories:
+        directory = directory.resolve(strict=True)
+        if not directory.is_dir():
+            raise ValueError(f'expected a resource directory: {directory}')
+        resources.append({str(p.relative_to(directory)): sha256(p.read_bytes()).hexdigest()
+                          for p in sorted(directory.rglob('*')) if p.is_file()})
+    if installed or options or resources:
+        return dict(installed=sorted(installed), options=options or {}, resources=resources)
+    return None
+
+
+def record(root, sources, graph, prior, *, inputs=None):
     """Publish only after both compilers and the declaration comparison pass."""
     modules = {}
     for m in sorted(graph):
@@ -112,15 +126,19 @@ def record(root, sources, graph, prior):
         if m in prior and modules[m] != prior[m]:
             raise ValueError(f'{m} changed during the build')
     stage = dict(toolchain=TOOLCHAIN.read_text(), modules=modules)
+    if inputs is not None:
+        stage['inputs'] = inputs
     temp = root / (MANIFEST + '.tmp')
     temp.write_text(json.dumps(stage, indent=2) + '\n')
     temp.replace(root / MANIFEST)
 
 
-def manifest(base):
+def manifest(base, *, inputs=None):
     stage = json.loads((base / MANIFEST).read_text())
     if not isinstance(stage, dict) or stage.get('toolchain') != TOOLCHAIN.read_text():
         raise ValueError(f'{base} was built with a different toolchain')
+    if stage.get('inputs') != inputs:
+        raise ValueError(f'{base} was built with different external libraries, options or resources')
     prior = stage.get('modules')
     if not isinstance(prior, dict) or not prior:
         raise ValueError(f'{base} has no compared modules')
@@ -165,12 +183,13 @@ def checked_compiler(base, frontend, comparator, jobs):
     return library
 
 
-def extend(base, root, sources, graph):
-    prior = manifest(base)
+def extend(base, root, sources, graph, *, inputs=None):
+    prior = manifest(base, inputs=inputs)
+    installed = set(inputs['installed']) if inputs else set()
     if not prior.keys() <= graph.keys():
         raise ValueError(f'{base} must be a nonempty subset of this build')
     for m in prior:
-        if not set(graph[m].imports) <= prior.keys():
+        if any(d not in prior and d.partition('.')[0] not in installed for d in graph[m].imports):
             raise ValueError(f'{base} is missing dependencies of {m}')
     verify(base, sources, graph, prior, destination=root)
     return prior
