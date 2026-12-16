@@ -147,6 +147,13 @@ and a module archive. Each Lake also loads a compiled `lakefile.lean`
 from the other and recompiles it after an edit. Package compilation
 uses the installed Lean executable on both sides.
 
+Use `@test/lake-codegen` to exercise postponed compilation. Stock Lean
+builds the initial shell. LakeMain then launches LeanOx processes for
+both elaboration and generation of IR and C. The comparison covers
+a dependent pair of modules, reuse, stale output under `--no-build`,
+selective regeneration and a stock Lean client. `bootstrap-toolchain`
+also runs this comparison on its rebuilt IR.
+
 Use `@test/lake-cache` with the same Dune command to check artifact
 restoration in both directions. Each driver builds two versions of a
 local dependency. The other restores the first after the build directory
@@ -211,6 +218,24 @@ LEAN_PATH="$lib" _build/default/tools/ir_run.exe -I _build/shell -I "$lib" \
   --init Lean --entry LeanOx.run Example.lean 'first argument' --flag
 ```
 
+Several tools in the installed library define `main`. Select one
+program with `--root MODULE` before `--entry`. For example, run Lake
+from its IR with
+
+```sh
+_build/default/tools/ir_run.exe -j 8 -I "$(lean --print-libdir)" \
+  --root LakeMain --fuel 4611686018427387903 --entry main --version
+```
+
+Repeat `--root` for additional dependencies looked up dynamically.
+In this mode the linker follows imports from all roots, explicit
+initializers and registered plugin modules. The first matching
+`-I` directory supplies each module. An entry's owner initializes
+automatically. Use `--init` to request additional initialization.
+With no roots the runner links all companions in path order.
+The compiled frontend needs its complete checked selection. When
+running LeanIR with that binary use `--root LeanIR --root Lean`.
+
 `--entry NAME` calls a trusted `List String → IO UInt32` function.
 It forwards every subsequent argument literally and returns the program's
 exit status without the usual timing summary. The runner trusts the
@@ -227,7 +252,7 @@ before initialization. Compiled functions share the interpreter's
 step budget. Rebuild after changing the Lean library. Use trusted
 inputs only. Kernel replay is unchanged.
 
-Use `LeanOx.shell` for frontend options before the file. For example,
+Use `LeanOx.shell` for frontend options on either side of the file. For example,
 with the same runner, imports and environment, replace the last line with
 
 ```sh
@@ -242,7 +267,7 @@ startup and interpreter timings are specific to that runtime.
 
 Use `-o Example.olean` to
 write an importable module or `--deps-json` to inspect its header.
-Options end at `--`, the first file or `--run` (`-r`). Short options can
+Options end at `--` or `--run` (`-r`). Short options can
 be grouped. For example, `-qDpp.universes=true` sets quiet mode and
 passes the rest of the token to `-D`. Use `--features` to print the
 features reported by the pinned Lean shell. The supported flags and

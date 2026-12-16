@@ -861,8 +861,18 @@ Workers decode separate modules and the caller merges their root lists.
 
 ### Running Lean IR
 
-[Ir_eval](lib/ir_eval.ml) links companions on separate domains and
-merges their declarations in path order. [Ir_index](lib/ir_index.ml)
+[Ir_eval](lib/ir_eval.ml) normally links all companions on separate
+domains and merges their declarations in path order. With explicit
+`--root` arguments, [Ir.closure](lib/ir.ml) uses the same parallel
+[discovery queue](lib/module_files.ml) as kernel imports. It resolves
+IR companions in search path order and merges them in deterministic
+dependency order. Unrelated programs with the same entry name stay
+outside the index. Root selection controls linking. Initialization
+still follows the requested actions and entry owners. The two loaders
+share discovery and cycle checks, with separate file readers and
+resolvers. The kernel reader never loads executable bodies from IR.
+
+[Ir_index](lib/ir_index.ml)
 counts the entries once, then fills a power-of-two array of nullable
 entry references. Each entry already holds its key. Linear probing
 stops at the matching name or the first vacant slot. At least half
@@ -1315,7 +1325,10 @@ initialization does for the program's own modules.
 The [source runner](tools/Run.lean) tokenizes frontend arguments and
 passes each option to Lean's `ShellOptions.process` for validation,
 early exit and changes to compiler options. A single alias table supplies
-both long and short spellings. A parameter ends a short group and takes
+both long and short spellings. The scanner accumulates file operands
+while processing options, so Lake can give the source path first and
+`--setup` last. At `--` it appends the untouched arguments. At `--run`
+it passes the remaining arguments directly. A parameter ends a short group and takes
 the rest of the group or the next argument. A partially consumed group
 at `-r` remains in the file list, matching the upstream option scanner.
 The shell passes plugin paths and explicit symbols to Lean unchanged.

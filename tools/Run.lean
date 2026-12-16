@@ -62,13 +62,15 @@ private def shortCluster (opts : Lean.ShellOptions) : List Char → Parsed
       shortCluster next cs
     | none => return (← opts.process '?' none, .more)
 
-private def parse (opts : Lean.ShellOptions) (args : List String) :
+-- Lake passes the source before -o, -i and --setup. Collect operands
+-- while scanning options. At --run the remaining argv is used verbatim.
+private def parse (opts : Lean.ShellOptions) (files args : List String) :
     EIO UInt32 (Lean.ShellOptions × List String) := do
   match args with
-  | [] => return (opts, [])
-  | "--" :: rest => return (opts, rest)
+  | [] => return (opts, files.reverse)
+  | "--" :: rest => return (opts, files.reverse ++ rest)
   | token :: rest =>
-    if token == "-" || !token.startsWith "-" then return (opts, args)
+    if token == "-" || !token.startsWith "-" then return ← parse opts (token :: files) rest
     let (next, pending) ← if token.startsWith "--" then
         longOption opts (token.drop 2).copy
       else shortCluster opts token.toList.tail
@@ -76,17 +78,17 @@ private def parse (opts : Lean.ShellOptions) (args : List String) :
     | .file => return (next, args)
     | .argument code =>
       match rest with
-      | value :: more => parse (← next.process code (some value)) more
+      | value :: more => parse (← next.process code (some value)) files more
       | [] => return (← next.process code none, [])
     | .more =>
       if next.run then return (next, rest)
-      parse next rest
+      parse next files rest
 
-/-- Process frontend options before the source file. --run ends option parsing. -/
+/-- Process frontend options on either side of the source file. --run ends option parsing. -/
 public unsafe def shell (args : List String) : IO UInt32 := do
   Lean.searchPathRef.set (← Lean.addSearchPathFromEnv [])
   Lean.enableInitializersExecution
-  match ← (parse {} args).toBaseIO with
+  match ← (parse {} [] args).toBaseIO with
   | .error status => return status
   | .ok (opts, files) => Lean.shellMain files opts
 

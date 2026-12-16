@@ -18,6 +18,7 @@ type t = {
 }
 
 val companions : string list -> string list
+val closure : jobs:int -> dirs:string list -> string list -> t iarray
 val load : ?dirs:string list -> string -> t * Module_header.import list
 val decoded : t -> decl iarray
 val entries : string -> (string * int) list

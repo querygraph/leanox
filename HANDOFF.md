@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Link independent IR programs and run postponed codegen
+
+`--root` uses the same parallel discovery queue as .olean loading.
+An explicit root separates independent programs such as LakeMain
+and LeanIR. For the checked frontend add `--root Lean` to LeanIR
+to include all validated functions. The shell collects operands as
+it scans options, including Lake's setup arguments after the source.
+
+Release tests, IR probes, Lake CLI, cache and codegen comparisons,
+verified modules and the stage-two shell bootstrap passed. Replayed
+the new test on the installed and rebuilt toolchains. The sample
+matches stock declarations and generated C. Compacted file layouts
+can differ. The stock executable still seeds the shell and checks
+the client. See FASTER.md for startup and uncached kernel costs.
+Next inspect compacted field reads before changing representation.
+
 ## 2026-12-16 · Share expression reconstruction across substitution passes
 
 The new child mapper carries depth as an argument. The direct and

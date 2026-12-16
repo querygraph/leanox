@@ -38,12 +38,8 @@ and machine = {
   mutable fuel : int;
 }
 
-(* Decode companions on separate domains, then index them once. The
-   table is never written after this returns. *)
-let link ?(dirs=[]) ?(plugins=[]) ~jobs paths : program =
-  let paths = Iarray.of_list paths in
-  let modules = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
-    fst (Ir.load ~dirs (Iarray.get paths i))) in
+(* Index the immutable program once, after parallel discovery. *)
+let index ~plugins modules : program =
   let decls = Ir_index.build modules and exported = Hashtbl.create 256 in
   let by_name = Hashtbl.create 1024 in
   Iarray.iter (fun (m:Ir.t) ->
@@ -58,7 +54,18 @@ let link ?(dirs=[]) ?(plugins=[]) ~jobs paths : program =
    init_lock=Ir_sync.recursive_mutex ();values_lock=Mutex.create ();
    defined=Hashtbl.create 64;defined_lock=Mutex.create ()}
 
-let link_dirs ?plugins ~jobs dirs = link ?plugins ~dirs ~jobs (Ir.companions dirs)
+let link ?(dirs=[]) ?(plugins=[]) ~jobs paths =
+  let paths = Iarray.of_list paths in
+  let modules = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
+    fst (Ir.load ~dirs (Iarray.get paths i))) in
+  index ~plugins modules
+
+let link_dirs ?(plugins=[]) ?(roots=[]) ~jobs dirs =
+  match roots with
+  | [] -> link ~plugins ~dirs ~jobs (Ir.companions dirs)
+  | _ ->
+      let names = List.map (fun (_,_,name) -> name) plugins in
+      index ~plugins (Ir.closure ~jobs ~dirs (roots @ names))
 
 let machine ~fuel program = {program;fns=Functions.create 1024;fuel}
 

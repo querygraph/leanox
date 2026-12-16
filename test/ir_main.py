@@ -50,6 +50,10 @@ with TemporaryDirectory() as tmp:
     shutil.copy(root / args[0], root / '-qrV')
     for options, status in [
         (['--features'], 0),
+        ([args[0], '--version'], 0),
+        (['ignored.lean', '--run', *args], 23),
+        ([args[0], '-q', '--'], 0),
+        ([args[0], '-o', 'Example.olean', '-i', 'Example.ilean', '--json'], 0),
         (['-qadPV'], 0),
         (['-qDpp.universes=true', '-qr', *args, '--features'], 23),
         (['-qrV', '--flag'], 23),
@@ -62,9 +66,11 @@ with TemporaryDirectory() as tmp:
         (['--deps-json', args[0]], 0),
         (['--o=Example.olean', '-i', 'Example.ilean', args[0]], 0),
     ]:
+        outputs = [root / f'Example.{ext}' for ext in ('olean', 'ilean')]
+        for path in outputs:
+            path.unlink(missing_ok=True)
         oracle = invoke('lean', *options)
         assert oracle.returncode == status, oracle
-        outputs = [root / f'Example.{ext}' for ext in ('olean', 'ilean')]
         expected = [path.is_file() for path in outputs]
         for path in outputs:
             path.unlink(missing_ok=True)

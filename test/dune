@@ -394,7 +394,12 @@
 
 (alias
  (name oracle)
- (deps (alias lake-cli) (alias lake-cache)))
+ (deps (alias lake-cli) (alias lake-cache) (alias lake-codegen)))
+
+(rule
+ (alias lake-codegen)
+ (deps lake_codegen.py lake_cli.py frontend_oracle.py ../lean-toolchain ../tools/Run.lean)
+ (action (run python3 -B lake_codegen.py %{exe:../tools/ir_run.exe} %{exe:../tools/compare_modules.exe})))
 
 (rule
  (alias lake-cache)

@@ -136,6 +136,17 @@ let load ?(dirs=[]) path =
     {path;module_name;decls;exports;inits;imports=src.imports},src.header
   with Failure msg -> fail "%s: %s" path msg
 
+(* A directory can contain independent executables that all define
+   main. Resolve only the requested programs and their imports. *)
+let closure ~jobs ~dirs roots =
+  let resolve name = match Module_files.locate dirs name ".ir" with
+    | Some path -> path
+    | None -> fail "missing IR module %s (set -I DIR)" name in
+  let modules,_,_ = Module_files.discover ~jobs ~kind:"IR"
+    ~read:(fun path -> fst (load ~dirs path)) ~imports:(fun m -> m.imports)
+    ~resolve (List.map resolve roots) in
+  modules
+
 (* Names and sizes of the extension entries in one module part. *)
 let entries path =
   let image,root =

@@ -22,6 +22,7 @@ import time
 import bootstrap_stage
 import lake_cache
 import lake_cli
+import lake_codegen
 from bootstrap_queue import BuildQueue
 from frontend_oracle import CompileFailure, Frontend, Outputs, check_inventory, source_path
 
@@ -152,3 +153,5 @@ for client in args.client:
 if args.compare and not args.installed and 'LakeMain' in graph:
     lake_cli.check(args.runner, outputs.ours)
     lake_cache.check(args.runner, outputs.ours)
+    if 'LeanIR' in graph:
+        lake_codegen.check(Path(args.runner), args.compare, outputs.ours)

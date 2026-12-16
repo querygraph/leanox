@@ -10,15 +10,19 @@ scan, runner = sys.argv[1:]
 lib = run(['lean', '--print-libdir'], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def initialized(report):
+    counts = re.match(r'(\d+) modules, \d+ initialization actions, (\d+) initialized values',
+                      report)
+    assert counts, report
+    return f'initialized {counts[1]} modules, {counts[2]} values'
+
+
 def inventory(module, *entries):
     result = run([scan, lib, '8', module, *entries], check=True, capture_output=True, text=True)
-    counts = re.match(r'(\d+) modules, \d+ initialization actions, (\d+) initialized values',
-                      result.stdout)
-    assert counts, result.stdout
-    modules, values = counts.groups()
-    actual = run([runner, '-I', lib, '-j', '8', '--init', module, '--calls', os.devnull],
+    expected = initialized(result.stdout)
+    actual = run([runner, '-I', lib, '-j', '8', '--root', module, '--init', module, '--calls', os.devnull],
                  check=True, capture_output=True, text=True, env=dict(os.environ, LEANOX_INIT_COUNT='1'))
-    assert f'initialized {modules} modules, {values} values' in actual.stderr, actual.stderr
+    assert expected in actual.stderr, actual.stderr
     return result.stdout
 
 
@@ -38,3 +42,17 @@ with TemporaryDirectory() as tmp:
         (Path(tmp) / filename).symlink_to(Path(lib) / filename)
     partial = run([scan, tmp, '1', 'Init'], capture_output=True, text=True)
     assert partial.returncode and 'missing import' in partial.stderr, partial
+    missing = run([runner, '-I', tmp, '--root', 'Init', '--calls', os.devnull],
+                  capture_output=True, text=True)
+    assert missing.returncode and 'missing IR module' in missing.stderr, missing
+
+# An unrelated program under another -I directory must never be opened.
+# Duplicate roots and an explicit initializer must not repeat any action.
+with TemporaryDirectory() as tmp:
+    (Path(tmp) / 'Broken.ir').write_bytes(b'not a module')
+    for jobs in ('1', '8'):
+        args = [runner, '-I', tmp, '-I', lib, '-j', jobs, '--root', 'Init.Prelude',
+                '--root', 'Init', '--init', 'Init', '--calls', os.devnull]
+        p = run(args, text=True, capture_output=True, check=True,
+                env=dict(os.environ, LEANOX_INIT_COUNT='1'))
+        assert initialized(startup) in p.stderr, p

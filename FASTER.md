@@ -4574,3 +4574,42 @@ interpreted and 755.00 to 751.02 million compiled. Interpreter median
 wall time including startup was 5.92 s for both builds. Timings and peak
 RSS remain noisy. Only the compiled list runs consistently reduced
 both execution time and instructions.
+
+## 2026-12-16 · Select a program before linking IR
+
+A 32-second macOS sample during the compiled Balancing build counted
+165 frames at the replacement table lookup and 130 at insertion. There
+were over 28,000 reported non-wait top frames. Most of the inclusive
+visitor count came from recursive descent. This gives little reason to
+replace the standard table or add slean's thread-local pool. The next
+larger target in that sample was `Ir_value.leaf` at 1,325 top frames.
+Sampling omits rare frames and cannot give exact CPU percentages.
+
+The installed toolchain includes multiple definitions of `main`.
+Selecting only a program's imports prevents collisions and can avoid
+decoding most of the library. Release runners on the installed 4.36
+library, one warmup and three interleaved pairs against 791f2b9.
+Both Init runs initialized 668 modules and one value. Both Lake
+versions initialized 2,578 modules and 639 values. Total process time
+is minimum/median, peak RSS and retired instructions are medians.
+
+| Command | Domains | All s | Rooted s | Peak MB all / rooted | Billion instructions all / rooted |
+|---|---:|---:|---:|---:|---:|
+| Init, empty calls | 1 | 0.99/1.00 | 0.12/0.12 | 637 / 60 | 7.44 / 0.97 |
+| Init, empty calls | 8 | 0.33/0.36 | 0.04/0.04 | 706 / 120 | 7.66 / 0.97 |
+| Lake version | 1 | 1.42/1.44 | 1.40/1.41 | 681 / 681 | 11.03 / 10.99 |
+| Lake version | 8 | 0.80/0.86 | 0.73/0.75 | 742 / 741 | 11.78 / 10.66 |
+
+For Init compare `--init Init --calls /dev/null` with the same command
+prefixed by `--root Init`. For Lake compare `--init LakeMain` with
+`--root LakeMain` before `--entry main --version`. Both use the
+installed library as the sole `-I` directory. On one domain allocated
+words fell from 72.24 to 9.03 million for Init and 112.42 to 111.69
+million for Lake. The Init result measures startup only.
+
+The .olean loader now uses the same queue. Direct uncached Init checks
+with tools/ab.sh, three pairs on one domain, took 4.872/5.016 s before
+and 4.905/4.909 s after. On eight domains they took 0.827/0.835 s and
+0.817/0.842 s. Paired before/after time ratios were 1.023, 0.993, 1.028
+and 0.981, 1.022, 0.995 respectively. Instruction ratios stayed within
+0.4% of one. Eight-domain peak RSS medians were 585 and 584 MB.

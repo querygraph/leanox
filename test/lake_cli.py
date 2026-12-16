@@ -120,9 +120,13 @@ def toolchain():
     return prefix, env
 
 
-def lake_main(runner, lib, *options):
-    return [Path(runner).resolve(), *options, '-I', lib.resolve(), '--init', 'LakeMain',
+def executable(runner, lib, module, *options):
+    return [Path(runner).resolve(), *options, '-I', lib.resolve(), '--root', module,
             '--fuel', str(2**62 - 1), '--entry', 'main']
+
+
+def lake_main(runner, lib, *options):
+    return executable(runner, lib, 'LakeMain', *options)
 
 
 def check(runner, lib=None):

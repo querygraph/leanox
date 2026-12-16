@@ -72,7 +72,7 @@ let run_entry ~fuel program name args =
 let main ?(prepare=ignore) () =
   let dirs = ref [] and jobs = ref Parallel.capacity and fuel = ref 100_000_000 in
   let rest = ref [] and calls = ref None and inits = ref [] in
-  let entry = ref None in
+  let entry = ref None and roots = ref [] in
   let plugins = ref [] and library = ref "" and symbol = ref "" in
   Arg.parse ["--plugin-ir",Arg.Tuple [Arg.Set_string library; Arg.Set_string symbol;
                Arg.String (fun name -> plugins := (!library,!symbol,name) :: !plugins)],
@@ -80,6 +80,8 @@ let main ?(prepare=ignore) () =
              "-I",Arg.String (fun d -> dirs := d :: !dirs),"DIR compiled modules";
              "-j",Arg.Set_int jobs,"N domains";
              "--fuel",Arg.Set_int fuel,"N step budget for each call";
+             "--root",Arg.String (fun m -> roots := m :: !roots),
+             "MODULE link only the imports of these roots, including the roots (repeatable)";
              "--entry",Arg.Rest_all (fun xs -> entry := Some xs),
              "NAME [ARGS...] run a List String → IO UInt32 entry and exit with its status";
              "--calls",Arg.String (fun f -> calls := Some f),"FILE one call per line";
@@ -88,7 +90,10 @@ let main ?(prepare=ignore) () =
     (fun a -> rest := a :: !rest) "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE | --entry NAME [ARGS...])";
   let request = request !entry !calls (List.rev !rest) in
   let start = Unix.gettimeofday () in
-  let program = Ir_eval.link_dirs ~plugins:!plugins ~jobs:!jobs (List.rev !dirs) in
+  let roots = if !roots = [] then [] else List.rev !roots @ List.rev !inits in
+  let program =
+    try Ir_eval.link_dirs ~roots ~plugins:!plugins ~jobs:!jobs (List.rev !dirs)
+    with Failure msg -> prerr_endline msg; exit 1 in
   (try prepare program with Failure msg -> prerr_endline msg; exit 1);
   let linked = Unix.gettimeofday () in
   let init_program () =
