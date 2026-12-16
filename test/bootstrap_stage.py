@@ -6,11 +6,13 @@ declarations can have very different binary layouts.
 """
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import shutil
 from subprocess import PIPE, run
+from tempfile import TemporaryDirectory
 
-from frontend_oracle import HERE, LIBRARY_OUTPUTS, TOOLCHAIN, Header, source_path, stem
+from frontend_oracle import HERE, LIBRARY_OUTPUTS, TOOLCHAIN, Header, compare, source_path, stem
 
 SCANNER = HERE.parent / '_build/default/tools/check_headers.exe'
 MANIFEST = 'compared-library.json'
@@ -40,6 +42,39 @@ def import_graph(sources, roots, installed=(), *, jobs, scanner=SCANNER):
             pending.update(m for m in deps if m.partition('.')[0] not in installed)
         pending.difference_update(graph)
     return graph
+
+
+def completed_roots(graph, completed):
+    """Cover every successful module once through its maximal importers."""
+    dependencies = {d for m in completed for d in graph[m].imports if d in graph}
+    missing = dependencies - completed
+    if missing:
+        raise ValueError(f'incomplete local dependencies: {sorted(missing)}')
+    return sorted(completed - dependencies)
+
+
+def audit_partial(graph, completed, outputs, checker, installed, jobs):
+    """Exercise extension readers and replay the union of the successful branches."""
+    roots = completed_roots(graph, completed)
+    print(f'Checking {len(completed)} completed modules through {len(roots)} roots', flush=True)
+    with TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        shutil.copy(TOOLCHAIN, work)
+        source = work / 'ImportBatch.lean'
+        source.write_text(''.join(f'import {m}\n' for m in roots))
+
+        def load(library):
+            result = run(['lean', '-o', 'ImportBatch.olean', source.name], cwd=work,
+                         env=dict(os.environ, LEAN_PATH=str(library.resolve())),
+                         stdout=PIPE, text=True)
+            if result.returncode:
+                raise ValueError(f'failed to import from {library}\n{result.stdout}')
+            return result.stdout
+
+        # Replay the batch compiled against our tree, including private dependencies.
+        compare(load(outputs.theirs), load(outputs.ours))
+        run([checker, 'check', '-j', str(jobs), '-I', outputs.ours, '-I', installed,
+             work / 'ImportBatch.olean'], env=dict(os.environ, LEANOX_CACHE='off'), check=True)
 
 
 def fingerprint(root, sources, module, header, *, copy_from=None):

@@ -1751,6 +1751,14 @@ in two separate trees. The driver scopes compiler options by library
 and exposes the widget sources that `include_str` reads. Header comparison
 checks all flags independently of the compiler builds.
 
+If a Mathlib branch fails, the queue still compares declarations and
+IR for every successful module. With `--audit-partial`, the driver also
+checks that every local dependency succeeded. It imports the maximal
+successful roots together in stock Lean on each tree, compares the
+output and replays the LeanOx tree without a cache. Failed or blocked
+jobs contribute no roots, even if older artifacts remain on disk.
+The original build still exits with failure.
+
 [bootstrap-shell](test/bootstrap_shell.py) reuses a verified Lean
 compiler tree. The direct compiler entry compiles Run.lean. This shell
 compiles Run.lean into a fresh directory. The second shell compiles

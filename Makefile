@@ -157,7 +157,7 @@ source-runner:
 	LEANOX_AOT=$(AOT) $(DUNE) build --profile release bin/main.exe $(SOURCE_RUNNER) tools/compare_modules.exe tools/check_headers.exe
 
 bootstrap-mathlib: source-runner
-	$(MATHLIB_COMMAND) $(MATHLIB_ROOTS)
+	$(MATHLIB_COMMAND) $(MATHLIB_ROOTS) --audit-partial _build/default/bin/main.exe
 	$(call check-source-roots,$(MATHLIB_ROOTS))
 
 $(SOURCE_TESTS): source-runner

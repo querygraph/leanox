@@ -40,11 +40,15 @@ parser.add_argument('--check-inventory', action='store_true',
 parser.add_argument('--installed', action='append', default=[], metavar='LIBRARY')
 parser.add_argument('--client', type=Path, action='append', default=[])
 parser.add_argument('--example', type=Path, action='append', default=[])
+parser.add_argument('--audit-partial', type=Path, metavar='CHECKER',
+                    help='import and kernel-check completed branches after a failed comparison build')
 parser.add_argument('--compare', type=Path, help='compare_modules executable for checking both outputs')
 parser.add_argument('--compiler-stage', type=Path, metavar='DIR', help='compared Lean frontend IR')
 parser.add_argument('--extend', type=Path, metavar='DIR', help='previous full-source comparison')
 args = parser.parse_args()
 
+if args.audit_partial and not args.compare:
+    parser.error('--audit-partial requires --compare')
 if args.jobs < 1:
     parser.error('jobs must be positive')
 out = args.out.resolve()
@@ -152,6 +156,9 @@ if args.compare and completed:
     outputs.compare_modules(args.compare, args.jobs, completed, headers=graph)
     bootstrap_stage.compare_ir(out, args.compare, args.jobs, completed)
 if done != pending:
+    if completed and args.audit_partial:
+        bootstrap_stage.audit_partial(graph, completed, outputs, args.audit_partial,
+                                      frontend.installed, args.jobs)
     sys.exit(1)
 if args.compare and not args.installed:
     bootstrap_stage.record(out, frontend.sources, graph, prior)

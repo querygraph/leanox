@@ -449,11 +449,11 @@ The MathlibInt example also matched both proof terms on the interpreter
 and checked compiler, including an axiom-free proof about casting a sum.
 Uncached eight-domain checks accepted 145,445 and 148,029 declarations
 respectively. In the 814-module Mathlib.Data.Real.Basic
-comparison, 596 completed modules matched 32,317 declarations and
-97,820 IR entries, including Aesop and Batteries.Data.Char. Stock Lean
-imported all 34 maximal roots on each side. Uncached checking accepted
-206,715 declarations. All five failures in the original 545-module
-subset now pass. Continue comparing the remaining 218 modules and
+comparison, 628 completed modules matched 38,145 declarations and
+100,939 IR entries, including Aesop and Batteries.Data.Char. Stock Lean
+imported all 39 maximal roots on each side. Uncached checking accepted
+212,542 declarations. All five failures in the original 545-module
+subset now pass. Continue comparing the remaining 186 modules and
 audit the enlarged subset after the run. Full Mathlib remains open.
 
 Lake startup now reads public attributes directly. Linking LakeMain

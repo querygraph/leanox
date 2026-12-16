@@ -47,6 +47,7 @@ def main():
     parser.add_argument('roots', nargs='+')
     parser.add_argument('--jobs', type=int, default=8)
     parser.add_argument('--packages', type=Path)
+    parser.add_argument('--audit-partial', type=Path, metavar='CHECKER')
     parser.add_argument('--headers', action='store_true', help='compare source headers only')
     args = parser.parse_args()
     root = args.checkout.resolve()
@@ -80,6 +81,8 @@ def main():
                     link.symlink_to(target)
         cmd = [sys.executable, '-B', HERE / 'init_build.py', args.runner, args.out,
                str(args.jobs), *args.roots, '--sources', tree, '--compare', args.comparator]
+        if args.audit_partial:
+            cmd.extend(['--audit-partial', args.audit_partial])
         for lib in INSTALLED:
             cmd.extend(['--installed', lib])
         for lib, flags in OPTIONS.items():

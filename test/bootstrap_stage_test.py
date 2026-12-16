@@ -5,7 +5,19 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from frontend_oracle import Header, check_inventory
-from bootstrap_stage import MANIFEST, PARTS, compiler, extend, record
+from bootstrap_stage import MANIFEST, PARTS, compiler, completed_roots, extend, record
+
+
+class PartialBuild(unittest.TestCase):
+    graph = {'A': Header(('Init',)), 'B': Header(('A',)), 'C': Header(('A',)),
+             'Failed': Header(('B',)), 'Blocked': Header(('Failed', 'C'))}
+
+    def test_shared_dependency_and_external_import(self):
+        self.assertEqual(completed_roots(self.graph, {'A', 'B', 'C'}), ['B', 'C'])
+
+    def test_missing_local_import(self):
+        with self.assertRaisesRegex(ValueError, 'dependencies.*A'):
+            completed_roots(self.graph, {'B'})
 
 
 class Stage(unittest.TestCase):
