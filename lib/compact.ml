@@ -221,14 +221,28 @@ let nat_field img o i =
 
 let literal_nat img lit = nat_field img lit 0
 
-let open_module path =
+(* A part may point into earlier parts. Expose only the requested
+   prefix and validate each root in the image available to that part. *)
+let open_module ?(view : [ `Public | `Server | `Private | `Full ] = `Full) path =
   let main = part path in
   let root = ctor [main] main.root 5 in
-  if not (bool root 0) then [main],root else
+  if view = `Public then [main],root else
+  if not (bool root 0) then begin
+    if view <> `Full then fail "%s has no server or private part" path;
+    [main],root
+  end else
   let server = part (path ^ ".server") in
+  if server.base < main.base + size main.data then fail "overlapping olean parts";
+  let server_image = [server;main] in
+  let root = ctor server_image server.root 5 in
+  if view = `Server then server_image,root else
   let private_ = part (path ^ ".private") in
-  if server.base < main.base + size main.data ||
-     private_.base < server.base + size server.data then fail "overlapping olean parts";
-  let image = [private_;server;main] in
-  ignore (ctor [server;main] server.root 5);
+  if private_.base < server.base + size server.data then fail "overlapping olean parts";
+  let image = private_ :: server_image in
   image,ctor image private_.root 5
+
+let open_ir path =
+  let impl = part path and signature = part (path ^ ".sig") in
+  if signature.base + size signature.data > impl.base then fail "overlapping IR companions";
+  let image = [impl;signature] in
+  image,ctor image impl.root 5

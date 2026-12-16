@@ -13,17 +13,6 @@ module D = Decode.Make (Ir_objects)
 
 let find_interp = "_private.Lean.Compiler.IR.CompilerM.0.Lean.IR.findInterpDecl"
 
-let rec calls acc : Ir.body -> string list = function
-  | Let (_,_,(Fap (f,_) | Pap (f,_)),k) -> calls (f :: acc) k
-  | Let (_,_,_,k) | Set (_,_,_,k) | SetTag (_,_,k) | USet (_,_,_,k) | SSet (_,_,_,_,_,k)
-  | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> calls acc k
-  | Join (_,_,v,k) -> calls (calls acc v) k
-  | Case (_,_,_,alts) ->
-      Iarray.fold_left (fun acc -> function Ir.Alt (_,k) | Default k -> calls acc k) acc alts
-  | Ret _ | Jump _ | Unreachable -> acc
-
-let callees (d:Ir.decl) = match d.code with Some b -> calls [] b | None -> []
-
 exception Unknown of string
 
 let versions = Atomic.make 0
@@ -61,7 +50,7 @@ let define (ctx:context) env name_value =
       | Some d ->
           let d = Decls.decl () (D.name decoder) d in
           Hashtbl.add fetched name d;
-          List.iter (fun f -> Option.iter (visit f) (Hashtbl.find_opt names f)) (callees d) in
+          List.iter (fun f -> Option.iter (visit f) (Hashtbl.find_opt names f)) (Ir.callees d) in
   visit name name_value;
   let renamed = Hashtbl.create 8 in
   let rename n = Option.value (Hashtbl.find_opt renamed n) ~default:n in
@@ -72,7 +61,7 @@ let define (ctx:context) env name_value =
     | _ -> ()) fetched;
   let rec spread () =
     let callers = Hashtbl.fold (fun n d acc ->
-      if not (Hashtbl.mem renamed n) && List.exists (Hashtbl.mem renamed) (callees d)
+      if not (Hashtbl.mem renamed n) && List.exists (Hashtbl.mem renamed) (Ir.callees d)
       then n :: acc else acc) fetched [] in
     if callers <> [] then (List.iter version callers; spread ()) in
   spread ();

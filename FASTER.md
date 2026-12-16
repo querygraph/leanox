@@ -2899,3 +2899,50 @@ whole bridge, including pretty-printing the results. The change in
 | ---: | ---: | ---: | ---: | ---: |
 | 300 | 8 | .749 / .780 → .754 / .773 | 65.30 → 65.17 | 1106 → 1090 |
 | 100 | 1 | 1.569 / 1.593 → 1.547 / 1.577 | 28.32 → 28.28 | 841 → 841 |
+
+## 2026-12-15 · Read each public part once and share the IR index
+
+Linking accounted for over half a second even with no calls. The old
+loader mapped and decoded the same public root separately for exports
+and initializers. It also hashed every declaration name into two tables
+and put a third table behind a program-wide mutex for decoded bodies.
+Reading the public root once alone reduced the eight-domain instruction
+median from 10.44 to 8.65 billion. The final version stores the owning
+module and its decoder once per image. An entry stores its address
+and an atomic reference to the first successful decode.
+
+Compared release f0cae08 with the final loader. Each row has one
+warmup per build and six alternating pairs. For linking, ran
+`ir_run -j N -I PROBE -I LIB --calls EMPTY` on the same built Probe
+tree and installed Lean 4.36 library with an empty file. For the
+frontend, used Front.compile on the installed HashMap.Basic source
+with installed imports. Every run matched Lean's messages and all
+94 declarations including proofs. Times below are link time for
+the empty batch and whole-process wall time for HashMap. Instructions
+and peak resident memory cover the whole process in both cases.
+
+| Work | Domains | Before min / median s | After min / median s | Median billion instructions | Median peak MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Link | 8 | .526 / .543 | .402 / .411 | 10.43 → 7.85 | 751 → 721 |
+| Link | 1 | 1.256 / 1.267 | .968 / .982 | 10.47 → 7.86 | 686 → 642 |
+| Std.Data.HashMap.Basic | 8 | 5.570 / 5.775 | 5.340 / 5.530 | 84.82 → 82.52 | 1169 → 1124 |
+
+All six pairs favored the new loader in each row. Median paired
+before/after ratios for time were 1.317, 1.296 and 1.032 respectively,
+and 1.330, 1.331 and 1.028 for instructions. The median paired ratio
+for HashMap execution alone was 1.001. Separate one-domain empty
+batches with `OCAMLRUNPARAM=v=0x1000` reported 97.75 → 73.27 million
+allocated words, including 93.45 → 69.86 million minor words.
+
+The inspector now resolves references into earlier parts through the
+same checked reader. Tested the reader on ordinary kernel workloads
+with `LEANOX_CACHE=off tools/ab.sh`. Five pairs checking Lean on eight
+domains took 2.259 / 2.318 → 2.271 / 2.289 s. Three pairs checking Init
+on one took 4.912 / 4.941 → 4.808 / 4.829 s. Median paired ratios for
+time and instructions were 1.008 and .998 for Lean and 1.023 and
+1.000 for Init. Treat kernel performance as unchanged.
+
+Also tried representing frame operands as `int or_null` directly.
+Eight-caller timings changed direction between runs during the Grind
+build. Single-caller instruction counts were flat on both mapBench
+and frameCalls. Dropped that change.

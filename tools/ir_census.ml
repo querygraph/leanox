@@ -45,20 +45,13 @@ let summarize (m:Ir.t) =
    defined=Iarray.to_list (Iarray.map (fun (d:Ir.decl) -> d.id,d.code<>None) decls);
    shapes=list shapes;calls=list calls}
 
-let rec companions dir acc =
-  Array.fold_left (fun acc entry ->
-    let path = Filename.concat dir entry in
-    if Sys.is_directory path then companions path acc
-    else if Filename.check_suffix entry ".ir" then path::acc else acc)
-    acc (Sys.readdir dir)
-
 let () =
   let dir,jobs,top = match Array.to_list Sys.argv with
     | [_;dir] -> dir,Parallel.capacity,40
     | [_;dir;jobs] -> dir,int_of_string jobs,40
     | [_;dir;jobs;top] -> dir,int_of_string jobs,int_of_string top
     | _ -> failwith "usage: ir_census DIR [JOBS [TOP]]" in
-  let paths = Iarray.of_list (List.sort compare (companions dir [])) in
+  let paths = Iarray.of_list (Ir.companions [dir]) in
   let start = Unix.gettimeofday () in
   let results = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
     match Ir.load (Iarray.get paths i) with

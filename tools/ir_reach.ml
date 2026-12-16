@@ -9,27 +9,6 @@
 open Leanox
 open Leanox_core
 
-let rec companions dir acc =
-  Array.fold_left (fun acc entry ->
-    let path = Filename.concat dir entry in
-    if Sys.is_directory path then companions path acc
-    else if Filename.check_suffix entry ".ir" then path::acc else acc)
-    acc (Sys.readdir dir)
-
-let callees (d : Ir.decl) =
-  let out = ref [] in
-  let expr = function
-    | Ir.Fap (f,_) | Pap (f,_) -> out := f :: !out
-    | _ -> () in
-  let rec body = function
-    | Ir.Let (_,_,e,b) -> expr e; body b
-    | Join (_,_,v,b) -> body v; body b
-    | Set (_,_,_,b) | SetTag (_,_,b) | USet (_,_,_,b) | SSet (_,_,_,_,_,b)
-    | Inc (_,_,b) | Dec (_,_,b) | Del (_,b) -> body b
-    | Case (_,_,_,alts) -> Iarray.iter (function Ir.Alt (_,b) | Default b -> body b) alts
-    | Ret _ | Jump _ | Unreachable -> () in
-  Option.iter body d.code; !out
-
 (* Initializers and built-in registrations, by Lean's naming. *)
 let is_root name =
   let has s = let n = String.length s and m = String.length name in
@@ -52,7 +31,7 @@ let () =
     | [_;dir] -> dir,Parallel.capacity
     | [_;dir;jobs] -> dir,int_of_string jobs
     | _ -> failwith "usage: ir_reach DIR [JOBS]" in
-  let paths = Iarray.of_list (List.sort compare (companions dir [])) in
+  let paths = Iarray.of_list (Ir.companions [dir]) in
   let modules = Parallel.init ~jobs ~grain:8 (Iarray.length paths) (fun i ->
     fst (Ir.load (Iarray.get paths i))) in
   let decls = Hashtbl.create 500_000 and exported = Hashtbl.create 1024 in
@@ -71,7 +50,7 @@ let () =
     | None -> Hashtbl.replace open_ name (1 + Option.value ~default:0 (Hashtbl.find_opt open_ name))
     | Some d when d.code <> None -> List.iter (fun f ->
         visit f;
-        if Hashtbl.mem open_ f then Hashtbl.replace open_ f (1 + Hashtbl.find open_ f)) (callees d)
+        if Hashtbl.mem open_ f then Hashtbl.replace open_ f (1 + Hashtbl.find open_ f)) (Ir.callees d)
     | Some d ->
         if Ir_runtime.resolve name = None then begin
           match Option.bind d.symbol (Hashtbl.find_opt exported) with
@@ -85,7 +64,7 @@ let () =
     | Some d when d.code <> None ->
         List.iter (fun f -> if Hashtbl.mem open_ f then
           Hashtbl.replace callers f (1 + Option.value ~default:0 (Hashtbl.find_opt callers f)))
-          (List.sort_uniq compare (callees d))
+          (List.sort_uniq compare (Ir.callees d))
     | _ -> ()) seen;
   Printf.printf "%d roots, %d functions reached, %d open externs reached\n"
     roots (Hashtbl.length seen) (Hashtbl.length open_);

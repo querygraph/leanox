@@ -375,6 +375,16 @@
  (alias oracle)
  (action (bash "%{exe:../tools/ir_census.exe} \"$(lean --print-libdir)\" > /dev/null")))
 
+(executable
+ (name ir_link_test)
+ (modules ir_link_test)
+ (libraries leanox leanox_core))
+
+(rule
+ (alias oracle)
+ (deps ../lean-toolchain)
+ (action (bash "%{exe:ir_link_test.exe} \"$(lean --print-libdir)\"")))
+
 (rule
  (alias oracle)
  (deps ir_eval.py data/ir/Probe.lean (glob_files data/ir/Probe/*.lean) ../lean-toolchain)

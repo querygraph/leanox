@@ -731,12 +731,21 @@ For `--cases` the kernel compares applications to constructor arguments with sym
 
 ### Reading executable Lean IR
 
-[Ir](lib/ir.ml) decodes the `Lean.IR.declMapExt` entries of a Lean 4.36
-companion `.ir` and `.ir.sig` pair into immutable declarations: parameters
-with borrow flags and types, every expression and statement form, join
-points, constructor layouts and extern declarations without bodies.
-Decoding is strict about tags and field counts. A decoded module keeps no
-reference to the file image, so domains can share it.
+[Ir_decl](lib/ir_decl.ml) describes Lean 4.36 IR and decodes it over
+either compacted objects or runtime values. It checks tags and field
+counts and returns immutable declarations. These retain no references
+to the source image. The evaluator, ahead-of-time compiler and
+reachability analysis use the same traversal of direct calls and
+partially applied functions.
+
+[Ir](lib/ir.mli) indexes `Lean.IR.declMapExt` in a module's `.ir` and
+`.ir.sig` pair. A single read of the public `.olean` supplies exported
+symbols and initializers. Additional initializers from the IR follow
+in declaration order. The interpreter and analysis tools use the same
+sorted list of companions. The inspector `ir_show --entries` reads a
+requested part with the earlier parts its pointers may reach. An IR
+implementation sees its signature, the server sees the public part,
+and the private part sees both server and public parts.
 
 ```sh
 dune build --profile release tools/ir_census.exe
@@ -755,16 +764,19 @@ machine in a single run each, before the loader also read export tables. The ora
 
 ### Running Lean IR
 
-[Ir_eval](lib/ir_eval.ml) runs decoded IR. A program is the immutable union
-of the modules' declarations and of the symbols they export. `link` reads
-the companions on separate domains and indexes their declarations by
-name; a declaration is decoded the first time any machine asks for it,
-once for all of them. The files stay in memory, one block each to the
-collector, where the whole library decoded is 700 MB of small objects:
-reading in place made linking twice as fast and a full collection, which
-dropped promises need, half as long (0.7 s). Any number of
-machines then run over one program, each on its own domain with its own
-step budget.
+[Ir_eval](lib/ir_eval.ml) links companions on separate domains and
+merges their indexes in path order. The first occurrence of a repeated
+specialization determines both the code and its owning module. Each
+entry carries its address and a reference to its module's decoder.
+The module lock protects its shared name table. On a cache miss the
+reader takes that lock, checks the entry again and atomically publishes
+the declaration after a successful decode. A failed decode can be
+retried. Later readers need one lookup and an atomic read.
+
+The file image stays mapped while the program uses it. Each machine
+resolves the shared declarations for its own domain and keeps its own
+step budget and evaluated constants. The [link test](test/ir_link_test.ml)
+checks physical sharing across readers of `Init.Prelude`.
 
 [Ir_code](lib/ir_code.ml) resolves a function the first time that
 machine calls it. Callee names become direct references, `inc` is

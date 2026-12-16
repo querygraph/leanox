@@ -243,6 +243,12 @@ The proof covers range membership. Translation and execution are trusted.
   together. The task test checks domain identity and the kernel
   budget through sixteen barriers. The IR oracle evaluates a batch of
   21 task trees of depth eight with eight callers.
+- The IR linker reads the public module once and shares one index
+  for ownership and lazy decoding across machines. Eight-domain
+  linking fell from .543 to .411 s median, one-domain linking from
+  1.267 to .982 s. HashMap.Basic including startup went from 5.775
+  to 5.530 s in six alternating pairs. Full uncached Lean checks
+  remained near parity. See [FASTER.md](FASTER.md).
 - Done: module initializers (also on demand, `runModInitCore`), `.olean`
   reading in place, `importModules` (same 212,552 constants as Lean),
   dropped promises, the kernel bridge for axioms, definitions, theorems,

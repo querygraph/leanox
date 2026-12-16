@@ -18,18 +18,6 @@ let rec ty_name : Ir.ty -> string = function
 
 let program dirs = Ir_eval.link_dirs ~jobs:Leanox_core.Parallel.capacity dirs
 
-(* What a function's code calls, and the functions passed as closures. *)
-let rec calls acc (b:Ir.body) = match b with
-  | Let (_,_,e,k) ->
-      let acc = match e with Fap (f,_) | Pap (f,_) -> f :: acc | _ -> acc in
-      calls acc k
-  | Join (_,_,v,k) -> calls (calls acc v) k
-  | Set (_,_,_,k) | SetTag (_,_,k) | USet (_,_,_,k) | SSet (_,_,_,_,_,k)
-  | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> calls acc k
-  | Case (_,_,_,alts) ->
-      Iarray.fold_left (fun acc -> function Ir.Alt (_,k) | Default k -> calls acc k) acc alts
-  | Ret _ | Jump _ | Unreachable -> acc
-
 (* Functions with code reached from root, and the runtime functions they
    call. An extern Lean implements itself under its symbol is followed
    into that definition. *)
@@ -41,9 +29,9 @@ let reach (p:Ir_eval.program) root =
       | None -> failwith ("unknown function " ^ name)
       | Some (d:Ir.decl) ->
           match d.code with
-          | Some body ->
+          | Some _ ->
               Hashtbl.replace code name d;
-              List.iter visit (calls [] body);
+              List.iter visit (Ir.callees d);
               order := d :: !order
           | None ->
               match Option.bind d.symbol (Hashtbl.find_opt p.exported) with
@@ -145,14 +133,14 @@ let layout (p:Ir_eval.program) root =
     | Some (Some t) -> t | _ -> name in
   let compiled = Hashtbl.create 1024 in
   List.iter (fun (d:Ir.decl) -> Hashtbl.replace compiled d.id d) fns;
-  let module_of name = Option.value ~default:"Unknown" (Hashtbl.find_opt p.owner name) in
+  let module_of name = Option.value ~default:"Unknown" (Ir_eval.compiled_in p name) in
   let module_calls = Hashtbl.create 256 in
   List.iter (fun (d:Ir.decl) ->
     let m = module_of d.id in
     let out = Option.value ~default:[] (Hashtbl.find_opt module_calls m) in
     let callees = List.filter_map (fun f -> let f = target f in
       if Hashtbl.mem compiled f && module_of f <> m then Some (module_of f) else None)
-      (calls [] (Option.get d.code)) in
+      (Ir.callees d) in
     Hashtbl.replace module_calls m (List.sort_uniq compare (callees @ out))) fns;
   let unit_name = Hashtbl.create 256 in
   let module_groups = components (List.sort_uniq compare (List.map (fun (d:Ir.decl) -> module_of d.id) fns))
@@ -177,7 +165,7 @@ let layout (p:Ir_eval.program) root =
         List.iter (fun (d:Ir.decl) -> Hashtbl.replace local d.id d) ds;
         let edges name =
           List.filter_map (fun f -> let f = target f in if Hashtbl.mem local f then Some f else None)
-            (calls [] (Option.get (Hashtbl.find local name).code)) in
+            (Ir.callees (Hashtbl.find local name)) in
         let groups = components (List.map (fun (d:Ir.decl) -> d.id) ds) edges in
         Some (u,List.map (List.map (Hashtbl.find local)) groups)) module_groups in
   {fns;externs;decl;target;compiled=Hashtbl.mem compiled;unit_of;units}

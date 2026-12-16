@@ -400,9 +400,8 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
       Olean_decode.read_root path [main] a in
     if m.src.modular && not public then begin
       let stem = Filename.chop_suffix path ".olean" in
-      let sig_ = Compact.part (stem ^ ".ir.sig") and impl = Compact.part (stem ^ ".ir") in
-      let image = [impl;sig_] in
-      let ir = Olean_decode.read_root path image (Compact.ctor image impl.root 5) in
+      let image,root = Compact.open_ir (stem ^ ".ir") in
+      let ir = Olean_decode.read_root path image root in
       if ir.header<>src.header || not ir.modular || Iarray.length ir.constants<>0 ||
          List.sort compare (Lean_abi.read ir) <> List.sort compare (Lean_abi.read src)
       then fail "IR companion mismatch for %s" path

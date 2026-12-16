@@ -8,6 +8,7 @@ let () =
   | _::path::names ->
       let (m:Ir.t),_ = Ir.load path in
       Iarray.iter (fun (d:Ir.entry) ->
-        if names=[] then print_endline d.id
-        else if List.mem d.id names then print_string (Ir.show (d.decode ()))) m.decls
+        let id = Ir.id d in
+        if names=[] then print_endline id
+        else if List.mem id names then print_string (Ir.show (Ir.decode d))) m.decls
   | _ -> failwith "usage: ir_show FILE.ir [FUNCTION ...] | ir_show --entries FILE"

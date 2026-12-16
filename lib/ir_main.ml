@@ -64,7 +64,7 @@ let main () =
       if not (Hashtbl.mem program.Ir_eval.modules name) then failwith ("unknown module " ^ name);
       Ir_eval.initialize m name) (List.rev !inits);
     Iarray.iter (function
-      | fn::_ -> Option.iter (Ir_eval.initialize m) (Hashtbl.find_opt program.Ir_eval.owner fn)
+      | fn::_ -> Option.iter (Ir_eval.initialize m) (Ir_eval.compiled_in program fn)
       | [] -> ()) lines in
   let lines = match !calls,List.rev !rest with
     | Some file,[] ->

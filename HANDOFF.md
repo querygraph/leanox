@@ -1,5 +1,32 @@
 # LeanOx development handoff
 
+## 2026-12-15 · One IR index for ownership and decoding
+
+Ir_decl contains the immutable syntax and decoder. Ir loads companions,
+shares one decoder per image and hides the atomic publication of bodies
+behind Ir.decode. Removed the second owner table and the program-wide
+decoded table and mutex. The linker and tools now share directory
+discovery. The runtime and code generators share the callee traversal.
+
+Compared against f0cae08 with the pinned library. The serialized module
+orders, imports, exports, initializers, declaration names and selected
+owners matched byte for byte across 2,588 modules, 420,770 selected
+declarations and 211 exported symbols. Census and reach reports matched,
+as did the 11,660-function frontend AOT listing and generated frameCalls
+units. The shared reader test passed 25 times at limits 1, 2, 3, 8 and 10.
+
+The old ir_show --entries failed on Init/Prelude.ir, .olean.server and
+.olean.private because it omitted earlier parts. The inspector now uses
+the reader's checked images. Scanned 12,940 parts with 158,011 extension
+entries and checked every declaration count against the index. A search
+directory ending in a separator now preserves the first letter of the
+module name.
+
+FASTER.md has the paired runs and the discarded frame experiment.
+Median eight-domain link time fell from .543 to .411 s. The full
+HashMap.Basic wall time improved in all six pairs. Uncached checks
+of Lean on eight domains and Init on one stayed near parity.
+
 ## 2026-12-15 · Compare both frontends through Grind
 
 Extended the verified BVDecide build by 90 modules with f0cae08.
