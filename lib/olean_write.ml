@@ -66,6 +66,7 @@ let capture ?(public=false) ~env ~aliases src cmds added =
         end) ds;
       match cmd.kind with
       | "structure" | "class" ->
+          Option.iter (fun d -> instances := d :: !instances) (Record_helpers.instance cmd.name ds);
           let k = List.hd cmd.inductives in
           structures := (cmd.name,k.projections,cmd.kind="class",k.arity)::!structures
       | kind when Parser.instance_command kind ->

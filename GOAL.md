@@ -228,8 +228,14 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 487 of 2,419 modules.
-The installed build suite now includes 167 modules across Init (54),
-Std (45) and Lean (68). Both raw tree map iterator modules and
+The installed build suite now includes 169 modules across Init (54),
+Std (46) and Lean (69). Record injectivity and SizeOf generation bring
+in Std.Data.DHashMap.RawDef and Lean.Meta.Tactic.Grind.Order.OrderM.
+Together with Lean.Elab.MatchAltView, all 79 public signatures matched
+stock Lean, three after universe normalization. All three OrderM.Context
+size bodies matched exactly. Dependent-field injectivity remains open.
+
+Both raw tree map iterator modules and
 Std.Data.Iterators.Lemmas.Consumers.Monadic.Set match stock Lean on
 27 signatures, including two after universe normalization. All eleven
 generated simple equation proofs match the reference bodies exactly.
@@ -244,13 +250,15 @@ LeanOx builds the unmodified Init.Data.Ord.Vector source and stock Lean replays 
 declarations. All signatures and ten name registrations agree on one
 and eight domains. This covers comparison instances, append, map
 and flatMap proofs. The parser counts 23 commands, including the
-section variable command. Twenty-two modules compare their entire public interfaces
+section variable command. Twenty-five modules compare their entire public interfaces
 against stock Lean, including 12 exact conversion bodies in
 Init.Data.Float.Model.Unpacked.Operations.OfNat.
 
-Next expand the native frontend beyond this suite. Of 487 parsed files,
-260 contain declarations. Check more of these against installed modules
-while extending the syntax and elaborator for the remaining files.
+Of the 2,250 files outside the passing native suite, 1,932 still fail the
+parser scan, 226 parse without declarations and 92 parse with declarations.
+These counts measure files, not remaining engineering time. Expand the
+native frontend while checking both acceptance and generated declarations
+against the installed modules.
 
 Inline Verso terms now see parameters of
 the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
