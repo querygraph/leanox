@@ -1,5 +1,23 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Closure calls in the interpreter
+
+Resolved saturated closures fill the frame directly from the captured
+list and the caller. Reuse the existing direct call path for ordinary
+calls. The IR frame test covers cold and warm calls, operand permutation,
+partial application, host overapplication, mismatched arity and fuel.
+Release @runtest and test/ir_eval.py passed, including benchClosure
+against stock Lean on one and eight domains.
+
+The closure loop allocated 29% fewer words on one domain and took
+23% less time by median paired ratio on eight. A randomized duplicate
+baseline helped investigate direct recursion. No clear change for
+ordinary calls or full HashMap compilation. See FASTER.md for the
+controls and constant profile. After startup, lazy constants consumed
+only .016% of Induction interpreter steps. Prioritize repeated work
+when selecting AOT targets. The frozen second stage is still running
+and passed 2,266 matches.
+
 ## 2026-12-16 · Measure startup from the linked IR
 
 The evaluator and ir_reach share Ir.iter_initializers. The scan uses

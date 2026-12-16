@@ -421,7 +421,7 @@ and all 43 uncached root checks passed on eight domains.
 
 The second stage is running in `_build/bootstrap-lean-stage2` with the
 frozen runner and the verified compiler IR from
-`_build/bootstrap-clean-d6c6830/ours`. The first 2,040 modules matched.
+`_build/bootstrap-clean-d6c6830/ours`. The first 2,266 modules matched.
 Compare all proofs, run stock clients and check each generated root
 independently before calling the second stage complete.
 The native OxCaml source frontend remains a separate coverage target.
@@ -452,8 +452,11 @@ IR. The new `ir_reach` follows the runtime's actual init attributes.
 Init startup reaches 56 names. Including all its nullary definitions
 and captured functions reaches 22,862. Lean startup plus runFrontend
 reaches 185,716 names, or 257,858 with all constants. Both frontend
-scans find the same one unresolved extern. Keep lazy evaluation and
-profile executed constants before expanding AOT generation. The scan
+scans find the same one unresolved extern. Startup evaluated 31,966
+distinct lazy constants. HashMap.Basic reached 43,537 including
+startup, and Induction reached 47,161. After startup, constant work
+was .110% and .016% of interpreter steps respectively. Keep lazy
+evaluation and prioritize frequently executed functions for AOT. The scan
 took 2.805 s median on eight domains versus 7.595 with name matching
 and eager decoding (FASTER.md).
 Previously reviewed slean through 3f8e6b57c.
@@ -496,8 +499,12 @@ binding to another on Std.Data.HashMap.Basic. A separate binding
 loop increased paired time by 2.5% on eight domains. Keep the shared
 dispatcher. Direct recursive tail calls allocated 58.4 million words
 on this module. Reusing frames slowed eight-domain map updates, so
-keep fresh frames. Simple returns, forwarding and immediately returned
-bindings account for only 1.8% of ordinary direct frame allocation.
+keep fresh frames. Resolved saturated closures now transfer captured
+values and caller operands straight into the callee frame. The closure
+loop allocated 29% fewer words on one domain. On eight, the paired
+time ratio was .768 over 57 pairs. Direct calls and full HashMap
+compilation showed no clear time change (FASTER.md). Simple returns,
+forwarding and immediately returned bindings account for only 1.8% of ordinary direct frame allocation.
 Peak live slots suggest up to 79.8 million words of packing potential.
 Recycling slots after explicit drops saved under 1% of total allocation.
 Keep lexical slots. Any further packing needs a lifetime analysis for

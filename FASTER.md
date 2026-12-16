@@ -3716,3 +3716,93 @@ went from .603 / .659 to .518 / .709 s (paired .968). At eight it went
 from .534 / .718 to .512 / .633 (.937). Whole-process instruction
 ratios were .998 and .985, RSS 1.000 and .999. The machine was busy,
 including some overlap between comparisons. No runtime speedup claim.
+
+## Which lazy constants actually run (2026-12-16)
+
+Instrumented a separate release build of 69832a7. Count each successful
+nullary computation on a machine and deduplicate names across machines.
+Measure fuel and elapsed time from before resolution through return,
+charging nested computations only to their outermost constant on that
+machine. Stored initializer values and cache hits do not count. Each
+source ran in a fresh process with installed imports and eight domains.
+The source rows exclude startup from steps, evaluations and time. The
+unique column includes startup so it can be compared with eager roots.
+
+| Phase | Unique through phase | Evaluations | Constant steps | All steps | Summed constant seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lean startup | 31,966 | 31,966 | 901,358 | 12,617,450 | .135 |
+| Std.Data.HashMap.Basic | 43,537 | 23,277 | 241,252 | 219,622,501 | .130 |
+| Lean.Elab.Tactic.Induction | 47,161 | 29,240 | 330,095 | 2,067,804,416 | .106 |
+
+The timings include instrumentation, scheduling and GC. Worker intervals
+can overlap. Both source builds matched all 94 and 235 reference
+declarations respectively. Constant work is concentrated in startup.
+After startup constants accounted for .110% and .016% of interpreter
+steps. The numbers give little reason to generate every lazy constant
+ahead of time. Counted names can include the driver and dynamic IR.
+
+The startup machine also referenced 3,719 pending targets. Tried deferring
+the first decode of direct calls with bodies until invocation or arity
+lookup, keeping the extern signatures for resolution. Over five alternating
+pairs on eight domains, initialization took .655 / .714 → .665 / .765 s
+(minimum / median, paired ratio 1.168). Four pairs on one gave
+.570 / .597 → .578 / .702 (1.135). Three HashMap pairs on eight gave
+8.81 / 8.90 → 9.29 / 9.30 wall seconds (1.049). Instructions and RSS
+fell only 1.8% and 1.5%. Dropped the experiment.
+
+## Transfer saturated closures into frames (2026-12-16)
+
+The old application path built a list of the new arguments, copied the
+captured list onto it and then copied both into the parameter slots.
+A resolved saturated application now fills those slots directly.
+The first experiment made direct calls use the same general binder.
+It added 2.1% more instructions to one-domain direct recursion. Kept
+the direct arity check and shared the two copy operations instead.
+
+Compared release 69832a7 against the revised transfer using the
+`benchClosure` loop in Probe.Calls and a direct tail recursion rotating
+three arguments. Built both probes in one small module linked with
+Init.Prelude. Each process runs one call per domain with n plus the
+domain index. Answers and step counts agreed. Times are the interpreter
+phase, excluding linking and initialization. Process instructions and
+peak RSS include both. One warmup and ten alternating pairs during
+the second bootstrap gave these minimum / median seconds and median
+paired ratios.
+
+| Call | Domains | n | Before | After | Time | Instructions | RSS |
+| --- | ---: | ---: | --- | --- | ---: | ---: | ---: |
+| Direct | 1 | 1,800,000 | .168 / .171 | .161 / .167 | .977 | 1.000 | .999 |
+| Closure | 1 | 900,000 | .244 / .258 | .228 / .238 | .961 | .988 | 1.000 |
+| Direct | 8 | 350,000 | .066 / .076 | .058 / .077 | 1.048 | .998 | 1.017 |
+| Closure | 8 | 350,000 | .201 / .337 | .199 / .248 | .859 | .866 | .999 |
+
+With `OCAMLRUNPARAM=v=0x1000`, one-domain allocated words fell
+from 34.336 to 24.270 million for the closure loop and stayed at
+17.959 million for direct recursion. A reverse-start run of 15 pairs
+with larger inputs gave eight-domain time ratios of 1.054 for direct
+recursion and .704 for closures. These runs overlapped other tests.
+
+Five alternating pairs compiling Std.Data.HashMap.Basic on eight
+domains matched all 94 declarations every time. Minimum / median run
+seconds went from 6.819 / 8.149 to 5.143 / 7.122. Paired ratios were
+1.001 for run time, .992 for wall time, 1.032 for instructions and
+1.002 for RSS. No full compiler speedup established.
+
+A longer eight-domain repeat (32 alternating pairs) gave .162 / .227
+→ .195 / .237 for direct calls (n=1,050,000, ratio 1.076) and
+.245 / .411 → .186 / .317 for closures (n=400,000, ratio .786).
+To investigate the apparent direct slowdown, randomized the order of
+three runners in each of 40 rounds with n=650,000. The third was a
+byte-for-byte copy of the baseline. Minimum / median times were
+.110 / .155 for the baseline, .114 / .145 for the candidate and
+.111 / .146 for the copy. Paired candidate/baseline and copy/baseline
+ratios were .932 and .936. Pooling the 97 eight-domain direct pairs
+across sizes gave 1.009 with the candidate faster in 48 pairs. The
+57 closure pairs gave .768 with 47 faster. These are noisy concurrent
+runs. There is no clear direct change. Only the closure test gives
+evidence of a speedup.
+
+Forcing the compiler to inline the direct transfer gave a paired
+eight-domain direct time ratio of 1.070 in 12 pairs. Five HashMap
+pairs gave 7.97 / 8.64 → 7.89 / 9.08 s wall time (paired .969).
+There was no consistent gain to justify forcing inlining.

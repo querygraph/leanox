@@ -896,9 +896,16 @@ cycle. The interpreter follows the plan and jumps to the shared body
 without allocating a temporary array. [The exhaustive test](test/ir_moves_test.ml)
 compares the plan with reading a frozen frame first.
 Resolved calls read directly from the caller into a fresh frame.
-The first call, runtime callbacks and applied closures still accept
-lists. Instruction and expression dispatch pass the machine and frame
-explicitly. OxCaml compiles the recursive instruction walk as a loop
+A closure holds its target name, arity and a list of captured values.
+When a call supplies exactly the remaining arguments, the current
+machine looks up the name. If the target has resolved code, the frame
+takes the captured values first and copies the remaining operands
+directly from the caller. This preserves argument order and keeps
+resolved code private to the executing domain. The frame checks the
+actual parameter count, even when a closure claims another arity.
+First calls, host callbacks, partial and excess applications still
+use lists. An excess application passes the list suffix to the result.
+Instruction and expression dispatch pass the machine and frame explicitly. OxCaml compiles the recursive instruction walk as a loop
 with `[@loop]`. A tail call enters expression evaluation in tail position.
 Clearing a dead slot consumes no fuel. [Probe.Calls](test/data/ir/Probe/Calls.lean) checks the
 permutation and partial application paths against Lean. A separate

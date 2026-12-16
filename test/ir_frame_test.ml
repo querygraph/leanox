@@ -138,3 +138,36 @@ let () =
   match strict 2 with
   | exception Failure msg when msg = "strict: missing IR branch" -> assert (machine.fuel = 2)
   | _ -> failwith "missing case was accepted"
+
+(* A partial application captures a prefix. The caller supplies the
+   remaining slots out of order, including the same argument twice. *)
+let () =
+  let machine,define = fixture () in
+  let tuple = {name="Tuple";cidx=0;size=5;usize=0;ssize=0} in
+  define "pack" [:param 1;param 2;param 3;param 4;param 5:]
+    (Let (6,Object,Ctor (tuple,[:Var 1;Var 2;Var 3;Var 4;Var 5:]),Ret (Var 6)));
+  define "apply" [:param 7;param 8;param 9:]
+    (Let (10,Object,Ap (7,[:Var 9;Var 8;Var 9:]),Ret (Var 10)));
+  let open Ir_value in
+  let call f = Ir_eval.call machine "apply" [f;of_int 4;of_int 3] in
+  let check v =
+    assert (List.init 5 (fun i -> to_int (field v i)) = [1;2;3;4;3]) in
+  let packed = closure (Named "pack") 5 [of_int 1;of_int 2] in
+  (* The first call resolves pack. The next one transfers directly. *)
+  for _ = 1 to 2 do
+    machine.fuel <- 3;
+    check (call packed);
+    assert (machine.fuel = 0)
+  done;
+  machine.fuel <- 20;
+  let partial = call (closure (Named "pack") 5 []) in
+  let _,_,args = to_closure partial in
+  assert (List.map to_int args = [3;4;3]);
+  (* Extra arguments apply to the result, even across a host function. *)
+  let host = closure (Host (function
+    | [x] -> closure (Named "pack") 5 [of_int 1;of_int 2;x]
+    | _ -> failwith "wrong host arity")) 1 [] in
+  check (call host);
+  match call (closure (Named "pack") 3 []) with
+  | exception Failure msg when msg = "IR arity mismatch for pack" -> ()
+  | _ -> failwith "accepted an inconsistent closure"

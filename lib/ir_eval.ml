@@ -178,17 +178,28 @@ and apply m f args = match args with
   | [] -> f
   | _ ->
       let fn,arity,bound = to_closure f in
-      let all = bound @ args in
-      let n = List.length all in
-      let enter args = match fn with
-        | Named name -> invoke m (lookup m name) args
-        | Host run -> run args in
-      if n < arity then closure fn arity all
-      else if n = arity then enter all
-      else
-        let now = List.filteri (fun i _ -> i < arity) all
-        and later = List.filteri (fun i _ -> i >= arity) all in
-        apply m (enter now) later
+      apply_args m fn arity bound args
+
+and apply_args m fn arity bound args =
+  let all = bound @ args in
+  let n = List.length all in
+  let enter args = match fn with
+    | Named name -> invoke m (lookup m name) args
+    | Host run -> run args in
+  if n < arity then closure fn arity all
+  else if n = arity then enter all
+  else apply m (enter (List.take arity all)) (List.drop arity all)
+
+and apply_frame m f vars ys =
+  if Array.length ys = 0 then f else
+  let fn,arity,bound = to_closure f in
+  match fn with
+  | Named name when List.length bound = arity - Array.length ys ->
+      let g = lookup m name in
+      (match g.state with
+       | Code c -> run m g c.body (Frame.bind name c bound vars ys)
+       | _ -> invoke m g (bound @ Frame.values vars ys))
+  | _ -> apply_args m fn arity bound (Frame.values vars ys)
 
 (* Pass the frame directly between expression and instruction dispatch.
    Capturing it in local closures allocates them on every function entry,
@@ -206,7 +217,7 @@ and expr m vars e =
   | Binary (run,a,b) -> run (primitive_arg a) (primitive_arg b)
   | Ternary (run,a,b,c) -> run (primitive_arg a) (primitive_arg b) (primitive_arg c)
   | Partial (g,arity,ys) -> closure (Named g.name) arity (Frame.values vars ys)
-  | Apply (x,ys) -> apply m vars.(x) (Frame.values vars ys)
+  | Apply (x,ys) -> apply_frame m vars.(x) vars ys
   | Make {tag;words;fields} -> map_ctor tag fields ~words (Frame.read vars)
   | Field (i,x) -> field vars.(x) i
   | Scalar (off,t,x) -> scalar vars.(x) off t

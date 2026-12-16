@@ -24,3 +24,12 @@ public def frameCalls (n : Nat) : String :=
   let b := choose (n+2) n n .eq
   let c := via (choose (n+3) n) (n+1)
   s!"{a} {b} {c} {rotate n 1 2 3}"
+
+/- Reuse one captured prefix across a long sequence of applications. -/
+@[noinline, nospecialize] private def iterate (op : Nat → Nat → Nat) : Nat → Nat → Nat
+  | 0, x => x
+  | n+1, x => iterate op n (op n x)
+
+@[noinline] private def step (a b i x : Nat) := x + i + a + b
+
+public def benchClosure (n : Nat) := iterate (step n 7) n 0

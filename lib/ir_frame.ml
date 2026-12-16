@@ -9,25 +9,36 @@ let read vars = function Ir.Var x -> vars.(x) | Irrelevant -> unit
 
 let mismatch name = fail "IR arity mismatch for %s" name
 
-(* Runtime callbacks and applied closures already have a list. *)
+let rec prefix name vars limit i = function
+  | [] -> if i <> limit then mismatch name
+  | v::rest ->
+      if i >= limit then mismatch name;
+      vars.(i) <- v;
+      prefix name vars limit (i+1) rest
+
 let of_list name layout args =
   let vars = Array.make layout.size unit in
-  let rec bind i = function
-    | [] -> if i <> layout.arity then mismatch name
-    | v::rest ->
-        if i >= layout.arity then mismatch name;
-        vars.(i) <- v;
-        bind (i+1) rest in
-  bind 0 args;
+  prefix name vars layout.arity 0 args;
   vars
 
-(* A direct call leaves room for locals after the parameters. *)
+let[@inline] copy vars offset caller args =
+  for i = 0 to Array.length args - 1 do
+    vars.(offset+i) <- read caller args.(i)
+  done
+
 let transfer name layout caller args =
   if Array.length args <> layout.arity then mismatch name;
   let vars = Array.make layout.size unit in
-  for i = 0 to Array.length args - 1 do
-    vars.(i) <- read caller args.(i)
-  done;
+  copy vars 0 caller args;
+  vars
+
+(* A saturated closure supplies the first parameters from its captured
+   list and the rest from the caller. Neither needs a new list. *)
+let bind name layout bound caller args =
+  let split = layout.arity - Array.length args in
+  let vars = Array.make layout.size unit in
+  prefix name vars split 0 bound;
+  copy vars split caller args;
   vars
 
 let values vars args =
