@@ -545,10 +545,16 @@ Kept the 246-function selection. Direct primitives for text, bytes,
 object tags and expression metadata reduced compiled allocations by
 8.7% on Balancing and 8.8% on the list pair. See FASTER.md.
 
-Next measure how many expression comparisons finish on identity or
-a different hash before allocating a table of visited pairs. Preserve
-the distinction between structural and alpha equality and compare
-nested binders, metadata and shared subterms against stock Lean.
+On Balancing, 91.2% of expression comparisons finished without
+descending into children. Creating a visited table only on descent
+cut allocated words by 1.5% on the compiled frontend. Compare
+structural and alpha equality, both orders, shared terms, binders
+and metadata against Lean in Probe.Equality. Forced hash collisions
+and a 50,000-application spine are covered by ir_expr_test.
+
+Next measure how often expression replacement and search allocate
+a cache without reusing a result. Keep binder depth in replacement
+keys and preserve callback order and multiplicity on shared terms.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

@@ -13,6 +13,7 @@ public import Probe.Flags
 public import Probe.KernelBench
 public import Probe.Locks
 public import Probe.Primitive
+public import Probe.Equality
 public import Probe.Region
 public import Probe.System
 public import Probe.Hardware

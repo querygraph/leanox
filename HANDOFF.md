@@ -1,5 +1,21 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Defer the expression comparison table
+
+`Ir_expr_compare` owns cached data, equality and both orders.
+Only recursive pairs need a table. Keep the identity keys below
+the root and the cache local to one comparison. The order checks
+alpha equivalence once at the root before comparing fields.
+
+Release tests, AOT boundary, profiling, Lake CLI and cache,
+verified modules and both IR runners' stock comparisons passed.
+The new stock probe covers shared terms, binders and metadata.
+The OCaml test forces collisions, sharing and a long application
+spine. All 2,588 companions decoded. Coverage is unchanged.
+
+See FASTER.md for the interleaved measurements. Next profile cache
+use in `Ir_expr.replace` and `for_each` before changing traversal.
+
 ## 2026-12-16 · Dispatch text and expression metadata directly
 
 Profiled Balancing and Operations. Their next ten shared functions

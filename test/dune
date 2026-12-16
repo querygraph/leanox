@@ -457,6 +457,11 @@
  (libraries leanox))
 
 (test
+ (name ir_expr_test)
+ (modules ir_expr_test)
+ (libraries leanox))
+
+(test
  (name ir_frame_test)
  (modules ir_frame_test)
  (libraries leanox))

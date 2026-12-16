@@ -4511,3 +4511,39 @@ all 356 declarations. Execution fell from 44.945 to 41.052 s, retired
 instructions from 957.33 to 907.41 billion, and allocated words from
 13.15 to 12.00 billion. Peak RSS rose from 2871 to 2892 MB. This
 larger workload had only one pair, so the elapsed times are indicative.
+
+### Allocate a visited table only for recursive expression comparisons
+
+A diagnostic build counted 8,219,023 comparisons on Balancing. Identity
+settled 2,941,420, different hashes 3,421,377, different constructors
+122 and leaves 1,135,524. The remaining 720,580 (8.8%) needed descent.
+Only 129,255 comparisons reused a pair, but omitting the table can
+make comparison exponential on shared terms. Keep it local to the
+recursive case. The root never needs an identity key.
+
+Compared release builds against c526ec6 with counting disabled. Three
+interleaved pairs after warmup on the two 250-element list proofs,
+eight domains. Execution times are minimum/median, peak RSS is the
+median in decimal MB. Both declarations matched stock Lean each time.
+
+| Runner | Before s | After s | Peak RSS before / after |
+|---|---:|---:|---:|
+| Interpreter | 5.060/5.060 | 5.043/5.053 | 1100 / 1092 |
+| Compiled | 3.849/3.898 | 3.870/3.873 | 1095 / 1093 |
+
+The times are within noise. Separate single-domain runs including
+startup allocated 921.17 to 908.73 million words in the interpreter
+and 769.45 to 757.51 million in the compiled runner.
+
+Three compiled Balancing pairs with GC reporting on eight domains
+ran in AB, BA, AB order. All six outputs matched stock Lean on all
+356 declarations.
+
+| Runner | Min / median / max s | Median billion words | Median peak MB | Median billion instructions |
+|---|---:|---:|---:|---:|
+| c526ec6 | 41.503 / 43.962 / 51.023 | 11.984 | 2799 | 914.12 |
+| Deferred table | 42.615 / 43.387 / 51.836 | 11.800 | 2791 | 930.84 |
+
+Allocated words fell by 1.5% and every pair saved at least 182 million
+words. Execution time and instructions moved in both directions across
+pairs. There is no clear elapsed-time win.

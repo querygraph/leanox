@@ -1870,9 +1870,15 @@ The binding uses CaDiCaL 2.1.2 from the Lean toolchain. Without it,
 invokes the command-line solver for an LRAT certificate. Lean's tactic
 checks that certificate. Kernel replay never invokes the IR runtime.
 
-[Ir_expr](lib/ir_expr.ml) implements the operations Lean's C++ runtime
-provides on names, levels and expressions as the IR represents them:
-cached data, equality and both orders, instantiation, abstraction,
+[Ir_expr_compare](lib/ir_expr_compare.ml) owns the cached data,
+equality and orders of names, levels and expressions in the IR.
+Identity, unequal hashes, different constructors and leaf comparisons
+need no visited table. A recursive comparison remembers only proven
+equal pairs below its root. This table belongs to one comparison, so
+alpha equivalence cannot supply a result to structural equality.
+Applications walk the function spine in tail position.
+
+[Ir_expr](lib/ir_expr.ml) implements instantiation, abstraction,
 lifting and lowering of bound variables, search, replacement and the
 kernel's printer (`Expr.dbgToString`). [Ir_mvars](lib/ir_mvars.ml) is
 `instantiateMVars`: a pass that replaces assigned metavariables and
