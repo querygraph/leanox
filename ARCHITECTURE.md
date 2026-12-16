@@ -1485,7 +1485,7 @@ sharing by identity. A `Compactor` remembers what earlier parts of a
 module wrote, so `.server` and `.private` parts point into them. Lean
 imports the `.olean` files Lean's front end writes on LeanOx.
 [The front-end test](test/front_end.py) runs Lean's front end on LeanOx
-over [fixtures](test/data/front) through [Front.lean](test/data/front/Front.lean),
+over [fixtures](test/data/front) through [Ir_compile](lib/ir_compile.ml),
 compares the messages with `lean -o` byte for byte and compares the
 public and full declaration views with the same comparator as the
 bootstrap. Stock Lean then imports both `.olean` files and checks the
@@ -1687,17 +1687,24 @@ checks the imported IR declaration with `Lean.IR.findEnvDecl`, runs the
 function and specializes the proof. This comparison still starts from
 the pinned toolchain's IR for the frontend. After the library has
 passed declaration comparison, `init_build.py` switches the interpreter's
-library search root to the rebuilt tree for the examples. Only the small
-`Front.compile` entry module still comes from the stock build.
+library search root to the rebuilt tree for the examples.
+
+`ir_run --compile SOURCE OUTPUT` links and initializes Lean. It resolves
+`lean_shell_options_mk`, `lean_shell_options_process` and `lean_shell_main`
+by exported symbol in that IR tree. The host passes a single output
+option and the input path. Lean owns the option defaults, module name,
+frontend invocation and diagnostics. The option processor can return
+an exit status directly. The shell uses the same IO error path as main.
+No separately compiled Lean entry module is needed.
 
 [bootstrap-shell](test/bootstrap_shell.py) reuses a verified Lean
-compiler tree. The stock-built Front entry invokes the rebuilt
-frontend on Run.lean. This shell compiles Run.lean into a fresh
-directory. The second shell then compiles LeanRoot.lean. Both calls
-use `LeanOx.shell` without Front. Each generation passes declaration,
-IR, uncached kernel and stock client checks before use. Each compiler reads imports
-from its own stage. Stock clients import both products and LeanOx
-checks each generated root with caching off. The shell is a module
+compiler tree. The direct compiler entry compiles Run.lean. This shell
+compiles Run.lean into a fresh directory. The second shell compiles
+LeanRoot.lean. All three LeanOx processes run with PATH pointing to
+the null device. Each compiler reads imports from its own stage.
+Both shells pass declaration and IR comparisons before use. Stock
+clients import both products and LeanOx checks each generated root
+with caching off. The shell is a module
 with a separate Run.ir, so its outputs stay outside the compiler tree.
 This keeps the compiler's exact IR membership check intact.
 
@@ -1708,7 +1715,7 @@ Every module is a new job. Only the compiler reads IR from the previous
 stage. Both output trees use their own freshly produced imports. The
 stock frontend provides the reference build in each stage.
 
-The Front entry reads its complete import path from `LEAN_PATH`.
+The direct compiler entry reads its complete import path from `LEAN_PATH`.
 The bootstrap sets only the fresh output directory. Partial builds and
 standalone fixtures explicitly add the pinned installed library.
 The compiler's own `-I` roots provide executable IR independently. An

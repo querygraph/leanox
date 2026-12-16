@@ -6,6 +6,8 @@ from subprocess import run
 import sys
 from tempfile import TemporaryDirectory
 
+from frontend_oracle import build_shell
+
 runner = Path(sys.argv[1]).resolve()
 test = Path(__file__).resolve().parent
 with TemporaryDirectory() as tmp:
@@ -67,8 +69,7 @@ with TemporaryDirectory() as tmp:
 
     # The shell delegates path and initializer parsing to Lean. Loading a
     # library alone must not run its plugin, even with bindings available.
-    shutil.copy(test.parent / 'tools/Run.lean', root)
-    invoke('lean', '-o', 'Run.olean', 'Run.lean')
+    build_shell(runner, libdir, root)
     shell = [*cmd, *bindings, '--init', 'Lean', '--entry', 'LeanOx.shell']
 
     def run_shell(program, options):

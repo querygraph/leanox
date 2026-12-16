@@ -5156,3 +5156,24 @@ became 2.57/2.620 s with 260 to 259 MB. Median instructions fell
 about 0.8% in both cases. The smaller end-to-end change is within
 wall-time noise. Fresh replay runs through the full interpreter and
 compiler runtime, including import and dependency discovery.
+
+## Direct bootstrap entry, 2026-12-16
+
+Compared the checked AOT runner at 6692046 using the already built
+Front.compile wrapper with the direct shell exports. The latter links
+only the Lean closure. The old measurement excludes building the
+wrapper. Each fresh process compiled Tiny.lean defining
+`def f (n : Nat) := n + 1` followed by `#eval f 2`, printed 3 and
+produced Tiny.olean. Removed the output before each call. Both used
+the installed library, one warmup pair and five alternating pairs per
+budget, with -j and LEANOX_MAX_DOMAINS set alike.
+
+| Domains | Wall min / median s before | After | Median instructions G before / after | Peak RSS MB before / after |
+|---|---:|---:|---:|---:|
+| 1 | 2.04 / 2.07 | 1.96 / 1.98 | 18.88 / 18.49 | 984 / 951 |
+| 8 | 1.54 / 1.55 | 1.48 / 1.49 | 19.13 / 18.36 | 1038 / 1004 |
+
+At one domain the runtime reported 230.42 to 228.04 million allocated
+words. At eight the main domain reported 234.17 to 231.76 million.
+This is a startup and small-file measurement. The full library build
+has a different balance of import and elaboration work.

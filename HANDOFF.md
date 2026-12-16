@@ -1,4 +1,36 @@
 # LeanOx development handoff
+## 2026-12-16 · Compile directly with the linked Lean shell exports
+
+Ir_compile invokes the compiler's exported shell operations. Source
+imports see only LEAN_PATH. The runner links Lean and its dependencies
+from -I. Removed the stock-built Front.lean shim and its Lake project.
+The upstream shell returns exit status on rejection. Test drivers now
+check that status directly. See FASTER.md for the small-file comparison.
+
+Rechecked all 392,837 IR declarations in the 2,419-module second stage.
+With PATH set to the null device for LeanOx, both shell generations
+matched all 74 logical and 161 IR declarations each. The second
+generation compiled LeanRoot. Stock clients and uncached checks passed.
+The bootstrap harness still uses stock Lean for planning and comparison.
+To retain a runnable shell, use the README instructions for make ir-shell.
+
+For a fresh prelude comparison with the rebuilt compiler, run
+
+```sh
+opam exec --switch=5.4.0+ox -- dune build --profile release tools/compare_modules.exe
+make ir-frontend
+python3 -B test/init_build.py _build/ir_frontend.exe _build/prelude-stage3 8 Init.Prelude \
+  --compiler-stage _build/bootstrap-lean-stage2 --compare _build/default/tools/compare_modules.exe \
+  --client test/data/front/Init.Prelude.use.lean
+```
+
+The smoke run matched 2,352 logical and 1,232 IR declarations.
+All 14 interpreter frontend fixtures matched. Checked AOT matched all
+20 slean d549cbb5d kernel fixtures. The empty import test,
+release runtest, AOT, embedded tools, shell, plugin and postponed Lake
+code generation tests passed. Next separate dependency planning from
+the stock executable and profile Init.Prelude elaboration.
+
 ## 2026-12-16 · Substitution and runtime reachability
 
 Pair_memo replaces Term.Pairs with unboxed keys and nullable hits.

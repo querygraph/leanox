@@ -17,7 +17,7 @@ fixtures = [
 
 with TemporaryDirectory() as tmp:
     tmp = Path(tmp)
-    frontend = Frontend(sys.argv[1], tmp / 'front')
+    frontend = Frontend(sys.argv[1])
     for name, deps in fixtures:
         outputs = Outputs(tmp / name)
         for d in (outputs.ours, outputs.theirs):

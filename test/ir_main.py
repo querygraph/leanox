@@ -6,12 +6,13 @@ import os
 import shutil
 import sys
 
+from frontend_oracle import build_shell
+
 runner = Path(sys.argv[1]).resolve()
 test = Path(__file__).resolve().parent
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
     shutil.copy(test.parent / 'lean-toolchain', root)
-    shutil.copy(test.parent / 'tools/Run.lean', root)
     lib = run(['lean', '--print-libdir'], cwd=root, text=True, capture_output=True,
               check=True).stdout.strip()
 
@@ -19,8 +20,11 @@ with TemporaryDirectory() as tmp:
         return run(args, cwd=root, text=True, capture_output=True, timeout=180,
                    env=dict(os.environ, LEAN_PATH=os.pathsep.join([tmp, lib])))
 
-    build = invoke('lean', '-o', 'Run.olean', 'Run.lean')
-    assert not build.returncode, build
+    for args in [('--compile', 'Run.lean'), ('--compile', 'a', 'b', 'extra'),
+                 ('--calls', 'missing', '--compile', 'a', 'b')]:
+        invalid = invoke(runner, *args)
+        assert invalid.returncode and '--compile SOURCE OUTPUT' in invalid.stderr, invalid
+    build_shell(runner, lib, root)
     command = [runner, '-I', root, '-I', lib, '--init', 'Lean', '--entry', 'LeanOx.run']
     args = ['Example.lean', 'a b', '', 'λ', '--flag']
     for source, code in [

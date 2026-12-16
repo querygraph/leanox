@@ -50,20 +50,27 @@ def compare(expected, actual):
             fromfile='Lean', tofile='LeanOx')))
 
 
-class Frontend:
-    """Build Front.compile once. Each module runs in its own process."""
+def compile_command(runner, compiler, source, output):
+    return [runner, '--fuel', str(2**62 - 1), '-I', compiler, '--compile', source, output]
 
-    def __init__(self, runner, package, *, installed_imports=True):
+
+def build_shell(runner, compiler, directory):
+    shutil.copy(HERE.parent / 'tools/Run.lean', directory)
+    # The linked compiler provides both executable IR and source imports.
+    # A stock compiler on PATH must not participate in this step.
+    cmd = compile_command(runner, compiler, 'Run.lean', 'Run.olean')
+    run(cmd, cwd=directory, env=dict(os.environ, LEAN_PATH=str(compiler), PATH=os.devnull),
+        timeout=300, check=True)
+
+
+class Frontend:
+    """Invoke each compiler in its own process with an explicit import path."""
+
+    def __init__(self, runner, *, installed_imports=True):
         self.runner = Path(runner).resolve()
-        package.mkdir(parents=True, exist_ok=True)
-        shutil.copy(TOOLCHAIN, package / 'lean-toolchain')
-        (package / 'lakefile.toml').write_text('name = "front"\n[[lean_lib]]\nname = "Front"\n')
-        shutil.copy(DATA / 'Front.lean', package / 'Front.lean')
-        run(['lake', 'build', 'Front'], cwd=package, capture_output=True, check=True)
-        self.built = package / '.lake/build/lib/lean'
 
         def pinned(arg):
-            return Path(run(['lean', arg], cwd=package, capture_output=True,
+            return Path(run(['lean', arg], cwd=HERE.parent, capture_output=True,
                             text=True, check=True).stdout.strip())
 
         self.installed = pinned('--print-libdir')
@@ -111,9 +118,7 @@ class Frontend:
         if leanox:
             if self.installed_imports:
                 env['LEAN_PATH'] += os.pathsep + str(self.installed)
-            cmd = [self.runner, '--fuel', str(2**62 - 1), '-I', self.built,
-                   '-I', compiler_ir or self.installed, '--init', 'Lean', 'Front.compile', '0']
-            env.update(LEANOX_FILE=src, LEANOX_OLEAN=obj, LEANOX_MODULE=module)
+            cmd = compile_command(self.runner, compiler_ir or self.installed, src, obj)
         else:
             cmd = ['lean', '-o', obj, src]
         # A previous attempt in the same tree must not count as success.
@@ -122,11 +127,9 @@ class Frontend:
         start = time.monotonic()
         result = run(cmd, cwd=directory, env=env, text=True, capture_output=True, timeout=timeout)
         elapsed = time.monotonic() - start
-        # Lean reports a rejected file with status 1. Front.compile
-        # reports it in the final result line of a successful IR call.
         stdout = result.stdout
         reject = expect_error is not None
-        code = 1 if reject and not leanox else 0
+        code = 1 if reject else 0
         status = result.returncode
         if status != code:
             reason = (f'signal {-status} ({signal.strsignal(-status)})' if status < 0
@@ -134,13 +137,8 @@ class Frontend:
             raise CompileFailure(f'{module} ({cmd[0]}) {reason}\n{stdout}{result.stderr}')
         if not reject and not (directory / obj).is_file():
             raise CompileFailure(f'{module} ({cmd[0]}) missing {obj}\n{stdout}{result.stderr}')
-        if leanox:
-            marker = 'failed\n' if reject else '\n'
-            if stdout != marker and not stdout.endswith('\n' + marker):
-                raise AssertionError(stdout + result.stderr)
-            if not all(s.startswith('link ') for s in result.stderr.splitlines()):
-                raise AssertionError(result.stderr)
-            stdout = stdout[:-len(marker)]
+        if leanox and result.stderr:
+            raise AssertionError(result.stderr)
         if reject and expect_error not in stdout:
             raise AssertionError(f'{module} missing {expect_error!r}\n{stdout}{result.stderr}')
         return elapsed, stdout

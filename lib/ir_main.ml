@@ -40,27 +40,35 @@ let invoke ~fuel program fn args =
   let result = Ir_eval.call m fn values in
   render result,fuel - m.fuel
 
+type entry = Main of string * string list | Compile of string * string
 type request =
-  | Entry of string * string list
+  | Entry of entry
   | Calls of string list iarray
 
+let usage =
+  "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE | --entry NAME [ARGS...] | --compile SOURCE OUTPUT)"
+
 let request entry calls rest = match entry,calls,rest with
-  | Some (name::args),None,[] -> Entry (name,args)
+  | Some command,None,[] -> Entry command
   | None,Some file,[] ->
       In_channel.with_open_text file In_channel.input_lines
       |> List.filter (fun l -> String.trim l <> "")
       |> List.map (fun l -> List.filter ((<>) "") (String.split_on_char ' ' l))
       |> Iarray.of_list |> fun lines -> Calls lines
   | None,None,(_::_ as call) -> Calls [:call:]
-  | _ -> prerr_endline "expected one function, --entry NAME [ARGS...] or --calls FILE"; exit 1
+  | _ -> prerr_endline usage; exit 1
 
-let run_entry ~fuel program name args =
+let run_entry ~fuel program entry =
   let run () =
-    let d = match Ir_eval.compiled_decl program name with
-      | Some d -> d | None -> failwith ("unknown entry " ^ name) in
     let m = Ir_eval.machine ~fuel program in
-    let argv = Ir_value.to_list (List.map Ir_value.of_string args) in
-    Ir_env.execute_main (Ir_eval.call m) name d argv |> Ir_value.to_int in
+    let status = match entry with
+      | Compile (source,output) -> Ir_compile.compile m source output
+      | Main (name,args) ->
+          let d = match Ir_eval.compiled_decl program name with
+            | Some d -> d | None -> failwith ("unknown entry " ^ name) in
+          let argv = Ir_value.to_list (List.map Ir_value.of_string args) in
+          Ir_env.execute_main (Ir_eval.call m) name d argv in
+    Ir_value.to_int status in
   match Ir_task_call.run run with
   | status -> exit status
   | exception Failure msg -> prerr_endline msg; exit 1
@@ -74,6 +82,9 @@ let main ?(prepare=ignore) () =
   let rest = ref [] and calls = ref None and inits = ref [] in
   let entry = ref None and roots = ref [] in
   let plugins = ref [] and library = ref "" and symbol = ref "" in
+  let select command =
+    if Option.is_some !entry then raise (Arg.Bad "multiple entry points");
+    entry := Some command in
   Arg.parse ["--plugin-ir",Arg.Tuple [Arg.Set_string library; Arg.Set_string symbol;
                Arg.String (fun name -> plugins := (!library,!symbol,name) :: !plugins)],
              "LIB SYMBOL MODULE bind a plugin initializer to a linked IR module";
@@ -82,15 +93,23 @@ let main ?(prepare=ignore) () =
              "--fuel",Arg.Set_int fuel,"N step budget for each call";
              "--root",Arg.String (fun m -> roots := m :: !roots),
              "MODULE link only the imports of these roots, including the roots (repeatable)";
-             "--entry",Arg.Rest_all (fun xs -> entry := Some xs),
+             "--compile",Arg.Rest_all (function
+               | [src;out] -> select (Compile (src,out))
+               | _ -> raise (Arg.Bad "expected --compile SOURCE OUTPUT")),
+             "SOURCE OUTPUT compile a Lean source to an .olean using the linked compiler";
+             "--entry",Arg.Rest_all (function
+               | name::args -> select (Main (name,args))
+               | [] -> raise (Arg.Bad "expected --entry NAME [ARGS...]")),
              "NAME [ARGS...] run a List String → IO UInt32 entry and exit with its status";
              "--calls",Arg.String (fun f -> calls := Some f),"FILE one call per line";
              "--init",Arg.String (fun m -> inits := m :: !inits),
              "MODULE initialize MODULE first, as a program linking it does (e.g. Lean for the front end)"]
-    (fun a -> rest := a :: !rest) "ir_run -I DIR (FUNCTION [ARG ...] | --calls FILE | --entry NAME [ARGS...])";
+    (fun a -> rest := a :: !rest) usage;
   let request = request !entry !calls (List.rev !rest) in
   let start = Unix.gettimeofday () in
-  let roots = if !roots = [] then [] else List.rev !roots @ List.rev !inits in
+  let roots = match request with
+    | Entry (Compile _) -> "Lean" :: List.rev !roots @ List.rev !inits
+    | _ -> if !roots = [] then [] else List.rev !roots @ List.rev !inits in
   let program =
     try Ir_eval.link_dirs ~roots ~plugins:!plugins ~jobs:!jobs (List.rev !dirs)
     with Failure msg -> prerr_endline msg; exit 1 in
@@ -105,7 +124,8 @@ let main ?(prepare=ignore) () =
       Ir_eval.initialize m name) (List.rev !inits);
     let start fn = Option.iter (Ir_eval.initialize m) (Ir_eval.compiled_in program fn) in
     match request with
-    | Entry (name,_) -> start name
+    | Entry (Main (name,_)) -> start name
+    | Entry (Compile _) -> Ir_eval.initialize m "Lean"
     | Calls lines -> Iarray.iter (function fn::_ -> start fn | [] -> ()) lines in
   (try Ir_task_call.run init_program
    with Failure msg -> print_endline ("error: " ^ msg); exit 1);
@@ -114,7 +134,7 @@ let main ?(prepare=ignore) () =
     Printf.eprintf "initialized %d modules, %d values\n%!" (Hashtbl.length program.Ir_eval.started)
       (Hashtbl.length program.Ir_eval.initialized);
   let lines = match request with
-    | Entry (name,args) -> run_entry ~fuel:!fuel program name args
+    | Entry entry -> run_entry ~fuel:!fuel program entry
     | Calls lines -> lines in
   let results = Parallel.init ~jobs:!jobs ~grain:1 (Iarray.length lines) (fun i ->
     match Iarray.get lines i with

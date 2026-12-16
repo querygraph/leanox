@@ -75,7 +75,7 @@ def verify(base, sources, graph, prior, *, destination=None):
 
 
 def compiler(base, sources, lean_graph):
-    """The IR linker scans a directory recursively, including unrelated files."""
+    """Keep the compiler tree exact even for callers that link every companion."""
     prior = manifest(base)
     if 'Lean' not in lean_graph or prior.keys() != lean_graph.keys():
         raise ValueError(f'{base} must contain exactly the Lean import closure')

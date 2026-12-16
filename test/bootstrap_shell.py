@@ -18,9 +18,11 @@ comparator = build / 'tools/compare_modules.exe'
 
 def compile_with(side, command, source):
     shutil.copy(source, side)
+    env = dict(os.environ, LEAN_PATH=str(stage / side.name))
+    if side.name == 'ours':
+        env['PATH'] = os.devnull
     p = run([*command, '-o', source.stem + '.olean', source.name], cwd=side,
-            env=dict(os.environ, LEAN_PATH=str(stage / side.name)),
-            capture_output=True, text=True, timeout=300)
+            env=env, capture_output=True, text=True, timeout=300)
     if p.returncode:
         raise AssertionError(p.stdout + p.stderr)
     return p.stdout, p.stderr
@@ -34,7 +36,7 @@ def check_pair(root, front, compiler, source, shell=None):
     expected = compile_with(out.theirs, ['lean'], source)
     if shell is None:
         _, text = front.compile(out.ours, name, source=source, leanox=True,
-                                compiler_ir=compiler, extra_env={'LEAN_PATH': str(compiler)})
+                                compiler_ir=compiler, extra_env={'LEAN_PATH': str(compiler), 'PATH': os.devnull})
         actual = text, ''
     else:
         command = [runner, '-j', str(jobs), '--fuel', str(2**62 - 1), '-I', shell, '-I', compiler,
@@ -53,7 +55,7 @@ def check_pair(root, front, compiler, source, shell=None):
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
-    front = Frontend(runner, root / 'front', installed_imports=False)
+    front = Frontend(runner, installed_imports=False)
     compiler = bootstrap_stage.checked_compiler(stage, front, comparator, jobs)
     source = HERE.parent / 'tools/Run.lean'
     seed = check_pair(root / 'seed', front, compiler, source)

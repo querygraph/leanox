@@ -475,8 +475,18 @@ rebuilt Run.lean on the second stage. The new shell then compiled
 itself. Both generations matched all 74 logical and 161 IR declarations.
 The second shell compiled LeanRoot.lean directly. Both declarations
 matched, stock clients agreed and all three uncached checks passed.
-The initial Front entry still comes from stock Lean. Generated shells
-live outside the compiler tree.
+The initial Front module is gone. The OxCaml runner now calls the
+selected compiler's exported shell functions directly. The second-stage
+compiler produced both shells and the LeanRoot client with executable
+lookup disabled for the three LeanOx launches. Generated shells live
+outside the compiler tree. Use `make ir-shell IR_LIB=_build/bootstrap-lean-stage2/ours`
+to keep a shell. The initial library seed, dependency planning, reference
+compilations and comparison clients still use the pinned toolchain.
+The full library rebuild above predates the direct entry. Rebuilding
+Init.Prelude with the second-stage compiler and empty source imports
+matched all 2,352 logical and 1,232 IR declarations. A stock client
+agreed and the uncached kernel check passed. Compilation in this
+concurrent smoke run took 51 s versus 1.3 s for stock Lean.
 
 The native OxCaml source frontend remains a separate coverage target.
 The comparison through Lake and LakeMain adds 165 sources for a total

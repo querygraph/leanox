@@ -99,6 +99,13 @@ let run_init (ctx:context) env decl init =
       let decoder = D.{ctx=();table=Term.Ids.create 8;on_name=(fun _ _ -> ())} in
       ctx.set_initialized (D.name decoder decl) v
 
+let io_status call run =
+  try run () with
+  | Ir_os.Lean_error error ->
+      let msg = call "IO.Error.toString" [error] in
+      Printf.eprintf "uncaught exception: %s\n%!" (to_string msg);
+      of_int 1
+
 (* Lean.Compiler.LCNF checks main's type before emitting IR. The world
    token is always last. Unit and PUnit both have the representation
    of exit code zero, so all three result types share the same path. *)
@@ -107,12 +114,7 @@ let execute_main call name (d:Ir.decl) args =
     | 1 -> [unit]
     | 2 -> [args;unit]
     | _ -> fail "invalid IR arity for main" in
-  let r = call name actual in
-  try io_value "main" r with
-  | Ir_os.Lean_error error ->
-      let msg = call "IO.Error.toString" [error] in
-      Printf.eprintf "uncaught exception: %s\n%!" (to_string msg);
-      of_int 1
+  io_status call (fun () -> io_value "main" (call name actual))
 
 let run_main (ctx:context) env args =
   let main = ctx.call "Lean.Name.mkSimple" [of_string "main"] in

@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import shutil
 import sys
 
+from frontend_oracle import build_shell
 from lake_cli import TOOLCHAIN, executable, toolchain
 
 
@@ -77,8 +78,7 @@ def check(runner, comparator, lib=None):
         # code generation then run under LeanOx, in separate processes.
         shell = root / 'shell'
         shell.mkdir()
-        shutil.copy(TOOLCHAIN.parent / 'tools/Run.lean', shell)
-        run([prefix / 'bin/lean', '-o', 'Run.olean', 'Run.lean'], cwd=shell, check=True)
+        build_shell(runner, lib, shell)
 
         def install(path, command):
             path.unlink()

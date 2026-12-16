@@ -133,6 +133,15 @@ bootstrap-toolchain: SOURCE_EXTERNAL = --check-inventory
 EXAMPLE_NAMES = $(basename $(notdir $(SOURCE_EXAMPLES)))
 AOT ?= 0
 SOURCE_RUNNER = $(if $(filter 1,$(AOT)),$(CHECKED_RUNNER),tools/ir_run.exe)
+IR_LIB ?= $(shell lean --print-libdir)
+.PHONY: ir-shell
+ir-shell:
+	LEANOX_AOT=$(AOT) $(DUNE) build --profile release $(sort tools/ir_run.exe $(SOURCE_RUNNER))
+	mkdir -p _build/shell
+	lib="$(abspath $(IR_LIB))"; cd tools && LEAN_PATH="$$lib" ../_build/default/$(SOURCE_RUNNER) \
+	  -j $(JOBS) -I "$$lib" --fuel 4611686018427387903 \
+	  --compile Run.lean ../_build/shell/Run.olean
+
 $(SOURCE_TESTS):
 	LEANOX_AOT=$(AOT) $(DUNE) build --profile release bin/main.exe $(SOURCE_RUNNER) tools/compare_modules.exe
 	python3 -B test/init_build.py _build/default/$(SOURCE_RUNNER) _build/$@ $(JOBS) \

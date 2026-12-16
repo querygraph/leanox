@@ -131,7 +131,8 @@ recompile every library module using the compared compiler IR. To
 select a different complete first stage, pass `STAGE1=DIR`. The driver
 checks the pinned sources, toolchain, both sets of artifacts and exact
 compiler IR membership. Keep that directory unchanged during the run.
-The small Front entry point is still built by the pinned toolchain.
+LeanOx invokes the selected compiler directly. Stock Lean still supplies
+the first library seed, dependency planning and the comparison build.
 
 `make bootstrap-lake JOBS=8 EXTEND=_build/bootstrap-lean` adds
 165 modules through `Lake` and `LakeMain`. The client parses a library
@@ -148,8 +149,8 @@ and a module archive. Each Lake also loads a compiled `lakefile.lean`
 from the other and recompiles it after an edit. Package compilation
 uses the installed Lean executable on both sides.
 
-Use `@test/lake-codegen` to exercise postponed compilation. Stock Lean
-builds the initial shell. LakeMain then launches LeanOx processes for
+Use `@test/lake-codegen` to exercise postponed compilation. LeanOx
+builds the initial shell from the selected compiler IR. LakeMain then launches LeanOx processes for
 both elaboration and generation of IR and C. The comparison covers
 a dependent pair of modules, reuse, stale output under `--no-build`,
 selective regeneration and a stock Lean client. `bootstrap-toolchain`
@@ -209,15 +210,27 @@ Only execute trusted IR and libraries. The Unix IR runtime can load
 shared libraries and look up symbols. Library constructors may run
 during loading. Kernel replay never executes IR.
 
-To run a trusted Lean source file in the OxCaml interpreter, build the
-[shell entry](tools/Run.lean) once with the pinned Lean compiler.
+To compile a trusted source file, use the linked Lean compiler directly.
+`-I` selects executable IR and `LEAN_PATH` supplies the complete import
+path. Run from the source root so Lean can infer the module name.
 
 ```sh
 opam exec --switch=5.4.0+ox -- dune build --profile release tools/ir_run.exe
-mkdir -p _build/shell
-(cd tools && lean -o ../_build/shell/Run.olean Run.lean)
 lib=$(lean --print-libdir)
-LEAN_PATH="$lib" _build/default/tools/ir_run.exe -I _build/shell -I "$lib" \
+runner=_build/default/tools/ir_run.exe
+LEAN_PATH="$lib" "$runner" -I "$lib" --fuel 4611686018427387903 \
+  --compile Example.lean Example.olean
+```
+
+For command-line options and `--run`, have LeanOx build the
+[shell entry](tools/Run.lean) once. To use a rebuilt compiler instead
+of the installed library, set `lib=$PWD/_build/bootstrap-lean-stage2/ours`
+before these commands. Set `AOT=1` on the make command to compile the
+shell with the checked AOT runner.
+
+```sh
+make ir-shell IR_LIB="$lib"
+LEAN_PATH="$lib" "$runner" -I _build/shell -I "$lib" --root Run \
   --init Lean --entry LeanOx.run Example.lean 'first argument' --flag
 ```
 

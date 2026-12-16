@@ -28,7 +28,7 @@ rejected['anonymous_name'] = ': error: unexpected token'
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
-    frontend = Frontend(runner, root / 'front')
+    frontend = Frontend(runner)
     for case in (*accepted, *rejected):
         name = 'fast_kernel_' + case
         outputs = Outputs(root / case)
