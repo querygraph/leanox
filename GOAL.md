@@ -498,10 +498,16 @@ target at each site. On eight domains the median for a repeated closure
 fell from .143 to .133 s and for three rotating targets from .105
 to .100 s. See FASTER.md for the alternating-target experiments.
 
-Next sample the interpreter during the OfNat searches. Measure
-how many instructions go to frame construction, argument movement
-and primitive operations before choosing a change. Keep profiling
-out of the default execution path.
+Sampling put instruction and expression dispatch first. A separate
+diagnostic counted 358.8 million bindings in 594.6 million steps
+during typeclass inference. Inlining expression dispatch at bindings
+reduced median instructions by 4.3% for the 250-element pair on
+eight domains. Frontend timing differences were within normal noise.
+
+Next measure how often an IR binding is consumed immediately by the
+following instruction. Bound the saving from avoiding the frame store
+and reload before changing the representation. Preserve exact fuel
+accounting, exceptions and the lifetime of dropped promises.
 
 Rebuilt slean-kcheck at 998d71204. Gruszka stayed at bdaa3bd.
 Adapted the cache and URL map checks from 99e3a73ee and 17f998c3d.

@@ -4249,3 +4249,55 @@ On eight domains, three pairs of two 250-element lists took
 5.298/5.388 → 5.243/5.251 s with median RSS 1117 → 1110 MB and
 74.33 → 73.71 billion instructions. Both theorem bodies matched
 every time. The frontend effect is small relative to timing noise.
+
+## 2026-12-16 · Dispatch expressions inside the binding loop
+
+Sampled the two 1,500-element declarations with eight domains, no
+tracing, starting four seconds into the run. In 16 seconds of macOS
+sampling at 1 ms, Ir_eval.run and expr were the two busiest CPU
+symbols with 3,186 and 2,314 top-of-stack samples. caml_modify had
+742, caml_alloc_with_reserved 589 and leanox_gather 495. The two
+theorems matched stock Lean.
+
+A separate diagnostic runner counted instructions while each machine
+was inside a typeclass inference action. Both proofs matched again.
+These counts describe activity on those machines and can include
+other work during a suspended action. No counters remain in the build.
+
+| Work across 24,004 searches | Millions |
+| --- | ---: |
+| IR steps | 594.60 |
+| Bindings | 358.80 |
+| Tail expressions | 32.49 |
+| Branches | 118.87 |
+| Direct calls to resolved code | 68.70 |
+| Slots in those fresh frames | 728.51 |
+| Arguments transferred into them | 205.04 |
+| Primitive calls, one to three operands | 100.34 |
+| Object field reads | 84.96 |
+| Literal values | 68.84 |
+
+Inlining expr at Let keeps the typed interpreter and shares its source
+with tail dispatch. Inlining the leaf reader as well increased retired
+instructions on the eight-domain map workload by 4.8% and slowed
+its median from .726 to .816 s. Dropped that experiment.
+
+Release eb596f4 vs inlining at Let only. One warmup, alternating
+pairs, minimum/median execution seconds. Whole-process instruction
+counts are medians in billions. Results and step counts agreed for
+the loops. Both frontend workloads matched stock Lean including
+declaration bodies on each run.
+
+| Work | Domains | Pairs | Before | After | Instructions before / after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rotate three arguments 2.5M | 1 | 5 | .200/.201 | .188/.189 | 2.657 / 2.487 |
+| benchClosure 1.6M | 1 | 5 | .318/.319 | .309/.309 | 4.587 / 4.368 |
+| benchClosure 550k | 8 | 5 | .113/.115 | .109/.111 | 12.568 / 11.966 |
+| mapBench 120k | 8 | 4 | .775/.814 | .751/.799 | 55.611 / 53.927 |
+| Std.Data.HashMap.Basic | 8 | 4 | 3.707/3.729 | 3.655/3.715 | 66.151 / 63.141 |
+| Two lists of 250 | 8 | 4 | 5.192/5.243 | 5.150/5.198 | 74.208 / 70.998 |
+
+Median RSS differed by at most 2 MB. The full pair of 1,500-element
+theorems took 25.729 and 25.527 s in single allocation runs, using
+4,440.70 and 4,440.37 million words. Both matched. The instruction
+savings are clearer than the change in frontend wall time.

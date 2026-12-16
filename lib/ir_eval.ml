@@ -241,7 +241,11 @@ and[@loop] run m f code vars = match code with
     if m.fuel <= 0 then fail "IR step budget exhausted";
     m.fuel <- m.fuel - 1;
     match code with
-    | Let (x,e,k) -> vars.(x) <- expr m vars e; run m f k vars
+    | Let (x,e,k) ->
+        (* Keep expression dispatch in the binding loop. Tail calls
+           enter the same evaluator directly, with no result to store. *)
+        vars.(x) <- (expr [@inlined always]) m vars e;
+        run m f k vars
     | Jump (moves,k) ->
         Ir_moves.apply vars moves;
         run m f k vars

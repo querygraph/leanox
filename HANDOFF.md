@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+## 2026-12-16 · Inline expression dispatch at bindings
+
+The two busiest CPU symbols on the long list proofs were Ir_eval.run
+and expr. Inline only the binding call site and keep tail calls in
+tail position. Inlining the leaf reader as well lost instructions.
+The diagnostic counts and interleaved runs are in FASTER.md. Both
+full proofs matched before and after. Measure the use immediately
+following a binding before attempting any further fusion.
+
 ## 2026-12-16 · Reuse the first closure target at each site
 
 Ir_code stores one machine-local function cell per application site.

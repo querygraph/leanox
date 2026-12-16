@@ -929,8 +929,10 @@ resolved code private to the executing domain. The frame checks the
 actual parameter count, even when a closure claims another arity.
 First calls, host callbacks, partial and excess applications still
 use lists. An excess application passes the list suffix to the result.
-Instruction and expression dispatch pass the machine and frame explicitly. OxCaml compiles the recursive instruction walk as a loop
-with `[@loop]`. A tail call enters expression evaluation in tail position.
+Instruction and expression dispatch pass the machine and frame
+explicitly. OxCaml compiles the instruction walk as a loop with
+`[@loop]` and inlines expression evaluation at a binding. A tail
+call enters the same evaluator in tail position.
 Clearing a dead slot consumes no fuel. [Probe.Calls](test/data/ir/Probe/Calls.lean) checks the
 permutation and partial application paths against Lean. A separate
 [IR test](test/ir_frame_test.ml) forces an overlapping jump and
