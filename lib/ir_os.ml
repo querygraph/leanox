@@ -20,6 +20,7 @@ external realtime : unit -> int * int = "leanox_realtime"
 external flock : Unix.file_descr -> int -> bool -> bool = "leanox_flock"
 external host_target : unit -> string = "leanox_target"
 external waitpid : int -> bool -> int = "leanox_waitpid"
+external rename_if_new : string -> string -> unit = "leanox_rename_if_new"
 
 let nat = of_int
 let some v = of_option (Some v)
@@ -67,8 +68,13 @@ type handle = {
   mutable start : int;
   mutable stop : int;
   mutable closed : bool;
-  (* A child's taken standard input, closed before this handle reads. *)
+  (* A child's output: its taken standard input, closed before this
+     handle reads if the reader is the job that last wrote the input. *)
   mutable closes_first : t option;
+  (* A child's taken standard input, and the job that last wrote it
+     (None outside tasks), or None if nothing was written yet. *)
+  mutable taken : bool;
+  mutable writer : Ir_task.cell option option;
 }
 and t = handle
 type foreign += Handle of handle
@@ -78,7 +84,8 @@ let handle v = match to_foreign v with
   | _ -> fail "expected a handle, found a %s" (kind v)
 
 let wrap fd =
-  {fd;lock=Mutex.create ();buffer=Bytes.create 16384;start=0;stop=0;closed=false;closes_first=None}
+  {fd;lock=Mutex.create ();buffer=Bytes.create 16384;start=0;stop=0;closed=false;closes_first=None;
+   taken=false;writer=None}
 
 let close h =
   if not h.closed then begin
@@ -95,9 +102,15 @@ let opened_handle fd =
 
 let opened fd = of_foreign (Handle (opened_handle fd))
 
+let same_job a b = match a,b with
+  | None,None -> true | Some a,Some b -> a == b | _ -> false
+
 let fill h =
   h.start < h.stop || begin
-    Option.iter (fun i -> h.closes_first <- None; Mutex.protect i.lock (fun () -> close i)) h.closes_first;
+    Option.iter (fun i -> Mutex.protect i.lock (fun () ->
+      match i.writer with
+      | Some w when same_job w (Ir_task.current_task ()) -> h.closes_first <- None; close i
+      | _ -> ())) h.closes_first;
     let n = retry (fun () -> Unix.read h.fd h.buffer 0 (Bytes.length h.buffer)) in
     h.start <- 0; h.stop <- n; n > 0
   end
@@ -131,7 +144,24 @@ let get_line h =
   loop ();
   Buffer.contents b
 
-let write h s = discard h; ignore (Unix.write_substring h.fd s 0 (String.length s))
+(* A taken input closes when the task that last wrote it finishes: Lean
+   closes it when its last reference goes, and Lean's own code (as
+   IO.Process.output does) writes it from a task that holds the only
+   reference. Called with the handle's lock held. *)
+let note_writer h =
+  if h.taken then
+  let job = Ir_task.current_task () in
+  let fresh = match h.writer with Some w -> not (same_job w job) | None -> true in
+  h.writer <- Some job;
+  match job with
+  | Some c when fresh ->
+      Ir_task.on_fill c (fun _ -> Mutex.protect h.lock (fun () ->
+        match h.writer with Some (Some w) when w == c -> close h | _ -> ()))
+  | _ -> ()
+
+let write h s =
+  note_writer h;
+  discard h; ignore (Unix.write_substring h.fd s 0 (String.length s))
 
 let locked h f = Mutex.protect h.lock (fun () ->
   if h.closed then raise (Unix.Unix_error (Unix.EBADF,"",""));
@@ -226,10 +256,12 @@ let on system =
 (* A child process. Lean closes the parent's end of a child's piped
    standard input when its last reference goes, which tells the child its
    input ended. Lean's code takes a child's input (takeStdin) to drop it
-   apart from the child: it writes the input, drops it, then reads the
-   child's output. So a taken input closes when the parent first reads
-   the child's output or waits for the child. *)
-type process = {pid : int; input : handle option}
+   apart from the child: it writes the input and drops it, either before
+   reading the child's output or (IO.Process.output since 4.37) in a task
+   of its own. So a taken input closes when the job that last wrote it
+   reads the child's output or finishes, or when the parent waits for the
+   child. One taken but never written stays open until that wait. *)
+type process = {pid : int; input : handle option; setsid : bool}
 type foreign += Process of process
 
 let strings a = Array.map to_string (to_array a)
@@ -258,21 +290,20 @@ let spawn_child v =
   let spawn = Ir_environment.spawn ~inherit_env:(u8_of v 0 <> 0)
     ~changes:(Array.to_list (to_array env)) in
   let setsid = u8_of v 1 <> 0 in
-  (* Lean's child reports a directory it cannot enter or a program it
-     cannot run on its standard error and exits with 255. *)
-  let failing message =
-    spawn "/bin/sh" [|"sh";"-c";"printf '%s\\n' \"$1\" >&2; exit 255";"sh";message|]
-      None child_fds setsid in
-  let usable d = try Sys.is_directory d with Sys_error _ -> false in
+  (* Lean 4.37 reports a failed spawn as an error naming the command, or
+     the working directory when that is not a directory. *)
+  let failed e =
+    let not_dir d = match (Unix.stat d).st_kind with
+      | Unix.S_DIR -> None | _ -> Some Unix.ENOTDIR
+      | exception Unix.Unix_error (e,_,_) -> Some e in
+    match Option.bind cwd (fun d -> Option.map (fun e -> d,e) (not_dir d)) with
+    | Some (d,e) -> Lean_error (io_error ~file:d e)
+    | None -> Lean_error (io_error ~file:cmd e) in
   let pid = Fun.protect ~finally:(fun () -> List.iter Unix.close owned) (fun () ->
-    match cwd with
-    | Some d when not (usable d) -> failing ("could not change directory to " ^ d)
-    | _ ->
-        try spawn cmd (Array.append [|cmd|] (strings args)) cwd child_fds setsid
-        with Unix.Unix_error _ ->
-          failing (Printf.sprintf "could not execute external process '%s'" cmd)) in
+    try spawn cmd (Array.append [|cmd|] (strings args)) cwd child_fds setsid
+    with Unix.Unix_error (e,_,_) -> raise (failed e)) in
   let parent i = match snd ends.(i) with Some h -> of_foreign (Handle h) | None -> unit in
-  obj 0 [|parent 0; parent 1; parent 2; of_foreign (Process {pid;input=snd ends.(0)})|]
+  obj 0 [|parent 0; parent 1; parent 2; of_foreign (Process {pid;input=snd ends.(0);setsid})|]
 
 (* A Child: its three standard streams, then the process. *)
 let process v =
@@ -429,6 +460,11 @@ let resolve name : (context -> value list -> value option) option =
   | "IO.FS.removeFile" -> path_io (fun p _ -> Unix.unlink p; unit)
   | "IO.FS.rename" -> path_io (fun p -> function
       | [q] -> Unix.rename p (to_string q); unit | _ -> fail "rename")
+  (* Lean names both paths in the error. *)
+  | "IO.FS.renameIfNew" -> Some (fun _ -> function
+      | [p;q] -> let p = to_string p and q = to_string q in
+          ok (result ~file:(p ^ " and/or " ^ q) (fun () -> rename_if_new p q; unit))
+      | _ -> None)
   | "IO.FS.hardLink" -> path_io (fun p -> function
       | [q] -> Unix.link p (to_string q); unit | _ -> fail "hardLink")
   | "IO.Prim.setAccessRights" -> path_io (fun p -> function
@@ -458,8 +494,15 @@ let resolve name : (context -> value list -> value option) option =
       | [_;child] -> ok (result (fun () ->
           match waitpid (process child).pid false with -1 -> none | n -> some (nat n)))
       | _ -> None)
+  (* Lean 4.37: SIGTERM, or SIGKILL when forced, to the child's process
+     group if it has its own session; nothing left to kill is no error. *)
   | "IO.Process.Child.kill" -> Some (fun _ -> function
-      | [_;child] -> ok (result (fun () -> Unix.kill (process child).pid Sys.sigkill; unit))
+      | [_;child;force] -> ok (result (fun () ->
+          let p = process child in
+          let signal = if to_bool force then Sys.sigkill else Sys.sigterm in
+          (try Unix.kill (if p.setsid then - p.pid else p.pid) signal
+           with Unix.Unix_error (Unix.ESRCH,_,_) -> ());
+          unit))
       | _ -> None)
   | "IO.Process.Child.pid" -> Some (fun _ -> function
       | [_;child] -> ok (nat (process child).pid) | _ -> None)
@@ -469,6 +512,7 @@ let resolve name : (context -> value list -> value option) option =
           let input = field child 0 and out = field child 1 and err = field child 2 in
           List.iter (fun s -> if not (is_num s) then
             Mutex.protect (handle s).lock (fun () -> (handle s).closes_first <- proc.input)) [out;err];
+          Option.iter (fun i -> Mutex.protect i.lock (fun () -> i.taken <- true)) proc.input;
           ok (result (fun () -> obj 0 [|input; obj 0 [|unit;out;err;field child 3|]|]))
       | _ -> None)
   | "IO.Process.getPID" -> Some (fun _ _ -> ok (nat (Unix.getpid ())))
@@ -525,8 +569,12 @@ let resolve name : (context -> value list -> value option) option =
       | [s] -> ok (match ipv4_of_string (to_string s) with Some o -> address o | None -> none) | _ -> None)
   | "Std.Net.IPv6Addr.toString" -> Some (fun _ -> function
       | [a] -> ok (of_string (ipv6_to_string (words name a))) | _ -> None)
+  (* Lean 4.37 rejects a zone suffix, which IPv6Addr has no room for. *)
   | "Std.Net.IPv6Addr.ofString" -> Some (fun _ -> function
-      | [s] -> ok (match ipv6_of_string (to_string s) with Some w -> address w | None -> none) | _ -> None)
+      | [s] -> let s = to_string s in
+          ok (match if String.contains s '%' then None else ipv6_of_string s with
+            | Some w -> address w | None -> none)
+      | _ -> None)
   (* Values are immutable, so a deep copy is the value itself. *)
   | "Runtime.deepCopy" -> Some (fun _ -> function
       | [a] -> ok (result (fun () -> a)) | _ -> None)

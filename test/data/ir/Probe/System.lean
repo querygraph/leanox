@@ -48,7 +48,8 @@ public def resourceQueries (n : Nat) : IO String := do
   let start ← uptime
   let p ← osGetPriority 0
   let self ← osGetPriority (← osGetPid)
-  let narrowed ← osGetPriority (n.toUInt64 <<< 32)
+  -- Lean 4.37 rejects an id beyond pid_t instead of narrowing it.
+  let narrowed ← outcome (discard (osGetPriority (n.toUInt64 <<< 32)))
   let same ← outcome (osSetPriority 0 p)
   let missing := (2147483647 : UInt64)
   let read ← outcome (discard (osGetPriority missing))
@@ -58,7 +59,7 @@ public def resourceQueries (n : Nat) : IO String := do
   let elapsed := (← uptime) >= start
   let after ← getrusage
   let monotone := ((counters before).zip (counters after)).all fun (a,b) => a <= b
-  return s!"{p == self && p == narrowed} {same} {read} {writes} {decide elapsed} {after.maxRSS != 0} {monotone}"
+  return s!"{p == self} {narrowed} {same} {read} {writes} {decide elapsed} {after.maxRSS != 0} {monotone}"
 
 open Std.Time.Database.Windows
 
