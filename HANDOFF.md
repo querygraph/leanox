@@ -4,6 +4,8 @@
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.
+An independent agent may resume it on branch `native-frontend`
+(from 2744f4c) under the brief in GOAL.md.
 
 ### Live: full Mathlib on Morrobay
 
