@@ -2,6 +2,7 @@
    what compiled code over plain OxCaml values gains on the interpreter.
 
      ir_aot -I DIR ... --select FILE DIR  compile named functions over Ir_value
+     ir_aot -I DIR ... --names             list every function with an IR body
      ir_aot -I DIR ... --list ROOT       functions and runtime calls reached
      ir_aot -I DIR ... --emit ROOT DIR  OxCaml for everything ROOT reaches
 
@@ -228,7 +229,7 @@ let emit ?(stub=false) (p:Ir_eval.program) root dir =
   Printf.printf "%d functions in %d units\n" (List.length fns) (List.length l.units)
 
 let () =
-  let usage = "ir_aot -I DIR (--list ROOT | --emit [--values | --stub] ROOT DIR | --select FILE DIR)" in
+  let usage = "ir_aot -I DIR (--names | --list ROOT | --emit [--values | --stub] ROOT DIR | --select FILE DIR)" in
   let dirs = ref [] and rest = ref [] in
   let mode = ref None and backend = ref None in
   let choose slot setting = Arg.Unit (fun () ->
@@ -236,6 +237,7 @@ let () =
     slot := Some setting) in
   Arg.parse ["-I",Arg.String (fun d -> dirs := d :: !dirs),"DIR compiled modules";
              "--select",choose mode `Select,"compile only the functions named in FILE to DIR";
+             "--names",choose mode `Names,"list every function with an IR body, to renew a selection";
              "--list",choose mode `List,"list what ROOT reaches";
              "--emit",choose mode `Emit,"write OxCaml units for ROOT to DIR";
              "--values",choose backend `Values,"compile over the interpreter's values";
@@ -243,6 +245,12 @@ let () =
     (fun a -> rest := a :: !rest) usage;
   let p = lazy (program (List.rev !dirs)) in
   match !mode,!backend,List.rev !rest with
+  | Some `Names,None,[] ->
+      let p = Lazy.force p in
+      Hashtbl.iter (fun _ (m:Ir.t) -> Iarray.iter (fun e ->
+        match Ir_eval.compiled_decl p (Ir.id e) with
+        | Some {code=Some _;_} -> print_endline (Ir.id e)
+        | _ -> ()) m.decls) p.modules
   | Some `List,None,[root] ->
       let p = Lazy.force p in
       let fns,externs = reach p root in

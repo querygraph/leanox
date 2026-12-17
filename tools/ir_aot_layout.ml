@@ -84,11 +84,16 @@ type selection = Reach of string | Selected of string list
 let select p = function
   | Reach root -> reach p root
   | Selected names ->
-      let body name =
-        match Ir_eval.compiled_decl p name with
-        | Some ({code=Some _;_} as d) -> d
-        | _ -> failwith ("no IR body for " ^ name) in
-      List.map body names,Hashtbl.create 0
+      (* A list made for another Lean names functions this one lacks:
+         report all of them, so the list can be renewed in one pass. *)
+      let body name = match Ir_eval.compiled_decl p name with
+        | Some ({code=Some _;_} as d) -> Either.Left d
+        | _ -> Either.Right name in
+      (match List.partition_map body names with
+       | fns,[] -> fns,Hashtbl.create 0
+       | _,missing ->
+           failwith (Printf.sprintf "no IR body for %d selected functions:\n  %s"
+             (List.length missing) (String.concat "\n  " missing)))
 
 let layout (p:Ir_eval.program) selection =
   let fns,externs = select p selection in
