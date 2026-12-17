@@ -9,26 +9,34 @@ type encoded = int64 * int64
 type t = {
   heap : Compact_write.t;
   names : (string,encoded) Hashtbl.t;
+  parts : ([`Str of string | `Num of int] list,encoded) Hashtbl.t;
   levels : (Level.t,encoded) Hashtbl.t;
   terms : encoded Ids.t;
 }
 
 let create heap =
-  {heap;names=Hashtbl.create 64;levels=Hashtbl.create 32;terms=Ids.create 256}
+  {heap;names=Hashtbl.create 64;parts=Hashtbl.create 64;levels=Hashtbl.create 32;terms=Ids.create 256}
 
 let intern table k f =
   match Hashtbl.find_opt table k with
   | Some result -> result
   | None -> let result = f () in Hashtbl.add table k result; result
 
-let name_data e s = intern e.names s (fun () ->
-  List.fold_left (fun (parent,h) part ->
-    let tag,payload,k = match part with
-      | `Str s -> 1,Compact_write.string e.heap s,Lean_hash.string s
-      | `Num i -> 2,box i,word i in
-    let hash = mix h k in
-    ctor e.heap tag [parent;payload] ~extra:(scalar hash),hash)
-    (1L,anonymous) (Emit.components s))
+(* A name from its components, last first, with its hash. Every prefix
+   is interned, so names share their parents as in Lean, and a prefix
+   tree's keys are those same parents. *)
+let rec name_parts e rev = intern e.parts rev (fun () ->
+  match rev with
+  | [] -> 1L,anonymous
+  | part::rest ->
+      let parent,h = name_parts e rest in
+      let tag,payload,k = match part with
+        | `Str s -> 1,Compact_write.string e.heap s,Lean_hash.string s
+        | `Num i -> 2,box i,word i in
+      let hash = mix h k in
+      ctor e.heap tag [parent;payload] ~extra:(scalar hash),hash)
+
+let name_data e s = intern e.names s (fun () -> name_parts e (List.rev (Emit.components s)))
 
 let name e s = fst (name_data e s)
 let names e ns = list e.heap (List.map (name e) ns)

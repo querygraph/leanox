@@ -75,3 +75,6 @@ module Varray = Varray
 module Lean_obj = Lean_obj
 module Ints = Ints
 module Memo_cache = Memo_cache
+
+(* The Lean release whose modules, IR and runtime LeanOx targets. *)
+let lean_version = Compact.version

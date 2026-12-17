@@ -1,10 +1,10 @@
-(* Data-only reader for Lean 4.36 compacted regions, following
+(* Data-only reader for Lean 4.37 compacted regions, following
    src/library/module.cpp and slean-olean/{header,image,module}.rs.
    Absolute addresses are keys into read-only mapped files, never host pointers.
    Skip executable closure tables and extension payloads entirely. *)
 let fail fmt = Printf.ksprintf failwith fmt
-let version = "4.36.0"
-let commit = "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"
+let version = "4.37.0"
+let commit = "8ace68f13a4e75a6379035dc8cb6366221ca8c1d"
 
 (* A part's bytes: the file mapped read-only, as Lean maps it. Every
    read goes through the readers below, which check bounds exactly as
@@ -81,15 +81,14 @@ let part path =
      || sub data 40 40 <> commit then fail "expected Lean %s (%s) in %s" version commit path;
   let base = word data 80 in
   if base land 7 <> 0 || base > max_int - size then fail "invalid base address in %s" path;
-  let start,limit = match u8 data 5 with
-    | 2 -> 88,size
-    | 3 ->
-        let len = word data 88 in
-        if len > size-100 then fail "truncated v3 region in %s" path;
-        let count = Int32.to_int (i32 data (96+len)) in
-        if count < 0 || count > (size-100-len)/8 then fail "invalid closure table in %s" path;
-        96,96+len
-    | n -> fail "unsupported olean version %d in %s" n path in
+  (* OLEAN_VERSION 4: data_size, the data (root first), then the
+     closure table, whose count must fit in the remaining bytes. *)
+  if u8 data 5 <> 4 then fail "unsupported olean version %d in %s" (u8 data 5) path;
+  let len = word data 88 in
+  if len > size-100 then fail "truncated region in %s" path;
+  let count = Int32.to_int (i32 data (96+len)) in
+  if count < 0 || count > (size-100-len)/8 then fail "invalid closure table in %s" path;
+  let start,limit = 96,96+len in
   let first = start+8 in
   if limit < first || limit land 7 <> 0 then fail "misaligned olean data in %s" path;
   let root = word data start in
@@ -221,11 +220,17 @@ let nat_field img o i =
 
 let literal_nat img lit = nat_field img lit 0
 
+(* A module's root, Lean 4.37 ModuleData: the scalar isModule and seven
+   object fields (imports, constNames, constants, extraConstNames,
+   entries, constTrie?, extraConstTrie?). Readers use the first five;
+   the prefix trees are Lean's import index and need no decoding. *)
+let module_root img (p:part) = ctor img p.root 7
+
 (* A part may point into earlier parts. Expose only the requested
    prefix and validate each root in the image available to that part. *)
 let open_module ?(view : [ `Public | `Server | `Private | `Full ] = `Full) path =
   let main = part path in
-  let root = ctor [main] main.root 5 in
+  let root = module_root [main] main in
   if view = `Public then [main],root else
   if not (bool root 0) then begin
     if view <> `Full then fail "%s has no server or private part" path;
@@ -234,15 +239,15 @@ let open_module ?(view : [ `Public | `Server | `Private | `Full ] = `Full) path 
   let server = part (path ^ ".server") in
   if server.base < main.base + size main.data then fail "overlapping olean parts";
   let server_image = [server;main] in
-  let root = ctor server_image server.root 5 in
+  let root = module_root server_image server in
   if view = `Server then server_image,root else
   let private_ = part (path ^ ".private") in
   if private_.base < server.base + size server.data then fail "overlapping olean parts";
   let image = private_ :: server_image in
-  image,ctor image private_.root 5
+  image,module_root image private_
 
 let open_ir path =
   let impl = part path and signature = part (path ^ ".sig") in
   if signature.base + size signature.data > impl.base then fail "overlapping IR companions";
   let image = [impl;signature] in
-  image,ctor image impl.root 5
+  image,module_root image impl

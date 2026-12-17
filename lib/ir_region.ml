@@ -70,7 +70,7 @@ let save ~path ~key data prev =
         (* Lean_hash.base: the key's hash, below 0x7f0000000000, 64 KiB aligned. *)
         let hash = if is_ctor key then u64_of key 0 else 1723L in
         Hashtbl.create 4096,Int64.logand (Int64.unsigned_rem hash 0x7f0000000000L) (-65536L) in
-  let h = Compact_write.create ~origin:(Int64.add base 96L) () in
+  let h = Compact_write.create ~origin:(Compact_write.origin base) () in
   let scalar_ctor tag b = Compact_write.ctor h tag [] ~extra:b in
   let rec write v = match classify v with
     | Number z -> Compact_write.nat h z
@@ -108,10 +108,9 @@ let save ~path ~key data prev =
     let b,start,len = scalars_of v in
     Compact_write.ctor h (tag v) fields ~extra:(Bytes.sub_string b start len) in
   let root = write data in
-  Out_channel.with_open_bin path (fun oc ->
-    output_bytes oc (Compact_write.preamble base root);
-    Buffer.output_buffer oc h.data);
-  let next = Int64.logand (Int64.add (Compact_write.position h) 65535L) (-65536L) in
+  let next = Out_channel.with_open_bin path (fun oc ->
+    Compact_write.output oc ~base ~root ~stop:(Compact_write.position h) (fun () ->
+      Buffer.output_buffer oc h.data)) in
   Compactor {written;next}
 
 let path_of v = to_string (field_of v 0)

@@ -7,7 +7,7 @@ let fail = Compact.fail
 let module_header path = at path (fun () ->
   let main = Compact.part path in
   let image = [main] in
-  let root = Compact.ctor image main.root 5 in
+  let root = Compact.module_root image main in
   Compact.bool root 0,imports_of {ctx=image;table=Term.Ids.create 32;on_name=(fun _ _ -> ())} root)
 
 let search_dirs dir includes =

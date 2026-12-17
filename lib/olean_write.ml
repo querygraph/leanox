@@ -234,11 +234,9 @@ let encode (program:Lean_ir.program) m start =
     declaration ~safety:(safety m d) e d) in
   {segment=finish h;constants;ir= !ir}
 
-let next_base end_ = Int64.logand (Int64.add end_ 65535L) (-65536L)
-
 let write_file ~declarations ~program ~base ~public path m pieces =
   let ir = ref [] in
-  let pos = ref (Int64.add base 96L) and ns = ref [] and cs = ref [] in
+  let pos = ref (Compact_write.origin base) and ns = ref [] and cs = ref [] in
   List.iter (fun chunk ->
     let start = !pos in
     Iarray.iter (fun (n,c) ->
@@ -253,25 +251,28 @@ let write_file ~declarations ~program ~base ~public path m pieces =
     ctor h 0 [name e i.id] ~extra:(Module_header.flags i)) m.src.header in
   let ir = List.sort (fun (a,_,_,_) (b,_,_,_) -> Lean_hash.quick_compare a b) !ir in
   let extras = List.filter_map (fun (s,id,_,_) ->
-    if Names.mem s program.Lean_ir.functions then None else Some id) ir in
-  let fields = [array h imports;array h (List.rev !ns);array h (List.rev !cs);
-                array h extras;entries ~declarations ~ir ~program e m] in
+    if Names.mem s program.Lean_ir.functions then None else Some (s,id)) ir in
+  let constants = List.rev !cs in
+  let names = Iarray.to_list (Iarray.map (fun (d:Env.decl) -> d.name) m.decls) in
+  if List.length names <> List.length constants then fail "constant names out of step";
+  let fields = [array h imports;array h (List.rev !ns);array h constants;
+                array h (List.map snd extras);entries ~declarations ~ir ~program e m;
+                Const_trie.encode e (List.combine names constants);
+                Const_trie.encode e (List.map (fun (s,_) -> s,1L) extras)] in
   let extra = if m.src.modular then "\001" else "\000" in
   let root = ctor h 0 fields ~extra in
-  Out_channel.with_open_bin path (fun oc ->
-    output_bytes oc (preamble base root);
-    List.iter (fun c -> output_bytes oc c.segment.bytes) pieces;
-    Buffer.output_buffer oc h.data);
-  let next = next_base (position h) in
+  let next = Out_channel.with_open_bin path (fun oc ->
+    Compact_write.output oc ~base ~root ~stop:(position h) (fun () ->
+      List.iter (fun c -> output_bytes oc c.segment.bytes) pieces;
+      Buffer.output_buffer oc h.data)) in
   if not public then next else begin
     (* There are no source-position extensions yet. The server view
        references the exported arrays in the preceding region. *)
-    let server = Compact_write.create ~origin:(Int64.add next 96L) () in
+    let server = Compact_write.create ~origin:(Compact_write.origin next) () in
     let root = ctor server 0 fields ~extra in
     Out_channel.with_open_bin (path ^ ".server") (fun oc ->
-      output_bytes oc (preamble next root);
-      Buffer.output_buffer oc server.data);
-    next_base (position server)
+      Compact_write.output oc ~base:next ~root ~stop:(position server) (fun () ->
+        Buffer.output_buffer oc server.data))
   end
 
 (* Lean.Environment.mkIRData. The separate IR part supplies executable
@@ -281,7 +282,7 @@ let write_ir ~program path m =
   let stem = Filename.chop_suffix path ".olean" in
   let base = Lean_hash.base (m.src.module_name ^ ".ir") in
   let emit base path modular build =
-    let h = Compact_write.create ~origin:(Int64.add base 96L) () in
+    let h = Compact_write.create ~origin:(Compact_write.origin base) () in
     let e = create h in
     let arr = array h and obj = ctor h and n = name e in
     let imports = if modular then List.map (fun (i:Module_header.import) ->
@@ -290,12 +291,13 @@ let write_ir ~program path m =
     let empty = arr [] in
     let entries = if fns=[] then empty else
       arr [obj 0 [n "Lean.IR.declMapExt";arr (List.map (fun (_,_,d,_) -> d) fns)]] in
-    let root = obj 0 [arr imports;empty;empty;arr (List.map (fun (_,id,_,_) -> id) fns);entries]
+    let root = obj 0 [arr imports;empty;empty;arr (List.map (fun (_,id,_,_) -> id) fns);entries;
+                      Const_trie.encode e [];
+                      Const_trie.encode e (List.map (fun (s,_,_,_) -> s,1L) fns)]
       ~extra:(if modular then "\001" else "\000") in
     Out_channel.with_open_bin path (fun oc ->
-      output_bytes oc (preamble base root);
-      Buffer.output_buffer oc h.data);
-    next_base (position h) in
+      Compact_write.output oc ~base ~root ~stop:(position h) (fun () ->
+        Buffer.output_buffer oc h.data)) in
   let base = emit base (stem ^ ".ir.sig") false (fun _ -> []) in
   ignore (emit base (stem ^ ".ir") true (fun e ->
     let fns = Iarray.fold_left (fun acc d ->
@@ -401,7 +403,7 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
       let slot = begin_+k in
       let i,start = Iarray.get tasks slot in
       let index,_,_ = Iarray.get files i in
-      if start=0 then position := Int64.add bases.(index) 96L;
+      if start=0 then position := Compact_write.origin bases.(index);
       let addr = !position in
       position := Int64.add addr (word (Bytes.length (Iarray.get chunks slot).segment.bytes));
       addr) in
@@ -424,7 +426,7 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
     let src = if not public then Olean_decode.read path else
       let main = Compact.part path and server = Compact.part (path ^ ".server") in
       let image = [server;main] in
-      let a = Compact.ctor [main] main.root 5 and b = Compact.ctor image server.root 5 in
+      let a = Compact.module_root [main] main and b = Compact.module_root image server in
       if not (Compact.bool b 0) then fail "invalid server header";
       for j=0 to 4 do
         if Compact.field a j <> Compact.field b j then fail "inconsistent server interface"
