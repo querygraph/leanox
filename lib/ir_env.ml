@@ -132,10 +132,41 @@ let run_main (ctx:context) env args =
   | exception Unknown _ -> fail "(interpreter) unknown declaration 'main'"
   | name,d -> execute_main ctx.call name d args
 
+type foreign += Lookup_cache
+
+(* findEntryCore t n : Option (α × Nat), the module index second. *)
+let entry core = Some (fun (ctx:context) -> function
+  | [_cache;t;n] -> Some (ctx.call core [t;n])
+  | _ -> None)
+
+(* The module index plus one, or zero when absent. *)
+let module_index core = Some (fun (ctx:context) -> function
+  | [_cache;t;n] ->
+      let r = ctx.call core [t;n] in
+      Some (if is_ctor r then of_z (Z.succ (to_z (field (field r 0) 1))) else of_int 0)
+  | _ -> None)
+
 let resolve name : (context -> value list -> value option) option =
   match name with
   | "_private.Lean.Shell.0.Lean.runMain" -> Some (fun ctx -> function
       | [env;_opts;args] -> Some (run_main ctx env args) | _ -> None)
+  (* Lean 4.37 ImportedConsts: the C++ cached lookups (const_cache.cpp)
+     answer misses with these exported Lean walks of the merged prefix
+     trees. LeanOx calls the walk directly; its cache handle is empty.
+     BaseIO results are the values themselves. *)
+  | "Lean.LookupCache.new" -> Some (fun _ -> function
+      | [] -> Some (of_foreign Lookup_cache) | _ -> None)
+  | "_private.Lean.ConstMap.0.Lean.ImportedConsts.findConstEntryCachedImpl" ->
+      entry "_private.Lean.ConstMap.0.Lean.ImportedConsts.findEntryCore"
+  | "_private.Lean.ConstTrie.0.Lean.ImportedConsts.findExtraEntryCachedImpl" ->
+      entry "_private.Lean.ConstTrie.0.Lean.ImportedConsts.findExtraEntryCore"
+  | "_private.Lean.ConstMap.0.Lean.ImportedConsts.findConstModIdxCachedImpl" ->
+      module_index "_private.Lean.ConstMap.0.Lean.ImportedConsts.findEntryCore"
+  | "_private.Lean.ConstTrie.0.Lean.ImportedConsts.findExtraModIdxCachedImpl" ->
+      module_index "_private.Lean.ConstTrie.0.Lean.ImportedConsts.findExtraEntryCore"
+  (* LeanOx runs no native module code, so there is nothing to mark. *)
+  | "_private.Lean.Compiler.InitAttr.0.Lean.markNonNativeModule" -> Some (fun _ -> function
+      | [_] -> Some unit | _ -> None)
   | "Lean.runInit" -> Some (fun ctx -> function
       | [env;_opts;decl;init] -> Some (Ir_os.result (fun () -> run_init ctx env decl init; unit))
       | _ -> None)

@@ -706,15 +706,27 @@ and defeq_here c a b =
             eq x y && eq m n && eq a d && eq b e
         | _ -> List.equal eq xs ys)
     in
+    (* Lean 4.37 also applies eta to a constructor short of arguments:
+       both sides take fresh locals for the rest of its type, which is
+       syntactically a telescope ending in the structure. *)
     let eta_struct a b =
       let h,args = spine a in
       match h.node with
       | Const (name,_) ->
           (match (lookup c name).kind with
-           | Constructor k when List.length args = k.params + k.fields ->
+           | Constructor k when List.length args <= k.params + k.fields ->
                (match (lookup c k.parent).kind with
                 | Inductive {ctors=[_]; recursive=false; indices=0; _} ->
-                    eq (infer c false a) (infer c false b) &&
+                    let ta = infer c false a in
+                    eq ta (infer c false b) &&
+                    let rec saturate a b ty = match ty.node with
+                      | Pi (d,body) ->
+                          let x = fresh c.a d in
+                          saturate (mk c (App (a,x))) (mk c (App (b,x))) (inst c.a body x)
+                      | _ -> a,b in
+                    let a,b = saturate a b ta in
+                    let _,args = spine a in
+                    List.length args = k.params + k.fields &&
                     List.for_all Fun.id (List.mapi (fun i arg ->
                       eq arg (mk c (Proj (k.parent,i,b)))) (List.drop k.params args))
                 | _ -> false)

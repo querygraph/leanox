@@ -4,6 +4,11 @@ type t
 external own : Unix.file_descr -> t = "leanox_socket_own"
 external fd : t -> Unix.file_descr = "leanox_socket_fd" [@@noalloc]
 external listening : t -> unit = "leanox_socket_listening" [@@noalloc]
+external close_now : t -> unit = "leanox_socket_close" [@@noalloc]
+
+(* Close on the event loop domain, after any poll that may still hold the
+   descriptor; the caller has already withdrawn its watchers. *)
+let close socket = ignore (Ir_loop.at (Ir_loop.now ()) (fun _ -> close_now socket))
 
 let create fd setup =
   match Unix.set_nonblock fd; setup fd; own fd with

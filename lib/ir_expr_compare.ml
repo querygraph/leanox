@@ -65,7 +65,9 @@ let mk_data h range depth flags =
 
 let mk_app_data f a =
   let depth d = bits d 32 8 and range d = bits d 44 20 in
-  let h = Int64.logand (Hash64.mix f a) 0xffffffffL in
+  (* Lean 4.37 lean_expr_mk_app_data: a 32-bit mix of the two hashes. *)
+  let low32 x = Int64.to_int (Int64.logand x 0xffffffffL) in
+  let h = Int64.of_int (Hash64.mix32 (low32 f) (low32 a)) in
   let sl = Int64.shift_left in
   of_uint64 (Int64.logor (Int64.logand (Int64.logor f a) (sl 15L 40))
          (Int64.logor h (Int64.logor (sl (Int64.of_int (min 255 (max (depth f) (depth a) + 1))) 32)
@@ -158,7 +160,16 @@ let rec kvmap_lt ctx a b =
    A hash mismatch settles inequality, a match still requires the fields.
    Only recursive comparisons need a table. In an acyclic expression the
    root cannot recur, so it needs neither a key nor a table entry. *)
-let rec equal_node ctx ~binders seen a b =
+exception Out_of_budget
+
+(* Lean 4.37 eqvBudgeted and equalBudgeted: each compound comparison the
+   table does not settle costs one unit, and a string literal its byte
+   length; running out answers undef. Uncapped comparisons pass None. *)
+let charge budget n = match budget with
+  | None -> ()
+  | Some left -> left := !left - n; if !left < 0 then raise Out_of_budget
+
+let rec equal_node ?budget ctx ~binders seen a b =
   same a b ||
   (hash a = hash b && tag a = tag b &&
    match tag a with
@@ -166,18 +177,24 @@ let rec equal_node ctx ~binders seen a b =
    | 1 | 2 -> name_eq (field a 0) (field b 0)
    | 3 -> level_eq (field a 0) (field b 0)
    | 4 -> name_eq (field a 0) (field b 0) && levels_eq (field a 1) (field b 1)
-   | 9 -> lit_eq (field a 0) (field b 0)
+   | 9 ->
+       (match budget with
+        | Some _ when tag (field a 0) = 1 && is_string (field (field a 0) 0) ->
+            charge budget (String.length (to_string (field (field a 0) 0)))
+        | _ -> ());
+       lit_eq (field a 0) (field b 0)
    | k ->
        match seen with
-       | Null -> equal_children ctx ~binders (Hashtbl.create 16) k a b
+       | Null -> charge budget 1; equal_children ?budget ctx ~binders (Hashtbl.create 16) k a b
        | This pairs ->
            let key = address a, address b in
            Hashtbl.mem pairs key ||
-           (equal_children ctx ~binders pairs k a b &&
+           (charge budget 1;
+            equal_children ?budget ctx ~binders pairs k a b &&
             (Hashtbl.add pairs key (); true)))
 
-and equal_children ctx ~binders pairs k a b =
-  let eq x y = equal_node ctx ~binders (This pairs) x y in
+and equal_children ?budget ctx ~binders pairs k a b =
+  let eq x y = equal_node ?budget ctx ~binders (This pairs) x y in
   let child i = eq (field a i) (field b i) in
   let names () = name_eq (field a 0) (field b 0) in
   match k with
@@ -198,6 +215,12 @@ and equal_children ctx ~binders pairs k a b =
   | _ -> assert false
 
 let equal ctx ~binders a b = equal_node ctx ~binders Null a b
+
+(* Some answer, or None when the budget ran out. *)
+let equal_budgeted ctx ~binders ~budget a b =
+  match equal_node ~budget:(ref budget) ctx ~binders Null a b with
+  | r -> Some r
+  | exception Out_of_budget -> None
 
 (* The total orders Expr.lt (structural) and Expr.quickLt (hashes
    first). *)

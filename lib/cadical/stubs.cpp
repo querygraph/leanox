@@ -1,7 +1,9 @@
 // The OCaml handle owns its solver. While solve runs outside the runtime
-// only the terminator is shared. It never calls back into the OCaml heap.
+// only the terminator is shared. It calls back into OCaml only during
+// solve_until, on the solving thread, after re-entering the runtime.
 #define CAML_NAME_SPACE
 #include <caml/alloc.h>
+#include <caml/callback.h>
 #include <caml/custom.h>
 #include <caml/fail.h>
 #include <caml/memory.h>
@@ -15,8 +17,21 @@ using CaDiCaL::Solver;
 struct Handle final : CaDiCaL::Terminator {
   std::atomic<bool> cancelled{false};
   Solver solver;
+  // During solve_until: the OCaml predicate and the first exception it
+  // raised, both registered roots.
+  value stop = Val_unit, raised = Val_unit;
+  bool asking = false;
   Handle() { solver.connect_terminator(this); }
-  bool terminate() override { return cancelled.load(std::memory_order_relaxed); }
+  bool terminate() override {
+    if (cancelled.load(std::memory_order_relaxed)) return true;
+    if (!asking || raised != Val_unit) return raised != Val_unit;
+    caml_leave_blocking_section();
+    value r = caml_callback_exn(stop, Val_unit);
+    bool result = Is_exception_result(r) ? (caml_modify_generational_global_root(&raised, Extract_exception(r)), true)
+                                         : Bool_val(r);
+    caml_enter_blocking_section();
+    return result;
+  }
 };
 
 Handle *&handle(value v) { return *static_cast<Handle **>(Data_custom_val(v)); }
@@ -59,6 +74,31 @@ extern "C" value ox_sat_solve(value v, value simplify, value rounds) {
   CAMLreturn(Val_int(result));
 }
 
+// Lean's solveWithTerminator: ask [stop] whenever CaDiCaL polls the
+// terminator, as Lean does, and re-raise anything it raised.
+extern "C" value ox_sat_solve_until(value v, value stop) {
+  CAMLparam2(v, stop);
+  CAMLlocal1(exn);
+  Handle *h = handle(v);
+  h->stop = stop;
+  h->raised = Val_unit;
+  caml_register_generational_global_root(&h->stop);
+  caml_register_generational_global_root(&h->raised);
+  h->asking = true;
+  int result = -1;
+  caml_enter_blocking_section();
+  try { result = h->solver.solve(); } catch (...) {}
+  caml_leave_blocking_section();
+  h->asking = false;
+  exn = h->raised;
+  caml_remove_generational_global_root(&h->stop);
+  caml_remove_generational_global_root(&h->raised);
+  h->stop = h->raised = Val_unit;
+  if (exn != Val_unit) caml_raise(exn);
+  if (result < 0) caml_failwith("CaDiCaL solve failed");
+  CAMLreturn(Val_int(result));
+}
+
 extern "C" value ox_sat_cancel(value v, value flag) {
   handle(v)->cancelled.store(Bool_val(flag), std::memory_order_relaxed);
   return Val_unit;
@@ -97,7 +137,7 @@ DO(resources)
 INT(add)
 INT(assume)
 INT(constrain)
-INT(reserve)
+INT(resize)
 INT(optimize)
 INT(freeze)
 INT(melt)

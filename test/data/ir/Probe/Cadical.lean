@@ -64,6 +64,27 @@ public def cadicalCancel (holes : Nat) : IO String := do
   s.clause #[]
   return s!"{interrupted} {← s.solve}"
 
+/-- Lean 4.37 solveWithTerminator: the callback stops a pigeonhole search
+    on its fourth poll, then the solver is reused. -/
+public def cadicalStop (holes : Nat) : IO String := do
+  let s ← Solver.new
+  let var := fun p h : Nat => (p * holes + h + 1).toInt32
+  for p in [:holes + 1] do
+    for h in [:holes] do
+      s.add (var p h)
+    s.add 0
+  for h in [:holes] do
+    for p in [:holes + 1] do
+      for q in [:p] do
+        s.clause #[-var p h, -var q h]
+  let polls ← IO.mkRef 0
+  let stopped ← s.solveWithTerminator do
+    polls.modify (· + 1)
+    return (← polls.get) ≥ 4
+  let asked : Bool := (← polls.get) ≥ 4
+  s.clause #[]
+  return s!"{stopped} {asked} {← s.solve}"
+
 /-- Exercise LeanOx's API guards. Never invoke these invalid calls in Lean. -/
 public def cadicalInvalid (n : Nat) : IO String := do
   let s ← Solver.new

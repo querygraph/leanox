@@ -145,7 +145,11 @@ let load ?(dirs=[]) path =
           found := index module_name image name (field entry 1) :: !found
       | "_private.Lean.Compiler.ModPkgExt.0.Lean.modPkgExt" ->
           (match array image (field entry 1) with
-           | [:p:] when p <> 1 -> package := Some (string image (field (ctor image p 1) 0))
+           (* Option PkgId: some carries tag 1. *)
+           | [:p:] when p <> 1 ->
+               let o = locate image p in
+               check o 1 1;
+               package := Some (string image (field o 0))
            | _ -> ())
       | _ -> ()) entries;
     let decls = match !found with

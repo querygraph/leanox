@@ -62,6 +62,7 @@ with TemporaryDirectory() as tmp:
     calls = [(f, n) for f in pure + actions for n in arguments]
     calls.append(('repeatedAppend', 8192))
     calls.append(('cadicalCancel', 14))
+    calls.append(('cadicalStop', 14))
     calls.append(('contended', 8))
     script = Path(tmp) / 'Run.lean'
     listing = Path(tmp) / 'calls.txt'

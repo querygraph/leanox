@@ -110,6 +110,13 @@ let watch list fd f =
 let watch_read = watch readers
 let watch_write = watch writers
 
+(* Withdraw the write watchers of [fd] and return them, to be run. *)
+let take_writes fd =
+  let fire = Mutex.protect lock (fun () ->
+    let fire,keep = List.partition (fun (d,_) -> d = fd) !writers in
+    writers := keep; List.map snd fire) in
+  poke (); fire
+
 let cancel_read fd =
   Mutex.protect lock (fun () -> readers := List.filter (fun (d,_) -> d <> fd) !readers);
   poke ()

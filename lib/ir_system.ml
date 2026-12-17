@@ -68,8 +68,13 @@ let user () =
   obj 0 [|of_string p.pw_name; some (boxed_word (id p.pw_uid)); some (boxed_word (id p.pw_gid));
           some (of_string p.pw_shell); some (of_string p.pw_dir)|]
 
+(* Lean 4.37 takes a Nat and rejects an id beyond uid_t before the
+   lookup, rather than wrapping it to another group. *)
 let group gid =
-  match Unix.getgrgid (id (Int64.to_int (to_uint64 gid))) with
+  let gid = to_z gid in
+  if Z.sign gid < 0 || Z.gt gid (Z.of_string "0xffffffff") then
+    raise (Ir_os.Lean_error (Ir_os.io_error ~message:"group id out of range" Unix.EINVAL));
+  match Unix.getgrgid (Z.to_int gid) with
   | exception Not_found -> unit
   | g ->
       let fields = [|of_string g.gr_name; of_array (Array.map of_string g.gr_mem)|] in

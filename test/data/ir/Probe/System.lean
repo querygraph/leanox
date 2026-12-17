@@ -16,8 +16,8 @@ public def systemQueries (n : Nat) : IO String := do
   let failed ← try chdir ""; pure false catch _ => pure true
   let user ← osGetPasswd
   let gid := user.gid.getD 0
-  let group ← osGetGroup (gid + (n.toUInt64 <<< 32))
-  let other ← osGetGroup (123456789 + n.toUInt64)
+  let group ← try osGetGroup (gid.toNat + (n <<< 32)) catch e => pure (some ⟨toString e, 0, #[]⟩)
+  let other ← osGetGroup (123456789 + n)
   let key := if n == 0 then "LEANOX_TEST_VALUE" else "LEANOX_MISSING_VALUE"
   let value ← osGetenv key
   let pairs := (← osEnviron).filter (fun p : String × String => p.1 == key)

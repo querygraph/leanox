@@ -1,5 +1,5 @@
 (* Computed fields are part of Lean's in-memory representation. Ported
-   from slean-olean/encode.rs and Lean 4.36 Expr.data and Level.data. *)
+   from slean-olean/encode.rs and Lean 4.37 Expr.data and Level.data. *)
 open Term
 open Env
 open Compact_write
@@ -67,6 +67,12 @@ let rec level e u = intern e.levels u (fun () ->
 let depth d = Int64.to_int (Int64.logand (bits d 32) 255L)
 let info = function Explicit -> 0 | Implicit -> 1 | Strict -> 2 | Instance -> 3
 
+(* Lean 4.37 Expr.data: the 32-bit mix of the low hashes of two data
+   words (or a constant seed). *)
+let mix32 a b =
+  let low32 x = Int64.to_int (Int64.logand x 0xffffffffL) in
+  Int64.of_int (Hash64.mix32 (low32 a) (low32 b))
+
 (* Binder annotations are contextual. Use the id cache only for the
    unannotated part of the DAG. *)
 let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
@@ -94,7 +100,7 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
         | App (f,a) ->
             let p,d = child f in
             let q,g = child a in
-            build 5 [p;q] (mix d g) (1+max (depth d) (depth g)) (flag (d +| g) 43)
+            build 5 [p;q] (mix32 d g) (1+max (depth d) (depth g)) (flag (d +| g) 43)
         | Lam (ty,b) | Pi (ty,b) ->
             let tag = match t.node with Lam _ -> 6 | _ -> 7 in
             let k,rest = next_binder binders in
@@ -103,23 +109,23 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
             let p,d = expr e ~binders:arg.kinds ~domains:arg.arguments ty in
             let q,g = expr e ~domains ~binders:rest ~labels b in
             let dep = 1+max (depth d) (depth g) in
+            let seed = if tag = 6 then 29 else 31 in
             build ~suffix:(flags [info k]) tag [name e label;p;q]
-              (mix (word dep) (mix (low d) (low g))) dep (flag (d +| g) 43)
+              (mix32 (mix32 (word seed) d) g) dep (flag (d +| g) 43)
         | Let (ty,v,b,nondep) ->
             let p,d = child ty in
             let q,g = child v in
             let r,h = child b in
             let dep = 1+max (depth d) (max (depth g) (depth h)) in
-            let hash = mix (word dep) (mix (low d) (mix (low g) (low h))) in
+            let hash = mix32 (mix32 (mix32 (word (if nondep then 41 else 37)) d) g) h in
             build ~suffix:(if nondep then "\001" else "\000") 8 [name e "_";p;q;r] hash dep (flag (d +| g +| h) 43)
         | Proj (s,i,x) ->
             let n,h = name_data e s in
             let p,d = child x in
             let dep = 1+depth d in
-            build 11 [n;box i;p] (mix (word dep) (mix h (mix (word i) (low d)))) dep (flag d 43)
+            build 11 [n;box i;p] (mix32 (low (mix 23L (mix h (word i)))) d) dep (flag d 43)
         | Nat z ->
-            let h = Z.to_int64 (Z.signed_extract z 0 64) in
-            build 9 [ctor e.heap 0 [nat e.heap z]] (mix 3L h) 0 false
+            build 9 [ctor e.heap 0 [nat e.heap z]] (mix 3L (Hash64.nat_hash z)) 0 false
         | Str s ->
             build 9 [ctor e.heap 1 [Compact_write.string e.heap s]]
               (mix 3L (Lean_hash.string s)) 0 false in

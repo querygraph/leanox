@@ -14,7 +14,8 @@ external signature : unit -> string = "ox_sat_signature"
 external add : handle -> int -> unit = "ox_sat_add"
 external assume : handle -> int -> unit = "ox_sat_assume"
 external constrain : handle -> int -> unit = "ox_sat_constrain"
-external reserve : handle -> int -> unit = "ox_sat_reserve"
+external resize : handle -> int -> unit = "ox_sat_resize"
+external search_until : handle -> (unit -> bool) -> int = "ox_sat_solve_until"
 external optimize : handle -> int -> unit = "ox_sat_optimize"
 external freeze : handle -> int -> unit = "ox_sat_freeze"
 external melt : handle -> int -> unit = "ox_sat_melt"
@@ -61,7 +62,9 @@ let configuring = 2
 let solving = 16
 let satisfied = 32
 let unsatisfied = 64
-let ready = configuring lor 4 lor satisfied lor unsatisfied
+(* CaDiCaL 3: an interrupted search leaves the solver inconclusive. *)
+let inconclusive = 256
+let ready = configuring lor 4 lor satisfied lor unsatisfied lor inconclusive
 let valid = ready lor 8
 
 let current s = if s.searching then solving else state s.handle
@@ -88,6 +91,15 @@ let interrupt s =
 let solve ?rounds s =
   use ~allowed:ready s (fun _ -> s.searching <- true);
   Fun.protect (fun () -> search s.handle (Option.is_some rounds) (Option.value rounds ~default:0))
+    ~finally:(fun () -> Mutex.protect s.lock (fun () ->
+      cancel s.handle false;
+      s.searching <- false))
+
+(* Lean's solveWithTerminator: CaDiCaL polls the terminator on the
+   solving thread, which re-enters the runtime to ask [stop]. *)
+let solve_until s stop =
+  use ~allowed:ready s (fun _ -> s.searching <- true);
+  Fun.protect (fun () -> search_until s.handle stop)
     ~finally:(fun () -> Mutex.protect s.lock (fun () ->
       cancel s.handle false;
       s.searching <- false))

@@ -527,6 +527,11 @@ let resolve name : (context -> value list -> value option) option =
       | [a] -> ok (of_string (ipv6_to_string (words name a))) | _ -> None)
   | "Std.Net.IPv6Addr.ofString" -> Some (fun _ -> function
       | [s] -> ok (match ipv6_of_string (to_string s) with Some w -> address w | None -> none) | _ -> None)
+  (* Values are immutable, so a deep copy is the value itself. *)
+  | "Runtime.deepCopy" -> Some (fun _ -> function
+      | [a] -> ok (result (fun () -> a)) | _ -> None)
+  (* ST.Internal.Void.mk discards its argument (lean_void_mk). *)
+  | "ST.Internal.Void.mk" -> Some (fun _ -> function [_] -> ok unit | _ -> None)
   (* timeit reports on the current standard error stream. *)
   | "timeit" -> Some (fun ctx -> function
       | [msg;f] ->

@@ -171,6 +171,43 @@ let find (ctx:context) ~ext p e =
 let replace_with (ctx:context) f e =
   replace ctx (fun m _ -> to_option (ctx.apply f [m])) e
 
+(* Lean 4.37 instantiateLevelParamsImpl: instantiateLevelParamsCore with
+   getParamSubst, the first parameter of that name taking effect, through
+   the same update functions, so unchanged parts stay shared. *)
+let instantiate_level_params (ctx:context) e names levels =
+  let has_level_param e = bits (data e) 43 1 = 1 and has_param u = bits (data u) 33 1 = 1 in
+  let rec subst ns us n =
+    if is_ctor ns && is_ctor us then
+      if name_eq (field ns 0) n then Some (field us 0) else subst (field ns 1) (field us 1) n
+    else None in
+  (* The update!Impl functions: keep the node when its parts are the
+     same objects; max and imax still simplify, as Lean's do. *)
+  let pair simp mk u a b =
+    let x = field u 0 and y = field u 1 in
+    if a == x && b == y then ctx.call simp [a;b;u] else ctx.call mk [a;b] in
+  let rec level u =
+    if is_num u || not (has_param u) then u else
+    match tag u with
+    | 1 -> let v = level (field u 0) in
+        if v == field u 0 then u else ctx.call "Lean.mkLevelSucc" [v]
+    | 2 -> pair "Lean.simpLevelMax'" "Lean.mkLevelMax'" u (level (field u 0)) (level (field u 1))
+    | 3 -> pair "Lean.simpLevelIMax'" "Lean.mkLevelIMax'" u (level (field u 0)) (level (field u 1))
+    | 4 -> Option.value (subst names levels (field u 0)) ~default:u
+    | _ -> u in
+  let rec level_list l = if is_ctor l then obj 1 [|level (field l 0);level_list (field l 1)|] else l in
+  let rec same_list a b =
+    if is_ctor a && is_ctor b then field a 0 == field b 0 && same_list (field a 1) (field b 1)
+    else is_ctor a = is_ctor b in
+  replace ctx (fun m _ ->
+    if not (has_level_param m) then Some m
+    else if tag m = const then
+      let us = level_list (field m 1) in
+      Some (if same_list us (field m 1) then m else ctx.call "Lean.mkConst" [field m 0;us])
+    else if tag m = sort then
+      let u = level (field m 0) in
+      Some (if u == field m 0 then m else ctx.call "Lean.mkSort" [u])
+    else None) e
+
 (* The kernel and profiler print raw name components, including
    explicit empty components and numerical suffixes. *)
 let print_name (add @ local) n =
@@ -335,6 +372,18 @@ let resolve name : (context -> value list -> value option) option =
       | [a;b] -> ok (of_bool (equal ctx ~binders:false a b)) | _ -> None)
   | "Lean.Expr.equal" -> Some (fun ctx -> function
       | [a;b] -> ok (of_bool (equal ctx ~binders:true a b)) | _ -> None)
+  | "Lean.Expr.eqvBudgeted" | "Lean.Expr.equalBudgeted" ->
+      let binders = name = "Lean.Expr.equalBudgeted" in
+      Some (fun ctx -> function
+        | [a;b;n] ->
+            let budget = match small_index n with Some n -> n | None -> max_int in
+            let lbool = match equal_budgeted ctx ~binders ~budget a b with
+              | Some false -> 0 | Some true -> 1 | None -> 2 in
+            ok (of_int lbool) (* a BaseIO result is the value itself *)
+        | _ -> None)
+  | "_private.Lean.Util.InstantiateLevelParams.0.Lean.Expr.instantiateLevelParamsImpl" ->
+      Some (fun ctx -> function
+        | [e;names;levels] -> ok (instantiate_level_params ctx e names levels) | _ -> None)
   | "Lean.Expr.lt" -> Some (fun ctx -> function
       | [a;b] -> ok (of_bool (less ctx ~use_hash:false a b)) | _ -> None)
   | "Lean.Expr.quickLt" -> Some (fun ctx -> function
