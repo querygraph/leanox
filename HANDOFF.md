@@ -1,18 +1,18 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 15:29 PST
+## Resume here · 2026-12-16 21:10 PST
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
 `B="$PWD/_build/mathlib436/real-6539a94"` from the repo root.
-Native tests cover 406 distinct installed files with stock dependencies.
+Native tests cover 408 distinct installed files with stock dependencies.
 The parser reads 489/2,419 sources, 262 with declarations.
 The IR compiler coverage is tracked separately.
 
 ### Native coverage and machines
 
-370c2d2 passed the main 181 (62 Init, 48 Std, 71 Lean).
-See $B/prio49-full and $B/prio50-{tests,olean,Reader}. dc896c1 passed the 225 import
+7b9c0ba passed the main 183 (62 Init, 50 Std, 71 Lean) in $B/prio60-full,
+plus @runtest, test/olean.sh and the adversarial exports ($B/prio60-*, adv60). dc896c1 passed the 225 import
 modules ($B/prio39-facades). 34 main modules check full public
 manifests and SInt checks the full private manifest with an empty
 public view. Stock dependencies remain.
@@ -26,9 +26,9 @@ and STOCK_BATCH=12 and 20 respectively. Of 2,013 remaining files,
 Lean/Elab/ConfigEval/MetaInstances, misparses ensure_eval_term_expr_instances
 as part of open Meta Term and fails namespace resolution.
 
-Next try Std/Data/Iterators/Lemmas/Producers/Monadic/Empty.
-The implicit binder f at line 40 needs a type. Reprobe after the
-Auto_bound change. Also see $B/prio43-{Empty,Conjunctive,Monad}-extras.
+Monadic/Empty still lacks 12 generated match equations and splitters.
+Source structures cannot use extends: the parser rejects it, so parents
+come only from imported StructureInfo.
 Reader's two missing helpers are instMonadAttachReaderTOfMonad.match_1
 and ._proof_1. Compare with $B/list49.lean and $B/diffdefs.lean.
 $B/prio39-Operations-package has Int vs Nat in ofScientific.
@@ -88,6 +88,16 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Std empty iterator lemmas
+
+7b9c0ba (Codex's work, reviewed and verified by Claude) replays
+Std/Data/Iterators/Lemmas/Producers/Empty and its monadic sibling.
+Field_lookup now serves both Native and Quantifier trial applications.
+183/183 stock modules pass ($B/prio60-full). Sixteen interleaved runs
+of 1,500 dot-call definitions and 1,500 named-argument theorems against
+5af201f gave 0.314/0.319 to 0.316/0.319 s minimum/median on one domain
+and 0.128/0.131 to 0.127/0.129 s on eight: no change.
 
 ## 2026-12-16 · Nested callback binders in Reader
 
