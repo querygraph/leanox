@@ -559,9 +559,10 @@ let resolve name : (context -> value list -> value option) option =
   | "_private.Lean.Shell.0.Lean.Internal.isMultiThread" -> constant (of_bool true)
   | "Lean.maxSmallNatFn" -> constant (of_z (Z.pred (Z.shift_left Z.one 63)))
   | "Lean.getGithash" -> constant (of_string Compact.commit)
-  (* The libraries Lean's runtime links, as Lean 4.36 reports them. *)
-  | "Lean.libUVVersionFn" -> constant (nat 78849)
-  | "Lean.openSSLVersionFn" -> constant (nat 811597840)
+  (* The libraries Lean's runtime links, as Lean 4.37 reports them:
+     libuv 1.53.0 (0x013500) and OpenSSL 4.1.0 (0x40100010). *)
+  | "Lean.libUVVersionFn" -> constant (nat 79104)
+  | "Lean.openSSLVersionFn" | "Lean.openSSLLinkedVersionFn" -> constant (nat 1074790416)
   | "Std.Net.IPv4Addr.toString" -> Some (fun _ -> function
       | [a] -> ok (of_string (String.concat "." (List.map string_of_int (Array.to_list (words name a)))))
       | _ -> None)

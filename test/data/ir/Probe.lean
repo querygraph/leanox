@@ -36,6 +36,7 @@ public import Lean.Environment
 public import Lean.AddDecl
 public import Lean.Meta.Constructions.CasesOn
 public import Std.Internal.UV
+public import Lean.Runtime
 
 /-! Entry points for the IR evaluator test. Each takes one natural number
 and returns a string, so the same calls run under standard Lean. -/
@@ -356,7 +357,8 @@ public def runtimeMisc (n : Nat) : String :=
       (Std.Net.IPv4Addr.ofString a).map toString
   s!"{Nat.powMod (n + 2) (n * 31 + 5) 1000003} {Nat.powMod 7 n 0} {Nat.powMod n 0 1} " ++
   s!"{positions} {sl.hash == sl.copy.hash} {decide (sl < sl2)} {decide (sl2 < sl)} " ++
-  s!"{v6} {v4} {Lean.githash}"
+  s!"{v6} {v4} {Lean.githash} {Lean.versionString} {Lean.libUVVersionFn ()} " ++
+  s!"{Lean.openSSLVersionFn ()} {Lean.openSSLLinkedVersionFn ()}"
 
 /-- Pointer identity: a value is the same object as itself and not as a
 different value, and a set keyed by address finds exactly its members. -/
