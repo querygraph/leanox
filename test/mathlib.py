@@ -12,7 +12,7 @@ from frontend_oracle import DATA, HERE, TOOLCHAIN, source_path
 
 INSTALLED = ('Init', 'Std', 'Lean', 'Lake')
 
-# Lean options of the v4.36.0 Mathlib and Batteries libraries. Keep these
+# Lean options of the Mathlib and Batteries libraries (v4.36.0 and v4.37.0). Keep these
 # scoped to each library, including when compiling a transitive dependency.
 OPTIONS = {
     'Mathlib': [
@@ -71,7 +71,10 @@ def main():
             edges = sum(len(header.imports) for header in graph.values())
             print(f'{len(graph)} headers and {edges} ordered imports matched on 1 and 8 workers')
             return 0
+        # Mathlib's own widget sources went into string literals in v4.37.0.
         widgets = {'src': root / 'widget/src', 'js': packages / 'proofwidgets/widget/js'}
+        if not widgets['src'].exists():
+            del widgets['src']
         for side in ('ours', 'theirs'):
             # Both libraries use include_str relative to the package root.
             widget = args.out / side / 'widget'
