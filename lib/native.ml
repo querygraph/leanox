@@ -70,7 +70,7 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?(domains=[]) ?monad 
     | Some d -> d.line <= c.decl.line
     | None -> false in
   let resolve name = Scope.resolve ~env:c.env scope exists name in
-  let infer_binder id body = Quantifier.domain c ctx ~resolve ~elab:probe id body in
+  let infer_binder id body = Quantifier.domain c ctx ~resolve ~field:(Field_lookup.resolve c scope exists) ~elab:probe id body in
   let required name = match resolve name with
     | Some n -> n | None -> fail "unknown constant %s" name in
   let generalized ctx ids =
@@ -196,33 +196,9 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?(domains=[]) ?monad 
             | _ -> raw in
           fields p rest args
         end else
-        (* Direct fields and namespace methods precede parent fields.
-           Only traverse projections from the imported StructureInfo.
-           A shared ancestor in a diamond need only be tried once. *)
-        let seen = ref Names.empty in
-        let rec path owner =
-          if Names.mem owner !seen then None else begin
-            seen := Names.add owner () !seen;
-            let name = owner ^ "." ^ part in
-            (* Dot notation considers explicitly opened namespaces. The
-               lexical namespace alone does not extend a foreign type. *)
-            match Scope.resolve ~env:c.env {scope with prefixes=[""]} exists name with
-            | Some id -> Some ([],owner,id)
-            | None -> match Env.record_info c.env owner with
-              | None -> None
-              | Some r -> List.find_map (fun p ->
-                  Option.map (fun (ps,n,f) -> ((owner,p.projection)::ps,n,f))
-                    (path p.structure_name)) r.parents
-          end in
-        let parents,owner,name = match Application.expose_head c path ty with
-          | Some (p,_) -> p
-          | None ->
-              let d,_,_ = Inductive.ind_head c ty in
-              match path d.name with
-              | Some p -> p | None -> [],d.name,d.name ^ "." ^ part in
-        let v = List.fold_left (fun x (id,proj) ->
-          global ~receiver:(id,x) None proj [] []) v parents in
-        let method_ = global ~receiver:(owner,v) in
+        let project receiver proj = global ~receiver None proj [] [] in
+        let ((_,v) as receiver),name = Field_lookup.resolve c scope exists ~project v ty part in
+        let method_ = global ~receiver in
         if name = c.decl.name && Option.is_some call then
           fields (recursive_call ~receiver:v c (Option.get call) check args) rest []
         else if rest = [] then method_ expected name [] args
@@ -926,10 +902,12 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?(domains=[]) ?monad 
       in
       let proof = rewrite next rules (expected_type ()) in
       Matcher.replace c !solutions proof
-  | Refl ->
+  | (Refl | TermRefl) as proof ->
       let h,args = spine (whnf c (expected_type ())) in
       (match h.node,args with
-       | Const ("Eq",us),[ty;x;_] -> apps c.a (mk c (Const ("Eq.refl",us))) [ty;x]
+       | Const ("Eq",us),[ty;x;_] ->
+           let name = if proof=TermRefl then "rfl" else "Eq.refl" in
+           apps c.a (mk c (Const (name,us))) [ty;x]
        | _ -> fail "rfl requires an equality goal")
   | Assumption ->
       let ty = expected_type () in
@@ -950,15 +928,15 @@ let declaration ~requested ~origin ~fuel a env line vs (cmd : Parser.command) =
   let vs = List.fold_left (fun vs (id,domains,eq) ->
     if List.exists (fun (n,_,_) -> n=id) vs then vs else
     let outer = a.locals in
-    let resolve n = Scope.resolve ~env cmd.scope (fun name ->
-      match Env.find env name with Some d -> d.line<line | None -> false) n in
+    let exists name = match Env.find env name with Some d -> d.line<line | None -> false in
+    let resolve = Scope.resolve ~env cmd.scope exists in
     try
       let ctx = List.fold_right (fun (n,syntax) ctx ->
         let ty = elab cmd.scope c ctx None syntax in
         let x = fresh a (Recursor.domain ty) in
         (n,x)::add_instance c ctx false ty x) domains (Section.context vs) in
       let probe hints = elab ~hints cmd.scope c ctx in
-      let ty = Quantifier.domain c ctx ~resolve ~elab:probe id eq in
+      let ty = Quantifier.domain c ctx ~resolve ~field:(Field_lookup.resolve c cmd.scope exists) ~elab:probe id eq in
       (* An auto-bound parameter precedes the explicit telescope. *)
       if ty.top>outer then vs else (id,Implicit,fresh a ty)::vs
     with Failure _ when c.fuel>0 -> vs) vs equations in

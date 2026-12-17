@@ -6,7 +6,7 @@
 open Term
 open Type_checker
 
-let domain c ctx ~resolve ~elab id expression =
+let domain c ctx ~field ~resolve ~elab id expression =
   let open Parser in
   let exception Found of Term.t in
   let outer = c.a.locals in
@@ -67,13 +67,22 @@ let domain c ctx ~resolve ~elab id expression =
             | _ -> independent x; elab [] (Some ty) x in
           independent head;
           let apply_head () = ignore (Application.apply c ctx check (synth [] head) args) in
+          (* A target is not an input to inference. Wait for the final
+             specialized domain, after receiver and instance resolution. *)
+          let apply ?receiver ?(explicit=false) expected name us args =
+            Application.elaborate ~contextual:direct c ctx ~synth ~check
+              ?receiver ~expected ~explicit (lookup c name) us args in
           match head with
+          | Field (r,part) ->
+              let v = synth [] r in
+              let project receiver proj = apply ~receiver None proj [] [] in
+              let receiver,name = field ~project v (infer c true v) part in
+              ignore (apply ~receiver expected name [] args)
           | (Ref (name,us) | Explicit (name,us)) when not (List.mem_assoc name ctx) ->
               (match resolve name with
                | Some n ->
                    let explicit = match head with Explicit _ -> true | _ -> false in
-                   ignore (Application.elaborate c ctx ~synth ~check ~expected
-                     ~explicit (lookup c n) us args)
+                   ignore (apply ~explicit expected n us args)
                | None -> apply_head ())
           | _ -> apply_head ());
         visit blocked head; List.iter (visit blocked) args

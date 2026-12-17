@@ -686,6 +686,12 @@ files = [
      "--levels", "ReaderT.instAlternativeOfMonad", "instMonadControlReaderT",
      "ReaderT.tryFinally", "instMonadAttachReaderTOfMonad",
      "--bodies", "ReaderT.orElse", "ReaderT.failure", "ReaderM"),
+    ("Std/Data/Iterators/Lemmas/Producers/Monadic/Empty", "--names",
+     *(f"Std.IterM.{op}_empty" for op in
+       ("step", "toList", "toListRev", "toArray", "forIn", "foldM", "fold", "drain")),
+     "--bodies", "Std.IterM.step_empty"),
+    ("Std/Data/Iterators/Lemmas/Producers/Empty", "--names", "--levels", "--all",
+     "--bodies", "Std.Iter.toIterM_empty"),
 ]
 
 def report(path):

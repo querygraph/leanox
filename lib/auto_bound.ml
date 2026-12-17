@@ -180,11 +180,22 @@ let parameters a env line (cmd:Parser.command) vs =
              (match fst (flatten [] ty) with
               | Parser.Ref (owner,_) ->
                   Option.bind (resolve owner) (fun n ->
-                    Option.map (fun d -> d,Some (n,x)) (method_decl n part))
+                    Option.map (fun d -> d,Some (n,Parser.Ref (x,[]))) (method_decl n part))
               | _ -> None)
          | None -> None)
     | _ -> None in
-  let rec scan ?receiver ctx expected = function
+  let rec result t = match t.node with Pi (_,b) -> result b | _ -> t in
+  (* A computed receiver may be the only connection between two
+     universes. Link the result levels of its producer to the levels
+     of the method's receiver parameter when their heads agree. *)
+  let applied_method x part =
+    match fst (flatten [] x) with
+    | Parser.Ref (id,_) ->
+        Option.bind (Option.bind (resolve id) (Env.find env)) (fun d ->
+          Option.bind (Constraints.head_name (result d.ty)) (fun owner ->
+            Option.map (fun method_ -> method_,Some (owner,x)) (method_decl owner part)))
+    | _ -> None in
+  let rec scan ?receiver ?output ctx expected = function
     | Parser.Equality (x,y) as eq when !omitted<>[] || (cmd.scope.auto && not !ascription) ->
         (* A constructor argument can acquire its domain from the
            other side of an equality, e.g. xs.min? = some x. Delay
@@ -220,10 +231,17 @@ let parameters a env line (cmd:Parser.command) vs =
                    scan ctx (Fixed (make a (Sort l))) x; walk rest xs
                | _ -> () in
              Option.iter (fun t -> walk t args) (List.assoc_opt id !functions)
-         | Ref (id,_) ->
-             let callee = match Option.bind (resolve id) (Env.find env) with
-               | Some d -> Some (d,None)
-               | None -> method_call id in
+         | Ref _ | Field _ ->
+             let callee = match head with
+               | Ref (id,_) ->
+                   (match Option.bind (resolve id) (Env.find env) with
+                    | Some d -> Some (d,None)
+                    | None -> method_call id)
+               | Field (x,part) when !omitted<>[] ->
+                   let m = applied_method x part in
+                   if m=None then scan ctx AnySort x;
+                   m
+               | _ -> None in
              (match callee with
               | None -> ()
               | Some (d,self) ->
@@ -233,8 +251,15 @@ let parameters a env line (cmd:Parser.command) vs =
                   let level p = match Hashtbl.find_opt levels p with
                     | Some r -> r
                     | None -> let r = ref Unknown in Hashtbl.add levels p r; r in
-                  let rec result t = match t.node with Pi (_,b) -> result b | _ -> t.node in
-                  (match result d.ty,expected with
+                  let ret = result d.ty in
+                  Option.iter (fun (target,parent) ->
+                    match Constraints.head ret,Constraints.head target with
+                    | Const (a,us),Const (b,vs) when a=b && List.length us=List.length vs ->
+                        List.iter2 (fun u v -> match u,v with
+                          | Level.Param p,Level.Param q -> join (level p) (parent q)
+                          | _ -> ()) us vs
+                    | _ -> ()) output;
+                  (match ret.node,expected with
                    | Sort (Succ (Param p)),Fixed {node=Sort (Succ u);_} ->
                        constrain (level p) u
                    | Sort (Succ (Param p)),Type r -> join (level p) r
@@ -244,6 +269,15 @@ let parameters a env line (cmd:Parser.command) vs =
                     constrain_methods id body d.name (List.map level d.params)) receiver;
                   let named,args = Parser.arguments args in
                   let earlier = ref [] in
+                  (* If an argument has a previously bound type, its
+                     declared type shares that parameter's universe. *)
+                  let endpoint index t =
+                    let rec find k ty = match ty.node with
+                      | Pi ({node=Sort (Succ (Param p));_},_) when k=0 ->
+                          scan ctx (Type (level p)) t
+                      | Pi (_,b) when k>0 -> find (k-1) b
+                      | _ -> () in
+                    find (List.length !earlier - index - 1) d.ty in
                   let rec visit self ks ty labels named args = match ty.node with
                     | Pi (dom,b) when args<>[] || named<>[] || self<>None ->
                         let k,ks = Env.next_binder ks in
@@ -251,7 +285,10 @@ let parameters a env line (cmd:Parser.command) vs =
                         let next = visit self ks b labels named in
                         (match given,k,args,self with
                          | None,Explicit,_,Some (owner,x) when Constraints.head_name dom=Some owner ->
-                             earlier := Some (Parser.Ref (x,[]))::!earlier;
+                             (match x with
+                              | Parser.Apply _ -> scan ~output:(dom,level) ctx AnySort x
+                              | _ -> ());
+                             earlier := Some x::!earlier;
                              visit None ks b labels named args
                          | None,(Implicit|Strict|Instance),_,_ | None,_,[],_ ->
                              earlier := None::!earlier; next args
@@ -282,6 +319,11 @@ let parameters a env line (cmd:Parser.command) vs =
                                 | _,Parser.Lambda (_,x,_,value) ->
                                     scan (x::ctx) (Type (level q)) value
                                 | _ -> ())
+                           | Bound i when !omitted<>[] ->
+                               (match arg with
+                                | Parser.Apply _ -> scan ctx AnySort arg
+                                | Parser.Ref (n,[]) -> Option.iter (endpoint i) (List.assoc_opt n !functions)
+                                | _ -> ())
                            | Pi ({node=Bound i;_},{node=Bound j;_}) when j>0 ->
                                (* A callback such as f in Option.map f can
                                   constrain both auto-bound endpoint sorts. *)
@@ -290,13 +332,6 @@ let parameters a env line (cmd:Parser.command) vs =
                                 | Parser.Ref (n,[]) ->
                                     (match List.assoc_opt n !functions with
                                      | Some (Parser.Forall (_,_,input,output)) ->
-                                         let endpoint index t =
-                                           let rec find k ty = match ty.node with
-                                             | Pi ({node=Sort (Succ (Param p));_},_) when k=0 ->
-                                                 scan ctx (Type (level p)) t
-                                             | Pi (_,b) when k>0 -> find (k-1) b
-                                             | _ -> () in
-                                           find (List.length !earlier - index - 1) d.ty in
                                          endpoint i input; endpoint (j-1) output
                                      | _ -> ())
                                 | _ -> ())
@@ -313,7 +348,6 @@ let parameters a env line (cmd:Parser.command) vs =
                     | _ -> () in
                   visit self d.binders d.ty d.labels named args;
                   if !omitted<>[] then infer_domains d !earlier)
-         | Field (x,_) when !omitted<>[] -> scan ctx AnySort x
          | _ -> ())
     | _ -> () in
   let ctx = List.map (fun (name,_,_) -> name) vs in
@@ -331,8 +365,10 @@ let parameters a env line (cmd:Parser.command) vs =
          | _ -> () in
        domains ctx value
    | _ -> ());
+  (* Leave the remaining domains to Quantifier once earlier binders
+     and local instances are available to full elaboration. *)
   List.iter (fun id -> if not (List.mem_assoc id !inferred || List.mem_assoc id !dependent) then
-    failwith ("cannot infer type of implicit binder " ^ id)) !omitted;
+    dependent := (id,Parser.BinderType)::!dependent) !omitted;
   let equations = List.rev !equations in
   if !inferred=[] && !dependent=[] then cmd,vs,equations else
   let us = ref cmd.scope.universes and counter = ref 0 in

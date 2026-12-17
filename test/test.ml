@@ -520,6 +520,25 @@ inductive HasData : Prop where
       require (uses "HasData.casesOn" "HasData.rec") "data field needs the recursor";
       require (Iarray.for_all Option.is_none (Kernel.run ~jobs ~fuel:500000 env))
         "elimination over propositions") [1;8]);
+  (* The callback precedes a named argument and a computed receiver.
+     Its type is available only after both have been elaborated. *)
+  with_input {|
+def List.withSeed {α β : Type} (_f : α → β → β) (seed : β) (_ : List α) : β :=
+  seed
+
+theorem computed {α β : Type} (a : α) (b : β) {f} :
+    (List.cons a []).withSeed (seed := b) f = b := rfl
+|} (fun file ->
+    List.iter (fun jobs ->
+      let env = native jobs file in
+      require (Iarray.for_all Option.is_none (Kernel.run ~jobs ~fuel:500000 env))
+        "computed method receiver";
+      let deps = Env.dependencies (Env.Names.find "computed" env.names) in
+      require (List.mem "rfl" deps) "source rfl was expanded") [1;8]);
+  rejects {|
+def applyLater {α : Type} (f : α → α) (a : α) := f a
+theorem escape {f} (α : Type) (a : α) : applyLater f a = applyLater f a := rfl
+|};
   (* Expose the receiver's parameters in their underlying order. *)
   with_input {|
 abbrev Flipped (α β : Type) := Prod β α

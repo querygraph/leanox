@@ -313,7 +313,7 @@ let rec receiver_domain c owner dom =
   if head_name dom = Some owner then Some dom
   else Option.bind (Synth_instance.unfold c dom) (receiver_domain c owner)
 
-let elaborate ?(hint=false) ?with_family ?check_hint ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
+let elaborate ?(contextual=Fun.const false) ?(hint=false) ?with_family ?check_hint ?ascribe c ctx ~synth ~check ~expected ?monad ?residual ?ascribed ?receiver ?head ?(complete=false) ~explicit d us args =
   let symbolic = function Parser.Ref ("_",[]) -> true | _ -> false in
   (* A projected polymorphic theorem has a synthesized lambda head.
      Instantiate its universe parameters along with its telescope. *)
@@ -457,7 +457,7 @@ let elaborate ?(hint=false) ?with_family ?check_hint ?ascribe c ctx ~synth ~chec
              let rec loop ty xs = match ty.node,xs with
                | Pi (arg,rest),field::more ->
                    (match field with
-                    | Parser.Hole | ProofBlock _ | Refine _ | Lambda _ | Anonymous _ | Refl | Assumption -> ()
+                    | Parser.Hole | ProofBlock _ | Refine _ | Lambda _ | Anonymous _ | Refl | TermRefl | Assumption -> ()
                     | _ ->
                         (match synth [] field with
                          | v -> collect s arg (infer c true v)
@@ -490,8 +490,9 @@ let elaborate ?(hint=false) ?with_family ?check_hint ?ascribe c ctx ~synth ~chec
              | exception Not_found -> raise err)
         | _ -> raise err in
   List.iter (function
+    | _,_,Syntax arg when contextual arg -> ()
     | _,dom,Syntax (Parser.Anonymous fields) when need () -> learn_fields dom fields
-    | _,_,Syntax (Parser.Lambda _ | Record _ | Dot _ | ListLit [] | Bounds | Refl | Assumption | Anonymous _ | Hole | ProofBlock _ | Refine _ | Decide) -> ()
+    | _,_,Syntax (Parser.Lambda _ | Record _ | Dot _ | ListLit [] | Bounds | Refl | TermRefl | Assumption | Anonymous _ | Hole | ProofBlock _ | Refine _ | Decide) -> ()
     | _,dom,Syntax _ when (match spine dom with
         | ({node=Local _;_} as x),_::_ -> Class_info.mode (local_type x) = `Output
         | _ -> false) ->

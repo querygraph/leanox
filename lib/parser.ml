@@ -72,7 +72,7 @@ and term =
   | Rename of string * term
   | Complete of term
   | Select of int
-  | Bounds | Hole | Decide | Refl | Assumption
+  | Bounds | Hole | Decide | Refl | TermRefl | Assumption
 
 and simp_arg = Use of bool * term | Erase of string | AllHyps
 
@@ -1245,7 +1245,7 @@ and atom st = match pop st with
         | _ -> Level.Zero
       in
       Universe (Succ u)
-  | "rfl" -> Refl
+  | "rfl" -> TermRefl
   | s when String.starts_with ~prefix:"\"" s -> Text (String.sub s 1 (String.length s-2))
   | "‹" -> let ty = term st in need st "›"; Typed (Assumption,ty)
   | "nat_lit" ->
@@ -1544,6 +1544,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?(record=fun () -> ()) ?argum
        With genCtorIdx disabled this can be an ordinary definition in
        a later layer than the inductive. *)
     | Trivial | Contradiction -> reference ".ctorIdx"
+    | TermRefl -> reference "_root_.rfl"
     | BinderType | NameLit _ | DeclName | Character _ | Bounds | Text _ | RawNat _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
     | Conditional (name,x,y,z) -> let k = rank x in let j = under name y in max k (max j (under name z))
     | SplitIf (p,x,y) ->

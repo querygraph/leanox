@@ -228,8 +228,8 @@ misses by instruction before changing the evaluator layout again.
 **Native source coverage.** The native parser handles implicit section
 variables with types inferred from later binders, and focused `show`
 goals. The installed source scan now parses 489 of 2,419 modules.
-The main installed build suite includes 181 modules across Init (62),
-Std (48) and Lean (71). Lean.Elab.Tactic.Grind.Anchor now replays and
+The main installed build suite includes 183 modules across Init (62),
+Std (50) and Lean (71). Lean.Elab.Tactic.Grind.Anchor now replays and
 matches its complete public signature. Dot notation recognizes receivers
 behind abbreviations such as Syntax.HexNum. The Anchor body still differs
 in let annotations and conditional control flow.
@@ -245,6 +245,12 @@ match directly and four after universe normalization. ReaderT.orElse,
 ReaderT.failure and ReaderM match the reference bodies. Six name
 registrations match in each view. The generated match_1 and _proof_1
 helpers for instMonadAttachReaderTOfMonad remain missing.
+
+The two Std empty iterator lemma modules replay together. All 16 source
+signatures match, one after universe normalization. The non-monadic
+module matches the complete public manifest. The monadic file still
+lacks 12 generated match equations and splitters. The bodies of
+Std.IterM.step_empty and Std.Iter.toIterM_empty match exactly.
 
 Record injectivity and SizeOf generation bring
 in Std.Data.DHashMap.RawDef and Lean.Meta.Tactic.Grind.Order.OrderM.
@@ -321,10 +327,10 @@ A separate native suite rebuilt 225 import modules (89 Init, 74 Std,
 62 Lean) and checked both import lists, empty constant tables and name
 registrations against stock Lean. Run it with
 `make check-facades JOBS=6 STOCK_WORKERS=3 STOCK_BATCH=20`.
-Together the suites cover 406 distinct files using installed dependencies.
+Together the suites cover 408 distinct files using installed dependencies.
 This adds no declaration elaboration coverage.
 
-Of the 2,013 remaining files, 1,930 fail parsing and 82 parse with
+Of the 2,011 remaining files, 1,930 fail parsing and 80 parse with
 declarations. Lean.Elab.ConfigEval.MetaInstances parses with zero
 declarations because the parser absorbs a custom command into an open
 directive. It fails during namespace resolution.
