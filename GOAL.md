@@ -54,6 +54,59 @@ splitters, instance names) would duplicate Lean's elaborator. Coverage
 work goes to full Mathlib on Lean's front end. Speed work goes to the
 ahead-of-time runtime.
 
+## Native front end experiment (branch `native-frontend`)
+
+The frozen native front end may be resumed by an independent agent when
+there are cycles, on the long-lived branch `native-frontend`, in its own
+worktree. `main` keeps the freeze. The experiment lives beside the main
+path only until the comparison below decides it, then one of them goes.
+
+**Ownership.** Found with `ocamldep` reachability (2026-12-16): 148
+modules are reachable from `Native`, and 98 of them are shared with the
+kernel, the store and the IR runtime. The agent changes freely only these
+42 native-only modules:
+
+Application Auto_bound Class_info Constraints Constructor_helpers
+Ctor_elim Decl_name_gen Derive Derive_beq Derive_unary Do_notation
+Enum_eq Enum_match Equation Eval_command Field_lookup Field_tactic
+Instance_index Ir_bridge Local_rec Loops_prelude Match_pattern Matcher
+Nat_table Native No_confusion Prelude Quantifier Ranges_prelude Reads
+Scope Simp_index Simple_equation Structural_helpers Structure_fields
+Structure_literal Synth_instance Tactic Unify Verso Visibility
+Wrap_instance
+
+These eight modules are reached only from `Native` inside `lib`, but
+main-path tools use them directly: Emit (ir_aot), Export, Imports
+(compare_modules, used by the Mathlib comparison), Lexer, Parser and
+Section (check_headers, which builds the Mathlib import graph), Project
+(source comparison) and Olean_extensions. The agent may change them only
+if `make check-headers` output and `compare_modules` results stay
+identical. Every change to the other 98 shared modules lands on `main`
+first, with the usual measurements, and reaches the branch by rebase.
+Rebase onto `main` at least weekly. Recompute the lists when the module
+graph changes.
+
+**Gates on every checkpoint.** `make test`, `test/olean.sh`, the
+adversarial exports, `make check-stock` (183 modules, never fewer) and
+`make check-facades` (225 modules). No regression on shared paths by
+`tools/ab.sh` at one and eight domains.
+
+**Comparison, decided in advance.** The reference is Lean's front end on
+LeanOx, whose declarations match stock Lean on all of Lean and on the
+Mathlib closure. Report for the same modules:
+- coverage: modules whose declarations match exactly, of the 2,419 Lean
+  and 9,117 Mathlib modules;
+- speed: wall time at one and eight or more domains against Lean's front
+  end on LeanOx (interpreted and AOT), stock Lean and slean;
+- size: lines of the native-only modules per covered module.
+
+The native front end returns to `main` only as a fast path, falling back
+to Lean's front end per module, and only if it matches exactly wherever
+it is used and makes the many-domain build of the Lean library at least
+1.5x faster end to end than the main path alone at the time. Otherwise
+the branch is archived. It cannot run Mathlib's own tactics or notation
+without executing Lean code, so a full replacement is not a goal.
+
 ## Where we stand (2026-12-16)
 
 **Kernel: done to the bar.** `leanox check` verifies Lean's `Init`, `Std`
