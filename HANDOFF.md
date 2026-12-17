@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-17 02:50 PST
+## Resume here · 2026-12-17 03:35 PST
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.
@@ -53,6 +53,16 @@ in 15 s with stock 4.36 Mathlib oleans copied to
 when done) and the reduced file scratchpad/rep/C.lean. All four modules
 now compile against stock dependencies. Instructions unchanged on
 `tools/ab.sh Lean` at 1 and 8 domains.
+
+### Live: resumed full Mathlib on Morrobay (4.36, dfaeee5)
+
+The first run ended 03:15: 4,512 of 7,010 new modules matched, 5 failed
+(all fixed), 6,619 completed modules compared with 0 differences and the
+kernel audit accepted 628,215 declarations. Morrobay's tree
+$M/leanox now holds dfaeee5 (rsync, no .git), rebuilt with LEANOX_AOT=1
+and elan's bin on PATH (the AOT rule calls `lean`). The resumed run
+`$M/fullmathlib2.py` extends stage $M/full into $M/full2, log
+$M/full2.log, 16 workers, started 03:25. Watcher: local task bjcn0n7lm.
 
 ### Live: full Mathlib on Morrobay
 
