@@ -1,11 +1,30 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 21:20 PST
+## Resume here · 2026-12-16 23:40 PST
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.
 An independent agent may resume it on branch `native-frontend`
 (from 2744f4c) under the brief in GOAL.md.
+
+### Lean 4.37 upgrade (branch `lean-4.37`, local only)
+
+Worktree /private/tmp/claude-501/s/256696845666/up437 (scratch: move or
+push before a reboot). Commits c270cfd (olean v4 and the ModuleData
+tries), 2023cfb (front end externs, 32-bit Expr hashes, CaDiCaL 3.0.1,
+4.37 Init references, partial-constructor struct eta) and the runtime
+commit after it (processes, ids, maxRecDepth, extendedGcd, mulMod,
+memcmp, renameIfNew). Verified: @runtest passes; test/front_end.py
+matches stock on every module; test/ir_eval.py agrees with stock; the
+Lean front end reaches one open extern (Dynlib runAsInit), as on 4.36.
+Oracle status: log /private/tmp/claude-501/s/256696845666/oracle437d.log.
+Upstream source: ~/src/lean/lean4 (blobless; `git diff v4.36.0 v4.37.0`).
+Mathlib with toolchain v4.37.0: ~/src/lean/mathlib (tag v4.37.0).
+Known gaps: createTempDir/File names use 6 random characters, Lean 8
+(pre-existing); a taken stdin never written stays open until wait.
+Next: remaining oracle rules (Lake, native front end fixtures), timing
+A/B at 1 and 8 domains, then move main to 4.37 and run Mathlib v4.37.0.
+slean comparisons stay on 4.36.
 
 ### Live: full Mathlib on Morrobay
 
@@ -106,6 +125,14 @@ Check the logs even if session handles expire.
   - Std/Http/Data/Method
 
 ### Checkpoint history
+
+## 2026-12-16 · Inductive indices behind definitions (2a28951)
+
+Lean's kernel whnf's an inductive's type before reading each index
+binder, so an index telescope may hide behind abbrev or def. Ir_inductive
+now does the same (`whnf_type`). Fixes the Morrobay failure in
+Mathlib.CategoryTheory.ObjectProperty.Basic (ofObj.mk); all 20
+declarations then matched stock. test/front_end.py and make test pass.
 
 ## 2026-12-16 · Std empty iterator lemmas
 
