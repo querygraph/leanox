@@ -16,6 +16,7 @@
     "noAxioms": false,
     "allow": [
       "propext",
+      "Classical.choice",
       "Quot.sound"
     ]
   },

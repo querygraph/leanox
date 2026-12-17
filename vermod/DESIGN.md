@@ -55,7 +55,7 @@ below abbreviates namespaces for readability.
 |---|---|---|---|
 | [Quota.lean](../examples/verified_access/Quota.lean) | `grant` | `bounded` as an integer bound, `withinLimit`, `overLimit` | `--no-axioms` |
 | [Access.lean](../examples/verified_access/Access.lean), namespace `Access` | `canEdit`, `review`, `approvedTicket`, `permits`, `requireEditor` | `readerDenied`, `editorPolicy`, `readerReviewDenied`, `lockedDenied`, `grantedTicket`, `readerNoTicket`, `lockedNoTicket`, `editorTicket`, `singlePolicy`, `bothPolicy`, `requiredEditor` | `--no-axioms` |
-| [Scheduler.lean](../proofs/Scheduler.lean), namespace `Leanox` | `chunks`, `bounds` | `covered`, `owner`, `disjoint` | Allow only `propext` and `Quot.sound` in the dependency closure. Use [the scheduler prelude](https://github.com/querygraph/leanox/blob/verified-modules/tools/scheduler.sh). |
+| [Scheduler.lean](../proofs/Scheduler.lean), namespace `Leanox` | `chunks`, `bounds` | `covered`, `owner`, `disjoint` | Allow only `propext`, `Classical.choice` and `Quot.sound` in the dependency closure. Lean 4.37's `Nat.mul_add_div` needs `Classical.choice`, through well-founded recursion. Use [the scheduler prelude](https://github.com/querygraph/leanox/blob/verified-modules/tools/scheduler.sh). |
 
 ### Reproduce the shared checks
 

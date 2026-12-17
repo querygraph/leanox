@@ -70,6 +70,7 @@ let primitive d = match d.kind,d.name with
   | Constructor _,"Nat.zero" -> Some ("zero",0)
   | Constructor _,"Nat.succ" -> Some ("succ",1)
   | Recursor _,"Nat.rec" -> Some ("nat_rec",4)
+  | Definition _,"WellFounded.fixF" -> Some ("wf_fix",6)
   | Quotient,"Quot.mk" -> Some ("quot_mk",3)
   | Quotient,"Quot.lift" -> Some ("quot_lift",6)
   | Definition _,"panicWithPosWithDecl" -> Some ("panic_at",7)

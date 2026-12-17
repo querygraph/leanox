@@ -58,6 +58,12 @@ let fold_nat base step n =
   let rec loop i acc =
     if Z.equal i limit then acc else loop (Z.succ i) (step (N i) acc)
   in loop Z.zero base
+(* WellFounded.fixF by its equation fixF_eq. Lean 4.37 defines it with
+   Classical.choice, so its logical body cannot run. *)
+let wf_fix _ _ _ f x _ =
+  let rec go x = apply (apply f x) (F (fun y -> F (fun _ -> go y))) in
+  go x
+
 let nat_rec _ base step n = fold_nat base (fun i -> apply (apply step i)) n
 
 (* A pure arithmetic step can run with unboxed nonnegative machine
