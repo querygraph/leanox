@@ -2,7 +2,7 @@
 
 [![LeanOx — a red ox leaps across the skyline](cover/leanox-headboard.png)](blog/leanox.md)
 
-LeanOx is an experimental implementation of Lean 4.36.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
+LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
 
 **[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Alpha test results](release/0.1.0-alpha.1.md) · [Benchmarks](BENCHMARKS.md)
 

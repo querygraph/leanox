@@ -107,7 +107,17 @@ it is used and makes the many-domain build of the Lean library at least
 the branch is archived. It cannot run Mathlib's own tactics or notation
 without executing Lean code, so a full replacement is not a goal.
 
-## Where we stand (2026-12-16)
+## Where we stand (2026-12-17)
+
+**Lean 4.37 (2026-12-17).** LeanOx now targets Lean 4.37.0: olean v4
+with the ModuleData constant tries, 4.37's front end externs and runtime
+semantics, its kernel's structure eta, and the native writer's
+per-module instance and simp summaries. `@oracle` and `@runtest` pass.
+The 4.36 Mathlib comparison on Morrobay (3,016 modules `same` so far)
+finishes on its 4.36 binary; its five failures are fixed (2a28951,
+dfaeee5). Next: Mathlib v4.37.0 on Lean's front end. slean comparisons
+stay on 4.36 until slean moves.
+
 
 **Kernel: done to the bar.** `leanox check` verifies Lean's `Init`, `Std`
 and `Lean` libraries from their `.olean` files (212,552 declarations, 0

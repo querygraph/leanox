@@ -1,11 +1,22 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-17 02:15 PST
+## Resume here · 2026-12-17 02:50 PST
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.
 An independent agent may resume it on branch `native-frontend`
 (from 2744f4c) under the brief in GOAL.md.
+
+### Now on Lean 4.37 (merge e778871, local only, not pushed)
+
+checkpoint/simp-index merged lean-4.37 and targets Lean 4.37.0. In the
+main checkout `@runtest` and `LEANOX_DEMO=1 @oracle` pass (logs
+/private/tmp/claude-501/s/256696845666/runtest-main437.log and
+oracle-main437.log). The kernel eta change is neutral on
+`tools/ab.sh Lean` (instructions within 0.2% at 1 and 8 domains).
+The Morrobay run below is 4.36: rerun its failures with dfaeee5, not
+this branch. Next: Mathlib v4.37.0 (~/src/lean/mathlib) on Morrobay
+once the 4.36 run ends.
 
 ### Lean 4.37 upgrade (branch `lean-4.37`, local only)
 
