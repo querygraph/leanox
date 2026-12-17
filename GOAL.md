@@ -43,6 +43,17 @@ the evaluator, the kernel and the parallel scheduling of their work.
 The hand-written front end (`leanox native`) stays only while it is the
 comparison point; once Lean's front end runs on LeanOx, it goes.
 
+**Native front end frozen (2026-12-16).** Lean's front end on LeanOx now
+rebuilds all 2,419 Lean modules and 2,107 Mathlib closure modules with
+matching declarations, so the native front end is frozen at its current
+coverage (183 replayed stock modules). Keep its suites passing as a
+comparison point and test fixture. Fix bugs, but add no new elaboration
+coverage. It cannot elaborate Mathlib's tactics and notations without
+running Lean code, and every generated helper (`match_N`, equations,
+splitters, instance names) would duplicate Lean's elaborator. Coverage
+work goes to full Mathlib on Lean's front end. Speed work goes to the
+ahead-of-time runtime.
+
 ## Where we stand (2026-12-16)
 
 **Kernel: done to the bar.** `leanox check` verifies Lean's `Init`, `Std`
@@ -334,9 +345,8 @@ Of the 2,011 remaining files, 1,930 fail parsing and 80 parse with
 declarations. Lean.Elab.ConfigEval.MetaInstances parses with zero
 declarations because the parser absorbs a custom command into an open
 directive. It fails during namespace resolution.
-These counts measure files, not remaining engineering time. Expand the
-native frontend while checking both acceptance and generated declarations
-against the installed modules.
+These counts measure files, not remaining engineering time. The native
+front end is frozen at this coverage (see Strategy).
 
 Inline Verso terms now see parameters of
 the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
