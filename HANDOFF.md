@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-17 03:35 PST
+## Resume here · 2026-12-17 07:20 PST
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.
@@ -54,7 +54,17 @@ when done) and the reduced file scratchpad/rep/C.lean. All four modules
 now compile against stock dependencies. Instructions unchanged on
 `tools/ab.sh Lean` at 1 and 8 domains.
 
-### Live: resumed full Mathlib on Morrobay (4.36, dfaeee5)
+### Done: all of Mathlib v4.36.0 on Lean's front end (dfaeee5)
+
+The resumed stage $M/full2 (log $M/full2.log) finished: 2,498 of 2,498
+new modules `same`, 6,619 reused from $M/full. All 9,117 modules
+compared with 0 differences (612,988 declarations, 400,744 IR
+declarations); the MathlibInit client matched; the kernel audit of all
+9,117 modules accepted 807,070 declarations with 0 errors in 29.9 s at
+16 domains. No LeanOx process is running on Morrobay. Next: Mathlib
+v4.37.0 with the 4.37 build.
+
+### Earlier: resumed full Mathlib on Morrobay (4.36, dfaeee5)
 
 The first run ended 03:15: 4,512 of 7,010 new modules matched, 5 failed
 (all fixed), 6,619 completed modules compared with 0 differences and the

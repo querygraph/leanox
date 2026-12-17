@@ -113,9 +113,17 @@ without executing Lean code, so a full replacement is not a goal.
 with the ModuleData constant tries, 4.37's front end externs and runtime
 semantics, its kernel's structure eta, and the native writer's
 per-module instance and simp summaries. `@oracle` and `@runtest` pass.
-The 4.36 Mathlib comparison on Morrobay (3,016 modules `same` so far)
-finishes on its 4.36 binary; its five failures are fixed (2a28951,
-dfaeee5). Next: Mathlib v4.37.0 on Lean's front end. slean comparisons
+**All of Mathlib v4.36.0 on Lean's front end (2026-12-17, dfaeee5).**
+Lean's compiled front end, running on the LeanOx runtime with every
+declaration checked by the LeanOx kernel, built all 9,117 modules of
+Mathlib and its dependencies with output identical to stock Lean: 0
+different modules, 612,988 declarations and 400,744 IR declarations
+compared; a downstream client matched too. The final kernel audit
+rechecked all 9,117 modules: 807,070 declarations, 0 errors, 29.9 s at
+16 domains on Morrobay. The run took 9.7 h on 16 processes over three
+stages (2,107, then 4,512, then 2,498 modules); the five kernel
+failures in between were fixed (2a28951, dfaeee5). Next: Mathlib
+v4.37.0 on Lean's front end. slean comparisons
 stay on 4.36 until slean moves.
 
 
