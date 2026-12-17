@@ -119,6 +119,8 @@ public def arithmetic437 (n : Nat) : String := Id.run do
   let w : UInt64 := 0xfedcba9876543210 + n.toUInt64
   for m in [0, 1, 7, 0xffffffffffffffc5, w] do
     out := out ++ s!"{UInt64.mulMod w (w + 3) m} "
+  for i in [(0 : Int), 1, -8, 96 * n, -(2 ^ 70 * 3), 2 ^ 130] do
+    out := out ++ s!"{i.trailingZeros}/{i.natAbs.trailingZeros} "
   return out
 
 public def hashing (n : Nat) : String := Id.run do

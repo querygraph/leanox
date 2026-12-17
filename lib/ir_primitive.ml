@@ -46,6 +46,11 @@ let named name =
   | "Nat.mod" -> nat2 Natural.rem
   | "Nat.pow" -> nat2 Natural.power
   | "Nat.gcd" -> nat2 Z.gcd
+  (* Lean 4.37: the trailing zero bits of the magnitude, zero for zero. *)
+  | "Nat.trailingZeros" -> unary (fun n ->
+      let n = to_z n in of_z (Z.of_int (if Z.sign n = 0 then 0 else Z.trailing_zeros n)))
+  | "Int.trailingZeros" -> unary (fun i ->
+      let i = Integer.to_z i in of_z (Z.of_int (if Z.sign i = 0 then 0 else Z.trailing_zeros i)))
   | "Nat.extendedGcd" -> binary (fun a b ->
       let g,s,t = Natural.extended_gcd (to_z a) (to_z b) in
       obj 0 [|of_z g;Integer.of_z s;Integer.of_z t|])
