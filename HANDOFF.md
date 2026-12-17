@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-17 07:20 PST
+## Resume here · 2026-12-17 08:05 PST
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.
@@ -53,6 +53,18 @@ in 15 s with stock 4.36 Mathlib oleans copied to
 when done) and the reduced file scratchpad/rep/C.lean. All four modules
 now compile against stock dependencies. Instructions unchanged on
 `tools/ab.sh Lean` at 1 and 8 domains.
+
+### Live: full Mathlib v4.37.0 on Morrobay
+
+Stage $N = ~/.cache/leanox-ZLz3dWw9/mathlib437 (created this session):
+m437 holds Mathlib v4.37.0 and its manifest dependencies as codeload
+tarballs (ProofWidgets commits its JS); leanox is a git archive of
+26619e2 plus the mathlib.py widget fix, built with LEANOX_AOT=1 and
+elan's bin on PATH. `$N/fullmathlib.py` runs a fresh stage $N/full,
+log $N/full.log, 16 workers, started 07:58 PST. Watcher: local task
+(see the session). The AOT frontend list lost 17 of 246 functions to
+4.37's renamed specializations (26619e2): reprofile it on 4.37
+(`ir_aot --names` lists candidates) before comparing AOT speed.
 
 ### Done: all of Mathlib v4.36.0 on Lean's front end (dfaeee5)
 
