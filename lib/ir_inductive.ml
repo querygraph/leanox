@@ -7,9 +7,9 @@
    universe the recursor eliminates into, K-like reduction, recursive,
    reflexive and nested flags) come from LeanOx's kernel through
    [analyze], and LeanOx's kernel checks the whole block afterwards,
-   recursors included, so nothing built here is trusted. Lean's kernel
-   puts each type through whnf where this reads it syntactically; a block
-   where that differs fails the check rather than being accepted. *)
+   recursors included, so nothing built here is trusted. Like Lean's
+   kernel, it reduces an inductive type to whnf before each binder
+   ([whnf_type]) and reads constructor types syntactically. *)
 open Ir_value
 module E = Ir_expr
 
@@ -54,6 +54,34 @@ let telescope b ~consume ?(expose=Fun.id) t =
     let l = local_for b ~consume t in
     go (instantiate1 b (binding_body t) l) (l::acc) in
   go t []
+
+(* Lean's kernel puts an inductive type through whnf before each binder
+   (inductive.cpp: check_inductive_types and mk_rec_infos), so a type
+   such as ObjectProperty C := C → Prop has its index behind a
+   definition. Unfold definitions and contract beta, let and metadata
+   at the head until a Pi or a sort appears. Constructor types are read
+   syntactically, as Lean reads them. LeanOx's kernel checks the
+   resulting block, so a reduction missing here can only reject. *)
+let rec whnf_type (ctx:context) ~find t =
+  let again = whnf_type ctx ~find in
+  match tag t with
+  | k when k = E.pi || k = E.sort -> t
+  | k when k = E.mdata -> again (field_of t 1)
+  | k when k = E.let_ -> again (E.instantiate ctx ~rev:false (field_of t 3) [|field_of t 2|])
+  | _ ->
+      let reduced = Ir_beta.head_beta ctx t in
+      if reduced != t then again reduced else
+      let head = Ir_beta.app_fn t in
+      if tag head <> E.const then t else
+      match find (field_of head 0) with
+      | Some ci when tag ci = 1 ->
+          (* A definition: instantiate its value at the head's levels. *)
+          let v = field_of ci 0 in
+          let value = ctx.call "Lean.Expr.instantiateLevelParams"
+              [field_of v 1;field_of (field_of v 0) 1;field_of head 1] in
+          let rec args e acc = if tag e = E.app then args (field_of e 0) (field_of e 1 :: acc) else acc in
+          again (List.fold_left (fun f a -> ctx.call "Lean.mkAppEx" [f;a]) value (args t []))
+      | _ -> t
 
 let syntactic what t = if is_pi t then t
   else fail "LeanOx kernel bridge: %s is not syntactically a Pi type" what
@@ -174,6 +202,7 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
      such as (fun _ => Tree) key. Expose the recursive result for the
      induction hypothesis, retaining the field's original type. *)
   let recursive_telescope = telescope b ~consume:true ~expose:(Ir_beta.head_beta ctx) in
+  let index_telescope = telescope b ~consume:true ~expose:(whnf_type ctx ~find) in
   let telescope t = telescope b ~consume:true t in
   let with_params = with_params ctx in
   let pis = bind b ~lambda:false and lams = bind b ~lambda:true in
@@ -185,7 +214,7 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
   let add_family fname levels args ty ctors rec_name =
     let after_params = with_params "an inductive type" ty args in
     Dynarray.add_last families {fname;levels;args;after_params;rec_name;
-      nindices=List.length (fst (telescope after_params));
+      nindices=List.length (fst (index_telescope after_params));
       ctors=List.map (fun (n,t) -> n,with_params "a constructor type" t args) ctors} in
   Array.iter (fun t ->
     add_family (ind_name t) levels param_xs (ind_type t)
@@ -282,7 +311,7 @@ let build (ctx:context) ~find decl (analyze : value list -> analysis) =
         l,obj 1 [|n;lparams|],obj 1 [|l;levels|] in
   (* Motives, majors and indices, one for each family. *)
   let infos = Array.mapi (fun i f ->
-    let indices,_ = telescope f.after_params in
+    let indices,_ = index_telescope f.after_params in
     let major = local (call "Lean.Name.mkSimple" [of_string "t"])
         (apps (const f.fname f.levels) (f.args @ xs indices)) 0 in
     let motive_ty = pis indices (pis [major] (call "Lean.mkSort" [elim_level])) in

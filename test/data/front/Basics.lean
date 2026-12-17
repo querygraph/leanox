@@ -98,3 +98,17 @@ theorem lin (x y : Nat) (h : x < y) : x + 1 ≤ y := by omega
 #print axioms lin
 #check @Tree.rec
 #check @Branch.rec
+
+-- An inductive type whose indices are behind a definition. Lean's kernel
+-- reduces the type to whnf before counting indices (Mathlib's
+-- ObjectProperty.ofObj).
+universe u
+abbrev Family (C : Type u) : Type u := C → Prop
+inductive ofObj {C : Type u} {ι : Type} (X : ι → C) : Family C
+  | mk (i : ι) : ofObj X (X i)
+def Rel (α : Type) : Type := α → α → Prop
+inductive Le : Rel Nat
+  | refl (n : Nat) : Le n n
+  | step {n m : Nat} : Le n m → Le n (m+1)
+#check @ofObj.rec
+#check @Le.rec

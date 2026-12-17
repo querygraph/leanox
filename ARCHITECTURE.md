@@ -1557,7 +1557,10 @@ and is not trusted. A nested occurrence (`List Tree` in a constructor of
 `Tree`) is a family of its own, built on the occurrence with the nested
 type's constructors instantiated, in the order LeanOx's kernel finds
 them, rather than Lean's detour through auxiliary types renamed back:
-the constants are the same (`Tree.rec_1`, `motive_2`).
+the constants are the same (`Tree.rec_1`, `motive_2`). As in Lean's
+kernel, an inductive type is reduced to whnf before each binder, so
+indices may sit behind a definition (`ObjectProperty C := C → Prop` in
+Mathlib); constructor types are read syntactically.
 
 Installation order matters too. Lean writes the private constants by
 traversing the environment's persistent hash map. Entries that share a
