@@ -1,6 +1,22 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 21:10 PST
+## Resume here · 2026-12-16 21:20 PST
+
+**Native front end frozen (GOAL.md, 890afad).** Coverage work is full
+Mathlib on Lean's front end; speed work is the AOT runtime.
+
+### Live: full Mathlib on Morrobay
+
+Started 21:15 PST from 890afad, x86_64, 16 jobs, with
+`tools/full_mathlib.py` (roots Mathlib plus the earlier 22). Stage
+M=~/.cache/leanox-ZLz3dWw9/mathlib-DTpPc66j on morrobay: log $M/full.log,
+output $M/full, reused base $M/complete2107 (accepted on x86_64).
+The graph has 9,117 modules, 2,107 reused. Early modules took 6-9x
+stock Lean's time, all `same`. Check `pgrep -f full_mathlib` (or
+`fullmathlib.py`) there before restarting. Reduce jobs if a Talmud
+replay starts. Do not run dune there without LEANOX_AOT=1: it deletes
+the AOT runner. Morrobay @runtest passed except verified_access, which
+cannot find parity.exe (environment, not LeanOx).
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
