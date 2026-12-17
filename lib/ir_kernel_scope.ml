@@ -15,9 +15,13 @@ let bound n =
 let checked limit depth token =
   if limit == unit && depth == unit && is_num token then Unlimited else
   let limit = if limit == unit then max_int else bound (to_uint64 limit) in
-  (* Lean 4.36 tests for zero before scaling maxRecDepth by 16 in
-     USize arithmetic. In particular 2^60 requests a budget of zero. *)
-  let depth = if depth == unit then max_int else bound (Int64.shift_left (to_uint64 depth) 4) in
+  (* Lean 4.37 scales maxRecDepth by 16; zero (boxed like unit) and a
+     depth too large to scale in USize mean no limit. *)
+  let depth =
+    if depth == unit then max_int else
+    let d = to_uint64 depth in
+    if Int64.unsigned_compare d 0x0fff_ffff_ffff_ffffL > 0 then max_int
+    else bound (Int64.shift_left d 4) in
   (* Init.System.CancelToken sets its Boolean reference after resolving
      the promise. Structural errors precede the cancellation check. *)
   let cancelled =

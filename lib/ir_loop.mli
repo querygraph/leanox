@@ -19,3 +19,6 @@ val disarm : alarm -> unit
 val watch_read : Unix.file_descr -> (unit -> unit) -> unit
 val watch_write : Unix.file_descr -> (unit -> unit) -> unit
 val cancel_read : Unix.file_descr -> unit
+
+(* Withdraw the write watchers of a descriptor, returning them to run. *)
+val take_writes : Unix.file_descr -> (unit -> unit) list

@@ -8,7 +8,7 @@ set -- Nat.add Nat.mul Nat.sub Nat.pow Nat.div Nat.mod Nat.gcd Nat.ble Nat.beq \
   List.foldl List.foldr List.zip List.flatten List.replicate \
   panicWithPosWithDecl EmptyCollection.emptyCollection List.instEmptyCollection \
   Inhabited.default Inhabited.mk instInhabitedNat instInhabitedBool instInhabitedList \
-  instInhabitedOption instInhabitedProd String.instInhabited instInhabitedPUnit instInhabitedForall \
+  instInhabitedOption instInhabitedProd String.instInhabited instInhabitedPUnit Pi.instInhabited \
   Add.add Mul.mul Sub.sub Div.div Mod.mod Append.append Zero.zero OfNat.ofNat \
   instAddNat instMulNat instSubNat Nat.instDiv Nat.instMod Zero.ofOfNat0 instOfNatNat \
   List.instAppend String Exists And.left And.right False.elim Iff.mp Iff.mpr \

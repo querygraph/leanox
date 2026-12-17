@@ -57,6 +57,12 @@ let operation name : (context -> value list -> value option) option =
   | "assume" -> input lit done_ S.assume
   | "inconsistent" -> read of_bool S.inconsistent
   | "solve" -> action (fun s -> status (S.solve s))
+  | "solveWithTerminator" -> Some (fun ctx -> function
+      | [s;stop] ->
+          (* A BaseIO result is the value itself. *)
+          let stop () = to_bool (ctx.apply stop [unit]) in
+          Some (status (S.solve_until (solver s) stop))
+      | _ -> bad ())
   | "simplify" -> on_solver (fun s -> function
       | [n] -> status (S.solve ~rounds:(nonnegative n) s)
       | _ -> bad ())
@@ -71,7 +77,7 @@ let operation name : (context -> value list -> value option) option =
   | "resetAssumptions" -> read done_ S.reset_assumptions
   | "resetConstraint" -> read done_ S.reset_constraint
   | "vars" -> read word S.vars
-  | "resize" -> input nonnegative done_ S.reserve
+  | "resize" -> input nonnegative done_ S.resize
   | "isValidOption" -> predicate S.valid_option
   | "isPreprocessingOption" -> predicate S.preprocessing_option
   | "isValidLongOption" -> predicate S.valid_long_option

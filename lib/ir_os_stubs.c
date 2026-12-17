@@ -193,6 +193,27 @@ value leanox_flock(value fd, value how, value block) {
   caml_uerror("flock", Nothing);
 }
 
+/* IO.FS.renameIfNew (Lean 4.37): an atomic rename that fails when the
+   target exists, as Lean's runtime does it. */
+#if defined(__APPLE__)
+#include <fcntl.h>
+#include <stdio.h>
+#else
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#include <linux/fs.h>
+#endif
+value leanox_rename_if_new(value from, value to) {
+#if defined(__APPLE__)
+  int rc = renameatx_np(AT_FDCWD, String_val(from), AT_FDCWD, String_val(to), RENAME_EXCL);
+#else
+  int rc = syscall(SYS_renameat2, AT_FDCWD, String_val(from), AT_FDCWD, String_val(to), RENAME_NOREPLACE);
+#endif
+  if (rc != 0) caml_uerror("rename", Nothing);
+  return Val_unit;
+}
+
 /* setenv copies both arguments. No pointers into the OCaml heap are
    retained in the process environment. */
 value leanox_change_env(value key, value replacement) {
@@ -264,11 +285,12 @@ value leanox_spawn(value cmd, value argv, value env, value cwd, value fds, value
   if (Bool_val(setsid)) flags |= POSIX_SPAWN_SETSID;
   posix_spawnattr_setflags(&attr, flags);
   pid_t pid;
-  int rc = posix_spawnp(&pid, String_val(cmd), &actions, &attr, a, e);
+  /* The caller resolved the command (Ir_environment.spawn). */
+  int rc = posix_spawn(&pid, String_val(cmd), &actions, &attr, a, e);
   posix_spawn_file_actions_destroy(&actions);
   posix_spawnattr_destroy(&attr);
   free(a); free(e);
-  if (rc != 0) { errno = rc; caml_uerror("posix_spawnp", cmd); }
+  if (rc != 0) { errno = rc; caml_uerror("posix_spawn", cmd); }
   CAMLreturn(Val_int(pid));
 }
 

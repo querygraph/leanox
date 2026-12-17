@@ -19,7 +19,7 @@ root = Path(__file__).resolve().parent
 pure = ('sumTo ranges digits arrays insertions repeatedAppend lists big strings chars words scramble mapBench hashing json '
         'options names structures thunks frameCalls benchClosure changingClosure primitiveCalls buildBytes integerObjects signedWords wordEdges crossWidths floats '
         'runtimeMisc identities expressions expressionEquality wideRoundTrip bvEvaluate '
-        'printed metavariables assignmentKeys compilerFlags').split()
+        'printed metavariables assignmentKeys compilerFlags arithmetic437').split()
 actions = ('refs files tasks channels lockKinds processes signals timers timerQueue timerResume timerDrop '
            'sockets tcpCancel datagrams datagrams6 '
            'blockingQueries resourceQueries hardwareQueries titleQueries interfaceQueries windowsQueries initialized oleans '
@@ -62,6 +62,7 @@ with TemporaryDirectory() as tmp:
     calls = [(f, n) for f in pure + actions for n in arguments]
     calls.append(('repeatedAppend', 8192))
     calls.append(('cadicalCancel', 14))
+    calls.append(('cadicalStop', 14))
     calls.append(('contended', 8))
     script = Path(tmp) / 'Run.lean'
     listing = Path(tmp) / 'calls.txt'

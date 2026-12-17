@@ -30,8 +30,16 @@ let nat_call name a b = Direct (name,[a;b],[0;1])
 
 (* Pinned signatures from Lean.Compiler.LCNF.impureSigExt. No guessing
    arity, borrowing or boxing from an imported definition's source type. *)
-let imported abi name = match abi with
-  | Some table -> Names.find_opt name table
+let rec target abi name = match abi with
+  | Some table -> Lean_abi.signature table name
+  | None ->
+      (* The @[csimp] replacements in Lean 4.37's prelude. *)
+      let name = match name with
+        | "List.map" | "List.sum" | "List.length" | "List.append" -> name ^ "TR"
+        | _ -> name in
+      Option.map (fun s -> name,s) (imported None name)
+and imported abi name = match abi with
+  | Some _ -> Option.map snd (target abi name)
   | None ->
       match name with
       | "Function.comp" -> Some (6,[])
@@ -77,16 +85,16 @@ let imported abi name = match abi with
       | "Array.instBEq" -> Some (2,[])
       | "Array.isEmpty._boxed" -> Some (2,[])
       | "Array.any._boxed" | "Array.all._boxed" -> Some (5,[])
-      | "List.map" -> Some (4,[])
+      | "List.mapTR" -> Some (4,[])
       | "List.foldl" -> Some (5,[])
-      | "List.sum" -> Some (4,[2])
+      | "List.sumTR" -> Some (4,[])
       | "instAddNat" -> Some (0,[])
       | "instOfNatNat" -> Some (1,[0])
       | "Zero.ofOfNat0" -> Some (2,[1])
       | "List.reverse" -> Some (2,[])
-      | "List.length" -> Some (2,[1])
+      | "List.lengthTR" -> Some (2,[1])
       | "List.instAppend" -> Some (1,[])
-      | "List.append" -> Some (3,[2])
+      | "List.appendTR" -> Some (3,[])
       | "String.append" -> Some (2,[1])
       | "panicWithPosWithDecl" -> Some (7,[1;2;3;6])
       | "panic" | "panicCore" -> Some (3,[1])
@@ -434,8 +442,8 @@ let lower_one ~fuel ~abi ~arities ~records ~env (name,(params,expression)) =
         match Names.find_opt id arities with
         | Some n -> call b id n [] xs k
         | None ->
-          match imported abi id with
-          | Some (n,borrow) -> call b id n borrow xs k
+          match target abi id with
+          | Some (target,(n,borrow)) -> call b target n borrow xs k
           | None ->
               match (lookup_decl env id).kind with
               | Definition (_,term) -> imported_projection b id term xs k

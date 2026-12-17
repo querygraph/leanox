@@ -8,15 +8,22 @@ external usage : unit -> bytes = "leanox_getrusage"
 external get_priority : int -> int = "leanox_getpriority"
 external set_priority : int -> int -> unit = "leanox_setpriority"
 
-(* Lean 4.36 narrows a process ID to pid_t before libuv sees it.
-   The signed priority, in contrast, must be checked before narrowing. *)
-let pid v = Int32.to_int (Int64.to_int32 (to_uint64 v))
+let out_of_range what =
+  raise (Ir_os.Lean_error (Ir_os.io_error ~message:(what ^ " out of range") Unix.EINVAL))
+
+(* Lean 4.37 rejects a process ID beyond pid_t, then a priority beyond
+   int, before libuv checks the priority's range. *)
+let pid v =
+  let n = to_uint64 v in
+  if Int64.unsigned_compare n 0x7fff_ffffL > 0 then out_of_range "process id";
+  Int64.to_int n
 
 let change_priority process priority =
-  let n = to_uint64 priority in
+  let p = pid process and n = to_uint64 priority in
+  if n < -0x8000_0000L || n > 0x7fff_ffffL then out_of_range "priority";
   if n < -20L || n > 19L then
     raise (Unix.Unix_error (Unix.EINVAL, "setpriority", ""));
-  set_priority (pid process) (Int64.to_int n);
+  set_priority p (Int64.to_int n);
   unit
 
 let passwd () =
@@ -68,8 +75,13 @@ let user () =
   obj 0 [|of_string p.pw_name; some (boxed_word (id p.pw_uid)); some (boxed_word (id p.pw_gid));
           some (of_string p.pw_shell); some (of_string p.pw_dir)|]
 
+(* Lean 4.37 takes a Nat and rejects an id beyond uid_t before the
+   lookup, rather than wrapping it to another group. *)
 let group gid =
-  match Unix.getgrgid (id (Int64.to_int (to_uint64 gid))) with
+  let gid = to_z gid in
+  if Z.sign gid < 0 || Z.gt gid (Z.of_string "0xffffffff") then
+    raise (Ir_os.Lean_error (Ir_os.io_error ~message:"group id out of range" Unix.EINVAL));
+  match Unix.getgrgid (Z.to_int gid) with
   | exception Not_found -> unit
   | g ->
       let fields = [|of_string g.gr_name; of_array (Array.map of_string g.gr_mem)|] in

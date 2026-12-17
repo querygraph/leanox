@@ -46,6 +46,20 @@ let named name =
   | "Nat.mod" -> nat2 Natural.rem
   | "Nat.pow" -> nat2 Natural.power
   | "Nat.gcd" -> nat2 Z.gcd
+  (* Lean 4.37: the trailing zero bits of the magnitude, zero for zero. *)
+  | "Nat.trailingZeros" -> unary (fun n ->
+      let n = to_z n in of_z (Z.of_int (if Z.sign n = 0 then 0 else Z.trailing_zeros n)))
+  | "Int.trailingZeros" -> unary (fun i ->
+      let i = Integer.to_z i in of_z (Z.of_int (if Z.sign i = 0 then 0 else Z.trailing_zeros i)))
+  | "Nat.extendedGcd" -> binary (fun a b ->
+      let g,s,t = Natural.extended_gcd (to_z a) (to_z b) in
+      obj 0 [|of_z g;Integer.of_z s;Integer.of_z t|])
+  (* lean_uint64_mul_mod: the wrapped product when the modulus is zero. *)
+  | "UInt64.mulMod" -> ternary (fun a b m ->
+      let a = to_uint64 a and b = to_uint64 b and m = to_uint64 m in
+      if m = 0L then of_uint64 (Int64.mul a b) else
+      let u = Z.of_int64_unsigned in
+      of_uint64 (Z.to_int64_unsigned (Z.rem (Z.mul (u a) (u b)) (u m))))
   | "Nat.land" -> nat2 Z.logand
   | "Nat.lor" -> nat2 Z.logor
   | "Nat.xor" -> nat2 Z.logxor
@@ -75,6 +89,8 @@ let named name =
   | "strictOr" -> test2 to_z (fun a b -> Z.sign a <> 0 || Z.sign b <> 0)
   | "strictAnd" -> test2 to_z (fun a b -> Z.sign a <> 0 && Z.sign b <> 0)
   | "mixHash" -> binary (fun a b -> of_uint64 (Hash64.mix (to_uint64 a) (to_uint64 b)))
+  | "mixHash32" -> binary (fun a b -> of_int (Hash64.mix32 (to_int a) (to_int b)))
+  | "Lean.Literal.natHash" -> unary (fun n -> of_uint64 (Hash64.nat_hash (to_z n)))
   | "Lean.Expr.data" -> unary (fun e -> of_uint64 (Ir_expr.data e))
   | "Lean.Expr.mkAppData" -> binary (fun f a -> Ir_expr.mk_app_data (to_uint64 f) (to_uint64 a))
   | "Lean.Level.beq" -> binary (fun a b -> of_bool (Ir_expr.level_eq a b))

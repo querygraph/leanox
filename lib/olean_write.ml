@@ -1,4 +1,4 @@
-(* Assemble Lean 4.36 modules from the checked local declarations.
+(* Assemble Lean 4.37 modules from the checked local declarations.
    No names, terms or registrations inherited from imports are copied. *)
 open Env
 open Compact_write
@@ -109,6 +109,15 @@ let entries ~declarations ~ir ~program e m =
       projections := (proj,obj 0 [n proj;data]) :: !projections;
       field,obj 0 [n field;n proj;1L;1L] ~extra:"\000") fields in
     s,obj 0 [n s;arr (List.map n fields);arr (sorted infos);empty]) m.structures in
+  (* Keep the same discrimination path in memory and in both module
+     parts. Lean rechecks the complete pattern after retrieval. *)
+  let discr_key = function
+    | Star -> box 0 | Other -> box 1 | Arrow -> box 5
+    | LitNat z -> obj 2 [obj 0 [nat h z]]
+    | LitStr s -> obj 2 [obj 1 [Compact_write.string h s]]
+    | FVarKey (id,a) -> obj 3 [n id;box a]
+    | ConstKey (id,a) -> obj 4 [n id;box a]
+    | ProjKey (id,i,a) -> obj 6 [n id;box i;box a] in
   let instance (priority,(d:decl)) =
     let rec result ty = match ty.Term.node with Pi (_,b) -> result b | _ -> ty in
     let head,args = Term.spine (result d.ty) in
@@ -121,42 +130,69 @@ let entries ~declarations ~ir ~program e m =
       match head.node with
       | Const (s,_) when (match Names.find_opt s declarations with
           | Some {kind=Inductive _;_} -> true | _ -> false) ->
-          obj 4 [n s;box (List.length args)] :: List.concat_map key args
-      | _ -> [1L] in
+          ConstKey (s,List.length args) :: List.concat_map key args
+      | _ -> [Star] in
     let keys = match cls,args with
       | "DecidableEq",[ty] ->
           (* Lean indexes the fully applied class after reducing this
              abbreviation and introducing the two equality operands. *)
-          obj 4 [n "Decidable";box 1] :: obj 4 [n "Eq";box 3] :: key ty @ [1L;1L]
-      | _ -> obj 4 [n cls;box (List.length args)] :: List.concat_map key args in
+          ConstKey ("Decidable",1) :: ConstKey ("Eq",3) :: key ty @ [Star;Star]
+      | _ -> ConstKey (cls,List.length args) :: List.concat_map key args in
+    let path = arr (List.map discr_key keys) in
     let order = List.map box d.synth_order in
     let us = List.map (fun p -> Level.Param p) d.params in
     let term = Term.make (Term.arena ~shared:false) (Const (d.name,us)) in
     let value = fst (expr (create h) term) in
-    let data = obj 0 [arr keys;value;box priority;obj 1 [n d.name];arr order] ~extra:"\000" in
-    obj 0 [data] in
-  (* Keep the same discrimination path in memory and in both module
-     parts. Lean rechecks the complete pattern after retrieval. *)
-  let discr_key = function
-    | Star -> box 0 | Other -> box 1 | Arrow -> box 5
-    | LitNat z -> obj 2 [obj 0 [nat h z]]
-    | LitStr s -> obj 2 [obj 1 [Compact_write.string h s]]
-    | FVarKey (id,a) -> obj 3 [n id;box a]
-    | ConstKey (id,a) -> obj 4 [n id;box a]
-    | ProjKey (id,i,a) -> obj 6 [n id;box i;box a] in
-  let simp (id,kind) =
-    let entry = match kind with
-      | SimpUnfold -> obj 1 [n id]
-      | SimpTheorem k ->
-          let keys = arr (List.map discr_key k.keys) in
-          let term = Term.make (Term.arena ~shared:false) (Const (id,[])) in
-          let proof = fst (expr (create h) term) in
-          let b = Bool.to_int in
-          let origin = obj 0 [n k.origin] ~extra:(flags [b k.post;b k.inv]) in
-          let data = obj 0 [keys;empty;proof;box k.priority;origin]
-            ~extra:(flags [b k.post;b k.perm;0;0]) in
-          obj 0 [data] in
-    obj 0 [entry] in
+    let data = obj 0 [path;value;box priority;obj 1 [n d.name];arr order] ~extra:"\000" in
+    (d.name,Array.of_list keys,path,data) in
+  let simp (id,kind) = match kind with
+    | SimpUnfold -> `Unfold (obj 1 [n id])
+    | SimpTheorem k ->
+        let path = arr (List.map discr_key k.keys) in
+        let term = Term.make (Term.arena ~shared:false) (Const (id,[])) in
+        let proof = fst (expr (create h) term) in
+        let b = Bool.to_int in
+        let origin = obj 0 [n k.origin] ~extra:(flags [b k.post;b k.inv]) in
+        let data = obj 0 [path;empty;proof;box k.priority;origin]
+          ~extra:(flags [b k.post;b k.perm;0;0]) in
+        `Theorem ((k.origin,k.post,k.inv),origin,(id,Array.of_list k.keys,path,data)) in
+  let simp_entry = function `Unfold e -> e | `Theorem (_,_,(_,_,_,data)) -> obj 0 [data] in
+  (* Lean 4.37 imports global instances and simp lemmas only through the
+     summaries a module stores beside them (Discr_summary). A module owns
+     the entries about constants it declares. *)
+  let declared = Hashtbl.create 64 in
+  Iarray.iter (fun (d:decl) -> Hashtbl.replace declared d.name ()) m.decls;
+  let owns s = Hashtbl.mem declared s in
+  let roots entries =
+    Discr_summary.encode ~ctor:obj ~array:arr ~key:discr_key ~box
+      ~path:(fun (_,_,path,_) -> path) ~value:(fun (_,_,_,data) -> data)
+      (Discr_summary.module_roots ~same:(fun (a,_,_,_) (b,_,_,_) -> a = b)
+         (List.map (fun ((_,keys,_,_) as e) -> keys,e) entries)) in
+  let instances = List.map instance m.instances in
+  let instance_summary = if instances = [] then [] else
+    let owned,foreign = List.partition (fun (s,_,_,_) -> owns s) instances in
+    let owned = Discr_summary.sort_owned ~lt:Discr_summary.name_lt
+      (List.map (fun ((s,_,_,_) as e) -> s,e) owned) in
+    let pair es = obj 0 [arr (List.map (fun (s,_) -> n s) es);
+                         arr (List.map (fun (_,(_,_,_,data)) -> data) es)] in
+    [obj 0 [roots instances;pair owned;pair (List.map (fun ((s,_,_,_) as e) -> s,e) foreign)]] in
+  let simps = List.map simp m.simp_rules in
+  let simp_summary = if simps = [] then [] else
+    let theorems = List.filter_map (function `Theorem t -> Some t | `Unfold _ -> None) simps in
+    let rest = List.filter_map (function `Unfold e -> Some e | `Theorem _ -> None) simps in
+    let side side = List.filter_map (fun ((_,post,_),_,e) ->
+      if post = side then Some e else None) theorems in
+    (* Origin.quickLt, for the decl origins written here. *)
+    let origin_lt (a,ai) (b,bi) = Discr_summary.name_lt a b || (a = b && not ai && bi) in
+    let owned,foreign = List.partition (fun ((s,_,_),_,_) -> owns s) theorems in
+    let owned = Discr_summary.sort_owned ~lt:(fun (a,_) (b,_) -> origin_lt a b)
+      (List.map (fun ((s,_,inv),origin,_) -> ((s,inv),origin),()) owned) in
+    let backward = List.filter_map (fun ((s,_,inv),_,_) ->
+      if inv then Some (n s) else None) theorems in
+    [obj 0 [roots (side false);roots (side true);
+            arr (List.map (fun ((_,origin),()) -> origin) owned);
+            arr (List.map (fun (_,origin,_) -> origin) foreign);
+            arr backward;arr rest]] in
   let spaces = Hashtbl.create 16 in
   let rec add s = match String.rindex_opt s '.' with
     | None -> ()
@@ -192,7 +228,8 @@ let entries ~declarations ~ir ~program e m =
       | Definition _ | Opaque _ when not (Names.mem d.name program.functions) -> d.name::acc
       | _ -> acc) [] m.decls in
   let entries = Lean_ir_encode.layouts e families @ [
-    "Lean.Meta.simpExtension",List.map simp m.simp_rules;
+    "Lean.Meta.simpExtension",List.map (fun e -> obj 0 [simp_entry e]) simps;
+    "Lean.Meta.simpExtension.moduleSummary",simp_summary;
     "Lean.matchPatternAttr",List.map n (List.sort Lean_hash.quick_compare m.match_patterns);
     "Lean.protectedExt",List.map n (List.sort Lean_hash.quick_compare m.protected);
     "Lean.aliasExtension",List.map (fun (id,target) -> obj 0 [n id;n target]) m.aliases;
@@ -216,7 +253,8 @@ let entries ~declarations ~ir ~program e m =
     "_private.Lean.Structure.0.Lean.structureExt",sorted structures;
     "Lean.projectionFnInfoExt",sorted !projections;
     "Lean.classExtension",List.rev !classes;
-    "Lean.Meta.instanceExtension",List.map instance m.instances
+    "Lean.Meta.instanceExtension",List.map (fun (_,_,_,data) -> obj 0 [data]) instances;
+    "Lean.Meta.instanceExtension.moduleSummary",instance_summary
   ] in
   arr (List.filter_map (function _,[] -> None | s,items -> Some (obj 0 [n s;arr items])) entries)
 
@@ -234,11 +272,9 @@ let encode (program:Lean_ir.program) m start =
     declaration ~safety:(safety m d) e d) in
   {segment=finish h;constants;ir= !ir}
 
-let next_base end_ = Int64.logand (Int64.add end_ 65535L) (-65536L)
-
 let write_file ~declarations ~program ~base ~public path m pieces =
   let ir = ref [] in
-  let pos = ref (Int64.add base 96L) and ns = ref [] and cs = ref [] in
+  let pos = ref (Compact_write.origin base) and ns = ref [] and cs = ref [] in
   List.iter (fun chunk ->
     let start = !pos in
     Iarray.iter (fun (n,c) ->
@@ -253,25 +289,28 @@ let write_file ~declarations ~program ~base ~public path m pieces =
     ctor h 0 [name e i.id] ~extra:(Module_header.flags i)) m.src.header in
   let ir = List.sort (fun (a,_,_,_) (b,_,_,_) -> Lean_hash.quick_compare a b) !ir in
   let extras = List.filter_map (fun (s,id,_,_) ->
-    if Names.mem s program.Lean_ir.functions then None else Some id) ir in
-  let fields = [array h imports;array h (List.rev !ns);array h (List.rev !cs);
-                array h extras;entries ~declarations ~ir ~program e m] in
+    if Names.mem s program.Lean_ir.functions then None else Some (s,id)) ir in
+  let constants = List.rev !cs in
+  let names = Iarray.to_list (Iarray.map (fun (d:Env.decl) -> d.name) m.decls) in
+  if List.length names <> List.length constants then fail "constant names out of step";
+  let fields = [array h imports;array h (List.rev !ns);array h constants;
+                array h (List.map snd extras);entries ~declarations ~ir ~program e m;
+                Const_trie.encode e (List.combine names constants);
+                Const_trie.encode e (List.map (fun (s,_) -> s,1L) extras)] in
   let extra = if m.src.modular then "\001" else "\000" in
   let root = ctor h 0 fields ~extra in
-  Out_channel.with_open_bin path (fun oc ->
-    output_bytes oc (preamble base root);
-    List.iter (fun c -> output_bytes oc c.segment.bytes) pieces;
-    Buffer.output_buffer oc h.data);
-  let next = next_base (position h) in
+  let next = Out_channel.with_open_bin path (fun oc ->
+    Compact_write.output oc ~base ~root ~stop:(position h) (fun () ->
+      List.iter (fun c -> output_bytes oc c.segment.bytes) pieces;
+      Buffer.output_buffer oc h.data)) in
   if not public then next else begin
     (* There are no source-position extensions yet. The server view
        references the exported arrays in the preceding region. *)
-    let server = Compact_write.create ~origin:(Int64.add next 96L) () in
+    let server = Compact_write.create ~origin:(Compact_write.origin next) () in
     let root = ctor server 0 fields ~extra in
     Out_channel.with_open_bin (path ^ ".server") (fun oc ->
-      output_bytes oc (preamble next root);
-      Buffer.output_buffer oc server.data);
-    next_base (position server)
+      Compact_write.output oc ~base:next ~root ~stop:(position server) (fun () ->
+        Buffer.output_buffer oc server.data))
   end
 
 (* Lean.Environment.mkIRData. The separate IR part supplies executable
@@ -281,7 +320,7 @@ let write_ir ~program path m =
   let stem = Filename.chop_suffix path ".olean" in
   let base = Lean_hash.base (m.src.module_name ^ ".ir") in
   let emit base path modular build =
-    let h = Compact_write.create ~origin:(Int64.add base 96L) () in
+    let h = Compact_write.create ~origin:(Compact_write.origin base) () in
     let e = create h in
     let arr = array h and obj = ctor h and n = name e in
     let imports = if modular then List.map (fun (i:Module_header.import) ->
@@ -290,12 +329,13 @@ let write_ir ~program path m =
     let empty = arr [] in
     let entries = if fns=[] then empty else
       arr [obj 0 [n "Lean.IR.declMapExt";arr (List.map (fun (_,_,d,_) -> d) fns)]] in
-    let root = obj 0 [arr imports;empty;empty;arr (List.map (fun (_,id,_,_) -> id) fns);entries]
+    let root = obj 0 [arr imports;empty;empty;arr (List.map (fun (_,id,_,_) -> id) fns);entries;
+                      Const_trie.encode e [];
+                      Const_trie.encode e (List.map (fun (s,_,_,_) -> s,1L) fns)]
       ~extra:(if modular then "\001" else "\000") in
     Out_channel.with_open_bin path (fun oc ->
-      output_bytes oc (preamble base root);
-      Buffer.output_buffer oc h.data);
-    next_base (position h) in
+      Compact_write.output oc ~base ~root ~stop:(position h) (fun () ->
+        Buffer.output_buffer oc h.data)) in
   let base = emit base (stem ^ ".ir.sig") false (fun _ -> []) in
   ignore (emit base (stem ^ ".ir") true (fun e ->
     let fns = Iarray.fold_left (fun acc d ->
@@ -401,7 +441,7 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
       let slot = begin_+k in
       let i,start = Iarray.get tasks slot in
       let index,_,_ = Iarray.get files i in
-      if start=0 then position := Int64.add bases.(index) 96L;
+      if start=0 then position := Compact_write.origin bases.(index);
       let addr = !position in
       position := Int64.add addr (word (Bytes.length (Iarray.get chunks slot).segment.bytes));
       addr) in
@@ -424,7 +464,7 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
     let src = if not public then Olean_decode.read path else
       let main = Compact.part path and server = Compact.part (path ^ ".server") in
       let image = [server;main] in
-      let a = Compact.ctor [main] main.root 5 and b = Compact.ctor image server.root 5 in
+      let a = Compact.module_root [main] main and b = Compact.module_root image server in
       if not (Compact.bool b 0) then fail "invalid server header";
       for j=0 to 4 do
         if Compact.field a j <> Compact.field b j then fail "inconsistent server interface"

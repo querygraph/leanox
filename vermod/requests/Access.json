@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "examples/verified_access/Access.lean",
-  "toolchain": "leanprover/lean4:v4.36.0",
+  "toolchain": "leanprover/lean4:v4.37.0",
   "exports": [
     "Access.canEdit",
     "Access.review",

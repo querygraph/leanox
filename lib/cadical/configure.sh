@@ -13,7 +13,7 @@ disabled() {
 [ "${LEANOX_CADICAL:-auto}" != off ] || disabled
 prefix=$(lean --print-prefix 2>/dev/null) || disabled
 archive="$prefix/lib/lean/libcadical.a"
-[ -f "$archive" ] && [ "$("$prefix/bin/cadical" --version)" = 2.1.2 ] || disabled
+[ -f "$archive" ] && [ "$("$prefix/bin/cadical" --version)" = 3.0.1 ] || disabled
 cp cadical/solver.ml cadical_solver.ml
 cp cadical/ir_cadical.ml ir_cadical.ml
 cp cadical/stubs.cpp cadical_stubs.cpp

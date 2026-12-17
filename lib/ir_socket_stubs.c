@@ -28,7 +28,7 @@ struct owner { int fd, listening; };
 
 static void release(value v) {
   int saved = errno;
-  close(Owner(v)->fd);
+  if (Owner(v)->fd >= 0) close(Owner(v)->fd);
   if (Owner(v)->listening) leanox_loop_deactivate(Val_unit);
   errno = saved;
 }
@@ -47,6 +47,16 @@ CAMLprim value leanox_socket_own(value fd) {
 
 CAMLprim value leanox_socket_fd(value v) {
   return Val_int(Owner(v)->fd);
+}
+
+/* An explicit close, on the event loop domain between polls: the
+   descriptor and the listener's activity go now, the owner later. */
+CAMLprim value leanox_socket_close(value v) {
+  if (Owner(v)->fd >= 0) close(Owner(v)->fd);
+  Owner(v)->fd = -1;
+  if (Owner(v)->listening) leanox_loop_deactivate(Val_unit);
+  Owner(v)->listening = 0;
+  return Val_unit;
 }
 
 /* Serialized by the socket read lock. Repeated listen only changes backlog. */

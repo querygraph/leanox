@@ -60,6 +60,15 @@ module Read = struct
       Ir_loop.watch_read fd ready;
       t.current <- Some {kind;ticket;fd;promise})
 
+  (* Fail the pending read, if any, with [e]. *)
+  let fail t e =
+    match t.current with
+    | Some r ->
+        t.current <- None;
+        Ir_loop.cancel_read r.fd;
+        settle r.promise (failure e)
+    | None -> ()
+
   let cancel t kind =
     match t.current with
     | Some r when r.kind = kind ->

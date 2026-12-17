@@ -51,7 +51,8 @@ public def timers (n : Nat) : IO String := do
   let next ← slow.next
   let fresh := tick.isSome && first.isSome && !(← next.isResolved)
   slow.stop
-  let stopped ← Timer.mk ms false
+  -- Like canceled below: a short timer can fire before stop under load.
+  let stopped ← Timer.mk (ms * 5) false
   let s ← stopped.next
   stopped.stop
   let s2 ← stopped.next

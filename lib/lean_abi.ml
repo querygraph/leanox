@@ -3,7 +3,14 @@
 open Compact
 
 type signature = int * int list
-type t = signature Env.Names.t
+
+(* Calls to a constant that a @[csimp] theorem replaces go to its
+   replacement. Lean 4.37 compiles no code for the replaced constant. *)
+type t = { signatures : signature Env.Names.t; replaced : string Env.Names.t }
+
+let signature (t:t) name =
+  let name = Option.value (Env.Names.find_opt name t.replaced) ~default:name in
+  Option.map (fun s -> name,s) (Env.Names.find_opt name t.signatures)
 
 let read (src:Olean_decode.source) =
   let img = src.names.ctx in
@@ -32,9 +39,27 @@ let read (src:Olean_decode.source) =
       Iarray.iter decl (array img (field o 1))) (array img src.entries);
   !entries
 
+(* Global entries of Lean.Compiler.CSimp.ext: fromDeclName, toDeclName,
+   thmName. A scoped entry applies only inside its namespace. *)
+let replacements (src:Olean_decode.source) =
+  let img = src.names.ctx in
+  let name = Olean_decode.name src.names in
+  Iarray.fold_left (fun acc p ->
+    let o = ctor img p 2 in
+    if name (field o 0) <> "Lean.Compiler.CSimp.ext" then acc else
+    Iarray.fold_left (fun acc p ->
+      let wrapper = locate img p in
+      if wrapper.tag <> 0 then acc else begin
+        check wrapper 0 1;
+        let e = ctor img (field wrapper 0) 3 in
+        (name (field e 0),name (field e 1)) :: acc
+      end) acc (array img (field o 1))) [] (array img src.entries)
+
 let collect ~jobs (graph:Olean.graph) : t =
   let batches = Parallel.init ~jobs ~grain:1 (Iarray.length graph.sources) (fun i ->
     let src = Iarray.get graph.sources i in
-    Olean_decode.at src.path (fun () -> read src)) in
-  Iarray.fold_left (fun map items -> List.fold_left (fun map (name,abi) ->
-    Env.Names.add name abi map) map items) Env.Names.empty batches
+    Olean_decode.at src.path (fun () -> read src,replacements src)) in
+  let add map items = List.fold_left (fun map (k,v) -> Env.Names.add k v map) map items in
+  Iarray.fold_left (fun t (signatures,replaced) ->
+    {signatures=add t.signatures signatures;replaced=add t.replaced replaced})
+    {signatures=Env.Names.empty;replaced=Env.Names.empty} batches

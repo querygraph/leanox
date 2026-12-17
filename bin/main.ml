@@ -36,7 +36,7 @@ let main () =
   let positional s = files := s :: !files in
   let args = [
     "-",Arg.Unit (fun () -> positional "-")," read an NDJSON export from standard input";
-    "--version",Arg.Unit (fun () -> Printf.printf "leanox %s (Lean 4.36.0)\n" Config.version; exit 0)," print version and targeted Lean release";
+    "--version",Arg.Unit (fun () -> Printf.printf "leanox %s (Lean %s)\n" Config.version Leanox.lean_version; exit 0)," print version and targeted Lean release";
     "--ir",Arg.String (fun name -> ir := name :: !ir),"DECL include Lean interpreter code for a local entry in build (repeatable)";
     "--module-report",Arg.Set report,"write verified evidence then the checked NDJSON export";
     "--no-axioms",Arg.Set no_axioms,"reject any axiom in the checked environment";

@@ -104,6 +104,25 @@ public def chars (n : Nat) : String :=
   let c := Char.ofNat (n + 955)
   s!"{c} {c.toNat} {c.isAlpha} {'q'.toUpper} {c.toString.utf8ByteSize} {repr c} {'7'.isDigit}"
 
+/-- Lean 4.37 Nat.extendedGcd through GMP and through the recurrence,
+    UInt64.mulMod, and the Bezout identity each result must satisfy. -/
+public def arithmetic437 (n : Nat) : String := Id.run do
+  let big := 2 ^ 64 + 13 * n + 7
+  let pairs : List (Nat × Nat) := [(240, 46), (0, 19), (19, 0), (0, 0), (n, n), (n + 3, 2 * n + 6),
+    (65535, 65537), (big, big + 2 * n + 1), (big + 2 * n + 1, big), (2 ^ 70 * 3, 2 ^ 70 * 5 + n),
+    (2 * (big + 1), big + 1), (big + 1, 2 * (big + 1)), (6 * big, 4 * big), (12345678901 + n, 98765432109)]
+  let mut out := ""
+  for (a, b) in pairs do
+    let r := Nat.extendedGcd a b
+    let ok := (r.gcd : Int) = a * r.coeffA + b * r.coeffB && r.gcd == Nat.gcd a b
+    out := out ++ s!"{r.gcd} {r.coeffA} {r.coeffB} {ok}; "
+  let w : UInt64 := 0xfedcba9876543210 + n.toUInt64
+  for m in [0, 1, 7, 0xffffffffffffffc5, w] do
+    out := out ++ s!"{UInt64.mulMod w (w + 3) m} "
+  for i in [(0 : Int), 1, -8, 96 * n, -(2 ^ 70 * 3), 2 ^ 130] do
+    out := out ++ s!"{i.trailingZeros}/{i.natAbs.trailingZeros} "
+  return out
+
 public def hashing (n : Nat) : String := Id.run do
   let mut m : Std.HashMap String Nat := {}
   for i in [0:n] do m := m.insert s!"k{i % 17}" (i * i)
@@ -279,7 +298,8 @@ public def tasks (n : Nat) : IO String := do
 
 /-- Child processes: captured output and exit codes, input fed to a child,
 a working directory, environment changes, an empty environment, a child
-killed while it runs, and a command that does not exist. -/
+killed while it runs, a command that does not exist, a script without a
+#! line, and a child in its own session killed with its group. -/
 public def processes (n : Nat) : IO String := do
   let shown (o : IO.Process.Output) := s!"{o.exitCode}:{o.stdout.trimAscii}:{o.stderr.trimAscii}"
   let echo ← IO.Process.output { cmd := "echo", args := #["hello", toString n] }
@@ -298,10 +318,23 @@ public def processes (n : Nat) : IO String := do
   let running := (← sleeper.tryWait).isNone
   sleeper.kill
   let killed ← sleeper.wait
-  let missing ← IO.Process.output { cmd := "leanox-no-such-command" }
-  let lost ← IO.Process.output { cmd := "echo", cwd := some "/leanox-no-such-directory" }
+  let forced ← IO.Process.spawn { cmd := "sleep", args := #["30"], setsid := true }
+  forced.kill (force := n % 2 == 0)
+  let forcedCode ← forced.wait
+  forced.kill
+  let failure (x : IO IO.Process.Output) : IO String := do
+    try return shown (← x) catch e => return toString e
+  let missing ← failure (IO.Process.output { cmd := "leanox-no-such-command" })
+  let lost ← failure (IO.Process.output { cmd := "echo", cwd := some "/leanox-no-such-directory" })
+  let script ← IO.FS.createTempDir
+  IO.FS.writeFile (script / "plain") s!"echo plain {n}\n"
+  IO.setAccessRights (script / "plain") ⟨⟨true, true, true⟩, ⟨true, false, true⟩, ⟨true, false, true⟩⟩
+  let plain ← failure (IO.Process.output { cmd := "plain", env := #[("PATH", some script.toString)] })
+  -- The error names the temporary directory; keep its first line.
+  let notDir := ((← failure (IO.Process.output { cmd := "echo", cwd := some (script / "plain").toString })).splitOn "\n").head!
+  IO.FS.removeDirAll script
   return s!"{shown echo} {shown shell} [{shown fed}] {here} {shown env} {shown clean} " ++
-    s!"{running} {killed} [{shown missing}] [{shown lost}]"
+    s!"{running} {killed} {forcedCode} [{missing}] [{lost}] [{plain}] [{notDir}]"
 
 /-- Odds and ends of the runtime: modular powers, positions in UTF-8
 text, slices, network addresses as libuv parses and prints them, and the

@@ -127,12 +127,21 @@ let primitive name =
 
 (* These two operations take more than three arguments. *)
 let resolve name = match name with
-  | "String.Slice.Pattern.Internal.memcmpStr" -> Some (fun _ -> function
+  (* memcmpStr, memcmpStrLt and memcmpStrCompare (Lean 4.37): the bytes
+     of two ranges, compared as unsigned bytes. *)
+  | "String.Slice.Pattern.Internal.memcmpStr"
+  | "String.Slice.Pattern.Internal.memcmpStrLt"
+  | "String.Slice.Pattern.Internal.memcmpStrCompare" -> Some (fun _ -> function
       | [a;b;i;j;n] ->
           let a = to_string a and b = to_string b in
           let i = to_int i and j = to_int j and n = to_int n in
-          Some (of_bool (n <= String.length a - i && n <= String.length b - j
-                && String.equal (String.sub a i n) (String.sub b j n)))
+          if n > String.length a - i || n > String.length b - j then
+            fail "%s: range outside the string" name;
+          let c = compare (String.sub a i n) (String.sub b j n) in
+          Some (match name with
+            | "String.Slice.Pattern.Internal.memcmpStr" -> of_bool (c = 0)
+            | "String.Slice.Pattern.Internal.memcmpStrLt" -> of_bool (c < 0)
+            | _ -> of_int (if c < 0 then 0 else if c = 0 then 1 else 2))
       | _ -> None)
   (* As Lean defines it: dest up to destOff, then len bytes of src from
      srcOff, then the rest of dest after what they replace; every bound

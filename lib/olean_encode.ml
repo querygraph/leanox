@@ -1,5 +1,5 @@
 (* Computed fields are part of Lean's in-memory representation. Ported
-   from slean-olean/encode.rs and Lean 4.36 Expr.data and Level.data. *)
+   from slean-olean/encode.rs and Lean 4.37 Expr.data and Level.data. *)
 open Term
 open Env
 open Compact_write
@@ -9,26 +9,34 @@ type encoded = int64 * int64
 type t = {
   heap : Compact_write.t;
   names : (string,encoded) Hashtbl.t;
+  parts : ([`Str of string | `Num of int] list,encoded) Hashtbl.t;
   levels : (Level.t,encoded) Hashtbl.t;
   terms : encoded Ids.t;
 }
 
 let create heap =
-  {heap;names=Hashtbl.create 64;levels=Hashtbl.create 32;terms=Ids.create 256}
+  {heap;names=Hashtbl.create 64;parts=Hashtbl.create 64;levels=Hashtbl.create 32;terms=Ids.create 256}
 
 let intern table k f =
   match Hashtbl.find_opt table k with
   | Some result -> result
   | None -> let result = f () in Hashtbl.add table k result; result
 
-let name_data e s = intern e.names s (fun () ->
-  List.fold_left (fun (parent,h) part ->
-    let tag,payload,k = match part with
-      | `Str s -> 1,Compact_write.string e.heap s,Lean_hash.string s
-      | `Num i -> 2,box i,word i in
-    let hash = mix h k in
-    ctor e.heap tag [parent;payload] ~extra:(scalar hash),hash)
-    (1L,anonymous) (Emit.components s))
+(* A name from its components, last first, with its hash. Every prefix
+   is interned, so names share their parents as in Lean, and a prefix
+   tree's keys are those same parents. *)
+let rec name_parts e rev = intern e.parts rev (fun () ->
+  match rev with
+  | [] -> 1L,anonymous
+  | part::rest ->
+      let parent,h = name_parts e rest in
+      let tag,payload,k = match part with
+        | `Str s -> 1,Compact_write.string e.heap s,Lean_hash.string s
+        | `Num i -> 2,box i,word i in
+      let hash = mix h k in
+      ctor e.heap tag [parent;payload] ~extra:(scalar hash),hash)
+
+let name_data e s = intern e.names s (fun () -> name_parts e (List.rev (Emit.components s)))
 
 let name e s = fst (name_data e s)
 let names e ns = list e.heap (List.map (name e) ns)
@@ -59,6 +67,12 @@ let rec level e u = intern e.levels u (fun () ->
 let depth d = Int64.to_int (Int64.logand (bits d 32) 255L)
 let info = function Explicit -> 0 | Implicit -> 1 | Strict -> 2 | Instance -> 3
 
+(* Lean 4.37 Expr.data: the 32-bit mix of the low hashes of two data
+   words (or a constant seed). *)
+let mix32 a b =
+  let low32 x = Int64.to_int (Int64.logand x 0xffffffffL) in
+  Int64.of_int (Hash64.mix32 (low32 a) (low32 b))
+
 (* Binder annotations are contextual. Use the id cache only for the
    unannotated part of the DAG. *)
 let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
@@ -86,7 +100,7 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
         | App (f,a) ->
             let p,d = child f in
             let q,g = child a in
-            build 5 [p;q] (mix d g) (1+max (depth d) (depth g)) (flag (d +| g) 43)
+            build 5 [p;q] (mix32 d g) (1+max (depth d) (depth g)) (flag (d +| g) 43)
         | Lam (ty,b) | Pi (ty,b) ->
             let tag = match t.node with Lam _ -> 6 | _ -> 7 in
             let k,rest = next_binder binders in
@@ -95,23 +109,23 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
             let p,d = expr e ~binders:arg.kinds ~domains:arg.arguments ty in
             let q,g = expr e ~domains ~binders:rest ~labels b in
             let dep = 1+max (depth d) (depth g) in
+            let seed = if tag = 6 then 29 else 31 in
             build ~suffix:(flags [info k]) tag [name e label;p;q]
-              (mix (word dep) (mix (low d) (low g))) dep (flag (d +| g) 43)
+              (mix32 (mix32 (word seed) d) g) dep (flag (d +| g) 43)
         | Let (ty,v,b,nondep) ->
             let p,d = child ty in
             let q,g = child v in
             let r,h = child b in
             let dep = 1+max (depth d) (max (depth g) (depth h)) in
-            let hash = mix (word dep) (mix (low d) (mix (low g) (low h))) in
+            let hash = mix32 (mix32 (mix32 (word (if nondep then 41 else 37)) d) g) h in
             build ~suffix:(if nondep then "\001" else "\000") 8 [name e "_";p;q;r] hash dep (flag (d +| g +| h) 43)
         | Proj (s,i,x) ->
             let n,h = name_data e s in
             let p,d = child x in
             let dep = 1+depth d in
-            build 11 [n;box i;p] (mix (word dep) (mix h (mix (word i) (low d)))) dep (flag d 43)
+            build 11 [n;box i;p] (mix32 (low (mix 23L (mix h (word i)))) d) dep (flag d 43)
         | Nat z ->
-            let h = Z.to_int64 (Z.signed_extract z 0 64) in
-            build 9 [ctor e.heap 0 [nat e.heap z]] (mix 3L h) 0 false
+            build 9 [ctor e.heap 0 [nat e.heap z]] (mix 3L (Hash64.nat_hash z)) 0 false
         | Str s ->
             build 9 [ctor e.heap 1 [Compact_write.string e.heap s]]
               (mix 3L (Lean_hash.string s)) 0 false in

@@ -1,4 +1,4 @@
-(* Lean 4.36 v2 compacted regions. Based on slean-olean/writer.rs and
+(* Lean 4.37 compacted regions (OLEAN_VERSION 4). Based on slean-olean/writer.rs and
    Lean's object_compactor. A worker writes a child-first segment using
    local byte offsets. Only the recorded pointer slots need relocation. *)
 let fail = Compact.fail
@@ -106,11 +106,25 @@ let relocate s origin =
   Iarray.iter (fun i ->
     Bytes.set_int64_le s.bytes i (Int64.add origin (Bytes.get_int64_le s.bytes i))) s.fixups
 
-let preamble base root =
-  let b = Bytes.make 96 '\000' in
-  Bytes.blit_string "olean\002\001" 0 b 0 7;
+(* Lean 4.37 module.cpp (OLEAN_VERSION 4): the 88-byte header, then
+   data_size, the compacted data (the root pointer, then the objects)
+   and a trailer of closure offsets and libraries, both empty here. A
+   region's objects start at [origin base]. *)
+let origin base = Int64.add base 104L
+
+(* Write a region whose objects, written by [objects], end at address
+   [stop]. Return the base address of a following part: Lean maps each
+   part at the next 64 KiB boundary after the bytes it reserved. *)
+let output oc ~base ~root ~stop objects =
+  let b = Bytes.make 104 '\000' in
+  Bytes.blit_string "olean\004\001" 0 b 0 7;
   Bytes.blit_string Compact.version 0 b 7 (String.length Compact.version);
   Bytes.blit_string Compact.commit 0 b 40 40;
   Bytes.set_int64_le b 80 base;
-  Bytes.set_int64_le b 88 root;
-  b
+  Bytes.set_int64_le b 88 (Int64.sub stop (Int64.add base 96L));
+  Bytes.set_int64_le b 96 root;
+  output_bytes oc b;
+  objects ();
+  (* No closure offsets, no libraries: two 32-bit counts. *)
+  output_bytes oc (Bytes.make 8 '\000');
+  Int64.logand (Int64.add (Int64.add stop 8L) 65535L) (-65536L)
