@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 23:40 PST
+## Resume here · 2026-12-17 02:15 PST
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.
@@ -9,22 +9,39 @@ An independent agent may resume it on branch `native-frontend`
 
 ### Lean 4.37 upgrade (branch `lean-4.37`, local only)
 
-Worktree /private/tmp/claude-501/s/256696845666/up437 (scratch: move or
-push before a reboot). Commits c270cfd (olean v4 and the ModuleData
-tries), 2023cfb (front end externs, 32-bit Expr hashes, CaDiCaL 3.0.1,
-4.37 Init references, partial-constructor struct eta) and the runtime
-commit after it (processes, ids, maxRecDepth, extendedGcd, mulMod,
-memcmp, renameIfNew). Verified: @runtest passes; test/front_end.py
-matches stock on every module; test/ir_eval.py agrees with stock; the
-Lean front end reaches one open extern (Dynlib runAsInit), as on 4.36.
-Oracle status: log /private/tmp/claude-501/s/256696845666/oracle437d.log.
+Worktree /private/tmp/claude-501/s/256696845666/up437 (scratch path;
+the branch lives in the main repo). Commits: c270cfd (olean v4,
+ModuleData tries), 2023cfb (front end externs, 32-bit Expr hashes,
+CaDiCaL 3.0.1, Init references, partial-constructor struct eta),
+6f3672f (runtime: processes, ids, maxRecDepth, extendedGcd, mulMod,
+memcmp, renameIfNew), 0259061 (trailingZeros), 81c5abf (native writer
+module summaries for instances and simp, csimp targets in native IR,
+fixF runtime primitive, Scheduler allows Classical.choice), 9e568c0
+(proof irrelevance, cherry-picked).
+Verified 2026-12-17: `LEANOX_DEMO=1 dune build @oracle` and `@runtest`
+pass (logs /private/tmp/claude-501/s/256696845666/oracle437e.log,
+runtest437e.log); ir_eval.py agrees with stock; Init reaches 0 open
+externs and the Lean front end 1 (Dynlib runAsInit).
 Upstream source: ~/src/lean/lean4 (blobless; `git diff v4.36.0 v4.37.0`).
-Mathlib with toolchain v4.37.0: ~/src/lean/mathlib (tag v4.37.0).
+Mathlib for 4.37: ~/src/lean/mathlib (toolchain v4.37.0).
 Known gaps: createTempDir/File names use 6 random characters, Lean 8
-(pre-existing); a taken stdin never written stays open until wait.
-Next: remaining oracle rules (Lake, native front end fixtures), timing
-A/B at 1 and 8 domains, then move main to 4.37 and run Mathlib v4.37.0.
-slean comparisons stay on 4.36.
+(pre-existing); a taken stdin never written stays open until wait;
+native Lean IR for a local well-founded definition would still reach
+WellFounded.fixF's Classical.choice (no test needs it yet).
+Next: timing A/B against the 4.36 baseline at 1 and 8 domains, then
+move main to 4.37 and run Mathlib v4.37.0. slean comparisons stay on 4.36.
+
+### Proof irrelevance decides (dfaeee5, on this branch)
+
+Four Morrobay Mathlib failures (Galois.Basic, SemidirectProduct, ProdL2,
+SubMulAction.OfFixingSubgroup) were one kernel bug: conversion went on
+past two proofs of different propositions, and lambda eta built an
+ill-typed application ("expected a function type"). Reproduced locally
+in 15 s with stock 4.36 Mathlib oleans copied to
+/private/tmp/claude-501/s/256696845666/scratchpad/m436 (3.7 GB, delete
+when done) and the reduced file scratchpad/rep/C.lean. All four modules
+now compile against stock dependencies. Instructions unchanged on
+`tools/ab.sh Lean` at 1 and 8 domains.
 
 ### Live: full Mathlib on Morrobay
 
@@ -38,6 +55,11 @@ stock Lean's time, all `same`. Check `pgrep -f full_mathlib` (or
 replay starts. Do not run dune there without LEANOX_AOT=1: it deletes
 the AOT runner. Morrobay @runtest passed except verified_access, which
 cannot find parity.exe (environment, not LeanOx).
+Status 2026-12-17 01:50: 3,016 modules `same`, five FAILED, all fixed
+since on this branch (ObjectProperty.Basic by 2a28951, the other four by
+dfaeee5); the run still uses the 890afad binary. When it exits
+(watcher task bllhynhsl), rebuild Morrobay with LEANOX_AOT=1 at the
+current commit and rerun the failed modules and their dependents.
 
 **Coverage first.** Defer compilation speed. Work in checkpoint/simp-index.
 Leave .claude/ alone. Do not clean _build. The paths below use
