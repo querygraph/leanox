@@ -871,11 +871,18 @@ and defeq_here c a b =
     | None ->
     (if eliminator a || eliminator b then attempt false (fun () -> congruent a b)
      else congruent a b) || attempt false (fun () -> align 32 a b) ||
-    (match a.node,b.node with
-     | (App _ | Const _ | Local _ | Proj _),_ ->
-         let ty = infer c false a in
-         is_prop c ty && eq ty (infer c false b)
-     | _ -> false) ||
+    (* Proof irrelevance decides, as in Lean's is_def_eq_proof_irrel:
+       two proofs are equal exactly when their propositions are. Other
+       rules must not continue with proofs of different propositions:
+       eta could apply one to the binders of the other, an ill-typed
+       term. A lambda can be a proof; a sort, a Pi or a literal cannot. *)
+    match (match a.node with
+      | Sort _ | Pi _ | Nat _ | Str _ -> None
+      | _ ->
+          let ty = infer c false a in
+          if is_prop c ty then Some (eq ty (infer c false b)) else None) with
+    | Some answer -> answer
+    | None ->
     let a' = whnf c a and b' = whnf c b in
     a' == b' || ((a != a' || b != b') && congruent a' b') ||
     match a'.node,b'.node with
@@ -892,7 +899,6 @@ and defeq_here c a b =
         let x = fresh c.a d in eq (mk c (App (a',x))) (inst c.a q x)
     | _ ->
         let ta = infer c false a in
-        (is_prop c ta && eq ta (infer c false b)) ||
         eta_struct a' b' || eta_struct b' a' ||
         let th,_ = spine (whnf c ta) in
         match th.node with
