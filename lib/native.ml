@@ -251,6 +251,12 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?(domains=[]) ?monad 
            let proof = elaborate ?call scope c ctx (Some ty) script in
            expect c proof ty; proof
        | _ -> fail "unsolved goal %s" (show ty))
+  | DischargeProp script ->
+      let ty = expected_type () in
+      if is_prop c ty then
+        let proof = check ty script in
+        expect c proof ty; proof
+      else elaborate ?pending ?call scope c ctx (Some ty) Hole
   | ProofBlock (id,script) ->
       (* Lean.Meta.AbstractNestedProofs. A public data definition can
          contain a proof built from private imports. Abstract its free
@@ -761,7 +767,9 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?(domains=[]) ?monad 
             (try Recursor.app c "And.intro" [] [p;q;solve p;solve q]
              with Failure _ when c.fuel>0 -> attempt (Assumption::fallback))
         | _ -> attempt (Assumption::Refl::fallback) in
-      solve (expected_type ())
+      let goal = expected_type () in
+      if strategy = UseDischarger && not (is_prop c goal) then fail "unsolved goal %s" (show goal);
+      solve goal
   | Contradiction -> Tactic.contradiction c ctx (expected_type ())
   | Injection (id,names,next) ->
       let p = match List.assoc_opt id ctx with

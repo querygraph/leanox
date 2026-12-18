@@ -14,11 +14,20 @@ and Request exhibit append inference errors with the scoped instance.
 The next tactic work should preserve the import availability model and
 extend use with additional Mathlib forms one at a time.
 
-Run make test on this exact tree (checkpoint-test). The binary oracle
+make test passed on commit 9170f25 (checkpoint-test). The binary oracle
 previously passed in olean-corrected. The exact native tactic build
 passed use37-graph and compare-mode-test. Consult terminal verdicts or
 live processes before restarting. The independent compiled-frontend
 Mathlib build is in a separate stage.
+
+The worktree adds use (discharger := tactic) for closing proposition
+goals with existing native tactics, plus discharger := skip to leave the
+goal open. The default discharger is limited to propositions. Validation
+is queued in use-custom-build and use-custom-test behind the existing
+checkpoint-test process. The Mathlib fixture now checks negative cases
+independently. Stock Lean accepted the new positive examples, including a remaining
+non-proposition goal (use-custom-data-stock). The fast parser and kernel
+smoke test uses a minimal local provider in use-custom-fast.
 
 ## Checkpoint · Lean 4.37.0 and native witness tactics
 
@@ -1437,7 +1446,9 @@ LeanRoot directly with that shell. The 74 and 2 declarations matched
 stock Lean. Both clients agreed. Uncached checks covered 161,051
 and 212,554 declarations with zero errors. This gate leaves the
 compiler tree unchanged. The frozen second stage passed 2,393 matches
-and continues independently.
+and continues independently. Stock Lean accepted the new positive examples, including a remaining
+non-proposition goal (use-custom-data-stock). The fast parser and kernel
+smoke test uses a minimal local provider in use-custom-fast.
 
 The shell shares option spellings and parses grouped short flags.
 Plugin loading goes through Lean's option handler and the existing

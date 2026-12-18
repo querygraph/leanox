@@ -55,6 +55,7 @@ and term =
   | Cons of term * term
   | Cases of bool * term * string list * (pattern list * term) list
   | Contradiction | Trivial | UseDischarger
+  | DischargeProp of term
   | Injection of string * string list * term option
   | Simp of bool * simp_arg list * (string * bool) option * term
   | Simpa of bool * simp_arg list * term option
@@ -1045,16 +1046,27 @@ and tactic st =
           let start = current st in
           ignore (pop st);
           let sub = block st start in
+          let custom =
+            if discharge = Use && peek sub = "(" && sub.pos + 2 < sub.stop &&
+               (Iarray.get sub.tokens (sub.pos+1)).text = "discharger" &&
+               (Iarray.get sub.tokens (sub.pos+2)).text = ":=" then begin
+              ignore (pop sub); need sub "discharger"; need sub ":=";
+              let script = if eat sub "skip" then None else Some (tactic sub) in
+              need sub ")";
+              Some script
+            end else None in
           let witnesses = comma_sep sub term in
           st.pos <- sub.pos;
-          let scripts = match subgoals st start with
-            | Scripts [] ->
-                Scripts [begin match discharge with
+          let tail, scripts = match custom,subgoals st start with
+            | Some (Some script),goals -> DischargeProp script,goals
+            | Some None,goals -> Hole,goals
+            | None,Scripts [] ->
+                Hole,Scripts [begin match discharge with
                   | Trivial -> Trivial
                   | Use -> UseDischarger
                 end]
-            | goals -> goals in
-          Refine (Anonymous (witnesses @ [Hole]),scripts)
+            | None,goals -> Hole,goals in
+          Refine (Anonymous (witnesses @ [tail]),scripts)
 
 and binary ?first st min_prec =
   let rec more lhs =
@@ -1581,7 +1593,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?(record=fun () -> ()) ?argum
     | SplitIf (p,x,y) ->
         max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (if x==y then rank x else max (rank x) (rank y))
     | Unfold (id,x) -> max (reference id) (rank x)
-    | Intros x | ProofBlock (_,x) | Rename (_,x) | Complete x -> rank x
+    | DischargeProp x | Intros x | ProofBlock (_,x) | Rename (_,x) | Complete x -> rank x
     | CaseGoals (steps,goals) ->
         let k = List.fold_left (fun n (_,x,_) -> max n (rank x)) 0 steps in
         let xs = match goals with Each y -> [y] | Scripts xs -> xs in

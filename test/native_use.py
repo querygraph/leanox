@@ -21,6 +21,14 @@ tests = [
     ('theorem localProof (p : Prop) (h : p) : ∃ _ : Nat, p := by use 0', True),
     ('theorem next (p : Nat → Prop) (h : ∀ x, p x) : ∃ x, p x := by\n'
      '  use 1\n  exact h 1', True),
+    ('theorem custom (p : Nat → Prop) (h : ∀ x, p x) : ∃ x, p x := by '
+     'use (discharger := exact h 2) 2', True),
+    ('theorem skipCustom : ∃ x : Nat, x = 2 := by\n'
+     '  use (discharger := skip) 2\n  rfl', True),
+    ('def keepDataGoal : Nat × Bool := by\n'
+     '  use (discharger := assumption) 2\n  exact true', True),
+    ('theorem wrongCustom : ∃ x : Nat, x = 2 := by '
+     'use (discharger := assumption) 2', False),
     ('theorem wrong : ∃ m : Nat, m = 0 := by use 1', False),
 ]
 with TemporaryDirectory() as directory:
@@ -29,8 +37,9 @@ with TemporaryDirectory() as directory:
     stock, native = root / 'stock', root / 'native'
     stock.mkdir()
     native.mkdir()
-    for accepted in (True, False):
-        body = '\n'.join(text for text, expected in tests if expected == accepted)
+    cases = [('\n'.join(text for text, expected in tests if expected), True)]
+    cases.extend((text, False) for text, expected in tests if not expected)
+    for body, accepted in cases:
         source.write_text('import Mathlib.Tactic.Use\n' + body + '\n')
         check(['lean', '-R', root, '-o', stock / 'Witness.olean', source], accepted)
         print(f'Lean accepted={accepted}', flush=True)

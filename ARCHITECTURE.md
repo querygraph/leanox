@@ -621,8 +621,9 @@ instance transparency policy.
 before the parser distributes commands across domains. Lean's `exists`
 and Mathlib's `use` share witness and subgoal construction through the
 native elaborator's existing `refine` path. Each supplies its own
-default discharger. The first `use` implementation handles plain
-witness lists. When the lexer encounters a registered extension keyword,
+default discharger. For `use`, an explicit discharger can close the
+remaining proposition with an existing tactic. The `skip` discharger
+leaves that goal for the surrounding script. When the lexer encounters a registered extension keyword,
 [Project](lib/project.ml) resolves the defining module through source and
 binary import headers. A forwarding import exposes syntax along public
 edges. The resulting catalogue participates in the incremental body's
