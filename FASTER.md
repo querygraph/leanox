@@ -5200,3 +5200,39 @@ worker and 0.04/0.04 s for eight. Median peak RSS was 64.8, 22.3 and
 words. The main domain's counter excludes other workers.
 The checked IR shell also matched the batch but took 135.82 s in a
 single probe. Planning saves less than a second per complete build.
+
+## 2026-12-17 · A 4.37 profile for the AOT frontend: 2,000 functions
+
+The 4.36 list covered only 32–38% of the steps on 4.37. A temporary
+build counted interpreter steps per function (`Fnprof.bump f.name` after
+`step m` in `Ir_eval.run`, summed over domains and written at exit; not
+checked in). Elaborating Std.Data.HashMap.Basic (293M steps, 56,591
+functions), Init.Data.List.Lemmas (4,173M, 64,675) and Lean.Elab.Do
+(51M, 41,103) concentrated the steps: 2,000 functions cover 94–99% of
+each and 5,000 cover 99%. The checked list is the top 2,000 by summed
+per-module share.
+
+Calls from compiled code to functions outside the selection used to look
+the callee up by name in the machine's table on every call. They now go
+through sites created once per unit and resolved once per machine, by
+index. Giving closures interned function numbers the same way was
+neutral in instructions and cost 15 MB, so it was dropped. Registration
+is split into parts of 400 functions: one unit for 5,000 functions
+outgrew the ARM64 assembler's offsets.
+
+Retired instructions and wall seconds at eight domains, Apple Silicon:
+
+| Runner | HashMap.Basic | Array.Lemmas (not profiled) | Binary | Build |
+| --- | ---: | ---: | ---: | ---: |
+| Interpreter | 71.5G | 1,389G, 49–57 s | 9 MB | |
+| 230 old list | 47.5G | | 16 MB | 53 s |
+| 2,000 | 47.5G → 44.7G with sites | 892G, 42 s | 68 MB | 4.4 min |
+| 5,000 | 42.2G | 882G, 43 s | 138 MB | 6.5 min |
+
+One and eight domains agree within noise (elaboration of one file is
+mostly sequential). Peak memory is unchanged (1.25 GB and 3.8 GB). Past
+2,000 functions coverage no longer pays: a native sample of the 2,000
+build puts compiled Lean at 13% of busy time, the collector 21%, value
+representation (Zarith, boxing, primitives) 20%, the interpreter 13%,
+thread-local and lock traffic 11% and name lookups 9% before call sites.
+The next gain is the value redesign, not a larger selection.

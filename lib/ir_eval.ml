@@ -36,6 +36,9 @@ and machine = {
   program : program;
   fns : fn Functions.t;
   mutable fuel : int;
+  (* Call sites of compiled code, by site number: each resolved once per
+     machine, as the interpreter resolves its own call sites. *)
+  mutable sites : fn array;
 }
 
 (* Index the immutable program once, after parallel discovery. *)
@@ -67,7 +70,8 @@ let link_dirs ?(plugins=[]) ?(roots=[]) ~jobs dirs =
       let names = List.map (fun (_,_,name) -> name) plugins in
       index ~plugins (Ir.closure ~jobs ~dirs (roots @ names))
 
-let machine ~fuel program = {program;fns=Functions.create 1024;fuel}
+let unresolved : fn = {name="";decl=None;state=Pending}
+let machine ~fuel program = {program;fns=Functions.create 1024;fuel;sites=[||]}
 
 let register p name run = Hashtbl.replace p.compiled name run
 
@@ -323,5 +327,24 @@ and initialize_module m ~startup root =
       (fun () -> Ir.iter_initializers ~modules:p.modules ~started:p.started root run))
 
 let call m name args = invoke m (lookup m name) args
+
+(* A call from compiled code to a function it does not define. Generated
+   units create their sites once, when they are linked. *)
+type site = { id : int; target : string }
+let sites = Atomic.make 0
+let site target = { id = Atomic.fetch_and_add sites 1; target }
+
+let site_fn m s =
+  let a = m.sites in
+  if s.id < Array.length a && a.(s.id) != unresolved then a.(s.id)
+  else begin
+    let a = if s.id < Array.length a then a else begin
+      let b = Array.make (max (s.id + 1) (2 * Array.length a)) unresolved in
+      Array.blit a 0 b 0 (Array.length a); m.sites <- b; b end in
+    let f = lookup m s.target in
+    a.(s.id) <- f; f
+  end
+
+let call_site m s args = invoke m (site_fn m s) args
 
 let initialize m root = initialize_module m ~startup:true root
