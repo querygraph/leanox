@@ -8,7 +8,9 @@ See [NATIVE.md](NATIVE.md) for the native frontend design.
   4.37 port passed `make test` at `9170f25`. The custom discharger
   work compiled and the eight-domain native smoke test checked 1,189
   declarations with zero errors. The full Mathlib comparison for the
-  custom cases is recorded in `use-custom-test`.
+  custom cases stopped at `keepDataGoal` in `use-custom-test`. Both
+  frontends accepted the definition, and the emitted body or metadata
+  differed. The remaining cases were not reached.
 - `line-by-line` starts from `9170f25` in
   `/Users/alexy/src/leanox-line-by-line`. This experiment follows
   the pinned Lean source function by function. Start with

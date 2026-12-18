@@ -53,7 +53,9 @@ tactic for an open goal, and the explicit discharger forms on the paused
 branch. A supplied tactic is tried on the remaining proposition.
 `discharger := skip` leaves the goal for the enclosing script. The custom
 discharger work has a native smoke test and a separate Mathlib comparison
-recorded in [HANDOFF.md](HANDOFF.md).
+recorded in [HANDOFF.md](HANDOFF.md). The expanded comparison stopped on
+`keepDataGoal`. Both frontends accepted it, but the emitted definition
+body or metadata differed.
 
 Add a tactic in supported increments. Keep its grammar and import visibility
 at the syntax boundary. Reuse existing elaboration and proof construction
