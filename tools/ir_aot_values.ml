@@ -56,19 +56,21 @@ let emit (p:Ir_eval.program) selection dir =
     | UInt8 -> "Ir.UInt8" | UInt16 -> "Ir.UInt16" | UInt32 -> "Ir.UInt32" | UInt64 -> "Ir.UInt64"
     | USize -> "Ir.USize" | Float -> "Ir.Float" | Float32 -> "Ir.Float32"
     | t -> failwith ("ir_aot: scalar of type " ^ ty_name t) in
-  let ctor (c:Ir.ctor) ys =
+  (* A fresh constructor is a heartbeat (Ir_heartbeat); a reuse is not. *)
+  let ctor ~fresh (c:Ir.ctor) ys =
     if c.size = 0 && c.usize = 0 && c.ssize = 0 then constant (Printf.sprintf "of_int %d" c.cidx)
-    else Printf.sprintf "(map_ctor %d [|%s|] ~words:%d Fun.id)" c.cidx
-        (args "; " ys) (Ir.scalar_words c) in
+    else Printf.sprintf "(%smap_ctor %d [|%s|] ~words:%d Fun.id)"
+        (if fresh then "Ir_eval.alloc m; " else "") c.cidx (args "; " ys) (Ir.scalar_words c) in
   let expr (t:Ir.ty) = function
-    | Ir.Ctor (c,ys) | Reuse (_,c,_,ys) -> ctor c ys
+    | Ir.Ctor (c,ys) -> ctor ~fresh:true c ys
+    | Reuse (_,c,_,ys) -> ctor ~fresh:false c ys
     | Reset _ -> "unit"
     | Proj (i,x) -> Printf.sprintf "(field %s %d)" (var x) i
     | UProj (i,x) -> Printf.sprintf "(scalar %s %d Ir.USize)" (var x) (Ir.scalar_byte_offset i 0)
     | SProj (n,off,x) -> Printf.sprintf "(scalar %s %d %s)" (var x) (Ir.scalar_byte_offset n off) (scalar_ty t)
     | Fap (f,ys) -> call f ys
     | Pap (f,ys) ->
-        Printf.sprintf "(closure_of_iarray (Named %S) %d [:%s:])" f
+        Printf.sprintf "(Ir_eval.alloc m; closure_of_iarray (Named %S) %d [:%s:])" f
           (Iarray.length (l.decl (l.target f)).params) (args "; " ys)
     | Ap (x,ys) -> Printf.sprintf "(Ir_eval.apply m %s %s)" (var x) (list ys)
     | Box (ty,x) when Ir_value.needs_box ty ->

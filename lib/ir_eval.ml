@@ -39,6 +39,9 @@ and machine = {
   (* Call sites of compiled code, by site number: each resolved once per
      machine, as the interpreter resolves its own call sites. *)
   mutable sites : fn array;
+  (* Heartbeats (Ir_heartbeat) of the domain that made the machine: a
+     machine runs only there. *)
+  beats : int ref;
 }
 
 (* Index the immutable program once, after parallel discovery. *)
@@ -71,7 +74,11 @@ let link_dirs ?(plugins=[]) ?(roots=[]) ~jobs dirs =
       index ~plugins (Ir.closure ~jobs ~dirs (roots @ names))
 
 let unresolved : fn = {name="";decl=None;state=Pending}
-let machine ~fuel program = {program;fns=Functions.create 1024;fuel;sites=[||]}
+let machine ~fuel program =
+  {program;fns=Functions.create 1024;fuel;sites=[||];beats=Ir_heartbeat.here ()}
+
+(* An allocation Lean counts as a heartbeat. *)
+let[@inline] alloc m = incr m.beats
 
 let register p name run = Hashtbl.replace p.compiled name run
 
@@ -261,9 +268,9 @@ and expr m vars e =
   | Unary (run,a) -> run (primitive_arg a)
   | Binary (run,a,b) -> run (primitive_arg a) (primitive_arg b)
   | Ternary (run,a,b,c) -> run (primitive_arg a) (primitive_arg b) (primitive_arg c)
-  | Partial (g,arity,ys) -> closure_of_iarray (Named g.name) arity (Frame.capture vars ys)
+  | Partial (g,arity,ys) -> alloc m; closure_of_iarray (Named g.name) arity (Frame.capture vars ys)
   | Apply site -> apply_frame m vars site
-  | Make {tag;words;fields} -> map_ctor tag fields ~words (Frame.read vars)
+  | Make {tag;words;fields;fresh} -> if fresh then alloc m; map_ctor tag fields ~words (Frame.read vars)
   | Field (i,x) -> field vars.(x) i
   | Scalar (off,t,x) -> scalar vars.(x) off t
   | Copy x -> vars.(x)

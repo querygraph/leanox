@@ -203,10 +203,6 @@ let swap i s =
   let old = current.(i) in
   current.(i) <- s; old
 
-(* IO's general allocation counter changes only when explicitly set.
-   Ir_kernel_scope meters kernel work separately for each task. *)
-let heartbeats = Domain.DLS.new_key (fun () -> ref Z.zero)
-
 (* True while module initializers run; the initializer driver sets it. *)
 let initializing = Atomic.make false
 
@@ -522,9 +518,14 @@ let resolve name : (context -> value list -> value option) option =
       | [n] -> ok (result (fun () -> of_bytes (random_bytes (to_int n)))) | _ -> None)
   | "IO.getTID" -> Some (fun _ _ -> ok (nat (Domain.self () :> int)))
   | "IO.initializing" -> Some (fun _ _ -> ok (of_bool (Atomic.get initializing)))
-  | "IO.getNumHeartbeats" -> Some (fun _ _ -> ok (of_z !(Domain.DLS.get heartbeats)))
+  (* Allocation heartbeats (Ir_heartbeat); Ir_kernel_scope meters
+     kernel work separately for each task. *)
+  | "IO.getNumHeartbeats" -> Some (fun _ _ -> ok (of_int !(Ir_heartbeat.here ())))
   | "IO.setNumHeartbeats" -> Some (fun _ -> function
-      | [n] -> Domain.DLS.get heartbeats := to_z n; ok unit | _ -> None)
+      | [n] ->
+          let n = to_z n in
+          Ir_heartbeat.here () := (if Z.fits_int n then Z.to_int n else max_int); ok unit
+      | _ -> None)
   (* Clocks. *)
   | "IO.monoNanosNow" -> Some (fun _ _ -> ok (nat (mono_nanos ())))
   | "IO.monoMsNow" -> Some (fun _ _ -> ok (nat (mono_nanos () / 1_000_000)))

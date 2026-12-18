@@ -276,7 +276,11 @@ let force_thunk cell = match Atomic.get cell with
         match Atomic.get cell with
         | Ready v -> v
         | Pending _ ->
+            (* Which task first forces a thunk depends on scheduling. *)
+            let beats = Ir_heartbeat.here () in
+            let saved = !beats in
             let v = Lazy.force t in
+            beats := saved;
             Atomic.set cell (Ready v);
             v)
 

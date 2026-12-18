@@ -1074,8 +1074,8 @@ stall seen in the first combined build if it recurs.
    field zero. Both loaders now reject indices or loose ranges that
    would overflow their representation. The meter
    uses LeanOx steps and fresh scratch terms, so
-   exact cutoffs can differ. General allocation heartbeats, standalone
-   query limits, cancellation during inference and more precise errors
+   exact cutoffs can differ. Allocation heartbeats now count IR
+   allocations (Ir_heartbeat, 2026-12-18). Standalone query limits, cancellation during inference and more precise errors
    in inductive declarations remain open. Both checked entry points
    now honor maxRecDepth. The slean depth case and the 15/16 nested
    application boundary agree. Unfolding a chain of type aliases uses

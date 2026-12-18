@@ -40,7 +40,8 @@ and expr =
   | Ternary of (value -> value -> value -> value) * Ir.arg * Ir.arg * Ir.arg
   | Partial of fn * int * Ir.arg array
   | Apply of application
-  | Make of { tag : int; words : int; fields : Ir.arg array }
+  (* [fresh]: a constructor, not a reuse, so it counts a heartbeat. *)
+  | Make of { tag : int; words : int; fields : Ir.arg array; fresh : bool }
   | Field of int * int
   | Scalar of int * Ir.ty * int
   | Copy of int
@@ -91,16 +92,18 @@ let resolve ~lookup ~arity ~compiled (d:Ir.decl) body =
     | Ir.Var x -> Ir.Var (var sc x)
     | Irrelevant -> Irrelevant in
   let args sc ys = Array.init (Iarray.length ys) (fun i -> arg sc (Iarray.get ys i)) in
+  let make sc (c:Ir.ctor) ys ~fresh =
+    let fields = args sc ys and words = Ir.scalar_words c in
+    if c.size = 0 && words = 0 then Value (of_int c.cidx)
+    else Make {tag=c.cidx;words;fields;fresh} in
   let expr sc (t:Ir.ty) = function
     | Ir.Num n -> Value (of_z n)
     | Ir.Str s -> Value (of_string s)
     | Fap (f,ys) -> direct_call ~compiled (lookup f) (args sc ys)
     | Pap (f,ys) -> let f = lookup f in Partial (f,arity f,args sc ys)
     | Ap (x,ys) -> Apply {slot=var sc x;args=args sc ys;target=Null}
-    | Ctor (c,ys) | Reuse (_,c,_,ys) ->
-        let fields = args sc ys and words = Ir.scalar_words c in
-        if c.size = 0 && words = 0 then Value (of_int c.cidx)
-        else Make {tag=c.cidx;words;fields}
+    | Ctor (c,ys) -> make sc c ys ~fresh:true
+    | Reuse (_,c,_,ys) -> make sc c ys ~fresh:false
     | Proj (i,x) -> Field (i,var sc x)
     | UProj (i,x) -> Scalar (Ir.scalar_byte_offset i 0,USize,var sc x)
     | SProj (n,off,x) -> Scalar (Ir.scalar_byte_offset n off,t,var sc x)

@@ -1377,9 +1377,16 @@ reference goes; its own code takes the input only to write it and drop
 it before reading the child's output, so here the taken input closes when
 the parent first reads that output or waits for the child. Host objects
 such as handles extend `Ir_value.foreign`, an open type, so each module
-adds its own without touching the value type. The general IO heartbeat
-counter changes only when explicitly set. The kernel keeps a separate
-task counter.
+adds its own without touching the value type. IO heartbeats are
+[Ir_heartbeat](lib/ir_heartbeat.ml): a domain counter that every fresh
+constructor and partial application increments, in the interpreter and
+in compiled code alike. As in Lean, a job starts at zero and keeps its
+count across suspensions, and forcing a thunk does not count toward the
+forcer. Runtime primitives do not count, so limits trip a little later
+than in Lean, never earlier. Mathlib depends on them tripping: instance
+searches cut short by synthInstance.maxHeartbeats recover, and without
+the cut Mathlib.Algebra.Star.ZeroHom ran for a day. The kernel keeps a
+separate task counter.
 
 [Ir_system](lib/ir_system.ml) serves synchronous Unix queries from
 `Std.Internal.UV.System`. Paths, clocks and error conversion use the

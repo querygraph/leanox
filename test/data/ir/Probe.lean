@@ -252,6 +252,22 @@ def fibTask : Nat → Task Nat
   | 1 => .pure 1
   | n + 2 => (fibTask n).bind fun a => (fibTask (n + 1)).map (a + ·)
 
+@[noinline] def consList : Nat → List Nat → List Nat
+  | 0, acc => acc
+  | k + 1, acc => consList k (k :: acc)
+
+/-- Heartbeats count small allocations: they can be set, a thousand
+conses count at least a thousand, and a task starts from zero. -/
+public def heartbeats (n : Nat) : IO String := do
+  IO.setNumHeartbeats 1000000000
+  let t ← IO.asTask IO.getNumHeartbeats
+  IO.setNumHeartbeats 5
+  let set ← IO.getNumHeartbeats
+  let l := consList (1000 + n) []
+  let after ← IO.getNumHeartbeats
+  let inTask := match ← IO.wait t with | .ok v => v | .error _ => 0
+  return s!"{decide (5 ≤ set && set < 100)} {decide (after ≥ set + 1000 + n)} {l.length} {decide (inTask < 1000000)}"
+
 /-- Tasks, promises and locks: nested waits, map and bind chains, IO tasks
 that fail, promises resolved from outside, waiting for the first of
 several, cooperative cancellation, a contended mutex and a condition
