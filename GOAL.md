@@ -629,7 +629,16 @@ higher-kinded parameters remain open at this boundary.
 
 ## Next milestone toward Beta
 
-**Coverage first.** Defer compilation speed work until full coverage.
+**Speed, now that coverage holds (2026-12-17).** All of Mathlib v4.36.0
+matches stock Lean on Lean's front end on LeanOx, and v4.37.0 is being
+compared. Speed work leads: the 4.37 profile compiles the 2,000 hottest
+functions ahead of time (36-37% fewer instructions than the
+interpreter, FASTER.md), and past that the cost is allocation and the
+value representation, so the runtime redesign above is next: typed,
+unboxed scalar locals in compiled code first, then constructors as
+plain OxCaml blocks.
+
+**Coverage (history).** Coverage came first; speed work waited for it.
 Mathlib v4.36.0 has 8,713 reachable Mathlib sources plus 404 dependency
 modules. All 52,497 import edges matched at one and eight workers. A fresh
 Mathlib.Init build with package options matched 3,798 declarations and
