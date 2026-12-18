@@ -1,0 +1,50 @@
+(* Each fast path for immediates equals the generic primitive it
+   shortcuts, at the boundaries of the immediate and word ranges. *)
+open Leanox
+open Ir_value
+
+let names = ["Nat.add";"Nat.sub";"Nat.decEq";"Nat.beq";"Nat.decLt";"Nat.decLe";"Nat.ble";
+  "Nat.land";"Nat.lor";"Nat.xor";"USize.ofNat";"UInt64.ofNat";"UInt64.toUSize";"USize.toUInt64"]
+  @ List.concat_map (fun t -> List.map (fun op -> t ^ "." ^ op)
+      ["add";"sub";"land";"lor";"xor";"decEq";"decLt";"decLe";"shiftRight"])
+      ["UInt8";"UInt16";"UInt32";"UInt64";"USize"]
+
+let samples =
+  let z = Z.of_int and two k = Z.shift_left Z.one k in
+  [Z.zero; Z.one; z 2; z 7; z 63; z 64; z 65; z 255; z 256; z 65535; z 0xffff_ffff;
+   z (max_int / 2); z (max_int / 2 + 1); z (max_int - 1); z max_int;
+   two 62; Z.pred (two 64); Z.pred (two 63); two 63; two 70]
+
+let () =
+  let checked = ref 0 and fast = ref 0 in
+  List.iter (fun name ->
+    match Ir_value.Fast.of_primitive name, Ir_runtime.primitive name with
+    | None, _ -> ()
+    | Some _, None -> failwith ("no primitive " ^ name)
+    | Some f, Some op ->
+        incr fast;
+        (* Inputs must be valid for the type: words below 2^width. *)
+        let width = match String.split_on_char '.' name with
+          | "UInt8" :: _ -> 8 | "UInt16" :: _ -> 16 | "UInt32" :: _ -> 32
+          | ("UInt64" | "USize") :: _ when not (String.ends_with ~suffix:"ofNat" name) -> 64
+          | _ -> max_int in
+        let valid n = width = max_int || Z.numbits n <= width in
+        let xs = List.filter valid samples in
+        let show v = if is_num v then Z.to_string (to_z v) else kind v in
+        let same a b = show a = show b in
+        match f, op with
+        | Binary (_,fast), Ir_primitive.Binary g ->
+            List.iter (fun a -> List.iter (fun b ->
+              let a = of_z a and b = of_z b in
+              let expect = g (leaf a) (leaf b) and got = fast (fun a b -> g (leaf a) (leaf b)) a b in
+              incr checked;
+              if not (same expect got) then
+                failwith (Printf.sprintf "%s %s %s: %s, expected %s" name (show a) (show b) (show got) (show expect))) xs) xs
+        | Unary (_,fast), Ir_primitive.Unary g ->
+            List.iter (fun a ->
+              let a = of_z a in
+              incr checked;
+              if not (same (g (leaf a)) (fast (fun a -> g (leaf a)) a)) then
+                failwith (Printf.sprintf "%s %s" name (show a))) xs
+        | _ -> failwith ("arity of " ^ name)) names;
+  Printf.printf "%d fast primitives agree on %d inputs\n" !fast !checked

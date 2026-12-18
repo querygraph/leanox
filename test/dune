@@ -491,6 +491,11 @@
  (libraries leanox))
 
 (test
+ (name ir_fast_test)
+ (modules ir_fast_test)
+ (libraries leanox zarith))
+
+(test
  (name ir_frame_test)
  (modules ir_frame_test)
  (libraries leanox))

@@ -38,7 +38,14 @@ let emit (p:Ir_eval.program) selection dir =
         let op = constant (Printf.sprintf
           "(match Ir_runtime.primitive %S with Some (Ir_primitive.%s op) -> op | _ -> fail %S)"
           f kind ("missing primitive " ^ f)) in
-        String.concat " " (op :: List.map (fun a -> "(leaf " ^ arg a ^ ")") args) in
+        match Ir_value.Fast.of_primitive f, args with
+        | Some (Binary (path,_)), [x;y] ->
+            let slow = constant (Printf.sprintf "(fun a b -> %s (leaf a) (leaf b))" op) in
+            Printf.sprintf "(Fast.%s %s %s %s)" path slow (arg x) (arg y)
+        | Some (Unary (path,_)), [x] ->
+            let slow = constant (Printf.sprintf "(fun a -> %s (leaf a))" op) in
+            Printf.sprintf "(Fast.%s %s %s)" path slow (arg x)
+        | _ -> String.concat " " (op :: List.map (fun a -> "(leaf " ^ arg a ^ ")") args) in
       match Ir_code.direct_call ~compiled:l.compiled fn (Iarray.to_array ys) with
       | Unary (_,x) -> primitive "Unary" [x]
       | Binary (_,x,y) -> primitive "Binary" [x;y]

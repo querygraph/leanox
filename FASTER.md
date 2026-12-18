@@ -5236,3 +5236,25 @@ build puts compiled Lean at 13% of busy time, the collector 21%, value
 representation (Zarith, boxing, primitives) 20%, the interpreter 13%,
 thread-local and lock traffic 11% and name lookups 9% before call sites.
 The next gain is the value redesign, not a larger selection.
+
+## 2026-12-18 · Exact fast paths for immediate numbers in compiled code
+
+Compiled code called every primitive through its generic closure, which
+decodes both operands (Zarith or word) and encodes the result. For the
+hottest Nat and unsigned-word operations, `Ir_value.Fast` now tests for
+two immediates and computes inline: sums at 64 bits (exact unless the
+host sum wraps negative), truncated Nat subtraction, word subtraction
+without borrow, bitwise operations, 64-bit logical right shifts, and
+unsigned comparisons; otherwise it calls the generic primitive. One
+table (`Fast.of_primitive`) serves the generator and `ir_fast_test`,
+which checks all 53 fast primitives against the generic ones on 12,571
+boundary inputs. 4,532 call sites in the 2,000-function build use them.
+
+| Module | Domains | Before | Fast paths |
+| --- | ---: | ---: | ---: |
+| Std.Data.HashMap.Basic | 1 | 44.40/45.14G | 43.18/43.43G |
+| Std.Data.HashMap.Basic | 8 | 44.23/44.24G | 43.01/43.04G |
+| Init.Data.Array.Lemmas | 8 | 900/904G, 40.7 s | 849/874G, 40.1 s |
+
+Minimum/median retired instructions over three rounds (two for Array),
+interleaved; peak memory unchanged.

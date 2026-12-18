@@ -116,3 +116,23 @@ val classify : value -> view
 val address : value -> int
 val shallow_equal : value -> value -> bool
 val shallow_hash : value -> int
+(* Exact fast paths of primitives for immediates; see ir_value.ml. *)
+module Fast : sig
+  val add : (value -> value -> value) -> value -> value -> value
+  val nat_sub : (value -> value -> value) -> value -> value -> value
+  val word_sub : (value -> value -> value) -> value -> value -> value
+  val logand : (value -> value -> value) -> value -> value -> value
+  val logor : (value -> value -> value) -> value -> value -> value
+  val logxor : (value -> value -> value) -> value -> value -> value
+  val shift_right64 : (value -> value -> value) -> value -> value -> value
+  val eq : (value -> value -> value) -> value -> value -> value
+  val lt : (value -> value -> value) -> value -> value -> value
+  val le : (value -> value -> value) -> value -> value -> value
+  val same64 : (value -> value) -> value -> value
+  (* The fast path of a primitive, by its function name above. *)
+  type t =
+    | Binary of string * ((value -> value -> value) -> value -> value -> value)
+    | Unary of string * ((value -> value) -> value -> value)
+  val of_primitive : string -> t option
+end
+

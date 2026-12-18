@@ -603,3 +603,57 @@ let shallow_hash a =
     let b,_,_ = scalars_of a in
     Hashtbl.hash (L.block_tag a, Bytes.to_string b, Array.init (L.objects a) (fun i -> address (L.field a i)))
   else Hashtbl.hash (address a)
+
+(* Exact fast paths for compiled code, for the hottest primitives on
+   numbers that are immediates (a Nat, or a word up to [max_int]). Each
+   falls back to the generic primitive [op], which it must equal. *)
+module Fast = struct
+  let[@inline] both a b = L.is_int a && L.is_int b
+  let[@inline] n v : int = L.obj v
+  (* A sum of two non-negative ints is exact unless it wraps negative. *)
+  let[@inline] add op a b =
+    if both a b then let s = n a + n b in if s >= 0 then of_int s else op a b else op a b
+  let[@inline] nat_sub op a b =
+    if both a b then of_int (if n a < n b then 0 else n a - n b) else op a b
+  let[@inline] word_sub op a b =
+    if both a b && n a >= n b then of_int (n a - n b) else op a b
+  let[@inline] logand op a b = if both a b then of_int (n a land n b) else op a b
+  let[@inline] logor op a b = if both a b then of_int (n a lor n b) else op a b
+  let[@inline] logxor op a b = if both a b then of_int (n a lxor n b) else op a b
+  let[@inline] shift_right64 op a b =
+    if both a b then of_int (n a lsr (n b land 63)) else op a b
+  let[@inline] eq op a b = if both a b then of_bool (n a = n b) else op a b
+  let[@inline] lt op a b = if both a b then of_bool (n a < n b) else op a b
+  let[@inline] le op a b = if both a b then of_bool (n a <= n b) else op a b
+  (* A Nat or word below 2^62 is the same 64-bit word. *)
+  let[@inline] same64 op a = if L.is_int a then a else op a
+
+  type t =
+    | Binary of string * ((value -> value -> value) -> value -> value -> value)
+    | Unary of string * ((value -> value) -> value -> value)
+
+  (* Sums and shift masks hold only at 64 bits; ordering only unsigned. *)
+  let of_primitive name =
+    let unsigned = ["UInt8";"UInt16";"UInt32";"UInt64";"USize"] and wide = ["UInt64";"USize"] in
+    let family types op = List.exists (fun t -> name = t ^ "." ^ op) types in
+    let b path f = Some (Binary (path,f)) in
+    match name with
+    | "Nat.add" -> b "add" add
+    | "Nat.sub" -> b "nat_sub" nat_sub
+    | "Nat.decEq" | "Nat.beq" -> b "eq" eq
+    | "Nat.decLt" -> b "lt" lt
+    | "Nat.decLe" | "Nat.ble" -> b "le" le
+    | "Nat.land" -> b "logand" logand | "Nat.lor" -> b "logor" logor | "Nat.xor" -> b "logxor" logxor
+    | "USize.ofNat" | "UInt64.ofNat" | "UInt64.toUSize" | "USize.toUInt64" -> Some (Unary ("same64",same64))
+    | _ when family wide "add" -> b "add" add
+    | _ when family wide "shiftRight" -> b "shift_right64" shift_right64
+    | _ when family unsigned "sub" -> b "word_sub" word_sub
+    | _ when family unsigned "land" -> b "logand" logand
+    | _ when family unsigned "lor" -> b "logor" logor
+    | _ when family unsigned "xor" -> b "logxor" logxor
+    | _ when family unsigned "decEq" -> b "eq" eq
+    | _ when family unsigned "decLt" -> b "lt" lt
+    | _ when family unsigned "decLe" -> b "le" le
+    | _ -> None
+end
+
