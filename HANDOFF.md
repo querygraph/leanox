@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-17 08:05 PST
+## Resume here · 2026-12-17 19:10 PST
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.
@@ -53,6 +53,22 @@ in 15 s with stock 4.36 Mathlib oleans copied to
 when done) and the reduced file scratchpad/rep/C.lean. All four modules
 now compile against stock dependencies. Instructions unchanged on
 `tools/ab.sh Lean` at 1 and 8 domains.
+
+### AOT on 4.37 (b0c10e4, local): 2,000 profiled functions
+
+A temporary step-profiling build (scratch worktree
+/private/tmp/claude-501/s/256696845666/scratchpad/prof, not committed;
+recipe in FASTER.md) ranked 4.37 functions; tools/aot/frontend.txt is
+now the top 2,000. Compiled code calls uncompiled functions through
+sites resolved once per machine; registration is split into 400-function
+parts (one unit for 5,000 broke the ARM64 assembler). Instructions vs the
+interpreter: -37% on Std.Data.HashMap.Basic, -36% on the unprofiled
+Init.Data.Array.Lemmas; 5,000 functions add only 1-6% for twice the
+binary. Measured and dropped: interned closure targets (neutral, +15 MB),
+GC space overhead and minor heap sizes (within noise). Remaining cost is
+allocation and value representation (collector 21%, values 20%; UInt64
+above 2^62 as Zarith is about 3%). Next: typed, unboxed locals in the
+values backend, fewer argument lists.
 
 ### Live: full Mathlib v4.37.0 on Morrobay
 
