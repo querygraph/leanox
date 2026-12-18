@@ -4,8 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from frontend_oracle import Header, check_inventory
-from bootstrap_stage import MANIFEST, PARTS, compiler, completed_roots, extend, record, stage_inputs
+from subprocess import CalledProcessError
+import sys
+
+from frontend_oracle import Header, check_inventory, run_comparator
+from bootstrap_stage import MANIFEST, PARTS, closed, compiler, completed_roots, extend, record, stage_inputs
 
 
 class PartialBuild(unittest.TestCase):
@@ -18,6 +21,23 @@ class PartialBuild(unittest.TestCase):
     def test_missing_local_import(self):
         with self.assertRaisesRegex(ValueError, 'dependencies.*A'):
             completed_roots(self.graph, {'B'})
+
+    def test_checkpoint_drops_dependents_of_differences(self):
+        # B differs: Failed builds on it and Blocked on Failed, so only A and C remain.
+        self.assertEqual(closed(self.graph, {'A', 'C', 'Failed', 'Blocked'}), {'A', 'C'})
+        self.assertEqual(closed(self.graph, set(self.graph)), set(self.graph))
+
+    def test_tolerant_comparison_names_differences(self):
+        script = ("import sys; sys.stdin.read(); print('B: full view, f differs', file=sys.stderr); "
+                  "print('3 modules compared, 1 different'); sys.exit(1)")
+        command = [sys.executable, '-c', script]
+        self.assertEqual(run_comparator(command, ['A', 'B', 'C'], {'A', 'B', 'C'}, tolerate=True), {'B'})
+        with self.assertRaises(CalledProcessError):
+            run_comparator(command, ['A', 'B', 'C'], {'A', 'B', 'C'})
+        # A failure that names no module is not a difference.
+        broken = [sys.executable, '-c', 'import sys; sys.stdin.read(); sys.exit(2)']
+        with self.assertRaises(CalledProcessError):
+            run_comparator(broken, ['A'], {'A'}, tolerate=True)
 
 
 class Stage(unittest.TestCase):

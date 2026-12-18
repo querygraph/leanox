@@ -12,6 +12,9 @@ After a full Lean build the examples use the newly compared frontend IR.
 --client runs stock Lean on both trees and may import compiled examples.
 --compiler-stage DIR uses a compared Lean closure as the compiler, rebuilding every module.
 --extend DIR copies a compared library prefix and checks all declarations again.
+--checkpoint MINUTES: a third-party build (--sources) compares what it has built this
+often and records every matching module whose local imports also match, so a stopped
+or failed run resumes with --extend. Differing modules and their dependents are left out.
 """
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
@@ -47,6 +50,8 @@ parser.add_argument('--compiler-stage', type=Path, metavar='DIR', help='compared
 parser.add_argument('--input-dir', type=Path, action='append', default=[],
                     help='fingerprint a shared resource directory for stage reuse')
 parser.add_argument('--extend', type=Path, metavar='DIR', help='previous full-source comparison')
+parser.add_argument('--checkpoint', type=float, default=30, metavar='MINUTES',
+                    help='record the compared prefix of a --sources build this often (0: at the end only)')
 args = parser.parse_args()
 
 if args.audit_partial and not args.compare:
@@ -131,6 +136,29 @@ sizes = {m: (frontend.sources / source_path(m)).stat().st_size for m in pending}
 queue = BuildQueue(imports, sizes)
 done, failed, running = set(), set(), {}
 start = time.monotonic()
+
+# A third-party build may publish any compared, dependency-closed subset.
+# Full toolchain stages still require every requested module to succeed.
+partial = bool(args.compare and args.sources)
+compared, different, fingerprints = set(prior), set(), dict(prior)
+
+
+def record_compared(modules):
+    """Compare modules not compared yet; record the matching closed subset."""
+    fresh = set(modules) - compared - different
+    bad = outputs.compare_modules(args.compare, args.jobs, fresh, headers=graph, tolerate=True)
+    bad |= bootstrap_stage.compare_ir(out, args.compare, args.jobs, fresh - bad, tolerate=True)
+    different.update(bad)
+    compared.update(fresh - bad)
+    keep = bootstrap_stage.closed(graph, compared)
+    if inputs != stage_inputs():
+        raise ValueError('external inputs changed during the build')
+    bootstrap_stage.record(out, frontend.sources, {m: graph[m] for m in keep}, prior,
+                           inputs=inputs, known=fingerprints)
+    print(f'Recorded {len(keep)} compared modules; {len(different)} differ', flush=True)
+
+
+last_checkpoint = start
 with ThreadPoolExecutor(args.jobs) as pool:
     while True:
         for module in queue.take(args.jobs - len(running)):
@@ -152,6 +180,9 @@ with ThreadPoolExecutor(args.jobs) as pool:
                 queue.done(m)
                 done.add(m)
                 print(f'{m} lean {lean_s:.1f}s leanox {ox_s:.1f}s same', flush=True)
+        if partial and args.checkpoint > 0 and time.monotonic() - last_checkpoint > 60 * args.checkpoint:
+            record_compared(done)
+            last_checkpoint = time.monotonic()
 
 print(f'{len(done)} of {len(pending)} modules matched Lean compiler output, {len(failed)} failed, '
       f'{time.monotonic() - start:.0f}s on {args.jobs} processes', flush=True)
@@ -159,22 +190,29 @@ print(f'{len(done)} of {len(pending)} modules matched Lean compiler output, {len
 # Only successful jobs release dependents, so this subset is closed under
 # local imports. Never compare stale artifacts from blocked or failed jobs.
 completed = graph.keys() if done == pending else done.union(prior)
-if args.compare and completed:
+if partial and completed:
+    # Check reused modules again, then record whatever still matches.
+    compared -= set(prior)
+    record_compared(completed)
+    if different:
+        print(f'{len(different)} modules differ: {", ".join(sorted(different)[:20])}', flush=True)
+    completed = bootstrap_stage.closed(graph, compared)
+elif args.compare and completed:
     outputs.compare_modules(args.compare, args.jobs, completed, headers=graph)
     bootstrap_stage.compare_ir(out, args.compare, args.jobs, completed)
-if done != pending and completed and args.audit_partial:
-    bootstrap_stage.audit_partial(graph, completed, outputs, args.audit_partial,
-                                  frontend.installed, args.jobs)
-
-# A failed third-party build can publish its audited, dependency-closed subset.
-# Full toolchain stages still require every requested module to succeed.
-if args.compare and completed and (not args.installed or args.sources):
-    if done == pending or (args.sources and args.audit_partial):
-        if inputs != stage_inputs():
-            raise ValueError('external inputs changed during the build')
-        subset = {m: graph[m] for m in completed}
-        bootstrap_stage.record(out, frontend.sources, subset, prior, inputs=inputs)
-if done != pending:
+if (done != pending or different) and completed and args.audit_partial:
+    try:
+        bootstrap_stage.audit_partial(graph, completed, outputs, args.audit_partial,
+                                      frontend.installed, args.jobs)
+    except BaseException:
+        # Publish no stage that failed its audit.
+        (out / bootstrap_stage.MANIFEST).unlink(missing_ok=True)
+        raise
+if args.compare and not partial and completed and not args.installed and done == pending:
+    if inputs != stage_inputs():
+        raise ValueError('external inputs changed during the build')
+    bootstrap_stage.record(out, frontend.sources, {m: graph[m] for m in completed}, prior, inputs=inputs)
+if done != pending or different:
     sys.exit(1)
 
 # Exercise the same source as a stock client and as a compiled module.

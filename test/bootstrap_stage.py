@@ -12,7 +12,7 @@ import shutil
 from subprocess import PIPE, run
 from tempfile import TemporaryDirectory
 
-from frontend_oracle import HERE, LIBRARY_OUTPUTS, TOOLCHAIN, Header, compare, source_path, stem
+from frontend_oracle import HERE, LIBRARY_OUTPUTS, TOOLCHAIN, Header, compare, run_comparator, source_path, stem
 
 SCANNER = HERE.parent / '_build/default/tools/check_headers.exe'
 MANIFEST = 'compared-library.json'
@@ -118,11 +118,15 @@ def stage_inputs(installed=(), options=None, directories=()):
     return None
 
 
-def record(root, sources, graph, prior, *, inputs=None):
-    """Publish only after both compilers and the declaration comparison pass."""
+def record(root, sources, graph, prior, *, inputs=None, known=None):
+    """Publish only after both compilers and the declaration comparison pass.
+    known holds fingerprints taken earlier in this build; it gains the new ones."""
     modules = {}
+    known = {} if known is None else known
     for m in sorted(graph):
-        modules[m] = fingerprint(root, sources, m, graph[m])
+        if m not in known:
+            known[m] = fingerprint(root, sources, m, graph[m])
+        modules[m] = known[m]
         if m in prior and modules[m] != prior[m]:
             raise ValueError(f'{m} changed during the build')
     stage = dict(toolchain=TOOLCHAIN.read_text(), modules=modules)
@@ -167,12 +171,20 @@ def compiler(base, sources, lean_graph):
     return library
 
 
-def compare_ir(root, comparator, jobs, names):
+def compare_ir(root, comparator, jobs, names, *, tolerate=False):
     """Compare companion and embedded declarations before executing either."""
-    lines = ''.join(name + '\n' for name in sorted(names))
-    if lines:
-        run([comparator, str(jobs), root / 'theirs', root / 'ours', '--ir'],
-            input=lines, text=True, check=True)
+    return run_comparator([comparator, str(jobs), root / 'theirs', root / 'ours', '--ir'],
+                          sorted(names), names, tolerate=tolerate)
+
+
+def closed(graph, modules):
+    """The largest subset of modules whose local imports are all in it."""
+    kept = set(modules)
+    while True:
+        drop = {m for m in kept if any(d in graph and d not in kept for d in graph[m].imports)}
+        if not drop:
+            return kept
+        kept -= drop
 
 
 def checked_compiler(base, frontend, comparator, jobs):

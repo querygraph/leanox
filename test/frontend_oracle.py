@@ -6,12 +6,32 @@ from subprocess import run
 import os
 import shutil
 import signal
+import sys
 import time
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / 'data/front'
 TOOLCHAIN = HERE.parent / 'lean-toolchain'
 LIBRARY_OUTPUTS = ('.olean', '.olean.server', '.olean.private', '.ir.sig', '.ir')
+
+
+def run_comparator(command, lines, names, *, tolerate=False):
+    """Run compare_modules on one module per line. With tolerate, return the
+    modules it reports as different instead of failing on them."""
+    if not lines:
+        return set()
+    result = run(command, input=''.join(line + '\n' for line in lines), text=True,
+                 capture_output=tolerate)
+    if not tolerate:
+        result.check_returncode()
+        return set()
+    print(result.stdout, end='', flush=True)
+    print(result.stderr, end='', file=sys.stderr, flush=True)
+    names = set(names)
+    different = {line.partition(': ')[0] for line in result.stderr.splitlines()} & names
+    if result.returncode and not different:
+        result.check_returncode()
+    return different
 
 
 @dataclass(frozen=True)
@@ -133,13 +153,13 @@ class Outputs:
         compare(expected, actual)
         return lean_s, ox_s
 
-    def compare_modules(self, comparator, jobs, names, *, headers=None):
+    def compare_modules(self, comparator, jobs, names, *, headers=None, tolerate=False):
         """Check public and full declarations, including proof terms."""
         command = [comparator, str(jobs), self.theirs, self.ours]
         if headers is not None:
             command.append('--imports')
-        lines = (m if headers is None else '\t'.join([m, *headers[m].imports]) for m in sorted(names))
-        run(command, input=''.join(line + '\n' for line in lines), text=True, check=True)
+        lines = [m if headers is None else '\t'.join([m, *headers[m].imports]) for m in sorted(names)]
+        return run_comparator(command, lines, names, tolerate=tolerate)
 
     def client(self, source):
         def use(directory):
