@@ -4,6 +4,8 @@
 
 LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
 
+See [NATIVE.md](NATIVE.md) for the native frontend design.
+
 **[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Alpha test results](release/0.1.0-alpha.1.md) · [Benchmarks](BENCHMARKS.md)
 
 ## Goals

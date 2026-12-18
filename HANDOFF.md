@@ -2,6 +2,8 @@
 
 ## Branch status · 2026-12-17
 
+See [NATIVE.md](NATIVE.md) for the native frontend design.
+
 - `native-frontend` is paused at pushed commit `1d427a5`. The Lean
   4.37 port passed `make test` at `9170f25`. The custom discharger
   work compiled and the eight-domain native smoke test checked 1,189
