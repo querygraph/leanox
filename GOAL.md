@@ -31,35 +31,26 @@ changes, update it in the same commit.
 
 `AGENTS.md` has the working practices (measurement, checkpoints).
 
-## Strategy (decided 2026-12-14)
+## Native frontend strategy on this branch
 
-LeanOx runs **Lean's own compiled front end** (parser, elaborator,
-tactics, compiler, all as the IR in Lean's `.ir` files) on the LeanOx
-runtime, with LeanOx's own kernel checking every declaration. The whole of
-Lean comes from Lean itself, so coverage is the runtime's job: every
-extern implemented once in OxCaml, each checked against Lean by the IR
-oracle test. What is ours, and where we aim to win, is the runtime,
-the evaluator, the kernel and the parallel scheduling of their work.
-The hand-written front end (`leanox native`) stays only while it is the
-comparison point; once Lean's front end runs on LeanOx, it goes.
+Build the native OxCaml frontend as the primary path here. Keep Lean’s
+compiled frontend as a differential oracle. The native path must produce
+ordinary checked declarations. Unsupported tactics fail explicitly.
+Keep version-specific syntax and imported tactic availability separate
+from proof construction. Add Mathlib tactics one supported form at a
+time with successful and failing examples checked against upstream.
 
-**Native front end frozen (2026-12-16).** Lean's front end on LeanOx now
-rebuilds all 2,419 Lean modules and 2,107 Mathlib closure modules with
-matching declarations, so the native front end is frozen at its current
-coverage (183 replayed stock modules). Keep its suites passing as a
-comparison point and test fixture. Fix bugs, but add no new elaboration
-coverage. It cannot elaborate Mathlib's tactics and notations without
-running Lean code, and every generated helper (`match_N`, equations,
-splitters, instance names) would duplicate Lean's elaborator. Coverage
-work goes to full Mathlib on Lean's front end. Speed work goes to the
-ahead-of-time runtime.
-
-## Native front end experiment (branch `native-frontend`)
-
-The frozen native front end may be resumed by an independent agent when
-there are cycles, on the long-lived branch `native-frontend`, in its own
-worktree. `main` keeps the freeze. The experiment lives beside the main
-path only until the comparison below decides it, then one of them goes.
+The immediate milestone is Lean 4.37.0 compatibility across snapshots,
+binary modules and native replay. Then share witness construction between
+Lean’s `exists` and Mathlib’s `use`. Measure coverage again on this pin.
+The 4.37 reader passed all 2,484 headers and checked 224,592 declarations
+in Lean.olean. Stock Lean imports the generated SizeOf instance through
+the new module summary. The binary round-trip suite passed. Stock source compatibility remains open.
+Mathlib 4.37 witness fixtures for native `use` agreed with stock Lean
+at one and eight domains, including theorem statement comparison. Public
+forwarding imports expose the tactic and private ones hide it. Additional
+tactic forms and scoped instances remain open. The coverage numbers below
+are historical 4.36 baselines.
 
 **Ownership.** Found with `ocamldep` reachability (2026-12-16): 148
 modules are reachable from `Native`, and 98 of them are shared with the
@@ -99,13 +90,6 @@ Mathlib closure. Report for the same modules:
 - speed: wall time at one and eight or more domains against Lean's front
   end on LeanOx (interpreted and AOT), stock Lean and slean;
 - size: lines of the native-only modules per covered module.
-
-The native front end returns to `main` only as a fast path, falling back
-to Lean's front end per module, and only if it matches exactly wherever
-it is used and makes the many-domain build of the Lean library at least
-1.5x faster end to end than the main path alone at the time. Otherwise
-the branch is archived. It cannot run Mathlib's own tactics or notation
-without executing Lean code, so a full replacement is not a goal.
 
 ## Where we stand (2026-12-16)
 
@@ -398,8 +382,7 @@ Of the 2,011 remaining files, 1,930 fail parsing and 80 parse with
 declarations. Lean.Elab.ConfigEval.MetaInstances parses with zero
 declarations because the parser absorbs a custom command into an open
 directive. It fails during namespace resolution.
-These counts measure files, not remaining engineering time. The native
-front end is frozen at this coverage (see Strategy).
+These counts measure files, not remaining engineering time. These are the previous baseline counts.
 
 Inline Verso terms now see parameters of
 the documented signature. The installed `Init.Data.Iterators.Consumers.Total`
@@ -609,7 +592,7 @@ higher-kinded parameters remain open at this boundary.
   `CompactedRegion.save`, the interpreter over the same values (for code
   the front end defines), and the compile time of all of Lean's IR.
 
-## Next milestone toward Beta
+## Compiled frontend background on Lean 4.36
 
 **Coverage first.** Defer compilation speed work until full coverage.
 Mathlib v4.36.0 has 8,713 reachable Mathlib sources plus 404 dependency

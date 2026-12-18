@@ -24,7 +24,13 @@ let check_keys left right =
       if name <> actual then fail "declaration %d is %s vs %s" (i+1) name actual) a
   end
 
-let check_view left right =
+let by_name src =
+  let constants = Iarray.to_array src.constants in
+  Array.sort (fun (a,_,_) (b,_,_) -> String.compare a b) constants;
+  {src with constants=Iarray.of_array constants}
+
+let check_view ~theorem_statements left right =
+  let left,right = if theorem_statements then by_name left,by_name right else left,right in
   if left.header <> right.header then fail "different import headers";
   check_keys left right;
   let a = create left 0 1 and b = create right 0 1 in
@@ -41,9 +47,12 @@ let check_view left right =
     if not (Term.same x.ty y.ty) then differs "type";
     if x.binders <> y.binders || x.labels <> y.labels ||
        x.domains <> y.domains || x.body_binders <> y.body_binders then differs "binder metadata";
-    if not (Env.same_kind x.kind y.kind) then differs "body or declaration metadata") left.constants
+    let equal_body = match x.kind,y.kind with
+      | Env.Theorem _,Env.Theorem _ when theorem_statements -> true
+      | _ -> Env.same_kind x.kind y.kind in
+    if not equal_body then differs "body or declaration metadata") left.constants
 
-let check ?imports reference candidate =
+let check ?imports ?(theorem_statements=false) reference candidate =
   let left = read reference and right = read candidate in
   Option.iter (fun expected ->
     if left.imports <> expected then
@@ -51,7 +60,7 @@ let check ?imports reference candidate =
         (String.concat ", " expected) (String.concat ", " left.imports)) imports;
   if left.modular <> right.modular then fail "module mode differs";
   let view label f =
-    try check_view (f left) (f right)
+    try check_view ~theorem_statements (f left) (f right)
     with Failure msg -> fail "%s view, %s" label msg in
   if left.modular then view "public" public;
   view "full" Fun.id;

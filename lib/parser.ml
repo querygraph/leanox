@@ -5,6 +5,7 @@ type pattern =
   | Literal of string
   | Alias of string * pattern
   | Rest
+  | RecordPattern of (string * pattern) list * bool
 
 (* RCases names always bind, even when they coincide with constructors. *)
 type rpattern =
@@ -53,7 +54,7 @@ and term =
   | ListLit of term list
   | Cons of term * term
   | Cases of bool * term * string list * (pattern list * term) list
-  | Contradiction | Trivial
+  | Contradiction | Trivial | UseDischarger
   | Injection of string * string list * term option
   | Simp of bool * simp_arg list * (string * bool) option * term
   | Simpa of bool * simp_arg list * term option
@@ -153,7 +154,7 @@ type command = {
   binders : Env.binder list; ty : term option; value : term option; inductives : inductive list;
 }
 
-type stream = { tokens : token iarray; mutable pos : int; stop : int; dots : int ref option; proofs : int ref }
+type stream = { tactics : string -> Tactic_syntax.form option; tokens : token iarray; mutable pos : int; stop : int; dots : int ref option; proofs : int ref }
 let current st = Iarray.get st.tokens st.pos
 let peek st = if st.pos >= st.stop then "" else (current st).text
 let error st msg =
@@ -277,7 +278,7 @@ let rec pattern st =
   let rec args acc = match peek st with
     | "←" | "⟩" | "›" -> List.rev acc
     | ".." -> ignore (pop st); List.rev (Rest::acc)
-    | "(" | "." | "[" | "#[" -> args (pattern_atom st::acc)
+    | "(" | "." | "[" | "#[" | "{" -> args (pattern_atom st::acc)
     | s when ident s || number s || literal s -> args (pattern_atom st::acc)
     | _ -> List.rev acc
   in
@@ -299,6 +300,17 @@ and pattern_atom st =
   if eat st "⟨" then begin
     let children = if peek st="⟩" then [] else comma_sep st pattern in
     need st "⟩"; Pattern ("⟨⟩",children)
+  end else if eat st "{" then begin
+    let rec fields acc =
+      if eat st "}" then List.rev acc,false
+      else if eat st ".." then (need st "}"; List.rev acc,true)
+      else
+        let id = name st in
+        let p = if eat st ":=" then pattern st else Pattern (id,[]) in
+        let acc = (id,p)::acc in
+        if eat st "," then fields acc else (need st "}"; List.rev acc,false) in
+    let fields,rest = fields [] in
+    RecordPattern (fields,rest)
   end else if eat st "(" then begin
     let rec tuple () =
       let x = pattern st in
@@ -394,6 +406,7 @@ let expand_do statements =
     let rec check_pattern = function
       | Literal _ | Rest -> ()
       | Alias (id,p) -> check id; check_pattern p
+      | RecordPattern (fields,_) -> List.iter (fun (_,p) -> check_pattern p) fields
       | Pattern (id,[]) -> check id
       | Pattern (_,children) -> List.iter check_pattern children in
     let rec go = function
@@ -780,12 +793,12 @@ and before_next st start =
 
 and alternatives st arity = parse_alts st arity term
 
-and tactic_start = function
+and tactic_start st = function
   | "injection" | "trivial" | "contradiction" | "simp" | "simpa" | "simp_all" | "rcases" | "rintro" | "obtain" | "rw" | "change" | "show" | "cases" | "induction" | "exact" | "intro" | "intros" | "assumption"
   | "rfl" | "refine" | "apply" | "constructor" | "left" | "right"
   | "by_cases" | "split" | "unfold" | "rename_i"
   | "have" | "let" | "decide" | "exfalso" -> true
-  | _ -> false
+  | s -> Option.is_some (st.tactics s)
 
 (* A bullet owns its indented block. Nested tactic calls can only
    consume goals in that block, even when the next bullet is empty. *)
@@ -816,7 +829,7 @@ and subgoals st start =
       if peek sub <> "" then error sub "unexpected tactic in goal";
       st.pos <- sub.pos;
       blocks (script::acc)
-    end else if tactic_start (peek st) && (current st).column >= start.column then
+    end else if tactic_start st (peek st) && (current st).column >= start.column then
       let script = tactic st in blocks (script::acc)
     else List.rev acc
   in Scripts (blocks [])
@@ -834,10 +847,10 @@ and tactic st =
       let h = name st in
       let rec ids () =
         let id = name st in
-        id :: (if ident (peek st) && not (tactic_start (peek st)) then ids () else []) in
+        id :: (if ident (peek st) && not (tactic_start st (peek st)) then ids () else []) in
       let names = if eat st "with" then ids () else [] in
       ignore (eat st ";");
-      Injection (h,names,if tactic_start (peek st) then Some (tactic st) else None)
+      Injection (h,names,if tactic_start st (peek st) then Some (tactic st) else None)
   | "rcases" | "rintro" | "obtain" ->
       let start = current st in
       (* Lexer columns count the two bytes of a bullet. Its script
@@ -868,7 +881,7 @@ and tactic st =
             let sub = block st start in
             let rec args acc = match peek sub with
               | "" | ";" | "<;>" | "·" -> List.rev acc
-              | s when s<>"rfl" && tactic_start s -> List.rev acc
+              | s when s<>"rfl" && tactic_start st s -> List.rev acc
               | "(" ->
                   ignore (pop sub);
                   let rec group ps =
@@ -916,7 +929,7 @@ and tactic st =
       else
       let loc = if kind="simp" && eat st "at" then Some (name st) else None in
       ignore (eat st ";");
-      let terminal = not (tactic_start (peek st)) in
+      let terminal = not (tactic_start st (peek st)) in
       let loc = Option.map (fun id -> id,terminal) loc in
       let next = if terminal then Refl else tactic st in
       if kind="simp_all" then SimpAll (only,ids,next) else Simp (only,ids,loc,next)
@@ -1013,19 +1026,35 @@ and tactic st =
       need st "]";
       ignore (eat st ";");
       let next = match peek st with
-        | s when tactic_start s -> tactic st
+        | s when tactic_start st s -> tactic st
         | _ -> Refl
       in Rewrite (rules,next)
   | "intro" | "intros" ->
       let all = pop st = "intros" in
       let rec vars acc = match peek st with
-        | s when s=";" || s="<;>" || tactic_start s -> List.rev acc
+        | s when s=";" || s="<;>" || tactic_start st s -> List.rev acc
         | _ -> vars ((name st,None)::acc)
       in
       let args = vars [] in
       ignore (eat st ";" || eat st "<;>");
       if all && args=[] then Intros (tactic st) else lambdas args (tactic st)
-  | _ -> error st "unsupported tactic"
+  | keyword ->
+      match st.tactics keyword with
+      | None -> error st "unsupported tactic"
+      | Some (Witnesses discharge) ->
+          let start = current st in
+          ignore (pop st);
+          let sub = block st start in
+          let witnesses = comma_sep sub term in
+          st.pos <- sub.pos;
+          let scripts = match subgoals st start with
+            | Scripts [] ->
+                Scripts [begin match discharge with
+                  | Trivial -> Trivial
+                  | Use -> UseDischarger
+                end]
+            | goals -> goals in
+          Refine (Anonymous (witnesses @ [Hole]),scripts)
 
 and binary ?first st min_prec =
   let rec more lhs =
@@ -1134,7 +1163,7 @@ and interpolate st ty fn =
   let convert = function
     | Lit s -> Apply (global fn,Text s)
     | Embedded tokens ->
-        let sub = {tokens;pos=0;stop=Iarray.length tokens-1;dots=st.dots;proofs=st.proofs} in
+        let sub = {st with tokens;pos=0;stop=Iarray.length tokens-1} in
         let arg = term sub in
         if peek sub<>"" then error sub "unexpected token in interpolation";
         Apply (global fn,arg) in
@@ -1501,6 +1530,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?(record=fun () -> ()) ?argum
   let rec variables acc = function
     | Literal _ | Rest -> acc
     | Alias (id,p) -> variables (id::acc) p
+    | RecordPattern (fields,_) -> List.fold_left (fun acc (_,p) -> variables acc p) acc fields
     | Pattern (s,[]) -> s::acc
     | Pattern (_,ps) -> List.fold_left variables acc ps in
   let rec pattern = function
@@ -1508,6 +1538,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?(record=fun () -> ()) ?argum
         (match quoted_name s with ResolvedName id -> reference id | _ -> assert false)
     | Literal _ | Rest -> 0
     | Alias (_,p) -> pattern p
+    | RecordPattern (fields,_) -> List.fold_left (fun k (_,p) -> max k (pattern p)) 0 fields
     | Pattern (s,ps) ->
         let k = if patterns then reference s else 0 in
         List.fold_left (fun k p -> max k (pattern p)) k ps in
@@ -1545,7 +1576,7 @@ let reference_rank ?(patterns=false) ?(free=false) ?(record=fun () -> ()) ?argum
        a later layer than the inductive. *)
     | Trivial | Contradiction -> reference ".ctorIdx"
     | TermRefl -> reference "_root_.rfl"
-    | BinderType | NameLit _ | DeclName | Character _ | Bounds | Text _ | RawNat _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
+    | UseDischarger | BinderType | NameLit _ | DeclName | Character _ | Bounds | Text _ | RawNat _ | Numeral _ | Refl | Assumption | Dot _ | Hole | Select _ | Decide -> 0
     | Conditional (name,x,y,z) -> let k = rank x in let j = under name y in max k (max j (under name z))
     | SplitIf (p,x,y) ->
         max (Option.fold ~none:0 ~some:(fun (_,p) -> rank p) p) (if x==y then rank x else max (rank x) (rank y))
@@ -1813,7 +1844,7 @@ let read buf =
       let acc = push_token acc t in
       go acc (next ~history:acc buf) in
   let tokens = go prefix first in
-  modular,initial,imports,{tokens;pos=0;stop=Iarray.length tokens - 1;dots=None;proofs=ref 0}
+  modular,initial,imports,{tactics=Tactic_syntax.core;tokens;pos=0;stop=Iarray.length tokens - 1;dots=None;proofs=ref 0}
 
 (* Generated declarations travel through the same scheduling, visibility
    and module writer paths as explicit instances. *)
@@ -1880,7 +1911,7 @@ let body ?pool ~jobs source =
   let starts = boundaries tokens source.pos in
   if Iarray.get starts 0 <> source.pos then error source "expected a native command";
   let spans = Iarray.init (Iarray.length starts-1) (fun i ->
-    {tokens;pos=Iarray.get starts i;stop=Iarray.get starts (i+1);dots=None;proofs=ref 0}) in
+    {tactics=source.tactics;tokens;pos=Iarray.get starts i;stop=Iarray.get starts (i+1);dots=None;proofs=ref 0}) in
   Parallel.init ?pool ~jobs ~grain:1 (Iarray.length spans) (fun i ->
     let st = Iarray.get spans i in
     let documented = (current st).documented in

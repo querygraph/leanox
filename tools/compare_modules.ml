@@ -1,4 +1,4 @@
-(* Usage: compare_modules JOBS REFERENCE CANDIDATE [--imports | --ir]
+(* Usage: compare_modules JOBS REFERENCE CANDIDATE [--imports | --ir | --theorem-statements]
    One module per line. With --imports, append each direct import
    after a tab, preserving duplicate regular and meta imports.
    --ir compares decoded companion declarations without executing them. *)
@@ -9,14 +9,16 @@ let () =
     | 4 -> `Decls
     | 5 when Sys.argv.(4) = "--imports" -> `Imports
     | 5 when Sys.argv.(4) = "--ir" -> `IR
-    | _ -> failwith "expected JOBS REFERENCE CANDIDATE [--imports | --ir]" in
+    | 5 when Sys.argv.(4) = "--theorem-statements" -> `Theorem_statements
+    | _ -> failwith "expected JOBS REFERENCE CANDIDATE [--imports | --ir | --theorem-statements]" in
   let jobs = int_of_string Sys.argv.(1) in
   let lines = In_channel.input_lines stdin |> Iarray.of_list in
   if jobs < 1 || Iarray.length lines = 0 then
     failwith "expected a positive worker count and module names on stdin";
   let check = match mode with
     | `IR -> fun ?imports:_ -> Ir_compare.check
-    | `Decls | `Imports -> Olean_compare.check in
+    | `Theorem_statements -> Olean_compare.check ~theorem_statements:true
+    | `Decls | `Imports -> Olean_compare.check ~theorem_statements:false in
   let results = Parallel.init ~jobs ~grain:1 (Iarray.length lines) (fun i ->
     let line = Iarray.get lines i in
     let name, imports =

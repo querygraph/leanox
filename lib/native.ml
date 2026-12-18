@@ -738,7 +738,12 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?(domains=[]) ?monad 
       ignore (sort c (infer c true goal));
       if not (defeq c goal (expected_type ())) then fail "change requires a definitionally equal goal";
       check goal next
-  | Trivial ->
+  | (Trivial | UseDischarger) as strategy ->
+      (* Mathlib.Tactic.Use shares the structural cases, but its default
+         discharger never invokes contradiction or decision procedures. *)
+      let fallback : Parser.term list = match strategy with
+        | UseDischarger -> []
+        | _ -> [Contradiction;Decide] in
       (* Init.Tactics expands trivial into alternatives. In particular
          rfl builds a candidate whose type still needs to be checked. *)
       let rec solve goal =
@@ -754,8 +759,8 @@ let rec elab ?(hint=false) ?lift ?(fixed=[]) ?(binders=[]) ?(domains=[]) ?monad 
         | {node=Const ("True",_);_},[] -> const c "True.intro"
         | {node=Const ("And",_);_},[p;q] ->
             (try Recursor.app c "And.intro" [] [p;q;solve p;solve q]
-             with Failure _ when c.fuel>0 -> attempt [Assumption;Contradiction;Decide])
-        | _ -> attempt [Assumption;Refl;Contradiction;Decide] in
+             with Failure _ when c.fuel>0 -> attempt (Assumption::fallback))
+        | _ -> attempt (Assumption::Refl::fallback) in
       solve (expected_type ())
   | Contradiction -> Tactic.contradiction c ctx (expected_type ())
   | Injection (id,names,next) ->

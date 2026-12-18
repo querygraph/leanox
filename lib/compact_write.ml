@@ -1,4 +1,4 @@
-(* Lean 4.36 v2 compacted regions. Based on slean-olean/writer.rs and
+(* Lean 4.37 v4 compacted regions. Based on slean-olean/writer.rs and
    Lean's object_compactor. A worker writes a child-first segment using
    local byte offsets. Only the recorded pointer slots need relocation. *)
 let fail = Compact.fail
@@ -106,11 +106,21 @@ let relocate s origin =
   Iarray.iter (fun i ->
     Bytes.set_int64_le s.bytes i (Int64.add origin (Bytes.get_int64_le s.bytes i))) s.fixups
 
-let preamble base root =
-  let b = Bytes.make 96 '\000' in
-  Bytes.blit_string "olean\002\001" 0 b 0 7;
+(* The data section starts with the root pointer. Our two relocation
+   tables are empty because we never serialize executable closures. *)
+let first_object base = Int64.add base 104L
+let region_end h = Int64.add (position h) 8L
+
+let output_region ?(segments=fun _ -> ()) path base root h =
+  let b = Bytes.make 104 '\000' in
+  Bytes.blit_string "olean\004\001" 0 b 0 7;
   Bytes.blit_string Compact.version 0 b 7 (String.length Compact.version);
   Bytes.blit_string Compact.commit 0 b 40 40;
   Bytes.set_int64_le b 80 base;
-  Bytes.set_int64_le b 88 root;
-  b
+  Bytes.set_int64_le b 88 (Int64.sub (position h) (Int64.add base 96L));
+  Bytes.set_int64_le b 96 root;
+  Out_channel.with_open_bin path (fun oc ->
+    output_bytes oc b;
+    segments oc;
+    Buffer.output_buffer oc h.data;
+    output_string oc (String.make 8 '\000'))

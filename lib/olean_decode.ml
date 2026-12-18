@@ -75,7 +75,7 @@ let read path = at path (fun () ->
 
 let public src = at src.path (fun () ->
   let main = List.hd (List.rev src.names.ctx) in
-  let result = read_root src.path [main] (ctor [main] main.root 5) in
+  let result = read_root src.path [main] (module_data [main] main) in
   if result.header<>src.header || result.modular<>src.modular then
     fail "inconsistent module headers";
   result)

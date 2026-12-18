@@ -1,6 +1,49 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-16 21:20 PST
+## Resume here · native-frontend · Lean 4.37.0
+
+The native frontend is the primary path on this branch. Use
+PATH="$HOME/.elan/bin:$PATH" and LEANOX_CACHE=off. The pinned Lean release
+is 4.37.0, commit 8ace68f13a4e. Logs and the Mathlib checkout at b19a33d
+are under /private/tmp/leanox-native-9ac0.
+
+Next reproduce the remaining stock source failures with the repeatable
+--module flag in test/stock.py. Std.Http.Internal.Encode needs scoped
+instances and EprConfig needs structure inheritance. Std.Http.Data.Method
+and Request exhibit append inference errors with the scoped instance.
+The next tactic work should preserve the import availability model and
+extend use with additional Mathlib forms one at a time.
+
+Run make test on this exact tree (checkpoint-test). The binary oracle
+previously passed in olean-corrected. The exact native tactic build
+passed use37-graph and compare-mode-test. Consult terminal verdicts or
+live processes before restarting. The independent compiled-frontend
+Mathlib build is in a separate stage.
+
+## Checkpoint · Lean 4.37.0 and native witness tactics
+
+- Regenerated the trusted snapshots and centralized the Lean version and
+  commit. Read and write v4 compact regions, serialize the two constant
+  tries and export instance summaries for stock Lean.
+- The header oracle matched 2,484 headers and 11,078 imports. The kernel
+  checked 224,592 declarations from Lean.olean with zero errors at eight
+  domains. The binary oracle passed, including stock import of a generated
+  SizeOf instance and the prefix-name regression.
+- All 230 facades passed. The first 183-module stock rerun reported 123
+  passes and 60 failures, including failed batches. Subsequent isolated
+  replay matched both signature and definition body for InstantiateMVarsS
+  after named record patterns were added. Four direct errors remain.
+- Lean and LeanOx agreed on the Mathlib use witness fixtures at one and
+  eight domains, including the negative case. The theorem statement
+  comparator matched the emitted declarations. Both frontends exposed use
+  through public forwarding imports and hid it through private ones.
+- Three interleaved Init comparisons against the earlier 4.37 reader
+  baseline gave median instruction ratios A/B of 0.999 and 1.003 at one
+  and eight domains. Paired wall-time ratios ranged from 0.743 to 1.208
+  and 0.797 to 1.035 respectively on the busy host. These timings do not
+  establish a speed difference.
+
+## Previous main-path handoff · 2026-12-16 21:20 PST
 
 **Native front end frozen (GOAL.md, 890afad).** Coverage work is full
 Mathlib on Lean's front end; speed work is the AOT runtime.

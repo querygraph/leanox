@@ -1,4 +1,4 @@
-(* Assemble Lean 4.36 modules from the checked local declarations.
+(* Assemble Lean 4.37 modules from the checked local declarations.
    No names, terms or registrations inherited from imports are copied. *)
 open Env
 open Compact_write
@@ -116,25 +116,26 @@ let entries ~declarations ~ir ~program e m =
       | Const (s,_) -> s | _ -> fail "unsupported instance result %s" d.name in
     (* Index rigid type heads so a new instance can override a matching
        imported one. Variables and reducible arguments stay wildcards. *)
+    let open Instance_summary in
     let rec key arg =
       let head,args = Term.spine arg in
       match head.node with
       | Const (s,_) when (match Names.find_opt s declarations with
           | Some {kind=Inductive _;_} -> true | _ -> false) ->
-          obj 4 [n s;box (List.length args)] :: List.concat_map key args
-      | _ -> [1L] in
+          Const (s,List.length args) :: List.concat_map key args
+      | _ -> [Star] in
     let keys = match cls,args with
       | "DecidableEq",[ty] ->
           (* Lean indexes the fully applied class after reducing this
              abbreviation and introducing the two equality operands. *)
-          obj 4 [n "Decidable";box 1] :: obj 4 [n "Eq";box 3] :: key ty @ [1L;1L]
-      | _ -> obj 4 [n cls;box (List.length args)] :: List.concat_map key args in
+          Const ("Decidable",1) :: Const ("Eq",3) :: key ty @ [Star;Star]
+      | _ -> Const (cls,List.length args) :: List.concat_map key args in
     let order = List.map box d.synth_order in
     let us = List.map (fun p -> Level.Param p) d.params in
     let term = Term.make (Term.arena ~shared:false) (Const (d.name,us)) in
     let value = fst (expr (create h) term) in
-    let data = obj 0 [arr keys;value;box priority;obj 1 [n d.name];arr order] ~extra:"\000" in
-    obj 0 [data] in
+    let data = obj 0 [arr (List.map (Instance_summary.key e) keys);value;box priority;obj 1 [n d.name];arr order] ~extra:"\000" in
+    d.name,keys,data in
   (* Keep the same discrimination path in memory and in both module
      parts. Lean rechecks the complete pattern after retrieval. *)
   let discr_key = function
@@ -191,6 +192,7 @@ let entries ~declarations ~ir ~program e m =
       match (Names.find d.name declarations).kind with
       | Definition _ | Opaque _ when not (Names.mem d.name program.functions) -> d.name::acc
       | _ -> acc) [] m.decls in
+  let instances = List.map instance m.instances in
   let entries = Lean_ir_encode.layouts e families @ [
     "Lean.Meta.simpExtension",List.map simp m.simp_rules;
     "Lean.matchPatternAttr",List.map n (List.sort Lean_hash.quick_compare m.match_patterns);
@@ -216,7 +218,9 @@ let entries ~declarations ~ir ~program e m =
     "_private.Lean.Structure.0.Lean.structureExt",sorted structures;
     "Lean.projectionFnInfoExt",sorted !projections;
     "Lean.classExtension",List.rev !classes;
-    "Lean.Meta.instanceExtension",List.map instance m.instances
+    "Lean.Meta.instanceExtension",List.map (fun (_,_,data) -> obj 0 [data]) instances;
+    "Lean.Meta.instanceExtension.moduleSummary",
+      (if instances=[] then [] else [Instance_summary.encode e instances])
   ] in
   arr (List.filter_map (function _,[] -> None | s,items -> Some (obj 0 [n s;arr items])) entries)
 
@@ -238,7 +242,7 @@ let next_base end_ = Int64.logand (Int64.add end_ 65535L) (-65536L)
 
 let write_file ~declarations ~program ~base ~public path m pieces =
   let ir = ref [] in
-  let pos = ref (Int64.add base 96L) and ns = ref [] and cs = ref [] in
+  let pos = ref (first_object base) and ns = ref [] and cs = ref [] in
   List.iter (fun chunk ->
     let start = !pos in
     Iarray.iter (fun (n,c) ->
@@ -253,25 +257,24 @@ let write_file ~declarations ~program ~base ~public path m pieces =
     ctor h 0 [name e i.id] ~extra:(Module_header.flags i)) m.src.header in
   let ir = List.sort (fun (a,_,_,_) (b,_,_,_) -> Lean_hash.quick_compare a b) !ir in
   let extras = List.filter_map (fun (s,id,_,_) ->
-    if Names.mem s program.Lean_ir.functions then None else Some id) ir in
-  let fields = [array h imports;array h (List.rev !ns);array h (List.rev !cs);
-                array h extras;entries ~declarations ~ir ~program e m] in
+    if Names.mem s program.Lean_ir.functions then None else Some (s,id)) ir in
+  let values = List.rev !cs in
+  let bindings = List.map2 (fun (d:decl) v -> d.name,v) (Iarray.to_list m.decls) values in
+  let fields = [array h imports;array h (List.rev !ns);array h values;
+                array h (List.map snd extras);entries ~declarations ~ir ~program e m;
+                Const_trie.encode e bindings;Const_trie.extra e extras] in
   let extra = if m.src.modular then "\001" else "\000" in
   let root = ctor h 0 fields ~extra in
-  Out_channel.with_open_bin path (fun oc ->
-    output_bytes oc (preamble base root);
-    List.iter (fun c -> output_bytes oc c.segment.bytes) pieces;
-    Buffer.output_buffer oc h.data);
-  let next = next_base (position h) in
+  output_region path base root h ~segments:(fun oc ->
+    List.iter (fun c -> output_bytes oc c.segment.bytes) pieces);
+  let next = next_base (region_end h) in
   if not public then next else begin
     (* There are no source-position extensions yet. The server view
        references the exported arrays in the preceding region. *)
-    let server = Compact_write.create ~origin:(Int64.add next 96L) () in
+    let server = Compact_write.create ~origin:(first_object next) () in
     let root = ctor server 0 fields ~extra in
-    Out_channel.with_open_bin (path ^ ".server") (fun oc ->
-      output_bytes oc (preamble next root);
-      Buffer.output_buffer oc server.data);
-    next_base (position server)
+    output_region (path ^ ".server") next root server;
+    next_base (region_end server)
   end
 
 (* Lean.Environment.mkIRData. The separate IR part supplies executable
@@ -281,7 +284,7 @@ let write_ir ~program path m =
   let stem = Filename.chop_suffix path ".olean" in
   let base = Lean_hash.base (m.src.module_name ^ ".ir") in
   let emit base path modular build =
-    let h = Compact_write.create ~origin:(Int64.add base 96L) () in
+    let h = Compact_write.create ~origin:(first_object base) () in
     let e = create h in
     let arr = array h and obj = ctor h and n = name e in
     let imports = if modular then List.map (fun (i:Module_header.import) ->
@@ -290,12 +293,12 @@ let write_ir ~program path m =
     let empty = arr [] in
     let entries = if fns=[] then empty else
       arr [obj 0 [n "Lean.IR.declMapExt";arr (List.map (fun (_,_,d,_) -> d) fns)]] in
-    let root = obj 0 [arr imports;empty;empty;arr (List.map (fun (_,id,_,_) -> id) fns);entries]
+    let extras = List.map (fun (s,id,_,_) -> s,id) fns in
+    let root = obj 0 [arr imports;empty;empty;arr (List.map snd extras);entries;
+                      Const_trie.encode e [];Const_trie.extra e extras]
       ~extra:(if modular then "\001" else "\000") in
-    Out_channel.with_open_bin path (fun oc ->
-      output_bytes oc (preamble base root);
-      Buffer.output_buffer oc h.data);
-    next_base (position h) in
+    output_region path base root h;
+    next_base (region_end h) in
   let base = emit base (stem ^ ".ir.sig") false (fun _ -> []) in
   ignore (emit base (stem ^ ".ir") true (fun e ->
     let fns = Iarray.fold_left (fun acc d ->
@@ -401,7 +404,7 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
       let slot = begin_+k in
       let i,start = Iarray.get tasks slot in
       let index,_,_ = Iarray.get files i in
-      if start=0 then position := Int64.add bases.(index) 96L;
+      if start=0 then position := first_object bases.(index);
       let addr = !position in
       position := Int64.add addr (word (Bytes.length (Iarray.get chunks slot).segment.bytes));
       addr) in
@@ -424,9 +427,9 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
     let src = if not public then Olean_decode.read path else
       let main = Compact.part path and server = Compact.part (path ^ ".server") in
       let image = [server;main] in
-      let a = Compact.ctor [main] main.root 5 and b = Compact.ctor image server.root 5 in
+      let a = Compact.module_data [main] main and b = Compact.module_data image server in
       if not (Compact.bool b 0) then fail "invalid server header";
-      for j=0 to 4 do
+      for j=0 to 6 do
         if Compact.field a j <> Compact.field b j then fail "inconsistent server interface"
       done;
       Olean_decode.read_root path [main] a in

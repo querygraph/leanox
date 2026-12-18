@@ -43,6 +43,11 @@ with TemporaryDirectory() as tmp:
     for name, (source, changed, _) in cases.items():
         build(left, name, source)
         build(right, name, changed)
+    build(left, 'Proof', "public axiom h : True\npublic theorem t : True := h")
+    build(right, 'Proof', "public axiom h : True\npublic theorem t : True := True.intro")
+    assert compare(1, ['Proof']).returncode == 1
+    assert compare(1, ['Proof', 'Order'], '--theorem-statements').returncode == 0
+    assert compare(1, ['Types'], '--theorem-statements').returncode == 1
     build(left, 'Agree', a)
     build(right, 'Agree', a)
     for jobs in (1, 8):

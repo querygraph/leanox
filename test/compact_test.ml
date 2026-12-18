@@ -22,9 +22,9 @@ let fixture ~version ~unsafe ~body =
     let p = header 1 0 246 in
     word (List.length xs); word (List.length xs); List.iter word xs; p in
   Buffer.add_string buf "olean"; u8 version; u8 1;
-  Buffer.add_string buf "4.36.0"; pad 27;
-  Buffer.add_string buf "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"; word base;
-  if version=3 then word 0;
+  Buffer.add_string buf Lean_release.version; pad (33 - String.length Lean_release.version);
+  Buffer.add_string buf Lean_release.commit; word base;
+  word 0;
   let start = Buffer.length buf in
   word 0;
   let text = header 1 0 249 in
@@ -44,12 +44,12 @@ let fixture ~version ~unsafe ~body =
   let value = ctor 0 [info;lam;1;all] [if unsafe then 0 else 1] in
   let def = ctor 1 [value] [] in
   let empty = array [] and ns = array [name] and cs = array [def] in
-  let root = ctor 0 [empty;ns;cs;empty;empty] [0] in
+  let root = ctor 0 [empty;ns;cs;empty;empty;1;1] [0] in
   let len = Buffer.length buf - start in
-  if version=3 then pad 8;
+  pad 8;
   let data = Buffer.to_bytes buf in
   Bytes.set_int64_le data start (Int64.of_int root);
-  if version=3 then Bytes.set_int64_le data 88 (Int64.of_int len);
+  Bytes.set_int64_le data 88 (Int64.of_int len);
   Bytes.to_string data
 
 let () =
@@ -84,5 +84,5 @@ let () =
       List.iter (fun i -> reject (String.sub s 0 i)) [0;15;88;97;String.length s - 9];
       List.iter (fun i ->
         let data = Bytes.of_string s in
-        Bytes.set data i '\255'; reject (Bytes.to_string data)) [0;5;6;7;40;80;88]) [2;3];
+        Bytes.set data i '\255'; reject (Bytes.to_string data)) [0;5;6;7;40;80;88]) [4];
     print_endline "Compacted region tests passed")

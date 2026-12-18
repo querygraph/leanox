@@ -373,7 +373,7 @@ Tried and not kept: derived rules for hot definitions (slean with them disabled 
 
 ## Binary import
 
-[Compact](lib/compact.ml) reads v2 and v3 regions from the pinned Lean 4.36.0 build. Each part is the file mapped read-only (`Unix.map_file`), read only through Compact's bounds-checked readers (`u8`, `u16`, `i32`, `i64`, `word`, `sub`), which the IR runtime uses too; virtual addresses index those mappings. The kernel loader ([Olean_store](lib/olean_store.ml)) unmaps a module's parts (`Compact.release`) as soon as the module is decoded when it has no theorem, and otherwise gives back their resident pages (`Compact.drop`), so touched pages do not accumulate; workers read the proofs from them later. The reader checks the version and commit, region bounds, child order, object sizes and field layouts for accessed data. It reads scalar and arbitrary-precision natural literals. For Lean's module system the public, server and private regions form one image. Later regions can reference earlier ones. The private root supplies full definitions for a non-module client. The kernel reader skips extension payloads, compiler IR and executable closures. Use trusted files. Layout checks do not validate the entire image or bound resource consumption.
+[Compact](lib/compact.ml) reads v4 regions from the pinned Lean 4.37.0 build. Each part is the file mapped read-only (`Unix.map_file`), read only through Compact's bounds-checked readers (`u8`, `u16`, `i32`, `i64`, `word`, `sub`), which the IR runtime uses too; virtual addresses index those mappings. The kernel loader ([Olean_store](lib/olean_store.ml)) unmaps a module's parts (`Compact.release`) as soon as the module is decoded when it has no theorem, and otherwise gives back their resident pages (`Compact.drop`), so touched pages do not accumulate; workers read the proofs from them later. The reader checks the version and commit, region bounds, child order, object sizes and field layouts for accessed data. It reads scalar and arbitrary-precision natural literals. For Lean's module system the public, server and private regions form one image. Later regions can reference earlier ones. The private root supplies full definitions for a non-module client. The kernel reader skips extension payloads, compiler IR and executable closures. Use trusted files. Layout checks do not validate the entire image or bound resource consumption.
 
 The object decoder memoizes names, levels and expressions by address
 within each image. `Term.Ids` selects buckets by low bits, and all
@@ -430,7 +430,7 @@ extensions all use it for natural numbers.
 
 [Olean_write](lib/olean_write.ml) collects local declarations in source order, including generated eliminators, projections and flat constructors. Module names are relative to the source root. Each file retains its direct imports. Each declaration carries the leading binder names available during elaboration, including generalized section parameters and remaining parameters of partial applications. The writer uses the same metadata as callers in other source files. Renaming a binder invalidates cached callers even if the nameless kernel term is unchanged.
 
-A work queue spans all local modules, with a fixed grain of 32 declarations. Each worker encodes objects in child-first order with private caches for names, levels, terms and constructor records. [Olean_encode](lib/olean_encode.ml) reconstructs Lean's cached hashes, depths, universe flags and loose variable ranges. [Compact_write](lib/compact_write.ml) records the locations of pointer fields separately from tagged scalar and raw payload words. A prefix sum assigns each chunk an origin after the 96-byte file header. Workers add that origin to pointer fields in disjoint buffers. The final per-file task writes the chunks in order followed by the name and constant arrays, imports and persistent extensions. This process targets little-endian v2 regions with GMP naturals.
+A work queue spans all local modules, with a fixed grain of 32 declarations. Each worker encodes objects in child-first order with private caches for names, levels, terms and constructor records. [Olean_encode](lib/olean_encode.ml) reconstructs Lean's cached hashes, depths, universe flags and loose variable ranges. [Compact_write](lib/compact_write.ml) records the locations of pointer fields separately from tagged scalar and raw payload words. A prefix sum assigns each chunk an origin after the 96-byte header and 8-byte root pointer. Workers add that origin to pointer fields in disjoint buffers. The final per-file task writes the chunks in order followed by the name and constant arrays, imports and persistent extensions. This process targets little-endian v4 regions with GMP naturals. Both closure relocation tables are empty. [Const_trie](lib/const_trie.ml) writes Lean 4.37’s indexes over declarations and extra constant names. The next region starts after the trailer and alignment padding.
 
 [Recursor](lib/recursor.ml) also constructs `recOn` and `casesOn` as regular definitions for native inductives where supported. Usually `recOn` reorders the arguments of the primitive recursor. Their telescopes retain instance parameters, as do generated constructors and projections. `casesOn` supplies methods that discard induction hypotheses. For a mutual block the other motives can use a unit type. For a nonrecursive proposition with one constructor, no indices and large elimination, every field is a proof. Here `casesOn` applies the minor premise to projections of the major premise, so an opaque proof need not reduce to a constructor. Proof irrelevance identifies the reconstructed proof with the original. In this case `recOn` is an alias for `casesOn`. The kernel checks these definitions. Auxiliary recursor registrations and reducibility metadata allow downstream Lean pattern matching.
 
@@ -617,6 +617,18 @@ instance transparency policy.
 
 ## Equations and tactics
 
+[Tactic_syntax](lib/tactic_syntax.ml) selects the supported tactic forms
+before the parser distributes commands across domains. Lean's `exists`
+and Mathlib's `use` share witness and subgoal construction through the
+native elaborator's existing `refine` path. Each supplies its own
+default discharger. The first `use` implementation handles plain
+witness lists. When the lexer encounters a registered extension keyword,
+[Project](lib/project.ml) resolves the defining module through source and
+binary import headers. A forwarding import exposes syntax along public
+edges. The resulting catalogue participates in the incremental body's
+cache key, so an edit to an upstream import can trigger reparsing.
+
+
 The lexer preserves escaped components in quoted names until elaboration. Raw quotations use the given components directly. Resolved quotations search for globals, recording each lookup for incremental invalidation. Imported unsafe names available for quotation have a separate index. This allows a quotation such as ``` ``lcCast ``` without accepting the unchecked constant as a term. Short all-string names use `Lean.Name.mkStr1` through `mkStr8`. Longer names and numeric components use the ordinary constructors.
 
 Quoted patterns expand into name constructors. String and character patterns split the rows by decidable equality with each distinct literal. Specialization keeps the original order of matching rows, including variable rows. The default case contains only variable rows and must cover the remaining inputs.
@@ -648,6 +660,12 @@ The module writer makes a runtime counterpart of `_sunfold` by redirecting recur
 A pattern such as `[x]` before `x :: xs` splits the tail a second time. In later rows the matcher associates the recursive hypothesis with the reconstructed constructor. A dependent result may require generalizing the hypothesis across the split. For a constant result type the original hypothesis works directly. Passing an unused recursive result as an argument would force the compiled program to traverse the entire input, even for a test like `isSmall` on `2^64`.
 
 `induction` exposes the induction hypotheses in the branch telescope. `cases` exposes the constructor fields. `rw` matches an equality against a subterm and builds a transport using `Eq.rec`. All generated terms pass through ordinary kernel checking. For a bare polymorphic rewrite lemma, the matcher infers universes and telescope arguments from a candidate occurrence and verifies the specialized equality before using it.
+
+Named record patterns keep field names in the syntax tree until the matcher
+knows the scrutinee type. The matcher reads constructor field order from
+the structure metadata and passes positional columns to the existing
+match compiler. This also covers record patterns nested inside a do
+binding with a failure branch.
 
 The `rcases` tactic uses the same match compiler for single-constructor values. It treats names as bindings and groups surplus names into a pattern for the last field. Each `rfl` pattern must identify an equality with an independent variable on one side. The substitution tactic abstracts dependent hypotheses in creation order, binds the equality proof in the motive of `Eq.rec` and reintroduces the hypotheses at their specialized types.
 
@@ -764,10 +782,10 @@ Instance search tries local dictionaries first. A local instance can be a depend
 The NDJSON kernel export omits the attribute environment. [Instances.lean](bridge/Instances.lean) generates an index of `Init` classes, record fields and instance priorities. Only names present in the loaded prelude participate. To regenerate the embedded prelude and its metadata with the pinned toolchain, run
 
 ```sh
-sh tools/prelude.sh > lib/prelude.ndjson
-lean --run bridge/Binders.lean Init lib/prelude.ndjson > lib/prelude.binders
-lean bridge/Instances.lean > lib/instances.txt
+python3 tools/refresh_prelude.py
 ```
+
+The build checks the trusted prelude and primitive exports against each other and the toolchain pin. Their version and commit generate Lean_release for binary I/O, the CLI and exports.
 
 The two optional iterator fragments extend that same export. [tools/loops.sh](tools/loops.sh) produces the full list and array snapshot. With `--ranges` it adds the range iterator. Run the same binder extraction on each snapshot. Save only the extra bytes after the preceding snapshot in `lib/loops.{ndjson,binders}` and `lib/ranges.{ndjson,binders}` respectively. [The oracle test](test/loops.py) compares both concatenations with fresh exports. Dune freezes the three environments separately. The parser records which fragment the commands require and the incremental import key includes this choice. Only one snapshot needs decoding per project. Explicit preludes and binary imports retain their own selection rules.
 

@@ -31,4 +31,4 @@
  (name parity)
  (modules parity)
  (libraries policies yojson zarith)
- (action (run python3 -B %{dep:../../vermod/compare.py} %{dep:parity.jsonl} %{exe:parity.exe})))
+ (action (run python3 -B %{dep:../../vermod/compare.py} %{dep:parity.jsonl} ./%{exe:parity.exe})))

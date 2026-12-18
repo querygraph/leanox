@@ -171,6 +171,7 @@ def find(rows, label):
 
 def render(args):
     d = json.loads(Path(args.results).read_text())
+    version = html.escape(d["lean"].split("version ", 1)[1].split(",")[0])
     n = d["threads"]
     scale = max(r["seconds"] for g in d["olean"] for r in g["rows"]) * 1.32
     groups = []
@@ -222,19 +223,19 @@ hr {{ border:0; border-top:1px solid #e2e8f0; margin:10px 0; }}
 .foot b {{ color:#0f172a; }}
 </style>
 <div class="page">
-<div class="kicker">Lean 4.36.0 benchmark · {html.escape(d["machine"])} ({d["cores"]}-core, {d["memory_gib"]} GB) · lower is faster</div>
+<div class="kicker">Lean {version} benchmark · {html.escape(d["machine"])} ({d["cores"]}-core, {d["memory_gib"]} GB) · lower is faster</div>
 <h1>slean vs. Stock Lean vs. LeanOx</h1>
 <div class="legend"><i style="background:{COLOR['Stock Lean']}"></i>Stock Lean<i style="background:{COLOR['LeanOx']}"></i>LeanOx<i style="background:{COLOR['slean']}"></i>slean</div>
 <hr>
 <h2>1. Direct .olean Full-Closure Kernel Verification
-<span class="pill good">Like for like · the same stock v4.36.0 .olean files, every declaration</span></h2>
+<span class="pill good">Like for like · the same stock v{version} .olean files, every declaration</span></h2>
 {"".join(groups)}
 <h2>2. Standalone .lean Source Files (from LeanOx's own examples)
 <span class="pill warn">Not like for like · different scope</span></h2>
 <div class="caveat"><b>Caveat:</b> <code>leanox native</code> runs a Lean subset with a small built-in prelude instead of importing <code>Init</code>, and does not generate code or run linters.{missing}</div>
 <div class="grid">{"".join(cards)}</div>
 <hr>
-<div class="foot"><span><b>slean</b> {d["slean"]} (<code>slean-kcheck check --olean</code>) · <b>Stock Lean</b> v4.36.0 (<code>leanchecker --fresh</code>) · <b>LeanOx</b> {d["leanox"]} (<code>leanox check</code>, OxCaml)</span>
+<div class="foot"><span><b>slean</b> {d["slean"]} (<code>slean-kcheck check --olean</code>) · <b>Stock Lean</b> v{version} (<code>leanchecker --fresh</code>) · <b>LeanOx</b> {d["leanox"]} (<code>leanox check</code>, OxCaml)</span>
 <span>Median of 3 interleaved runs (1 run for 1T stock baselines) · peak RSS in parentheses · nT = checking threads; slean and LeanOx both decode the .olean files on every core</span></div>
 </div>
 """

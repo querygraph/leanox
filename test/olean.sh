@@ -80,6 +80,9 @@ public inductive ChoiceSize (α : Type) where
   | empty
   | single (x : α)
   | pair (x y : α)
+@[expose] public def branch : Nat := 7
+@[expose] public def branch.child : Nat := branch
+@[expose] public def branch.sibling : Nat := 8
 public theorem emptySize : sizeOf (@ChoiceSize.empty Nat) = 1 := rfl
 public theorem pairSize (x y : Nat) :
     sizeOf (ChoiceSize.pair x y) = 1 + sizeOf x + sizeOf y := rfl
@@ -90,6 +93,8 @@ prelude
 public import Choices
 public theorem singleSize (x : Nat) :
     sizeOf (ChoiceSize.single x) = 1 + sizeOf x := ChoiceSize.single.sizeOf_spec x
+public theorem branchNames :
+    branch.child + branch.sibling = branch + 8 := rfl
 EOF
 for jobs in 1 8; do
   out="$tmp/choices-$jobs"

@@ -132,8 +132,8 @@ let batch ~stride ~slot groups =
   Buffer.contents out
 
 let write ~jobs oc env =
-  output_string oc {|{"meta":{"exporter":{"name":"leanox","version":"0.1"},"format":{"version":"3.1.0"},"lean":{"version":"4.36.0"}}}
-|};
+  Printf.fprintf oc {|{"meta":{"exporter":{"name":"leanox","version":"0.1"},"format":{"version":"3.1.0"},"lean":{"version":"%s"}}}
+|} Lean_release.version;
   let groups = ref [] in
   Iarray.iter (fun d -> match !groups with
     | (prev::_ as ds)::rest when prev.line = d.line -> groups := (d::ds)::rest

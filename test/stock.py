@@ -869,6 +869,19 @@ if "--facades" in options:
                 for path in header_rows(jobs, "--facades") if path not in covered]
     if not selected:
         sys.exit("no additional declaration-free sources in scan")
+if "--module" in options:
+    requested = set()
+    for i, arg in enumerate(options):
+        if arg != "--module":
+            continue
+        if i + 1 == len(options) or options[i + 1].startswith("--"):
+            sys.exit("expected a module after --module")
+        requested.add(options[i + 1].replace(".", "/"))
+    by_module = {entry[0]: entry for entry in selected}
+    missing = requested - by_module.keys()
+    if missing:
+        sys.exit("modules outside selected suite: " + ", ".join(sorted(missing)))
+    selected = [entry for entry in selected if entry[0] in requested]
 groups = batches(selected, size, jobs)
 if "--shard" in options:
     # Partition *after* grouping so the hosts can have different budgets.

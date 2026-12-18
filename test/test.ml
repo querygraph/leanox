@@ -250,6 +250,45 @@ let () =
     let env = native jobs "../examples/Native.lean" in
     require (Kernel.evaluate ~fuel:500000 env "sumSquares" ["7";"24"] = "625") "native eval")
     [1;2;4];
+  with_input {|
+theorem one (n : Nat) : ∃ m : Nat, m = n := by exists n
+theorem two (n : Nat) : ∃ m k : Nat, m = k := by exists n, n
+theorem next (p : Nat → Prop) (h : ∀ x, p x) : ∃ x, p x := by
+  exists 1
+  exact h 1
+|} (fun path ->
+    List.iter (fun jobs ->
+      let env = native jobs path in
+      require (Iarray.for_all Option.is_none (Kernel.run ~jobs ~fuel:500000 env))
+        "native exists proof failed kernel checking") [1;8]);
+  with_input {|
+structure Ticket where
+  number : Nat
+  valid : Bool
+
+def ticketNumber (input : Option Ticket) : Option Nat := do
+  let some { valid := true, number } ← pure input | return 0
+  return number
+
+def firstOnly (t : Ticket) : Nat :=
+  match t with | { number, .. } => number
+
+theorem firstHit : firstOnly ⟨7, true⟩ = 7 := rfl
+theorem ticketHit : ticketNumber (some ⟨7, true⟩) = some 7 := rfl
+theorem ticketMiss : ticketNumber (some ⟨7, false⟩) = some 0 := rfl
+|} (fun path ->
+    List.iter (fun jobs ->
+      let env = native jobs path in
+      require (Iarray.for_all Option.is_none (Kernel.run ~jobs ~fuel:500000 env))
+        "record patterns failed kernel checking") [1;8]);
+  rejects {|
+structure Both where
+  left : Nat
+  right : Nat
+def bad (x : Both) : Nat := match x with | { left } => left
+|};
+  rejects "theorem wrong : ∃ n : Nat, n = 0 := by exists 1";
+  rejects "theorem unavailable : ∃ n : Nat, n = n := by use 0";
   rejects "set_option maxRecDepth true in\ndef invalid := 1";
   rejects "set_option maxHeartbeats 500 in";
   rejects "theorem wrong (xs : List Nat) (i : Nat) : ∀ h, List.get xs ⟨i, h⟩ = 0 := by intro h; rfl";

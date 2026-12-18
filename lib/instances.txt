@@ -214,6 +214,7 @@
 1000 Char.instLawfulUpwardEnumerableLT
 1000 Char.instLawfulUpwardEnumerableLeast?
 1000 Char.instLeast?
+1000 Char.instLinearOrderPackage
 1000 Char.instTransOrd
 1000 Char.instUpwardEnumerable
 1000 Char.leAntisymm
@@ -236,6 +237,7 @@
 1000 DoResultSBC._sizeOf_inst
 1000 Dyadic._sizeOf_inst
 1000 Dyadic.instAdd
+1000 Dyadic.instCoeRat
 1000 Dyadic.instCommRing
 1000 Dyadic.instDecidableLE
 1000 Dyadic.instDecidableLT
@@ -426,6 +428,7 @@
 1000 IO.FS.instReprMetadata
 1000 IO.FS.instReprSystemTime
 1000 IO.FileRight._sizeOf_inst
+1000 IO.Process.BinOutput._sizeOf_inst
 1000 IO.Process.Child._sizeOf_inst
 1000 IO.Process.Output._sizeOf_inst
 1000 IO.Process.SpawnArgs._sizeOf_inst
@@ -640,7 +643,11 @@
 1000 Lean.Grind.AC.instReprExpr
 1000 Lean.Grind.AC.instReprSeq
 1000 Lean.Grind.CommRing.Expr._sizeOf_inst
+1000 Lean.Grind.CommRing.KList._sizeOf_inst
+1000 Lean.Grind.CommRing.MList._sizeOf_inst
 1000 Lean.Grind.CommRing.Mon._sizeOf_inst
+1000 Lean.Grind.CommRing.PPoly._sizeOf_inst
+1000 Lean.Grind.CommRing.PSumTree._sizeOf_inst
 1000 Lean.Grind.CommRing.Poly._sizeOf_inst
 1000 Lean.Grind.CommRing.PolyQ._sizeOf_inst
 1000 Lean.Grind.CommRing.Power._sizeOf_inst
@@ -1029,6 +1036,7 @@
 1000 Monad.toApplicative
 1000 Monad.toBind
 1000 MonadExcept.instOrElse
+1000 Nat.ExtendedGcdResult._sizeOf_inst
 1000 Nat.Internal.Linear.Expr._sizeOf_inst
 1000 Nat.Internal.Linear.ExprCnstr._sizeOf_inst
 1000 Nat.Internal.Linear.PolyCnstr._sizeOf_inst
@@ -1071,6 +1079,7 @@
 1000 Nat.instCommutativeMax
 1000 Nat.instCommutativeMin
 1000 Nat.instDecidableCoprime
+1000 Nat.instDecidableEqExtendedGcdResult
 1000 Nat.instDecidableIsPowerOfTwo
 1000 Nat.instDiv
 1000 Nat.instDvd
@@ -1080,6 +1089,7 @@
 1000 Nat.instIdempotentOpLcm
 1000 Nat.instIdempotentOpMax
 1000 Nat.instIdempotentOpMin
+1000 Nat.instInhabitedExtendedGcdResult
 1000 Nat.instIsLinearOrder
 1000 Nat.instLawfulCommIdentityHOrOfNat
 1000 Nat.instLawfulCommIdentityHXorOfNat
@@ -1101,6 +1111,7 @@
 1000 Nat.instNeZeroHShiftLeft
 1000 Nat.instNeZeroSucc
 1000 Nat.instOrOp
+1000 Nat.instReprExtendedGcdResult
 1000 Nat.instShiftLeft
 1000 Nat.instShiftRight
 1000 Nat.instTransLe
@@ -1216,6 +1227,7 @@
 1000 ReaderT.instMonadFunctor
 1000 ReaderT.instMonadLift
 1000 ReaderT.tryFinally
+1000 ST.Internal.Void.instNonempty
 1000 ST.Out._sizeOf_inst
 1000 ST.Ref._sizeOf_inst
 1000 ST.instNonemptyRef
@@ -1771,7 +1783,7 @@
 1000 String.Slice.instBEq
 1000 String.Slice.instDecidableEqPos
 1000 String.Slice.instDecidableLE
-1000 String.Slice.instDecidableLt
+1000 String.Slice.instDecidableLT
 1000 String.Slice.instEquivBEq
 1000 String.Slice.instHAppend
 1000 String.Slice.instHashable
@@ -1786,6 +1798,9 @@
 1000 String.Slice.instLE
 1000 String.Slice.instLT
 1000 String.Slice.instLawfulHashable
+1000 String.Slice.instLinearPreorderPackage
+1000 String.Slice.instMax
+1000 String.Slice.instMin
 1000 String.Slice.instOrd
 1000 String.Slice.instToFormat
 1000 String.Slice.instToString
@@ -2076,7 +2091,6 @@
 1000 Vector.instTransPerm
 1000 Vector.instZero
 1000 Vector.ltIrrefl
-1000 Void.instNonempty
 1000 _private.Init.Data.ByteArray.Lex.0.ByteArray.instAsymmLt
 1000 _private.Init.Data.ByteArray.Lex.0.ByteArray.instLawfulBEq
 1000 _private.Init.Data.ByteArray.Lex.0.ByteArray.instLawfulOrderOrd
@@ -2126,12 +2140,17 @@
 1000 _private.Init.Data.SInt.Package.0.instLinearOrderPackageInt64
 1000 _private.Init.Data.SInt.Package.0.instLinearOrderPackageInt8
 1000 _private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.instDecidablePartialMatch
+1000 _private.Init.Data.String.Lemmas.SliceOrder.0.String.Slice.instLawfulOrderBEq
+1000 _private.Init.Data.String.Lemmas.SliceOrder.0.String.Slice.instLawfulOrderLT
+1000 _private.Init.Data.String.Lemmas.SliceOrder.0.String.Slice.instLawfulOrderOrd
+1000 _private.Init.Data.String.Lemmas.SliceOrder.0.String.Slice.instTransOrd
 1000 _private.Init.Data.String.Pattern.String.0.String.Slice.Pattern.ForwardSliceSearcher.instWellFoundedRelation
 1000 _private.Init.While.0.instNonemptySubtypePred
 1000 boolToProp
 1000 boolToSort
 1000 decPropToBool
 1000 exists_prop_decidable
+1000 forall_forall_prop_decidable
 1000 forall_prop_decidable
 1000 instAddFloat
 1000 instAddFloat32
@@ -2447,8 +2466,6 @@
 1000 instInhabitedFloat
 1000 instInhabitedFloat32
 1000 instInhabitedForInStep
-1000 instInhabitedForall
-1000 instInhabitedForallOfMonad
 1000 instInhabitedISize
 1000 instInhabitedInt16
 1000 instInhabitedInt32
@@ -2711,7 +2728,6 @@
 1000 instNonemptyDynamic
 1000 instNonemptyFloat
 1000 instNonemptyFloat32
-1000 instNonemptyForall
 1000 instNonemptyMProd
 1000 instNonemptyOfInhabited
 1000 instNonemptyOfMonad
@@ -3317,6 +3333,7 @@ structure IO.FS.Stream flush read write getLine putStr isTty
 structure IO.FS.Stream.Buffer data pos
 structure IO.FS.SystemTime sec nsec
 structure IO.FileRight user group other
+structure IO.Process.BinOutput exitCode stdout stderr
 structure IO.Process.Child stdin stdout stderr
 structure IO.Process.Output exitCode stdout stderr
 structure IO.Process.SpawnArgs toStdioConfig cmd args cwd env inheritEnv setsid
@@ -3333,7 +3350,7 @@ structure Lean.Data.AC.Variable value neutral
 structure Lean.Grind.AC.Context vars op
 structure Lean.Grind.CommRing.PolyQ num den
 structure Lean.Grind.CommRing.Power x k
-structure Lean.Grind.Config trace markInstances lax suggestions locals splits ematch gen genLocal instances matchEqs splitMatch splitIte splitIndPred splitImp canonHeartbeats ext extAll etaStruct funext lookahead verbose clean qlia mbtc zetaDelta zeta distrib ring ringSteps ringMaxDegree linarith lia liaSteps hom ac acSteps exp abstractProof inj order min detailed useSorry revert funCC reducible maxSuggestions
+structure Lean.Grind.Config trace markInstances lax suggestions locals branches splits ematch gen genLocal instances matchEqs splitMatch splitIte splitIndPred splitImp canonHeartbeats ext extAll etaStruct funext lookahead verbose clean qlia mbtc zetaDelta zeta distrib maxChar ring ringSteps ringMaxDegree linarith lia liaSteps liaReorders liaReorderCases hom ac acSteps exp abstractProof inj order min detailed useSorry revert funCC reducible maxSuggestions
 structure Lean.Grind.ConfigInteractive toConfig
 structure Lean.Grind.CutsatConfig toNoopConfig
 structure Lean.Grind.GrobnerConfig toNoopConfig
@@ -3369,6 +3386,7 @@ structure Lean.Syntax.TSepArray elemsAndSeps
 structure Lean.TSyntax raw
 structure Lean.Try.Config main name targetOnly max missing only harder merge wrapWithBy
 structure MProd fst snd
+structure Nat.ExtendedGcdResult gcd coeffA coeffB
 structure Nat.Internal.Linear.ExprCnstr eq lhs rhs
 structure Nat.Internal.Linear.PolyCnstr eq lhs rhs
 structure NonScalar val

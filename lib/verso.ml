@@ -69,7 +69,7 @@ let stream code =
     if t.text="" then Iarray.of_list (List.rev (t::acc))
     else tokens (Lexer.push_token acc t) in
   let tokens = tokens [] in
-  Parser.{tokens;pos=0;stop=Iarray.length tokens-1;dots=None;proofs=ref 0}
+  Parser.{tactics=Tactic_syntax.core;tokens;pos=0;stop=Iarray.length tokens-1;dots=None;proofs=ref 0}
 
 let parse args st =
   let expected = if args="" then None else

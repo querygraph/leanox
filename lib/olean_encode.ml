@@ -21,17 +21,27 @@ let intern table k f =
   | Some result -> result
   | None -> let result = f () in Hashtbl.add table k result; result
 
-let name_data e s = intern e.names s (fun () ->
-  List.fold_left (fun (parent,h) part ->
+let name_part e (parent,h) part =
     let tag,payload,k = match part with
       | `Str s -> 1,Compact_write.string e.heap s,Lean_hash.string s
       | `Num i -> 2,box i,word i in
     let hash = mix h k in
-    ctor e.heap tag [parent;payload] ~extra:(scalar hash),hash)
-    (1L,anonymous) (Emit.components s))
+    ctor e.heap tag [parent;payload] ~extra:(scalar hash),hash
+
+let name_data e s = intern e.names s (fun () ->
+  List.fold_left (name_part e) (1L,anonymous) (Emit.components s))
 
 let name e s = fst (name_data e s)
 let names e ns = list e.heap (List.map (name e) ns)
+(* Lean 4.37 stores a 32-bit Murmur3 hash for composite expressions. *)
+let mix32 h k =
+  let open Int32 in
+  let k = mul (Int64.to_int32 k) 0xcc9e2d51l in
+  let k = mul (logxor k (shift_right_logical k 15)) 0x1b873593l in
+  let h = logxor (Int64.to_int32 h) k in
+  let h = logor (shift_left h 13) (shift_right_logical h 19) in
+  Int64.of_int32 (add (mul h 5l) 0xe6546b64l)
+
 let bits d n = Int64.shift_right_logical d n
 let flag d i = Int64.logand (bits d i) 1L <> 0L
 let shift i n = Int64.shift_left (word i) n
@@ -86,7 +96,7 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
         | App (f,a) ->
             let p,d = child f in
             let q,g = child a in
-            build 5 [p;q] (mix d g) (1+max (depth d) (depth g)) (flag (d +| g) 43)
+            build 5 [p;q] (mix32 d g) (1+max (depth d) (depth g)) (flag (d +| g) 43)
         | Lam (ty,b) | Pi (ty,b) ->
             let tag = match t.node with Lam _ -> 6 | _ -> 7 in
             let k,rest = next_binder binders in
@@ -96,19 +106,19 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
             let q,g = expr e ~domains ~binders:rest ~labels b in
             let dep = 1+max (depth d) (depth g) in
             build ~suffix:(flags [info k]) tag [name e label;p;q]
-              (mix (word dep) (mix (low d) (low g))) dep (flag (d +| g) 43)
+              (mix32 (mix32 (if tag=6 then 29L else 31L) d) g) dep (flag (d +| g) 43)
         | Let (ty,v,b,nondep) ->
             let p,d = child ty in
             let q,g = child v in
             let r,h = child b in
             let dep = 1+max (depth d) (max (depth g) (depth h)) in
-            let hash = mix (word dep) (mix (low d) (mix (low g) (low h))) in
+            let hash = mix32 (mix32 (mix32 (if nondep then 41L else 37L) d) g) h in
             build ~suffix:(if nondep then "\001" else "\000") 8 [name e "_";p;q;r] hash dep (flag (d +| g +| h) 43)
         | Proj (s,i,x) ->
             let n,h = name_data e s in
             let p,d = child x in
             let dep = 1+depth d in
-            build 11 [n;box i;p] (mix (word dep) (mix h (mix (word i) (low d)))) dep (flag d 43)
+            build 11 [n;box i;p] (mix32 (mix 23L (mix h (word i))) d) dep (flag d 43)
         | Nat z ->
             let h = Z.to_int64 (Z.signed_extract z 0 64) in
             build 9 [ctor e.heap 0 [nat e.heap z]] (mix 3L h) 0 false

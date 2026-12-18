@@ -93,7 +93,7 @@ let check_kind required d kind =
   | None -> ()
   | Some refd ->
       let reject what =
-        failwith ("primitive dependency " ^ d.name ^ " differs from Lean 4.36.0 Init (" ^ what ^ ")") in
+        failwith ("primitive dependency " ^ d.name ^ " differs from Lean " ^ Lean_release.version ^ " Init (" ^ what ^ ")") in
       if List.length refd.params <> List.length d.params then reject "universe arity";
       (* Universe names are local to declarations, just like binder names.
          Do not rely on equal numeric ids across the two term stores. *)

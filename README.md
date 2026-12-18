@@ -2,7 +2,7 @@
 
 [![LeanOx — a red ox leaps across the skyline](cover/leanox-headboard.png)](blog/leanox.md)
 
-LeanOx is an experimental implementation of Lean 4.36.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
+LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
 
 **[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Alpha test results](release/0.1.0-alpha.1.md) · [Benchmarks](BENCHMARKS.md)
 
@@ -176,7 +176,7 @@ The fraction counts global entries out of all entries.
 `make bootstrap-toolchain JOBS=8 EXTEND=_build/bootstrap-lake` adds
 `Lake.All`, `Lake.CLI`, `Lake.Load`, `LeanIR`, `Leanc`, `LeanChecker`
 and `LeanExport`. It requires the source graph to match all 2,591 installed
-module names in Lean 4.36.0. A stock Lean client imports the generated
+module names in Lean 4.37.0. A stock Lean client imports the generated
 LeanChecker and replays the declarations of the LeanRoot example.
 The isolated build extended the 2,419-module Lean closure by 172 modules.
 It matched all 224,237 library declarations including proofs, matched
@@ -193,7 +193,7 @@ remaining modules and compares the complete library again. It reruns
 examples, clients and kernel checks. Omit `EXTEND` to recompile every
 module with the current LeanOx revision.
 
-To test Mathlib, use a trusted v4.36.0 checkout with the dependencies
+To test Mathlib, use a trusted v4.37.0 checkout with the dependencies
 from its Lake manifest available in `.lake/packages`. Set
 `MATHLIB_PACKAGES=DIR` for a separate directory of package sources.
 
@@ -401,7 +401,7 @@ The evaluations return `625`, `15511210043330985984000000` and `3542248481792619
 | Command | What runs |
 | --- | --- |
 | `native FILE.lean` | OxCaml lexer, parser, elaborator and kernel with a 1,195-declaration axiom-free core and extra imports for loops and ranges |
-| `build -o DIR FILE.lean` | Native source checking and parallel generation of Lean 4.36.0 binary modules, including public and private parts for `module` sources |
+| `build -o DIR FILE.lean` | Native source checking and parallel generation of Lean 4.37.0 binary modules, including public and private parts for `module` sources |
 | `build --ir DECL` | Include interpreter code for a local definition and its executable dependencies. Repeat for multiple entry points |
 | `serve FILE.lean` | Resident native project with incremental elaboration and kernel checks over JSON lines |
 | `export FILE.lean` | Native elaboration and checking, then Lean-compatible NDJSON on stdout |
@@ -427,7 +427,7 @@ For a small export with string literals, Lean 4.36’s `leanchecker --from-expor
 
 ### Compiled Lean modules
 
-Leanox can read Lean 4.36.0 modules directly. Locate the installed library once, then check, evaluate or compile functions with no Lean process. For independent verification, add `--oracle` to replay the resulting export in standard Lean.
+Leanox can read Lean 4.37.0 modules directly. Locate the installed library once, then check, evaluate or compile functions with no Lean process. For independent verification, add `--oracle` to replay the resulting export in standard Lean.
 
 ```sh
 L=_build/default/bin/main.exe
@@ -779,7 +779,7 @@ _build/collection Arrays.window '[1,2,3,4,5]' 1 4
 _build/collection Arrays.lookup '[]' 0
 ```
 
-For parallel work within a single call, generate a larger prelude with Lean 4.36.0. It includes `Array.map` and `Array.range` and depends on `propext`.
+For parallel work within a single call, generate a larger prelude with Lean 4.37.0. It includes `Array.map` and `Array.range` and depends on `propext`.
 
 ```sh
 make array-prelude JOBS=8
@@ -829,7 +829,7 @@ _build/equality Compare.parity 4 6
 _build/equality Compare.color '"Compare.Color.red"' '"Compare.Color.blue"'
 ```
 
-For the larger [library example](examples/Library.lean), generate a replacement prelude once with Lean 4.36.0's `leanexport`. Its dependencies include three axioms. The following compile command then parses, elaborates, checks and compiles the source in OxCaml. Add `--oracle` for a separate check by standard Lean.
+For the larger [library example](examples/Library.lean), generate a replacement prelude once with Lean 4.37.0's `leanexport`. Its dependencies include three axioms. The following compile command then parses, elaborates, checks and compiles the source in OxCaml. Add `--oracle` for a separate check by standard Lean.
 
 ```sh
 make library-prelude
@@ -992,7 +992,7 @@ The kernel implements universe comparison, dependent type inference, substitutio
 
 Leanox reconstructs eliminator types and computation rules from the inductive families and constructor signatures. It compares them structurally with the supplied terms and checks field universes, positivity, uniform parameters, metadata and quotient signatures. Native elaboration uses the same recursor generator. The NDJSON writer preserves kernel terms and the explicit, implicit, strict implicit and instance positions on declaration types. It erases binder names. The kernel export omits user class and instance registrations and record field metadata. Native elaboration reads these entries from binary modules. For NDJSON and the bundled prelude it uses a separate catalog of `Init` metadata. See [implementation notes](ARCHITECTURE.md) for regeneration instructions.
 
-Leanox compares built-in natural operations, literal representations and their computational dependencies with the pinned Lean 4.36.0 `Init` declarations. This matters because a redefined addition could give different answers when unfolded and when evaluated on literals. The [altered-addition fixture](test/data/altered-add.ndjson) demonstrates a proof of `0 = 1` using this discrepancy. Leanox rejects the altered definition. A custom prelude or another Lean version can be rejected even when its definition computes the same function. The comparison is structural. See [primitive validation](ARCHITECTURE.md#primitive-validation).
+Leanox compares built-in natural operations, literal representations and their computational dependencies with the pinned Lean 4.37.0 `Init` declarations. This matters because a redefined addition could give different answers when unfolded and when evaluated on literals. The [altered-addition fixture](test/data/altered-add.ndjson) demonstrates a proof of `0 = 1` using this discrepancy. Leanox rejects the altered definition. A custom prelude or another Lean version can be rejected even when its definition computes the same function. The comparison is structural. See [primitive validation](ARCHITECTURE.md#primitive-validation).
 
 **This is an experimental checker.** Use exports from a trusted toolchain. The reference data, arithmetic implementation, nested positivity and conversion still need independent review. The CLI reports counts of axioms and inductive or quotient declarations. Axioms, including Lean's `sorryAx` when present, are assumptions. Use `--no-axioms` to exclude them and `--oracle` for independent replay. Even when both kernels accept an export, the elaborated proposition may differ from the intended one. The reader and work limit provide no security boundary.
 
@@ -1255,7 +1255,7 @@ the compiled module and the Arena export with four domains and the default
 13 axioms and zero errors. Standard Lean compiled the source. These checks
 exercise the LeanOx kernel and importers.
 
-Run from the repository root with the Arena checkout above, Lean 4.36.0 and
+Run from the repository root with the Arena checkout above, Lean 4.37.0 and
 `leanexport` on PATH. The export alone needs about 905 MB.
 
 ```sh

@@ -25,7 +25,7 @@ codesign --verify --strict ./bin/leanox
 test "$(lipo -archs ./bin/leanox)" = "$arch"
 env -i HOME="$work/clean home" PATH="$PATH" LEANOX_MAX_DOMAINS=4 /bin/sh -eu <<'CHECK'
 L=./bin/leanox
-"$L" --version | grep -Fx "leanox $(cat VERSION) (Lean 4.36.0)"
+"$L" --version | grep -Fx "leanox $(cat VERSION) (Lean $(sed 's|^leanprover/lean4:v||' lean-toolchain))"
 "$L" check --no-axioms -j 4 test/data/demo.ndjson > demo.log 2>&1
 grep -F '96 declarations, 0 errors, 0 axioms' demo.log
 "$L" native --no-axioms examples/Patterns.lean

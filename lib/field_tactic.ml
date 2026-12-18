@@ -49,7 +49,7 @@ let term syntax =
     | _ -> unsupported () in
   let token text = Lexer.{text;line=1;column=1;documented=None;interpolation=None} in
   let tokens = Iarray.of_list (List.map token (tokens syntax [""])) in
-  let st = Parser.{tokens;pos=0;stop=Iarray.length tokens-1;dots=None;proofs=ref 0} in
+  let st = Parser.{tactics=Tactic_syntax.core;tokens;pos=0;stop=Iarray.length tokens-1;dots=None;proofs=ref 0} in
   let v = Parser.term st in
   if Parser.peek st<>"" then unsupported ();
   v

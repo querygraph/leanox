@@ -430,7 +430,7 @@ these to their own build system. Here is the quota request.
 {
   "version": 1,
   "source": "examples/verified_access/Quota.lean",
-  "toolchain": "leanprover/lean4:v4.36.0",
+  "toolchain": "leanprover/lean4:v4.37.0",
   "exports": ["grant"],
   "proofs": ["withinLimit", "overLimit"],
   "intBounds": ["bounded"],

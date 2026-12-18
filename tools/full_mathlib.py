@@ -1,4 +1,4 @@
-# Full Mathlib v4.36.0 on Lean's front end on LeanOx, extending the
+# Full Mathlib v4.37.0 on Lean's front end on LeanOx, extending the
 # verified 2,107-module comparison. Run from the leanox tree with
 # PYTHONPATH=test. Paths are relative to the stage directory D.
 from pathlib import Path
@@ -7,7 +7,7 @@ from bootstrap_stage import import_graph, audit_partial
 from mathlib import INSTALLED, sources
 from frontend_oracle import Outputs
 D = Path(sys.argv[1]); jobs = sys.argv[2]
-m = D / 'm436'; lx = D / 'leanox' / '_build/default'
+m = D / 'm437'; lx = D / 'leanox' / '_build/default'
 foreign = ['Aesop', 'Batteries', 'ImportGraph.Tools', 'LeanSearchClient', 'Plausible',
            'ProofWidgets.Component.FilterDetails', 'ProofWidgets.Component.HtmlDisplay',
            'ProofWidgets.Component.MakeEditLink', 'ProofWidgets.Component.OfRpcMethod',

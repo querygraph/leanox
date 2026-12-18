@@ -134,3 +134,10 @@
  (action
   (with-stdout-to %{target}
    (run %{exe:../tools/embed.exe} %{deps}))))
+
+(rule
+ (target lean_release.ml)
+ (deps prelude.ndjson primitives.ndjson)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/lean_release.exe} %{read-lines:../lean-toolchain} %{deps}))))

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "proofs/Scheduler.lean",
-  "toolchain": "leanprover/lean4:v4.36.0",
+  "toolchain": "leanprover/lean4:v4.37.0",
   "exports": [
     "Leanox.chunks",
     "Leanox.bounds"

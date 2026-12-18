@@ -1,10 +1,9 @@
-(* Data-only reader for Lean 4.36 compacted regions, following
+(* Data-only reader for Lean 4.37 compacted regions, following
    src/library/module.cpp and slean-olean/{header,image,module}.rs.
    Absolute addresses are keys into read-only mapped files, never host pointers.
    Skip executable closure tables and extension payloads entirely. *)
 let fail fmt = Printf.ksprintf failwith fmt
-let version = "4.36.0"
-let commit = "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"
+include Lean_release
 
 (* A part's bytes: the file mapped read-only, as Lean maps it. Every
    read goes through the readers below, which check bounds exactly as
@@ -82,12 +81,11 @@ let part path =
   let base = word data 80 in
   if base land 7 <> 0 || base > max_int - size then fail "invalid base address in %s" path;
   let start,limit = match u8 data 5 with
-    | 2 -> 88,size
-    | 3 ->
+    | 4 ->
         let len = word data 88 in
-        if len > size-100 then fail "truncated v3 region in %s" path;
+        if len > size-104 then fail "truncated v4 region in %s" path;
         let count = Int32.to_int (i32 data (96+len)) in
-        if count < 0 || count > (size-100-len)/8 then fail "invalid closure table in %s" path;
+        if count < 0 || count > (size-104-len)/8 then fail "invalid closure table in %s" path;
         96,96+len
     | n -> fail "unsupported olean version %d in %s" n path in
   let first = start+8 in
@@ -221,11 +219,13 @@ let nat_field img o i =
 
 let literal_nat img lit = nat_field img lit 0
 
+let module_data image (part:part) = ctor image part.root 7
+
 (* A part may point into earlier parts. Expose only the requested
    prefix and validate each root in the image available to that part. *)
 let open_module ?(view : [ `Public | `Server | `Private | `Full ] = `Full) path =
   let main = part path in
-  let root = ctor [main] main.root 5 in
+  let root = module_data [main] main in
   if view = `Public then [main],root else
   if not (bool root 0) then begin
     if view <> `Full then fail "%s has no server or private part" path;
@@ -234,15 +234,15 @@ let open_module ?(view : [ `Public | `Server | `Private | `Full ] = `Full) path 
   let server = part (path ^ ".server") in
   if server.base < main.base + size main.data then fail "overlapping olean parts";
   let server_image = [server;main] in
-  let root = ctor server_image server.root 5 in
+  let root = module_data server_image server in
   if view = `Server then server_image,root else
   let private_ = part (path ^ ".private") in
   if private_.base < server.base + size server.data then fail "overlapping olean parts";
   let image = private_ :: server_image in
-  image,ctor image private_.root 5
+  image,module_data image private_
 
 let open_ir path =
   let impl = part path and signature = part (path ^ ".sig") in
   if signature.base + size signature.data > impl.base then fail "overlapping IR companions";
   let image = [impl;signature] in
-  image,ctor image impl.root 5
+  image,module_data image impl

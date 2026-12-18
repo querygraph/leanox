@@ -247,7 +247,7 @@ instance totalPick {β : Type} [Pick β] [Score β] : Total where
   check_base "def result := 0 -- for i in [:n] do" 0;
   check_base "def result : Option Unit := do for x in [1] do break" 1;
   reject (fun () -> Incremental.check session);
-  check_base "def result : Option Unit := do for x in [:3] do break" 2;
+  check_base "def result : Option Unit := do for x in [:3] do break" 3;
   check_base "def result := 0" 0;
   (* Toggling a public import changes the helpers for Seal even though
      the file's private environment still contains the same PUnit. *)

@@ -2,6 +2,7 @@
 ; tools/ir_aot --emit ROOT tools/aot/gen (not checked in).
 (executable
  (name aot_bench)
+ (enabled_if (= %{env:LEANOX_AOT_BENCH=0} 1))
  (modules aot_bench)
  (ocamlopt_flags (:standard -O3))
  (libraries aot_gen aot_rt zarith unix))

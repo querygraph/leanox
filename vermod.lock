@@ -5,9 +5,9 @@
     "examples/verified_access/Quota.lean": "6d8f9b7f1dc6084e54f82acf9e0cc9bf6168abb5873dc5e18675fa9edce5157e",
     "examples/verified_access/check_vectors.py": "6969322513fb90b80fa65005c58caf11305d559b90c166d15dfaa2d310613bb6",
     "examples/verified_access/parity.jsonl": "2275174c0d1cafc64207c97c78238e40e662eca66d971f9cad36ff432daac6a3",
-    "lean-toolchain": "582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a",
+    "lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
     "proofs/Scheduler.lean": "eac7d7c212f3ce2a050b8f521cdc2ffeab3b8f100c4f6c205fedb2b64e8a211e",
-    "vermod/DESIGN.md": "62c09a8068e62423c0231a0c9e7c133e21fe6dbc772cfe06c7363d77ba18630b",
+    "vermod/DESIGN.md": "9e934645a8f3e839278a950cfa93d33b2b34ed2c21f96cf085afc12ab957ce8f",
     "vermod/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "vermod/README.md": "21292b5dfe5dc9d361069af1ef56e877947c637058a6792f439d9cce3d96ea9e",
     "vermod/compare.py": "407a01e1ee2391a6102aee52c21753e1675713cdebc2dbff2d0543c6e882b9aa",
@@ -17,11 +17,12 @@
     "vermod/rejections/Rules.lean": "198bf57ca97d53be13db407a3e18bf4819f75c0a06cd96ccee1930d60c30904c",
     "vermod/rejections/Sized.lean": "94992b991696faa0764fab5e769ae298f32dccda0b53d3f49cb7ec010f8d7fad",
     "vermod/request.py": "bcedb64b671bb36ed98c82c1a2569baa422f4c6c46a90af7841f4f7d35f560ee",
-    "vermod/requests/Access.json": "7dd2e30d3f42ca3d58aa165bc5f446800e94029e223e639605af14eafceb9787",
-    "vermod/requests/Quota.json": "de73d472bbddd94f0c362e63663c5c38d890df2f707a498ec983e6e5c44ff6ea",
-    "vermod/requests/Scheduler.json": "5170fe47b8fe06ff0827618e2a183f0e4b4853cb101abfeb10a1495b05f1f94e",
+    "vermod/requests/Access.json": "8c14a2dec7df561a49f93ae7a1c6af5aed46edb40a1b7213fcf878f36dd03872",
+    "vermod/requests/Quota.json": "870ddd4a535a3daee494ac267cf2c0d23984bff7b03db3e38a28ed1f6a3446f4",
+    "vermod/requests/Scheduler.json": "bf632ed1740d66ef1a1d30c4464ce540a6a5c7ed89a44fbff80c071573ee1d68",
     "vermod/sync.py": "b54553e6b7a1410a4dfc9654a6e2a06abcfe49d0079e193deb7bb2a26bc1a65c",
     "vermod/test_compare.py": "bb20be4ad89f781c64f17af367bfa8ee2262a67947dbcd66b039f509f8dea909",
     "vermod/test_request.py": "9281cf9510ce11707f86f8e8ff12e69527a77d5361aac3a66dd803563ecffa80"
-  }
+  },
+  "local_toolchain": "leanprover/lean4:v4.37.0"
 }

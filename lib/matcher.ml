@@ -101,6 +101,21 @@ let name_pattern id =
 let rec inspect ~scope ?(induction=false) c ty parent names = function
   | Parser.Rest -> fail "expected a constructor before .."
   | Parser.Alias _ -> fail "unexpected named pattern"
+  | Parser.RecordPattern (fields,rest) ->
+      let info = match Env.record_info c.env parent with
+        | Some info -> info
+        | None -> fail "record pattern requires a structure, found %s" parent in
+      let labels = List.map fst fields in
+      if List.length labels <> List.length (List.sort_uniq String.compare labels) then
+        fail "duplicate field in record pattern for %s" parent;
+      List.iter (fun label ->
+        if not (List.mem label info.fields) then
+          fail "unknown field %s in record pattern for %s" label parent) labels;
+      let fields = List.map (fun label -> match List.assoc_opt label fields with
+        | Some pattern -> pattern
+        | None when rest -> Parser.Pattern ("_",[])
+        | None -> fail "missing field %s in record pattern for %s" label parent) info.fields in
+      inspect ~scope ~induction c ty parent names (Parser.Pattern ("⟨⟩",fields))
   | Parser.Literal s ->
       if induction then fail "expected a constructor for induction";
       (match s.[0],parent with

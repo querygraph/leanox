@@ -13,7 +13,10 @@ type source = {
   dependencies : dependency list;
   items : Parser.item iarray;
 }
-type parsed = { prelude : Parser.prelude; text : string; modular : bool; implicit : bool; header : (int * Module_header.import) list; body : Parser.item iarray }
+type parsed = {
+  uses_extension : bool;
+  tactics : (string * Tactic_syntax.form) list;
+  prelude : Parser.prelude; text : string; modular : bool; implicit : bool; header : (int * Module_header.import) list; body : Parser.item iarray }
 type t = {
   root : string;
   fragment : Parser.prelude;
@@ -53,6 +56,16 @@ let load ~jobs ?root ?previous ?(includes=[]) path =
          | None -> failwith (Printf.sprintf
              "%s:%d: missing import %s (%s or .olean in -I DIR or LEAN_PATH)" file line id target))
   in
+  let tactic_scope file header =
+    let imports_of id =
+      let target,origin = resolve file (1,id) in
+      match binary target (Option.get origin) with
+      | Some actual -> snd (Olean.module_header actual)
+      | None ->
+          In_channel.with_open_bin target (fun ic ->
+            let _,_,header,_,_ = Parser.header (Lexing.from_channel ic) in
+            List.map snd header) in
+    Tactic_syntax.resolve ~imports_of (List.map snd header) in
   let compiled = Hashtbl.create 32 and explicit_init = ref false in
   let pending = Hashtbl.create 32 and parsed = Hashtbl.create 32 in
   let fragment = ref Parser.Core in
@@ -69,10 +82,14 @@ let load ~jobs ?root ?previous ?(includes=[]) path =
         | None ->
             let parse buf =
               let modular,implicit,header,stream = Parser.read buf in
+              let uses_extension = Iarray.exists (fun (token:Lexer.token) ->
+                Tactic_syntax.extension_keyword token.text) stream.tokens in
+              let tactics = if uses_extension then tactic_scope path header else [] in
+              let stream = {stream with tactics=Tactic_syntax.with_extensions tactics} in
               let body =
                 if n = 1 then Parser.body ~pool ~jobs stream
                 else Parser.body ~jobs:1 stream in
-              {text="";modular;implicit;header;body;prelude=Parser.prelude body} in
+              {text="";modular;implicit;header;body;uses_extension;tactics;prelude=Parser.prelude body} in
             let file,reused = at path (fun () -> match previous with
               | None ->
                   let text = In_channel.with_open_bin path In_channel.input_all in
@@ -80,7 +97,9 @@ let load ~jobs ?root ?previous ?(includes=[]) path =
               | Some files ->
                   let text = In_channel.with_open_bin path In_channel.input_all in
                   match Env.Names.find_opt path files with
-                  | Some old when old.text = text -> old,true
+                  | Some old when old.text = text &&
+                      (not old.uses_extension || old.tactics = tactic_scope path old.header) ->
+                      old,true
                   | _ ->
                       let parsed = parse (Lexing.from_string text) in
                       {parsed with text},false) in

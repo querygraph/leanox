@@ -75,3 +75,4 @@ module Varray = Varray
 module Lean_obj = Lean_obj
 module Ints = Ints
 module Memo_cache = Memo_cache
+module Lean_release = Lean_release
