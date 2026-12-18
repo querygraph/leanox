@@ -1,5 +1,22 @@
 # LeanOx development handoff
 
+## Branch status · 2026-12-17
+
+- `native-frontend` is paused at pushed commit `1d427a5`. The Lean
+  4.37 port passed `make test` at `9170f25`. The custom discharger
+  work compiled and the eight-domain native smoke test checked 1,189
+  declarations with zero errors. The full Mathlib comparison for the
+  custom cases is recorded in `use-custom-test`.
+- `line-by-line` starts from `9170f25` in
+  `/Users/alexy/src/leanox-line-by-line`. This experiment follows
+  the pinned Lean source function by function. Start with
+  `Lean.Elab.Frontend.processCommand` and its sequential command loop.
+  Preserve command order, parser state, messages and elaboration context.
+  Keep parser and elaborator implementations behind module interfaces so
+  they can be translated individually and compared against the same
+  stock Lean source. Validate each translation against stock before
+  replacing a working frontend path.
+
 ## Resume here · native-frontend · Lean 4.37.0
 
 The native frontend is the primary path on this branch. Use
@@ -20,11 +37,10 @@ passed use37-graph and compare-mode-test. Consult terminal verdicts or
 live processes before restarting. The independent compiled-frontend
 Mathlib build is in a separate stage.
 
-The worktree adds use (discharger := tactic) for closing proposition
+Commit 1d427a5 adds use (discharger := tactic) for closing proposition
 goals with existing native tactics, plus discharger := skip to leave the
-goal open. The default discharger is limited to propositions. Validation
-is queued in use-custom-build and use-custom-test behind the existing
-checkpoint-test process. The Mathlib fixture now checks negative cases
+goal open. The default discharger is limited to propositions. The build and native smoke test passed. See use-custom-test for the
+full Mathlib comparison. The Mathlib fixture now checks negative cases
 independently. Stock Lean accepted the new positive examples, including a remaining
 non-proposition goal (use-custom-data-stock). The fast parser and kernel
 smoke test uses a minimal local provider in use-custom-fast.
