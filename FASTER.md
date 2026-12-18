@@ -5258,3 +5258,23 @@ boundary inputs. 4,532 call sites in the 2,000-function build use them.
 
 Minimum/median retired instructions over three rounds (two for Array),
 interleaved; peak memory unchanged.
+
+## 2026-12-18 · Compiled code charges one step per call and per jump
+
+Removing step charges from compiled code altogether saved 6% of
+instructions on Std.Data.HashMap.Basic, so the per-instruction charge
+was worth replacing. Compiled functions now charge one step on entry and
+one per jump to a join point. Every loop iteration still passes through
+a call or a jump, so a budget still ends any unbounded computation: the
+checked runner stops with "IR step budget exhausted" at 200,000 and
+20,000 steps where per-instruction charging stopped at 2,000,000. The
+interpreter keeps per-instruction counts; compiled counts only bound
+the work.
+
+| Domains | Per instruction | Per call and jump |
+| ---: | ---: | ---: |
+| 1 | 43.09/43.72G, 3.48 s | 40.93/41.17G, 3.24 s |
+| 8 | 43.07/43.17G, 2.99 s | 40.68/40.90G, 2.80 s |
+
+Minimum/median retired instructions and median wall over three
+interleaved rounds, peak memory unchanged.

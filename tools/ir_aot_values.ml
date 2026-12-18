@@ -89,7 +89,7 @@ let emit (p:Ir_eval.program) selection dir =
           | [] -> "()"
           | ps -> String.concat " " (List.map (fun (q:Ir.param) -> var q.x) ps) in
         Printf.sprintf "let j_%d %s =%s  %s in%s%s" j ps nl (body (ind+2) v) nl (body ind k)
-    | Jump (j,ys) -> Printf.sprintf "j_%d %s" j
+    | Jump (j,ys) -> Printf.sprintf "Ir_eval.step m; j_%d %s" j
         (match Iarray.to_list ys with [] -> "()" | ys -> String.concat " " (List.map arg ys))
     | Set (x,i,y,k) ->
         Printf.sprintf "set_field %s %d %s;%s%s" (var x) i (arg y) nl (body ind k)
@@ -109,14 +109,16 @@ let emit (p:Ir_eval.program) selection dir =
           (if total then "" else Printf.sprintf "%s| _ -> fail \"%%s: missing IR branch\" %S" nl name)
     | Ret y -> arg y
     | Unreachable -> Printf.sprintf "fail \"%%s: reached unreachable code\" %S" name in
-    match b with
-    | Join _ | Inc _ | Dec _ | Del _ -> text
-    | _ -> "Ir_eval.step m; " ^ text in
+    text in
   let params (d:Ir.decl) = match Iarray.to_list d.params with
     | [] -> "()"
     | ps -> String.concat " " (List.map (fun (q:Ir.param) -> var q.x) ps) in
   let definition (d:Ir.decl) =
-    Printf.sprintf "(* %s *)\n%s (m : Ir_eval.machine) %s : value =\n  %s\n"
+    (* One step per call and per jump, so every loop iteration is
+       charged and a budget still ends any unbounded computation. The
+       interpreter charges each instruction; compiled code need not
+       match its counts, which only bound the work. *)
+    Printf.sprintf "(* %s *)\n%s (m : Ir_eval.machine) %s : value =\n  Ir_eval.step m; %s\n"
       d.id (ident "f_" d.id) (params d) (body d.id 2 (Option.get d.code)) in
   let header = "[@@@ocaml.warning \"-26-27-32-33-35-37-39-69\"]\nopen Leanox\nopen Ir_value\n" in
   List.iter (fun (u,groups) ->
