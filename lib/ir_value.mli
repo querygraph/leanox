@@ -90,12 +90,16 @@ val fields : value -> value array
 val set_field : value -> int -> value -> unit
 val set_tag : value -> int -> unit
 val scalars_of : value -> Bytes.t * int * int
-val u64_of : value -> int -> int64
+(* The primitives between int64 and its unboxed form; a box made and
+   consumed in one function is never allocated. *)
+external unbox64 : int64 -> int64_u = "%unbox_int64"
+external box64 : int64_u -> int64 = "%box_int64"
+val u64_of : value -> int -> int64_u
 val u8_of : value -> int -> int
 val needs_box : Ir.ty -> bool
 val box_uint64 : int64 -> value
 (** A UInt64 or USize scalar field at a byte offset, as bits, and its update. *)
-val word : value -> int -> int64
+val word : value -> int -> int64_u
 val set_word : value -> int -> int64 -> unit
 val box : Ir.ty -> value -> value
 val unbox : Ir.ty -> value -> value

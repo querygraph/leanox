@@ -249,13 +249,13 @@ let () =
     let packed = mapped heap in
     List.iter (fun v ->
       assert (Array.map to_int (fields v) = Array.init count Fun.id);
-      assert (u64_of v 0 = word && to_uint64 (scalar v base UInt64) = word);
+      assert (box64 (u64_of v 0) = word && to_uint64 (scalar v base UInt64) = word);
       assert (u8_of v 7 = 0xfe && to_int (scalar v (base+7) UInt8) = 0xfe);
       assert (to_int (scalar v (base+6) UInt16) = 0xfedc);
       assert (to_int (scalar v (base+4) UInt32) = 0xfedcba98);
       List.iter (fun off -> reject (fun () -> scalar v off UInt64))
         [min_int; base-1; base+1; max_int];
-      List.iter (fun off -> reject (fun () -> u64_of v off))
+      List.iter (fun off -> reject (fun () -> box64 (u64_of v off)))
         [min_int; -1; 1; max_int])
       [heap; packed; view packed])
     [0; 2; 254; 255]

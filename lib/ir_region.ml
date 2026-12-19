@@ -68,7 +68,7 @@ let save ~path ~key data prev =
     | Some _ -> fail "expected a compactor"
     | None ->
         (* Lean_hash.base: the key's hash, below 0x7f0000000000, 64 KiB aligned. *)
-        let hash = if is_ctor key then u64_of key 0 else 1723L in
+        let hash = if is_ctor key then box64 (u64_of key 0) else 1723L in
         Hashtbl.create 4096,Int64.logand (Int64.unsigned_rem hash 0x7f0000000000L) (-65536L) in
   let h = Compact_write.create ~origin:(Compact_write.origin base) () in
   let scalar_ctor tag b = Compact_write.ctor h tag [] ~extra:b in

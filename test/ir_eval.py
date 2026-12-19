@@ -20,7 +20,7 @@ pure = ('sumTo ranges digits arrays insertions repeatedAppend lists big strings 
         'options names structures thunks frameCalls benchClosure changingClosure primitiveCalls buildBytes integerObjects signedWords wordEdges crossWidths floats '
         'runtimeMisc identities expressions expressionEquality wideRoundTrip bvEvaluate '
         'printed metavariables assignmentKeys compilerFlags arithmetic437').split()
-actions = ('refs files tasks heartbeats channels lockKinds processes signals timers timerQueue timerResume timerDrop '
+actions = ('refs files tasks heartbeats channels lockKinds processes timers timerQueue timerResume timerDrop '
            'sockets tcpCancel datagrams datagrams6 '
            'blockingQueries resourceQueries hardwareQueries titleQueries interfaceQueries windowsQueries initialized oleans '
            'imported droppedPromises cadical kernelQueries kernelChain kernelBinders kernelDeclarations '
@@ -97,6 +97,10 @@ with TemporaryDirectory() as tmp:
     compare_calls([('environmentChanges', n) for n in arguments], os.environ)
     # Each runner needs an otherwise idle loop for this process-wide query.
     compare_calls([("loopActivity", 1024)], os.environ)
+    # A signal reaches the whole process, so concurrent signal probes
+    # would resolve each other's promises: one call per runner.
+    for n in (0, 7):
+        compare_calls([('signals', n)], os.environ)
     # Configuration persists on the event domain. Keep other probes at defaults.
     compare_calls([('configureLoop', n) for n in range(1, 7)], os.environ)
     library = Path(tmp) / 'libLeanOx Test.so'

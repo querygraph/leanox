@@ -18,7 +18,7 @@ let nat_lt a b = is_num a && atom_compare a b < 0
 let rec name_eq a b = same a b ||
   if is_num a || is_num b then nat_eq a b
   else is_ctor a && is_ctor b
-       && tag a = tag b && Int64.equal (u64_of a 0) (u64_of b 0)
+       && tag a = tag b && Int64.equal (box64 (u64_of a 0)) (box64 (u64_of b 0))
        && atom_eq (field_of a 1) (field_of b 1)
        && name_eq (field_of a 0) (field_of b 0)
 
@@ -35,12 +35,12 @@ let name_compare a b =
   go (limbs [] a,limbs [] b)
 
 (* The object view. Every level and expression carries its cached data
-   word as the first scalar. Its readers are inline, so the word is
-   never boxed. *)
+   word as the first scalar. Its readers are inline and take the word
+   unboxed, so it is never boxed. *)
 let field = field_of
 (* Level zero is a scalar: depth 0, and its hash is only compared with
    another zero's. *)
-let[@inline] data v = if is_num v then 0L else u64_of v 0
+let[@inline] data v = if is_num v then 0L else box64 (u64_of v 0)
 let byte = u8_of
 let[@inline] bits d lo n = Int64.to_int (Int64.shift_right_logical d lo) land (1 lsl n - 1)
 let[@inline] hash v = bits (data v) 0 32

@@ -20,7 +20,7 @@ open Ir_beta
 module Names = Hashtbl.Make (struct
   type t = value
   let equal = name_eq
-  let hash v = if is_num v then 1723 else Int64.to_int (u64_of v 0)
+  let hash v = if is_num v then 1723 else Int64.to_int (box64 (u64_of v 0))
 end)
 
 type state = { ctx : context; mutable mctx : value }

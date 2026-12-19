@@ -642,10 +642,13 @@ apart from two proofs that depend on reference counts. Speed work leads
 functions, keeps machine words unboxed and reads arrays and divides
 immediates directly; strings built by appending grow in place; the
 newest array version is read without a lock and older versions get
-their own copies. Init.Data.Array.Lemmas at 8 domains went from 43.5 s
-to about 17 s (stock Lean: 2.2 s). Next: the cost of reading compacted
-`.olean` objects (constant lookups are 15% of busy time) and why some
-modules run slower at 8 domains than at 1.
+their own copies; UInt64/USize cross compiled calls unboxed; scalar
+fields, compacted reads and identity tables no longer go through C or
+box their words. Init.Data.Array.Lemmas at 8 domains went from 43.5 s
+to about 16 s (stock Lean: 2.2 s). Next: the collector (about 15% of
+busy time), constant lookups through compacted `.olean` objects (about
+10%), and startup (an empty module takes 0.7 s at 8 domains against
+stock's 0.2 s; one process compiling many modules would pay it once).
 
 **Coverage (history).** Coverage came first; speed work waited for it.
 Mathlib v4.36.0 has 8,713 reachable Mathlib sources plus 404 dependency

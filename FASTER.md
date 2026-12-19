@@ -5574,3 +5574,25 @@ branches unboxed. Sampled words on Balancing at one domain: 114.4k to
 111.7k (-2.4%), and the `u64_of` site is gone. `of_uint64` is also
 what the generated `of_word` calls. Load average 67-89 from other work:
 no timings.
+
+## 2026-12-19 · Correction: accessors out of line, words unboxed
+
+A quiet-machine bisection (Balancing, 8 domains, two interleaved
+rounds, cycles from `time -l`) showed that "Inline the scalar
+accessors" (a83e5aa) cost cycles: 6% fewer instructions but about 2%
+more cycles and 1.4 s more wall time. Inlining copied `bits_of` into
+thousands of generated call sites; the text section grew 2.5 MB
+(58.3 to 60.8 MB). Its wall-time gain above was measured under load
+and does not hold. Now `scalar`, `word`, `u64_of` and `u8_of` are out
+of line again, and `word` and `u64_of` return `int64_u`, so no read
+boxes either; generated code uses `word` as a word directly.
+
+| Build | Cycles | User | Instructions | Text |
+| --- | --- | --- | --- | --- |
+| before a83e5aa (556bea6) | 172.9/170.2G | 62.0 s | 535/523G | 58.3 MB |
+| head before this (60389ba) | 181.7/176.5G | 65.1 s | 513/502G | 61.9 MB |
+| this change | 169.5/167.5G | 61.0 s | 512/521G | 59.4 MB |
+
+Wall times in that run varied 24-29 s for every build and are not
+used. Lesson recorded: compare cycles as well as instructions, and
+check code size, before keeping an inlining change.

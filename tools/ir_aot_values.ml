@@ -165,9 +165,9 @@ let emit (p:Ir_eval.program) selection dir =
     | Str s -> constant (Printf.sprintf "of_string %S" s)
     | IsShared _ -> constant "of_bool true" in
   let word_expr (t:Ir.ty) (e:Ir.expr) = match e with
-    | SProj (n,off,x) -> Printf.sprintf "(U.of_int64 (word %s %d))" (var x) (Ir.scalar_byte_offset n off)
-    | UProj (i,x) -> Printf.sprintf "(U.of_int64 (word %s %d))" (var x) (Ir.scalar_byte_offset i 0)
-    | Unbox x -> Printf.sprintf "(U.of_int64 (word %s 0))" (var x)
+    | SProj (n,off,x) -> Printf.sprintf "(word %s %d)" (var x) (Ir.scalar_byte_offset n off)
+    | UProj (i,x) -> Printf.sprintf "(word %s %d)" (var x) (Ir.scalar_byte_offset i 0)
+    | Unbox x -> Printf.sprintf "(word %s 0)" (var x)
     | Num n when Z.numbits n <= 64 && Z.sign n >= 0 ->
         Printf.sprintf "(U.of_int64 (%LdL))" (Z.to_int64_unsigned n)
     | Fap (f,ys) when word_result f -> Printf.sprintf "(%s)" (call f ys)
