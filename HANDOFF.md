@@ -32,7 +32,9 @@ sizes, GC space overhead 120/150, persistent-array redesign and a
 shared decoded store all bound at 1-2% (377634a, 942346c, 4e1bd1b).
 92911dd boxes wide words with one Zarith call (HashMap.Basic -9%
 cycles). Remaining Zarith cost: `Z.to_int64_unsigned` reading big
-words back (a C call returning a boxed Int64). Next candidates:
+words back (a C call returning a boxed Int64), under 1%, not worth a
+stub on Zarith's private layout (1d1f67c). Minor GC cost tracks the
+promoted volume, not collection frequency (3c365e4). Next candidates:
 GC marking (7% self time, 24 major collections on Balancing) and the
 front end's compiled code, where the 6x per-thread gap is spread.
 
