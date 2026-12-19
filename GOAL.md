@@ -650,10 +650,15 @@ constructor's block tag is its index plus one, so one header test tells
 it from a host value. Init.Data.Array.Lemmas at 8 domains went from
 43.5 s to about 13 s (stock Lean: 2.2 s); DTreeMap Balancing takes
 about 18.5 s (stock 3.4 s). The AOT selection is saturated (1-3% of
-time left interpreted). Per thread LeanOx is about 6 times stock, spread
-over every compiled function rather than in one place: next, the cost
-of a field read and a tag test in generated code, the collector (about
-15% of busy time), and startup (an empty module takes 0.7 s at 8
+time left interpreted). Per thread LeanOx executes about 7.6 times
+stock's instructions (6.1 times its cycles), spread over every compiled
+function rather than in one place. On 2026-12-20 field, tag and scalar
+reads went to one header read each, and wide words, small-word
+conversions and ptrAddrUnsafe stopped boxing: since 86bc582, Array.Lemmas
+-5.7% cycles and Balancing -6.7% on one domain (tools/ab-front.sh, which
+resolves 0.2% where 8-domain runs vary 7%). Next: the remaining
+per-operation costs in generated code, the collector (about 20% of busy
+time, tracking promoted volume), and startup (an empty module takes 0.7 s at 8
 domains against stock's 0.2 s; one process compiling many modules would
 pay it once).
 
