@@ -5919,3 +5919,12 @@ the minimum of several interleaved runs). Re-measured that way:
 
 All stay reverted: the scalar path saves instructions but its code
 size (runner text +0.7 MB) costs as many cycles on the larger module.
+
+## 2026-12-20 · Fuel steps in compiled code: bound 2.5%
+
+A scratch runner without `Ir_eval.step` at function entries and jumps
+(tools/ab-front.sh, Array.Lemmas, four runs each): instructions -2.1%,
+cycles -2.5%. Fuel is the runner's step budget (100M steps by default)
+and the steps on join-point jumps are what bound loops, so they stay;
+at about 2.5% for all of them, no cheaper form is worth a second copy
+of the generated code.
