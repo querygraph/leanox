@@ -10,14 +10,28 @@ instead of the C stub (4-9% fewer instructions). Both pass
 `@runtest @test/oracle` with LEANOX_AOT=1. Measured runners are in
 the session scratchpad (aotlf2 = 8855b09, aotcs = 8ef87a6).
 
-**Two new Mathlib findings (run at 626d4ee, 11h37, 7,618 same):**
-Mathlib.AlgebraicGeometry.StructureSheaf FAILED with a typeclass
-heartbeat timeout at line 229 (stock Lean compiles it), and
-Mathlib.Tactic.Echelon.Cert has different IR for
-certifyDecomposition. Both are being reproduced with current code in
-$N/leanox-cur (an rsync of the working tree, built separately so the
-live run is untouched) using `/tmp/leanox-cmpmod437.sh RUNNER MODULE`;
-f86b2a5 changed InferType cache answers and may already fix them.
+**Two Mathlib findings of the 626d4ee run, settled.**
+Mathlib.AlgebraicGeometry.StructureSheaf failed there with a typeclass
+heartbeat timeout at line 229; with current code (f5b5acb, in
+$N/leanox-cur) it compiles and matches stock (`/tmp/leanox-cmpmod437.sh
+RUNNER MODULE`). Mathlib.Tactic.Echelon.Cert still has different but
+equivalent IR for certifyDecomposition: one join point's parameters in
+another order, from LCNF ordering them by fresh FVarIds. Probing
+`ngen.idx` before each command puts the divergence in elaborating line
+161 (`let ⟨hlower, hdiag⟩ ← certifyLowerTriangularDiag ...`): LeanOx
+takes 2 more fresh ids; isDefEq and synthInstance traces and the
+created constants are identical. Budgeted comparisons (stock under
+lldb, scratchpad/st437/budget_lldb.py; LeanOx with a temporary eprintf
+in `equal_budgeted`) agree in number (6,715) but from call 20 stock
+charges 1-2 units more in 1,162 calls (45,541 vs 43,623), and 28
+results differ after call 3,614. Stock's budgeted_expr_eq_fn
+(src/kernel/expr_eq_fn.cpp at v4.37.0) charges as LeanOx does; the
+gap is pointer equality: LeanOx shares more subterms than stock, whose
+sharing depends on reference counts. This is the same open class as
+Finset.uIcc_map_sectR (below): kernel-valid, flagged by the comparator.
+The stock oleans for its import closure (1.6 GB) are in
+scratchpad/ech/theirs with the truncated source in scratchpad/ech/src.
+$N/leanox-cur's _build is mid-rebuild; rebuild before reuse.
 
 **Live: fresh Mathlib v4.37.0 on Morrobay at 626d4ee.** Stage
 $N = ~/.cache/leanox-ZLz3dWw9/mathlib437; leanox synced by rsync and
