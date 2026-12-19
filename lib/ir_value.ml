@@ -758,14 +758,25 @@ module Fast = struct
     if both a b then of_int (if n b >= 63 then 0 else n a lsr n b) else op a b
   (* An array already in the heap, an index in range; else the primitive,
      which also unpacks a compacted array and reports a bad index. *)
+  (* A compacted array is read where it lies, without decoding it into
+     an array first. *)
+  let[@inline] packed_array region at = Region.tag region at = 246
+  let packed_length region at = Region.sized region at 8 24
   let[@inline] array_size op a = match host a with
     | Array x -> of_int x.Varray.length
+    | Packed {region;at} when packed_array region at -> of_int (packed_length region at)
     | _ -> op a
   let[@inline] array_get op a i = match host a with
     | Array x when L.is_int i && n i >= 0 && n i < x.Varray.length -> Varray.get x (n i)
+    | Packed {region;at} when L.is_int i && packed_array region at && n i >= 0
+                              && n i < packed_length region at ->
+        Region.child region (at+24+8*n i)
     | _ -> op a i
   let[@inline] array_get_or op d a i = match host a with
     | Array x when L.is_int i && n i >= 0 && n i < x.Varray.length -> Varray.get x (n i)
+    | Packed {region;at} when L.is_int i && packed_array region at && n i >= 0
+                              && n i < packed_length region at ->
+        Region.child region (at+24+8*n i)
     | _ -> op d a i
 
   type t =

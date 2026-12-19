@@ -5520,3 +5520,17 @@ average 10-38 from other work):
 | Std.Data.HashMap.Basic | 8 | 30.2/30.2G → 30.2/29.8G | 2.62 → 2.65 s |
 | Std.Data.DTreeMap.Internal.Balancing | 1 | 545/522G → 497/511G | noisy (25.7-31.3 s) |
 | Std.Data.DTreeMap.Internal.Balancing | 8 | 539/532G → 499/495G | 28.7 → 26.5 s |
+
+## 2026-12-19 · Compacted arrays on the fast paths
+
+`Array.size`, `getInternal`/`uget` and `get!Internal` fell back to the
+generic primitive for an array still in its compacted region, which
+decoded it into a fresh frozen Varray (record and closure) on every
+call. ConstTrie's binary search over a node's children does this once
+per probe. The fast paths now read the length and element where they
+lie. The effect is below this session's noise (load average 10-47 from
+other sessions): HashMap.Basic at 8 domains 30.7/30.2G → 30.3/29.5G;
+Array.Lemmas and Balancing at 1 domain moved both ways by 1-3%. Kept
+because it removes two allocations per probe with no added indirection;
+ir_fast_test now compares every fast array read with the primitive on
+compacted arrays too.

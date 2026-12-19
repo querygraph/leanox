@@ -50,12 +50,20 @@ let () =
   Printf.printf "%d fast primitives agree on %d inputs\n" !fast !checked
 
 (* Array reads agree with the primitives on every index, in range or
-   not: a value, the default, or the same failure. *)
+   not: a value, the default, or the same failure. As in generated
+   code, the primitive sees its arguments decoded (leaf). *)
 let () =
   let outcome f = match f () with v -> Ok (if is_num v then Z.to_string (to_z v) else kind v)
     | exception Failure _ -> Error () in
-  let arrays = [of_array [||]; of_array (Array.init 5 (fun i -> of_int (10 * i)));
-                of_varray (Varray.pop (Varray.of_array (Array.init 4 of_int)))] in
+  let heap = [of_array [||]; of_array (Array.init 5 (fun i -> of_int (10 * i)));
+              of_varray (Varray.pop (Varray.of_array (Array.init 4 of_int)))] in
+  (* The same arrays read where they lie in a compacted region. *)
+  let path = Filename.temp_file "fast" ".olean" in
+  ignore (Ir_region.save ~path ~key:unit (obj 0 (Array.of_list heap)) None);
+  let _,root = Ir_region.read path [] in
+  let packed = List.mapi (fun i _ -> field root i) heap in
+  assert (List.for_all (fun a -> kind a = "compacted object") packed);
+  let arrays = heap @ packed in
   let indices = List.map of_z [Z.zero; Z.one; Z.of_int 3; Z.of_int 4; Z.of_int 5; Z.of_int max_int;
                                Z.shift_left Z.one 70] in
   let fallback = of_int 99 and checked = ref 0 in
@@ -63,13 +71,18 @@ let () =
     match Ir_value.Fast.of_primitive name, Ir_runtime.primitive name with
     | Some (Unary (_,fast)), Some (Ir_primitive.Unary g) ->
         List.iter (fun a -> incr checked;
+          let g a = g (leaf a) in
           assert (outcome (fun () -> g a) = outcome (fun () -> fast g a))) arrays
     | Some (Binary (_,fast)), Some (Ir_primitive.Binary g) ->
         List.iter (fun a -> List.iter (fun i -> incr checked;
+          let g a i = g (leaf a) (leaf i) in
           assert (outcome (fun () -> g a i) = outcome (fun () -> fast g a i))) indices) arrays
     | Some (Ternary (_,fast)), Some (Ir_primitive.Ternary g) ->
         List.iter (fun a -> List.iter (fun i -> incr checked;
+          let g d a i = g (leaf d) (leaf a) (leaf i) in
           assert (outcome (fun () -> g fallback a i) = outcome (fun () -> fast g fallback a i))) indices) arrays
     | _ -> failwith ("no fast array primitive " ^ name))
     ["Array.size";"Array.usize";"Array.getInternal";"Array.uget";"Array.get!Internal";"Array.get!InternalBorrowed"];
+  Ir_region.release path;
+  Sys.remove path;
   Printf.printf "fast array reads agree on %d inputs\n" !checked
