@@ -5786,3 +5786,19 @@ Also recorded: on Balancing, `Ir_expr` (replace, instantiate,
 abstract) is 9% of busy time inclusive, a quarter of it in its
 `Address_pairs` lookups (13%) and resizes (9%); expression equality
 6%; LeanOx's own kernel 4%.
+
+## 2026-12-20 · Minor heap size: no win
+
+Array.Lemmas at 8 domains, two interleaved rounds, OCAMLRUNPARAM
+s=default (256k words), 1M and 4M: wall 11.7-12.2 s for all three
+apart from one slow first default run (13.0 s), cycles within 2%, peak
+memory +2% at 1M and +8% at 4M. Promotion (9.8% of minor words on
+Balancing) is not the young heap being too small: what survives is
+long-lived (mapped `.olean` parts, interned kernel terms, traversal
+caches that outlive a collection).
+
+The largest single allocation site (5.7% of sampled words) is
+`Region.locate`'s compacted view, `Packed {region; at}`, made for each
+pointer read out of an imported `.olean`. Removing it means
+representing imported objects without a host view, a design change,
+not a local fix.
