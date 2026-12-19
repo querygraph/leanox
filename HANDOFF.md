@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-19 01:10 PST
+## Resume here · 2026-12-19 02:00 PST
 
 **Live: fresh Mathlib v4.37.0 on Morrobay at 626d4ee.** Stage
 $N = ~/.cache/leanox-ZLz3dWw9/mathlib437; leanox synced by rsync and
@@ -18,8 +18,8 @@ Scratch on Morrobay to delete when done: $N/leanox-hb, $N/leanox-prof,
 $N/repro437, $N/repro-imp, /tmp/leanox-*437.sh.
 
 Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
-626d4ee, 2ef2f45, 2388143, 7739cde, 6306581, f86b2a5 and this docs
-commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
+626d4ee, 2ef2f45, 2388143, 7739cde, 6306581, f86b2a5, e10067a,
+a0e522c, 1982323, 2811aa5, 28606d1 and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
 release profile; the dev profile stops on old warnings in varray,
 olean_decode and nbe).
 
@@ -42,13 +42,41 @@ to 2.90 s at 8 domains; Array.Lemmas 680G to 605G, 21.9 to 20.4 s.
 **Strings grow in place (2388143).** Array.Lemmas 43.5 s to 21.4 s and
 3.7 to 2.3 GB at 8 domains (FASTER.md).
 
+**Later the same night (a0e522c, 1982323, 2811aa5, 28606d1).** Newest
+array version read without a lock; older versions copied instead of
+rerooted; array reads and Nat div/mod/shiftRight on immediates as
+compiled fast paths; 4,000 compiled functions (FASTER.md has each
+table). Array.Lemmas at 8 domains: 21.4 s after strings, now ~17 s;
+GC space_overhead 120/200 measured again, within noise for 10-25% more
+memory, left at the default.
+
+**Where the time is now.** Stock Lean: Array.Lemmas 6.7 s at -j1, 2.2 s
+at -j8 (41.7G instructions); Balancing 5.8 s and 3.4 s. LeanOx: 20.7 s
+at -j1 (67.6 s user) and 16.7 s at -j8 (69.9 s user). `-j 1` still runs
+Lean's async elaboration on other domains (about 3.3 cores busy). A
+per-thread sample at -j8: the main elaboration thread is busy 98% of
+the time (the critical path), eight others 25-55% (async proofs), GC
+helpers idle. So wall time is the main thread's per-operation cost:
+about 7.6x stock on the critical path, 9x in total CPU. Across all
+threads, environment lookups (Environment.find? through 4.37's
+ConstTrie over compacted .olean objects) are 14.4% of busy time; the
+compacted-object overhead inside them (bits_of, block_leaf, layout,
+unpack, pointer: per child read one Packed record, one host block and
+one option, and a header re-validation per field read) is about a
+quarter of that.
+
 Scratch runners in /private/tmp/claude-501/s/256696845666/scratchpad:
 aotshare.exe (626d4ee), aottext.exe (2388143), aotword2.exe (6306581),
-aotsame.exe (f86b2a5). At 8 domains no build writes byte-identical
-oleans from run to run; compare with tools/compare_modules.exe.
+aotsame.exe (f86b2a5), aotlf.exe (a0e522c), aotcopy.exe (1982323),
+aotfast.exe (2811aa5), aot4k.exe (28606d1). At 8 domains no build
+writes byte-identical oleans from run to run; compare with
+tools/compare_modules.exe. The step-counting worktree is
+scratchpad/prof (detached at 2811aa5, clean; patch in
+scratchpad/fnprof.patch and fnprof.ml).
 
-Next: profile aotsame.exe again and pick the next structural cost
-(collector pacing, thread-local runtime calls, interpreter fallbacks).
+Next: one block per compacted reference (inline record carrying its
+validated shape), then thread-local runtime calls (_tlv_get_addr 2.4%:
+Zarith, caml_copy_int64, Array.make for interpreter frames).
 
 ### Now on Lean 4.37 (merge e778871, local only, not pushed)
 
