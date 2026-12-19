@@ -52,7 +52,7 @@ let mk_imax st a b =
   else call st "Lean.mkLevelIMaxEx" [a;b]
 
 let level_visitor st =
-  let cache = Hashtbl.create 16 in
+  let cache = Addresses.create 16 in
   let rec visit l =
     if not (level_has_mvar l) then l
     else if tag l = 5 then
@@ -63,7 +63,7 @@ let level_visitor st =
           let a' = visit a in
           if not (same a' a) then st.mctx <- call st "Lean.assignLevelMVarExp" [st.mctx;field l 0;a'];
           a'
-    else match Hashtbl.find_opt cache (address l) with
+    else match Addresses.find_opt cache (address l) with
       | Some r -> r
       | None ->
           let r =
@@ -75,7 +75,7 @@ let level_visitor st =
               let b = visit (field l 1) in
               if same a (field l 0) && same b (field l 1) then l
               else if tag l = 2 then mk_max st a b else mk_imax st a b in
-          Hashtbl.replace cache (address l) r;
+          Addresses.replace cache (address l) r;
           r in
   visit
 
@@ -118,7 +118,7 @@ let map_spine ctx visit e =
 let direct st e =
   let level = level_visitor st in
   let normalized = Names.create 16 in
-  let cache = Hashtbl.create 64 in
+  let cache = Addresses.create 64 in
   let delayed = ref false in
   let rec visit e =
     if not (has_mvar e) then e
@@ -126,7 +126,7 @@ let direct st e =
       match get (field e 0) with
       | Some r -> r
       | None -> check (field e 0); e
-    end else match Hashtbl.find_opt cache (address e) with
+    end else match Addresses.find_opt cache (address e) with
       | Some r -> r
       | None ->
           let r = match tag e with
@@ -141,7 +141,7 @@ let direct st e =
                   | Some f' -> apply_beta st.ctx ~zeta:true f' (rev_args visit e)
                   | None -> check (field f 0); map_spine st.ctx visit e)
             | _ -> map_children st.ctx e 0 (fun _ child -> visit child) in
-          Hashtbl.replace cache (address e) r;
+          Addresses.replace cache (address e) r;
           r
   and get mid =
     match assignment st mid with
@@ -166,18 +166,18 @@ type binding = { depth : int; scope : int; value : value }
 
 let delayed st e =
   let subst = Names.create 16 in
-  let scopes = ref [Hashtbl.create 64] in
+  let scopes = ref [Address_pairs.create 64] in
   let scope () = List.length !scopes - 1 in
   let result_scope = ref 0 in
   let normalized = Names.create 16 in
-  let resolvable_exprs = Hashtbl.create 64 in
+  let resolvable_exprs = Addresses.create 64 in
   let resolvable_pending = Names.create 16 in
-  let lifts = Hashtbl.create 16 in
+  let lifts = Address_pairs.create 16 in
   let lift v d =
     let key = (address v,d) in
-    match Hashtbl.find_opt lifts key with
+    match Address_pairs.find_opt lifts key with
     | Some r -> r
-    | None -> let r = shift st.ctx ~up:true v 0 d in Hashtbl.replace lifts key r; r in
+    | None -> let r = shift st.ctx ~up:true v 0 d in Address_pairs.replace lifts key r; r in
   let rec resolvable_pend p =
     match Names.find_opt resolvable_pending p with
     | Some v -> v
@@ -188,7 +188,7 @@ let delayed st e =
         ok
   and resolvable e =
     if not (expr_mvar e) then true
-    else match Hashtbl.find_opt resolvable_exprs (address e) with
+    else match Addresses.find_opt resolvable_exprs (address e) with
       | Some r -> r
       | None ->
           let r = match tag e with
@@ -204,7 +204,7 @@ let delayed st e =
                       args e
                 else resolvable (field e 0) && resolvable (field e 1)
             | _ -> List.for_all (fun (i,_) -> resolvable (field e i)) (children e) in
-          Hashtbl.replace resolvable_exprs (address e) r;
+          Addresses.replace resolvable_exprs (address e) r;
           r in
   let outer () = Names.length subst = 0 in
   let rec visit depth e =
@@ -221,14 +221,14 @@ let delayed st e =
               if d = 0 then b.value else lift b.value d
       else
         let key = (address e,depth) in
-        match Hashtbl.find_opt (List.hd !scopes) key with
+        match Address_pairs.find_opt (List.hd !scopes) key with
         | Some (r,rs) -> result_scope := max !result_scope rs; r
         | None ->
             let saved = !result_scope in
             result_scope := 0;
             let r = if k = app then visit_app depth e
               else map_children st.ctx e depth visit in
-            Hashtbl.replace (List.hd !scopes) key (r,!result_scope);
+            Address_pairs.replace (List.hd !scopes) key (r,!result_scope);
             result_scope := max saved !result_scope;
             r
   and visit_app depth e =
@@ -255,7 +255,7 @@ let delayed st e =
     let args = rev_args (visit depth) e in
     let n = size fvars in
     let extra = Array.length args - n in
-    scopes := Hashtbl.create 16 :: !scopes;
+    scopes := Address_pairs.create 16 :: !scopes;
     let names = Array.init n (fun i -> field (element fvars i) 0) in
     let saved = Array.map (Names.find_opt subst) names in
     Array.iteri (fun i x ->
@@ -266,8 +266,8 @@ let delayed st e =
     (match !scopes with
      | top :: (below :: _ as rest) ->
          let level = List.length rest - 1 in
-         Hashtbl.iter (fun key (r,rs) ->
-           if rs <= level && not (Hashtbl.mem below key) then Hashtbl.replace below key (r,rs)) top;
+         Address_pairs.iter (fun key (r,rs) ->
+           if rs <= level && not (Address_pairs.mem below key) then Address_pairs.replace below key (r,rs)) top;
          scopes := rest
      | _ -> ());
     result_scope := min !result_scope (scope ());

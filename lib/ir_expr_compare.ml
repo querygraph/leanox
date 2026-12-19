@@ -224,13 +224,13 @@ let rec equal_node ?meter ctx ~binders seen a b =
        tag x = tag y && (if tag x = 1 then string_eq meter (field x 0) (field y 0) else lit_eq x y)
    | k ->
        match seen with
-       | Null -> charge meter 1; equal_children ?meter ctx ~binders (Hashtbl.create 16) k a b
+       | Null -> charge meter 1; equal_children ?meter ctx ~binders (Address_pairs.create 16) k a b
        | This pairs ->
            let key = address a, address b in
-           Hashtbl.mem pairs key ||
+           Address_pairs.mem pairs key ||
            (charge meter 1;
             equal_children ?meter ctx ~binders pairs k a b &&
-            (Hashtbl.add pairs key (); true)))
+            (Address_pairs.add pairs key (); true)))
 
 and equal_children ?meter ctx ~binders pairs k a b =
   let eq x y = equal_node ?meter ctx ~binders (This pairs) x y in

@@ -5464,3 +5464,23 @@ before/after:
 | Init.Data.Array.Lemmas | 8 | 520/525G → 500/508G | 17.0 → 17.2 s |
 
 At 8 domains the wall times stay within noise. Peak memory is unchanged.
+
+## 2026-12-19 · Identity tables
+
+The expression traversals (replace, for_each, has_loose_bvar,
+instantiateMVars, the budgeted equality's pair memo, share_common) kept
+their seen-sets in polymorphic Hashtbl keyed by an address or an
+(address, int) pair: every probe called caml_hash and compare_val in C
+(1.7% and 0.9% of busy time on Balancing at 8 domains). They now use
+`Ir_value.Addresses` and `Address_pairs`, Hashtbl.Make over ints with
+an inline multiplicative hash. Interleaved, before/after:
+
+| Module | Domains | Instructions | Wall |
+| --- | ---: | --- | --- |
+| Std.Data.HashMap.Basic | 1 | 32.0/31.1G → 30.6/30.4G | 3.82 → 3.64 s |
+| Init.Data.Array.Lemmas | 1 | 502/488G → 488/475G | 16.9 → 16.6 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 538/546G → 526/520G | 26.9 → 26.0 s |
+| Init.Data.Array.Lemmas | 8 | 490/497G → 480/502G | 16.0 → 16.9 s |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 559/569G → 533/552G | 26.1 → 25.9 s |
+
+At 8 domains Array.Lemmas moved one round each way; the rest improved.

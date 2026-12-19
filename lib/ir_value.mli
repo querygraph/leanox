@@ -120,6 +120,9 @@ type view =
   | Opaque of foreign
 val classify : value -> view
 val address : value -> int
+(* Tables keyed by [address], alone or paired with another int. *)
+module Addresses : Hashtbl.S with type key = int
+module Address_pairs : Hashtbl.S with type key = int * int
 (* ShareCommon.shareCommon': a maximally shared fresh copy, as Lean's. *)
 val share_common : value -> value
 val shallow_equal : value -> value -> bool

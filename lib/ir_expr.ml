@@ -60,18 +60,18 @@ let children e = match tag e with
 (* The root cannot reappear below itself. A shared subterm can occur
    at several binder depths, each with its own replacement. *)
 let replace ctx f e =
-  let cache = Hashtbl.create 16 in
+  let cache = Address_pairs.create 16 in
   let rec descend e depth =
     match f e depth with
     | Some r -> r
     | None -> map_children ctx e depth visit
   and visit depth e =
     let key = address e, depth in
-    match Hashtbl.find_opt cache key with
+    match Address_pairs.find_opt cache key with
     | Some r -> r
     | None ->
         let r = descend e depth in
-        Hashtbl.add cache key r;
+        Address_pairs.add cache key r;
         r in
   descend e 0
 
@@ -130,12 +130,12 @@ let abstract ctx e n xs =
    whether to go on into the children. Without [partial], the function
    of an application spine is not itself visited as a term. *)
 let for_each ~partial f e =
-  let seen = Hashtbl.create 64 in
+  let seen = Addresses.create 64 in
   let rec visit e =
     let k = tag e in
     if k = const || k = bvar || k = sort then ignore (f e)
-    else if not (Hashtbl.mem seen (address e)) then begin
-      Hashtbl.replace seen (address e) ();
+    else if not (Addresses.mem seen (address e)) then begin
+      Addresses.replace seen (address e) ();
       if f e then
         if k = app && not partial then (spine (field e 0); visit (field e 1))
         else List.iter (fun (i,_) -> visit (field e i)) (children e)
@@ -145,13 +145,13 @@ let for_each ~partial f e =
 
 let has_loose_bvar e i =
   let found = ref false in
-  let seen = Hashtbl.create 64 in
+  let seen = Address_pairs.create 64 in
   let rec visit e offset =
     let n = i + offset in
     if !found || n >= loose_range e then ()
     else if tag e = bvar then found := nat_eq (field e 0) (of_int n)
-    else if not (Hashtbl.mem seen (address e,offset)) then begin
-      Hashtbl.replace seen (address e,offset) ();
+    else if not (Address_pairs.mem seen (address e,offset)) then begin
+      Address_pairs.replace seen (address e,offset) ();
       List.iter (fun (c,d) -> visit (field e c) (offset + d)) (children e)
     end in
   if loose_range e > 0 then visit e 0;

@@ -629,6 +629,22 @@ let rec address v =
     | Packed {region;at} -> Region.address region at
     | _ -> fail "ptrAddrUnsafe of a %s" (kind v)
 
+(* Tables keyed by identity, for traversals that remember the objects
+   they have seen, alone or with a binder depth, an offset or a second
+   object. Hashing and comparing the ints directly keeps the polymorphic
+   hash and compare (C calls) and their tuple walks out of the loop. *)
+let[@inline] mix a = let h = a * 0x2545F4914F6CDD1D in (h lxor (h lsr 29)) land max_int
+module Addresses = Hashtbl.Make (struct
+  type t = int
+  let equal = Int.equal
+  let hash = mix
+end)
+module Address_pairs = Hashtbl.Make (struct
+  type t = int * int
+  let equal ((a,b) : t) (c,d) = a = c && b = d
+  let hash (a,b) = mix (a lxor mix b)
+end)
+
 (* Heap identities fit a host int. Lean's boxed scalar addresses can
    use all 64 bits of a USize. *)
 let pointer v =
@@ -669,7 +685,7 @@ end
 module Shared = Hashtbl.Make (Share_key)
 
 let share_common v =
-  let made = Shared.create 64 and contents = Hashtbl.create 16 and seen = Hashtbl.create 64 in
+  let made = Shared.create 64 and contents = Hashtbl.create 16 and seen = Addresses.create 64 in
   let by_content key v = match Hashtbl.find_opt contents key with
     | Some w -> w,key
     | None -> Hashtbl.add contents key v; v,key in
@@ -680,9 +696,9 @@ let share_common v =
     w,Share_key.Made (address w) in
   (* Each input object is copied once, however often it is reached. *)
   let once v copy = let a = address v in
-    match Hashtbl.find_opt seen a with
+    match Addresses.find_opt seen a with
     | Some r -> r
-    | None -> let r = copy () in Hashtbl.add seen a r; r in
+    | None -> let r = copy () in Addresses.add seen a r; r in
   let rec visit v = match L.kind v with
     | _ when L.is_int v -> v,Share_key.Imm (L.obj v)
     | String -> by_content (Share_key.Text (L.obj v)) v
