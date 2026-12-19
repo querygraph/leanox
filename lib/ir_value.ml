@@ -422,7 +422,18 @@ let[@inline] obj_field v i =
 let[@inline never] packed_field v i = match host v with
   | Packed {region;at} -> Region.field region at i
   | _ -> fail "expected a constructor, found a %s" (kind v)
-let[@inline] field v i = if is_obj v then obj_field v i else packed_field v i
+let[@inline never] field_slow v i = if is_obj v then obj_field v i else packed_field v i
+(* One header read for both tests: a constructor's tag, and the object
+   count in the reserved bits of a mixed block, which every constructor
+   made here is (it carries at least its identity word). Wide blocks
+   (no reserved count), compacted views and errors take [field_slow]. *)
+let[@inline] field v i =
+  if L.is_int v then field_slow v i else
+  let h = L.header (L.to_obj v) in
+  let t = Nativeint.to_int h land 0xff
+  and r = Nativeint.to_int (Nativeint.shift_right_logical h 56) in
+  if t <> 0 && t <= L.max_ctor + 1 && i >= 0 && i < r - 1 then L.field v i
+  else field_slow v i
 (* A field ready to read: one that is a compacted leaf (a string, a big
    number, an array) comes decoded; a constructor stays where it lies. *)
 let[@inline never] block_leaf v = match host_block v with
