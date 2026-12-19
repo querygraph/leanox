@@ -5990,3 +5990,14 @@ Also not kept: passing word externs their value arguments without
 leaf), which removes a `block_leaf` call from each pointer-equality
 test: instructions within 0.4%, cycles +1.0% / +0.4% / +1.1%
 (Array.Lemmas / HashMap.Basic / Balancing).
+
+## 2026-12-20 · Branching on comparisons; heartbeat charges are free
+
+182f406 branches on a comparison cased on at once instead of on the
+tag of a boxed Bool (2,725 sites): instructions -0.1% to -0.4%, cycles
+-0.4% / -2.3% / -0.5% (Array.Lemmas / HashMap.Basic / Balancing).
+
+A scratch runner without the heartbeat charge at constructor
+allocations (13,935 of 14,508 `Ir_eval.alloc` sites): Array.Lemmas
+instructions and cycles within 0.05%. Heartbeats cost nothing
+measurable; they stay as they are.
