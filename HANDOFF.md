@@ -57,7 +57,12 @@ about -0.5% to -2.7% cycles; heartbeat charges measured free.
 Array.Lemmas). f5d4950 adds LEANOX_AOT_PROFILE=1, a shadow-stack profile
 by Lean function; FASTER.md has the subsystem table. Morrobay: no
 performance measurements until the Talmud job and the other jobs there
-finish (user, 2026-12-19); the Mathlib correctness run continues. `loopActivity` in the IR oracle
+finish (user, 2026-12-19); the Mathlib correctness run continues.
+At 5,068 same, it has 2 FAILED with "Too many open files in system"
+(ENFILE while reading an import's .ir: RingTheory.Flat.Equalizer,
+AlgebraicGeometry.EllipticCurve.Weierstrass); our runners hold mappings,
+not descriptors (lsof: about 7,900 txt entries, 3 fds each), and the
+host runs other heavy jobs. Rerun those two when the run ends. `loopActivity` in the IR oracle
 failed once and passed four reruns: a timing flake. Next candidates:
 GC marking (7% self time, 24 major collections on Balancing) and the
 front end's compiled code, where the 6x per-thread gap is spread.
