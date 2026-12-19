@@ -5802,3 +5802,17 @@ The largest single allocation site (5.7% of sampled words) is
 pointer read out of an imported `.olean`. Removing it means
 representing imported objects without a host view, a design change,
 not a local fix.
+
+## 2026-12-20 · Persistent arrays: counted, bound about 1-2%
+
+Temporary counters in `Varray` (8 domains): Balancing made 27.5M
+updates, 2.1M of which started a fresh buffer at a full history (17M
+words copied), and 1.08M reads or writes of an older version copied
+its buffer (50M words); Array.Lemmas 22.6M updates, 2.8M resets (18M
+words), 0.93M older-version copies (37M words). Frozen thaws are
+negligible. An update in place allocates about 14 words (version,
+cell, Root, Diff), so updates are about 10% of Balancing's 4.0G minor
+words and the copies about 2%. Minor allocation is cheap and these
+blocks die young, so fusing the version and cell records, or reading
+older versions through their difference chain instead of copying,
+bounds at roughly 1-2% of time: not worth the complexity now.
