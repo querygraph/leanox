@@ -95,6 +95,7 @@ let emit (p:Ir_eval.program) selection dir =
         let bin op = if n = 2 then Some (`Word (Printf.sprintf "(%s %s %s)" op (w 0) (w 1))) else None in
         let shift op = if n = 2 then Some (`Word (Printf.sprintf "(%s %s (U.to_int %s land 63))" op (w 0) (w 1))) else None in
         let un op = if n = 1 then Some (`Word (Printf.sprintf "(%s %s)" op (w 0))) else None in
+        let narrow mask = if n = 1 then Some (`Value (Printf.sprintf "(of_int (U.to_int %s land %d))" (w 0) mask)) else None in
         let cmp test = if n = 2 then Some (`Bool (Printf.sprintf "(U.unsigned_compare %s %s %s 0)" (w 0) (w 1) test)) else None in
         (match String.sub f (i+1) (String.length f - i - 1) with
          | "add" -> bin "U.add" | "sub" -> bin "U.sub" | "mul" -> bin "U.mul"
@@ -103,6 +104,16 @@ let emit (p:Ir_eval.program) selection dir =
          | "complement" -> un "U.lognot" | "neg" -> un "U.neg"
          | "toUSize" | "toUInt64" -> if n = 1 then Some (`Word (w 0)) else None
          | "decEq" -> cmp "=" | "decLt" -> cmp "<" | "decLe" -> cmp "<="
+         | "toUInt8" -> narrow 0xff | "toUInt16" -> narrow 0xffff | "toUInt32" -> narrow 0xffff_ffff
+         | _ -> None)
+    (* Widening a Bool or a small word, always an immediate, to a word. *)
+    | Some i when all_vars && Iarray.length ys = 1
+                  && List.mem (String.sub f 0 i) ["Bool";"UInt8";"UInt16";"UInt32"] ->
+        (match String.sub f (i+1) (String.length f - i - 1) with
+         | "toUInt64" | "toUSize" ->
+             (match Iarray.get ys 0 with
+              | Ir.Var x -> Some (`Word (Printf.sprintf "(U.of_int (to_int %s))" (var x)))
+              | Irrelevant -> None)
          | _ -> None)
     | _ -> None in
   (* Which word locals to unbox: word parameters and results of the
@@ -173,6 +184,7 @@ let emit (p:Ir_eval.program) selection dir =
         (match word_op f ys with
          | Some (`Bool b) when unboxed_operand -> Printf.sprintf "(of_bool %s)" b
          | Some (`Word w) when unboxed_operand -> Printf.sprintf "(of_word %s)" w
+         | Some (`Value v) when unboxed_operand -> v
          | _ -> call f ys)
     | Pap (f,ys) ->
         Printf.sprintf "(Ir_eval.alloc m; closure_of_iarray (Named %S) %d [:%s:])" f
