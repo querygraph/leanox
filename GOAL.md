@@ -648,8 +648,9 @@ box their words; constant lookups are cached lock-free as in Lean
 4.37; constructors are allocated by generated OxCaml variants; and a
 constructor's block tag is its index plus one, so one header test tells
 it from a host value. Init.Data.Array.Lemmas at 8 domains went from
-43.5 s to about 13 s (stock Lean: 2.2 s); DTreeMap Balancing takes
-about 18.5 s (stock 3.4 s). The AOT selection is saturated (1-3% of
+43.5 s to about 10 s (stock Lean: 2.2 s); DTreeMap Balancing takes
+about 15 s (stock 3.6 s), HashMap.Basic 1.9 s (stock 0.25 s); cycles
+4.9 and 5.6 times stock's on the first two (2026-12-20, bd8d2d4). The AOT selection is saturated (1-3% of
 time left interpreted). Per thread LeanOx executes about 7.6 times
 stock's instructions (6.1 times its cycles), spread over every compiled
 function rather than in one place. On 2026-12-20 field, tag and scalar
