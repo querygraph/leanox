@@ -5424,3 +5424,23 @@ Minimum/median retired instructions and median wall, two interleaved
 rounds. With 2,000 functions Balancing ran slower at 8 domains than at
 1; that is open.
 
+
+## 2026-12-19 · One block per compacted reference
+
+`Packed` was a host constructor around a separate `{region; at}`
+record, and `Region.pointer` found the target region through
+`List.find_map` with a closure and an option. `Packed` is now an inline
+record (one block), and the search walks the dependencies without
+allocating. Interleaved, two rounds, before/after:
+
+| Module | Domains | Instructions | Median wall | Peak memory |
+| --- | ---: | --- | --- | --- |
+| Std.Data.HashMap.Basic | 1 | 32.06/32.21G → 31.20/31.97G | 3.21 → 3.14 s | 1080 → 1079 MB |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 586/598G → 568/589G | 31.0 → 27.7 s | 2593 → 2563 MB |
+| Init.Data.Array.Lemmas | 8 | 508/512G → 521/540G | 17.7 → 17.1 s | 2280 → 2269 MB |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 582/583G → 588/591G | 28.8 → 27.1 s | 2597 → 2560 MB |
+
+Worth keeping for its shape rather than its speed: at 8 domains the
+instruction counts include collector and waiting work and moved within
+their noise. The remaining compacted-read cost is the header check that
+`Region.layout` repeats on every field read.
