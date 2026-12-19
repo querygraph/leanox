@@ -82,9 +82,14 @@ let[@inline] alloc m = incr m.beats
 
 let register p name run = Hashtbl.replace p.compiled name run
 
+(* An unlimited budget (max_int, as proof checking runs pass) is never
+   charged: a read and a branch instead of a store, which on arm64 also
+   carries a barrier, at every call and jump. *)
 let[@inline always] step m =
-  if m.fuel <= 0 then fail "IR step budget exhausted";
-  m.fuel <- m.fuel - 1
+  if m.fuel <> max_int then begin
+    if m.fuel <= 0 then fail "IR step budget exhausted";
+    m.fuel <- m.fuel - 1
+  end
 
 (* Each domain runs a program's tasks in a machine of its own, with no
    step budget, so the shared program stays immutable. *)

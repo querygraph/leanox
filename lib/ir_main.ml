@@ -154,6 +154,8 @@ let main ?(prepare=ignore) () =
     match r with
     | Ok text -> print_endline text
     | Error msg -> incr failed; print_endline ("error: " ^ msg)) results;
-  Printf.eprintf "link %.3fs  init %.3fs  run %.3fs  %d steps  %d calls  %d failed\n" (linked -. start)
-    (initialized -. linked) (Unix.gettimeofday () -. initialized) !steps (Iarray.length lines) !failed;
+  (* An unlimited budget is not charged (Ir_eval.step), so not counted. *)
+  let counted = if !fuel = max_int then "uncounted" else string_of_int !steps in
+  Printf.eprintf "link %.3fs  init %.3fs  run %.3fs  %s steps  %d calls  %d failed\n" (linked -. start)
+    (initialized -. linked) (Unix.gettimeofday () -. initialized) counted (Iarray.length lines) !failed;
   if !failed > 0 then exit 1
