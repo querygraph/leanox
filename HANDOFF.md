@@ -47,7 +47,9 @@ field (933af56), tag (47a4f7e) and scalar (46bb7dd) access, 2-4% cycles
 each; cumulative since 86bc582 Array.Lemmas -5.7% and Balancing -6.7%
 cycles on one domain (95fc2ba records the table). 963cb66 and 8ea4ec6 then
 dropped the float-array test from field access and Varray buffers
-(about -2% cycles each). Runner baseline binary for further A/Bs: a
+(about -2% cycles each). Measured together against 86bc582 on one
+domain: cycles -11.4% Array.Lemmas, -9.4% Balancing, -5.6%
+HashMap.Basic; instructions -5.9%, -6.4%, -3.6%. Runner baseline binary for further A/Bs: a
 build of 8ea4ec6. `loopActivity` in the IR oracle
 failed once and passed four reruns: a timing flake. Next candidates:
 GC marking (7% self time, 24 major collections on Balancing) and the

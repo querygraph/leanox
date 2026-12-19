@@ -654,8 +654,10 @@ time left interpreted). Per thread LeanOx executes about 7.6 times
 stock's instructions (6.1 times its cycles), spread over every compiled
 function rather than in one place. On 2026-12-20 field, tag and scalar
 reads went to one header read each, and wide words, small-word
-conversions and ptrAddrUnsafe stopped boxing: since 86bc582, Array.Lemmas
--5.7% cycles and Balancing -6.7% on one domain (tools/ab-front.sh, which
+conversions and ptrAddrUnsafe stopped boxing, and field and array
+access lost OxCaml's float-array test: since 86bc582, cycles -11.4% on
+Array.Lemmas, -9.4% on Balancing and -5.6% on HashMap.Basic on one
+domain (tools/ab-front.sh, which
 resolves 0.2% where 8-domain runs vary 7%). Next: the remaining
 per-operation costs in generated code, the collector (about 20% of busy
 time, tracking promoted volume), and startup (an empty module takes 0.7 s at 8
