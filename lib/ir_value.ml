@@ -727,8 +727,25 @@ module Fast = struct
   let[@inline] le op a b = if both a b then of_bool (n a <= n b) else op a b
   (* A Nat or word below 2^62 is the same 64-bit word. *)
   let[@inline] same64 op a = if L.is_int a then a else op a
+  (* Nat division by zero is zero, and the remainder is the dividend. *)
+  let[@inline] div op a b = if both a b then of_int (if n b = 0 then 0 else n a / n b) else op a b
+  let[@inline] rem op a b = if both a b then of_int (if n b = 0 then n a else n a mod n b) else op a b
+  let[@inline] shift_right op a b =
+    if both a b then of_int (if n b >= 63 then 0 else n a lsr n b) else op a b
+  (* An array already in the heap, an index in range; else the primitive,
+     which also unpacks a compacted array and reports a bad index. *)
+  let[@inline] array_size op a = match host a with
+    | Array x -> of_int x.Varray.length
+    | _ -> op a
+  let[@inline] array_get op a i = match host a with
+    | Array x when L.is_int i && n i >= 0 && n i < x.Varray.length -> Varray.get x (n i)
+    | _ -> op a i
+  let[@inline] array_get_or op d a i = match host a with
+    | Array x when L.is_int i && n i >= 0 && n i < x.Varray.length -> Varray.get x (n i)
+    | _ -> op d a i
 
   type t =
+    | Ternary of string * ((value -> value -> value -> value) -> value -> value -> value -> value)
     | Binary of string * ((value -> value -> value) -> value -> value -> value)
     | Unary of string * ((value -> value) -> value -> value)
 
@@ -744,6 +761,11 @@ module Fast = struct
     | "Nat.decLt" -> b "lt" lt
     | "Nat.decLe" | "Nat.ble" -> b "le" le
     | "Nat.land" -> b "logand" logand | "Nat.lor" -> b "logor" logor | "Nat.xor" -> b "logxor" logxor
+    | "Nat.div" -> b "div" div | "Nat.mod" -> b "rem" rem | "Nat.shiftRight" -> b "shift_right" shift_right
+    | "Array.size" | "Array.usize" -> Some (Unary ("array_size",array_size))
+    | "Array.getInternal" | "Array.getInternalBorrowed" | "Array.uget" | "Array.ugetBorrowed" ->
+        b "array_get" array_get
+    | "Array.get!Internal" | "Array.get!InternalBorrowed" -> Some (Ternary ("array_get_or",array_get_or))
     | "USize.ofNat" | "UInt64.ofNat" | "UInt64.toUSize" | "USize.toUInt64" -> Some (Unary ("same64",same64))
     | _ when family wide "add" -> b "add" add
     | _ when family wide "shiftRight" -> b "shift_right64" shift_right64

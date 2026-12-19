@@ -137,8 +137,15 @@ module Fast : sig
   val lt : (value -> value -> value) -> value -> value -> value
   val le : (value -> value -> value) -> value -> value -> value
   val same64 : (value -> value) -> value -> value
+  val div : (value -> value -> value) -> value -> value -> value
+  val rem : (value -> value -> value) -> value -> value -> value
+  val shift_right : (value -> value -> value) -> value -> value -> value
+  val array_size : (value -> value) -> value -> value
+  val array_get : (value -> value -> value) -> value -> value -> value
+  val array_get_or : (value -> value -> value -> value) -> value -> value -> value -> value
   (* The fast path of a primitive, by its function name above. *)
   type t =
+    | Ternary of string * ((value -> value -> value -> value) -> value -> value -> value -> value)
     | Binary of string * ((value -> value -> value) -> value -> value -> value)
     | Unary of string * ((value -> value) -> value -> value)
   val of_primitive : string -> t option

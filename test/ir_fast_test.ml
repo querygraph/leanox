@@ -4,7 +4,7 @@ open Leanox
 open Ir_value
 
 let names = ["Nat.add";"Nat.sub";"Nat.decEq";"Nat.beq";"Nat.decLt";"Nat.decLe";"Nat.ble";
-  "Nat.land";"Nat.lor";"Nat.xor";"USize.ofNat";"UInt64.ofNat";"UInt64.toUSize";"USize.toUInt64"]
+  "Nat.land";"Nat.lor";"Nat.xor";"Nat.div";"Nat.mod";"Nat.shiftRight";"USize.ofNat";"UInt64.ofNat";"UInt64.toUSize";"USize.toUInt64"]
   @ List.concat_map (fun t -> List.map (fun op -> t ^ "." ^ op)
       ["add";"sub";"land";"lor";"xor";"decEq";"decLt";"decLe";"shiftRight"])
       ["UInt8";"UInt16";"UInt32";"UInt64";"USize"]
@@ -48,3 +48,28 @@ let () =
                 failwith (Printf.sprintf "%s %s" name (show a))) xs
         | _ -> failwith ("arity of " ^ name)) names;
   Printf.printf "%d fast primitives agree on %d inputs\n" !fast !checked
+
+(* Array reads agree with the primitives on every index, in range or
+   not: a value, the default, or the same failure. *)
+let () =
+  let outcome f = match f () with v -> Ok (if is_num v then Z.to_string (to_z v) else kind v)
+    | exception Failure _ -> Error () in
+  let arrays = [of_array [||]; of_array (Array.init 5 (fun i -> of_int (10 * i)));
+                of_varray (Varray.pop (Varray.of_array (Array.init 4 of_int)))] in
+  let indices = List.map of_z [Z.zero; Z.one; Z.of_int 3; Z.of_int 4; Z.of_int 5; Z.of_int max_int;
+                               Z.shift_left Z.one 70] in
+  let fallback = of_int 99 and checked = ref 0 in
+  List.iter (fun name ->
+    match Ir_value.Fast.of_primitive name, Ir_runtime.primitive name with
+    | Some (Unary (_,fast)), Some (Ir_primitive.Unary g) ->
+        List.iter (fun a -> incr checked;
+          assert (outcome (fun () -> g a) = outcome (fun () -> fast g a))) arrays
+    | Some (Binary (_,fast)), Some (Ir_primitive.Binary g) ->
+        List.iter (fun a -> List.iter (fun i -> incr checked;
+          assert (outcome (fun () -> g a i) = outcome (fun () -> fast g a i))) indices) arrays
+    | Some (Ternary (_,fast)), Some (Ir_primitive.Ternary g) ->
+        List.iter (fun a -> List.iter (fun i -> incr checked;
+          assert (outcome (fun () -> g fallback a i) = outcome (fun () -> fast g fallback a i))) indices) arrays
+    | _ -> failwith ("no fast array primitive " ^ name))
+    ["Array.size";"Array.usize";"Array.getInternal";"Array.uget";"Array.get!Internal";"Array.get!InternalBorrowed"];
+  Printf.printf "fast array reads agree on %d inputs\n" !checked

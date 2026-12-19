@@ -5377,3 +5377,28 @@ rounds (three for HashMap, two for Array.Lemmas). Peak memory rose 2%
 on Array.Lemmas (2.31 to 2.36 GB). A threshold that kept rerooting
 within an eighth of the length measured the same and kept both paths.
 
+## 2026-12-19 · Array reads and Nat division on immediates
+
+Compiled code called array size and element reads, and Nat division,
+remainder and right shift, through the generic primitives: a closure,
+Zarith conversions of the index and a bounds check in `Z`. The binary
+search of Lean 4.37's constant tries (`findChildIdx?.lowerBound`) does
+one division and one `get!` per step, and constant lookups take 15% of
+busy time on Array.Lemmas. `Ir_value.Fast` now reads an array already
+in the heap at an immediate index in range, and divides, takes
+remainders and shifts immediates directly; anything else goes to the
+primitive, which also unpacks compacted arrays and reports bad indices.
+test/ir_fast_test.ml checks each against its primitive.
+
+| Module | Domains | Before | Fast reads |
+| --- | ---: | ---: | ---: |
+| Std.Data.HashMap.Basic | 1 | 35.02/35.67G, 3.34 s | 33.76/33.86G, 3.29 s |
+| Std.Data.HashMap.Basic | 8 | 35.38/35.60G, 2.84 s | 33.72/34.01G, 2.73 s |
+| Init.Data.Array.Lemmas | 1 | 583/588G, 18.4 s | 553/560G, 18.2 s |
+| Init.Data.Array.Lemmas | 8 | 574/577G, 17.9 s | 550/553G, 17.4 s |
+
+Minimum/median retired instructions and median wall over interleaved
+rounds (three for HashMap, two for Array.Lemmas). Memory unchanged.
+For scale, stock Lean takes 41.7G instructions and 2.2 s on
+Array.Lemmas and 2.0G and 0.33 s on HashMap.Basic.
+

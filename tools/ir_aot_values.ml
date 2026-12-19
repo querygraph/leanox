@@ -54,6 +54,9 @@ let emit (p:Ir_eval.program) selection dir =
         | Some (Unary (path,_)), [x] ->
             let slow = constant (Printf.sprintf "(fun a -> %s (leaf a))" op) in
             Printf.sprintf "(Fast.%s %s %s)" path slow (arg x)
+        | Some (Ternary (path,_)), [x;y;z] ->
+            let slow = constant (Printf.sprintf "(fun a b c -> %s (leaf a) (leaf b) (leaf c))" op) in
+            Printf.sprintf "(Fast.%s %s %s %s %s)" path slow (arg x) (arg y) (arg z)
         | _ -> String.concat " " (op :: List.map (fun a -> "(leaf " ^ arg a ^ ")") args) in
       match Ir_code.direct_call ~compiled:l.compiled fn (Iarray.to_array ys) with
       | Unary (_,x) -> primitive "Unary" [x]
