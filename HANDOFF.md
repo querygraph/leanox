@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-19 08:30 PST
+## Resume here · 2026-12-19 10:30 PST
 
 **Live: fresh Mathlib v4.37.0 on Morrobay at 626d4ee.** Stage
 $N = ~/.cache/leanox-ZLz3dWw9/mathlib437; leanox synced by rsync and
@@ -20,8 +20,8 @@ $N/repro437, $N/repro-imp, /tmp/leanox-*437.sh.
 Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
 626d4ee, 2ef2f45, 2388143, 7739cde, 6306581, f86b2a5, e10067a,
 a0e522c, 1982323, 2811aa5, 28606d1, 2987825, 5f36e22, 7fba623,
-aab079b, cfe659f, 556bea6, a83e5aa, 5374253, cdbf72d, e70694a and this
-docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
+aab079b, cfe659f, 556bea6, a83e5aa, 5374253, cdbf72d, e70694a, 1b9ce07,
+60389ba, dbe283a and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
 release profile; the dev profile stops on old warnings in varray,
 olean_decode and nbe).
 
@@ -116,9 +116,19 @@ Mathlib's modules this is CPU-hours. The structural answer is one
 process that links once and compiles many modules (shared frozen IR
 and imported environments); not started.
 
-Next: the Lean.Expr.data primitive still boxes (2% of words); then
-decide between per-operation work (ConstTrie lookups, Varray Diff
-cells) and the many-module process.
+**60389ba, dbe283a.** of_uint64's Zarith branch is out of line, so
+words convert to values without a box. A quiet-machine bisection found
+that a83e5aa's inlining cost about 2% cycles (2.5 MB more code) while
+cutting instructions; dbe283a keeps the accessors out of line with
+int64_u results instead: against 60389ba, cycles 179G to 168.5G and
+user time 65.1 s to 61.0 s on Balancing at 8 domains. Compare cycles
+(`time -l` "cycles elapsed") and text size, not just instructions.
+The IR oracle's signals probe now runs one call per runner (it raced
+at -j 8). Suites pass at dbe283a. Runners: aotld.exe (556bea6),
+aotin.exe (a83e5aa), aotj2.exe (60389ba), aotol.exe (dbe283a).
+
+Next: decide between per-operation work (ConstTrie lookups, Varray
+Diff cells) and the many-module process.
 
 ### Now on Lean 4.37 (merge e778871, local only, not pushed)
 
