@@ -5971,3 +5971,16 @@ Also mixed: starting `Ir_expr.replace`'s cache at 128 entries instead
 of 16 (its resizes are 0.7% of single-domain time on Array.Lemmas):
 cycles -1.9% Array.Lemmas, -1.2% Balancing, +1.7% HashMap.Basic,
 instructions within 0.4%. Kept 16.
+
+## 2026-12-20 · No float-array test on fields and array buffers
+
+Reading `Expr.getAppFn`'s machine code showed every field read testing
+for a flat float array (`ldrb` of the header tag, compare with 254, a
+float-boxing path): `Obj.field` must, for an arbitrary block.
+
+| Change | Array.Lemmas instr / cycles | HashMap.Basic | Balancing |
+| --- | --- | --- | --- |
+| fields as a pointer array (963cb66) | -1.4% / -2.1% | -0.7% / -3.4% | -0.9% / -0.5% |
+| Varray elements `value non_float` (8ea4ec6) | -0.2% / -2.2% | 0 / -1.1% | -0.1% / -1.4% |
+
+Runner text 31.4 to 29.9 MB with the first.
