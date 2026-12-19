@@ -5402,3 +5402,25 @@ rounds (three for HashMap, two for Array.Lemmas). Memory unchanged.
 For scale, stock Lean takes 41.7G instructions and 2.2 s on
 Array.Lemmas and 2.0G and 0.33 s on HashMap.Basic.
 
+## 2026-12-19 · Compile 4,000 functions
+
+A step-counting build of the current runner counted only the functions
+still interpreted: 235M steps on Init.Data.Array.Lemmas over 63,000
+functions, the hottest 0.5%. Ranked by their summed shares of
+Array.Lemmas, Init.Data.List.Lemmas and Std.Data.HashMap.Basic, the
+next 2,000 cover 79%, 77% and 68% of those steps. tools/aot/frontend.txt
+now holds the 4,000. The binary grows from 59 to 105 MB and the build
+from about 3.5 to 6.5 minutes. Balancing was not in the ranking.
+
+| Module | Domains | 2,000 | 4,000 |
+| --- | ---: | ---: | ---: |
+| Std.Data.HashMap.Basic | 1 | 34.51/34.52G, 3.27 s | 32.11/32.16G, 3.23 s |
+| Std.Data.HashMap.Basic | 8 | 33.78/34.14G, 2.69 s | 31.39/31.42G, 2.65 s |
+| Init.Data.Array.Lemmas | 8 | 542/570G, 18.1 s | 516/523G, 17.2 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 598/610G, 29.4 s | 579/579G, 27.7 s |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 612/612G, 32.8 s | 590/604G, 27.8 s |
+
+Minimum/median retired instructions and median wall, two interleaved
+rounds. With 2,000 functions Balancing ran slower at 8 domains than at
+1; that is open.
+

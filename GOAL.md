@@ -637,12 +637,15 @@ higher-kinded parameters remain open at this boundary.
 
 **Speed, now that coverage holds (2026-12-17).** All of Mathlib v4.36.0
 matches stock Lean on Lean's front end on LeanOx, and v4.37.0 matches
-apart from two proofs that depend on reference counts. Speed work leads: the 4.37 profile compiles the 2,000 hottest
-functions ahead of time (36-37% fewer instructions than the
-interpreter, FASTER.md), and past that the cost is allocation and the
-value representation, so the runtime redesign above is next: typed,
-unboxed scalar locals in compiled code first, then constructors as
-plain OxCaml blocks.
+apart from two proofs that depend on reference counts. Speed work leads
+(FASTER.md, 2026-12-18 and 19): compiled code covers the 4,000 hottest
+functions, keeps machine words unboxed and reads arrays and divides
+immediates directly; strings built by appending grow in place; the
+newest array version is read without a lock and older versions get
+their own copies. Init.Data.Array.Lemmas at 8 domains went from 43.5 s
+to about 17 s (stock Lean: 2.2 s). Next: the cost of reading compacted
+`.olean` objects (constant lookups are 15% of busy time) and why some
+modules run slower at 8 domains than at 1.
 
 **Coverage (history).** Coverage came first; speed work waited for it.
 Mathlib v4.36.0 has 8,713 reachable Mathlib sources plus 404 dependency
