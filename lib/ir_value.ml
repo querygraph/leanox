@@ -326,10 +326,18 @@ let with_scalars tag fields scalars =
   v
 let obj tag fields = with_scalars tag fields Bytes.empty
 
-(* The same object: physically, or one compacted object read twice. *)
-let same a b = a == b || match host a,host b with
-  | Packed p,Packed q -> p.at = q.at && p.region == q.region
-  | _ -> false
+(* The identity an object already has, or 0: a compacted object's
+   address, which each of its views claims (unpack), or the address a
+   constructor has claimed. *)
+let known_address v = match L.kind v with
+  | Ctor -> L.id v
+  | Host -> (match host v with Packed p -> Region.address p | _ -> 0)
+  | _ -> 0
+
+(* The same object: physically, or one compacted object read twice or
+   through its views. Lean sees one pointer in each case, and caches and
+   budgets that short-cut on pointer equality must agree with Lean's. *)
+let same a b = a == b || (let x = known_address a in x <> 0 && x = known_address b)
 
 (* A compacted object as the value runtime functions expect, one level
    deep: its fields stay compacted. It keeps the object's address as its

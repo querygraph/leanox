@@ -1165,6 +1165,17 @@ to the raw words in a separate block. Both layouts keep the scalars and
 identity outside the collector's scan. The [layout test](test/lean_obj_test.ml)
 checks the boundary through promotion and compaction.
 
+The identity word is the object's address to Lean (`ptrAddrUnsafe`),
+claimed once. A constructor read from a compacted region is unpacked
+one level into a fresh block that claims the compacted object's
+address, so every view of one imported object is one object to Lean.
+`Ir_value.same`, the pointer equality that comparisons and caches
+short-cut on, compares these known addresses as well as physical
+identity. Lean's budgeted equality charges for every pair it cannot
+settle by pointer, and a budget's answer decides cache entries, so a
+second view that compared as a different object changed how many
+fresh names elaboration took (test/data/front/FreshIds.lean).
+
 The interpreter and both emitters compute scalar byte offsets with
 `Ir.scalar_byte_offset` before execution. At access time `Ir_value`
 distinguishes offsets from the start of the payload (IR) and from
