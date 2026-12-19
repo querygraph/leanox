@@ -5872,3 +5872,16 @@ Suites and oracle passed. Cycles moved -5% to +6% with no consistent
 sign over two rounds (HashMap.Basic, Array.Lemmas, Balancing at 8
 domains), memory unchanged. Reverted: the cache's promoted entries
 (about 11% of promoted samples) are not where the cycles go either.
+
+## 2026-12-20 · Functions far above stock's share: small, structural
+
+Self time per compiled Lean function, Balancing at 8 domains, against
+stock's sample (overall about 5.5 times stock's busy time). Above that
+ratio where names match: Meta.Config.toKey 29x, ConfigWithKey
+.setTransparency 23x, Name.quickCmpImpl 15x, Expr.hash and
+looksLikeCodegenName. toKey read 21 byte fields and widened each
+through a boxed primitive (bc5a0bb compiles small-word conversions
+inline); quickCmpImpl took pointer addresses through a boxed closure
+(ptrAddrUnsafe is now a word extern). Both within noise. The rest is
+structural: with no reference counts `isShared` is always true, so
+updates such as setTransparency copy where Lean writes in place.
