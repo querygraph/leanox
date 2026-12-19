@@ -16,8 +16,9 @@ let () =
   check_prefix (fun a -> assert (to_array (set a 1 7) = [|0;7|]));
   check_prefix (fun a -> assert (to_array (swap a 1 0) = [|1;0|]))
 
-(* Reroot through a mixture of assignments and swaps, across the point
-   where an update starts a new buffer. Keep every earlier version. *)
+(* Read older versions built from a mixture of assignments and swaps,
+   across the point where an update starts a new buffer. Keep every
+   earlier version. *)
 let () =
   let versions = Array.make 17 (empty (), [||]) in
   versions.(0) <- of_array [|0;1;2|], [|0;1;2|];
@@ -54,7 +55,7 @@ let () =
   assert (Atomic.get reads = 128)
 
 (* Simultaneous readers exercise both immutable prefixes and the
-   reversals of a difference path shared across domains. *)
+   copies of older versions made across domains. *)
 let () =
   let whole = frozen 32 Fun.id in
   let prefix = pop whole in
@@ -71,9 +72,10 @@ let () =
     done in
   ignore (Leanox_core.Parallel.init ~jobs:8 ~grain:1 8 check)
 
-(* Lock-free reads of the owning version race the rerooting that other
-   domains' reads of older versions cause. Every read of every version
-   must see that version's elements. *)
+(* Lock-free reads of the owning version race the in-place updates and
+   copies that other domains make: each domain also updates versions it
+   then discards. Every read of every version must see that version's
+   elements. *)
 let () =
   let n = 16 and depth = 48 in
   let versions = Array.make (depth + 1) (of_array (Array.init n Fun.id)) in
@@ -89,8 +91,9 @@ let () =
   done;
   ignore (Leanox_core.Parallel.init ~jobs:8 ~grain:1 8 (fun d ->
     let seed = ref (d + 1) in
-    for _ = 1 to 20_000 do
+    for _ = 1 to 100_000 do
       seed := (!seed * 1103515245 + 12345) land 0x3fffffff;
       let k = !seed mod (depth + 1) in
+      if !seed land 1 = 0 then ignore (set versions.(k) ((!seed lsr 2) mod n) (-1));
       for i = 0 to n - 1 do assert (get versions.(k) i = model.(k).(i)) done
     done))

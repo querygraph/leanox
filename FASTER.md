@@ -5353,3 +5353,27 @@ Minimum/median retired instructions and median wall, three interleaved
 rounds (two for Array.Lemmas). Peak memory is unchanged. The larger
 gain at 8 domains is contention the lock no longer has.
 
+## 2026-12-19 · Older array versions get their own copy
+
+Counting reads after the lock-free change: 1% of `Varray.get` calls on
+Array.Lemmas found an older version, and most sat 4 to over 64
+differences from the newest, one family of about 240 entries: the
+environment's extension states, read through older environments while
+commands update the newest. Each such read rerooted the family the
+whole distance and the next read of the newest rerooted it back. Lean
+copies a shared array when it is updated; LeanOx now copies an older
+version when it is read or updated, applying its differences to a copy
+of the newest buffer, and no longer reroots at all.
+
+| Module | Domains | Reroot | Copy |
+| --- | ---: | ---: | ---: |
+| Std.Data.HashMap.Basic | 1 | 34.98/35.01G, 3.31 s | 35.03/35.05G, 3.29 s |
+| Std.Data.HashMap.Basic | 8 | 35.00/35.03G, 2.84 s | 35.02/35.39G, 2.83 s |
+| Init.Data.Array.Lemmas | 1 | 584/590G, 19.4 s | 573/577G, 18.9 s |
+| Init.Data.Array.Lemmas | 8 | 588/608G, 19.1 s | 573/577G, 18.0 s |
+
+Minimum/median retired instructions and median wall over interleaved
+rounds (three for HashMap, two for Array.Lemmas). Peak memory rose 2%
+on Array.Lemmas (2.31 to 2.36 GB). A threshold that kept rerooting
+within an eighth of the length measured the same and kept both paths.
+

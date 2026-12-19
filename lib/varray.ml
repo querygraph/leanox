@@ -1,31 +1,33 @@
 (* Persistent arrays, shared by the interpreter and compiled code. Every
    version is a length and a cell. The newest cell owns the buffer and
-   older cells record how they differ from it, so a program that uses an
-   array linearly updates in place, as Lean's runtime does for unshared
-   arrays, and a shared array stays correct without reference counts. The
-   root counts the differences recorded against its buffer; once they
-   reach the buffer's length, the next update copies instead, as Lean
-   copies a shared array. So reaching any version takes at most about as
-   many steps as the array is long, and copies cost one step per update,
-   amortized.
+   each older cell records how it differs from the next newer one, so a
+   program that uses an array linearly updates in place, as Lean's
+   runtime does for unshared arrays, and a shared array stays correct
+   without reference counts. Reading or updating an older version gives
+   it a buffer of its own, a copy with its differences applied, which is
+   when Lean would have copied the shared array; the newest version keeps
+   its buffer. The root counts the differences recorded against its
+   buffer; once they reach the buffer's length, the next update copies
+   instead. So a copy applies at most about as many differences as the
+   array is long, and copies cost one step per update, amortized.
 
    Arrays are shared across domains freely (in references, task results,
-   promises), and reading an old version reroots its family, so every
-   update and every read of an old version holds the family's lock: one
-   compare-and-set, since an array is mostly used on the domain that made
-   it. A frozen array (one of a compacted region) is read without it: it
-   never changes and holds that version; its first update copies it into
-   a buffer.
+   promises), so every update and every read of an older version holds
+   the family's lock: one compare-and-set, since an array is mostly used
+   on the domain that made it. A frozen array (one of a compacted region)
+   is read without it: it never changes and holds that version; its first
+   update copies it into a buffer.
 
    A read of the version that owns the buffer takes no lock either: it
    reads the state, the element, then the state again, and keeps the
    element if the state is physically the same Root. This rests on one
    invariant of the writers, who hold the lock: a cell stops being Root
-   before its buffer changes (edit, root). The state is an atomic field,
-   and OCaml executes each domain's accesses in order with atomics
-   sequentially consistent, so an element read after a change to the
-   buffer is followed by a state read that sees the cell is no longer
-   that Root. Each Root is a fresh block, so it cannot recur. *)
+   before its buffer changes (edit), and no other cell's buffer changes.
+   The state is an atomic field, and OCaml executes each domain's
+   accesses in order with atomics sequentially consistent, so an element
+   read after a change to the buffer is followed by a state read that
+   sees the cell is no longer that Root. Each Root is a fresh block, so
+   it cannot recur. *)
 
 type 'a t = { cell : 'a cell; length : int; mutable id : int [@atomic] }
 and 'a cell = { mutable state : 'a state [@atomic]; lock : bool Atomic.t }
@@ -46,29 +48,30 @@ let exchange buf i j =
   buf.(i) <- buf.(j);
   buf.(j) <- x
 
-(* Make this cell own the buffer by reversing the differences, and return
-   the buffer with the count of differences against it. Under the lock. *)
-let root (cell : 'a cell) =
-  let rec path acc c = match c.state with
-    | Root (buf,k) -> #(buf,k,acc)
+(* Give an older version a buffer of its own: a copy of the newest
+   buffer with the differences between them applied, oldest last. Under
+   the lock. Other versions keep their buffers, and versions recorded
+   against this one stay correct, since every version's elements are
+   fixed. *)
+let own (cell : 'a cell) =
+  let rec path newer c = match c.state with
+    | Root (buf,_) -> #(buf,newer)
     | Frozen _ -> assert false
-    | Diff (_,_,next) | Swap (_,_,next) -> path (c::acc) next in
-  let #(buf,k,older) = path [] cell in
-  (* Each step demotes the owner before writing its buffer. *)
+    | Diff (_,_,next) | Swap (_,_,next) -> path (c::newer) next in
+  let #(buf,newer) = path [] cell in
+  let copy = Array.copy buf in
   List.iter (fun c -> match c.state with
-    | Diff (i,v,next) ->
-        let shadowed = buf.(i) in
-        next.state <- Diff (i,shadowed,c); buf.(i) <- v; c.state <- Root (buf,k)
-    | Swap (i,j,next) ->
-        next.state <- Swap (i,j,c); exchange buf i j; c.state <- Root (buf,k)
-    | Root _ | Frozen _ -> assert false) older;
-  #(buf,k)
+    | Diff (i,v,_) -> copy.(i) <- v
+    | Swap (i,j,_) -> exchange copy i j
+    | Root _ | Frozen _ -> assert false) newer;
+  cell.state <- Root (copy,0);
+  #(copy,0)
 
-(* Only a difference needs the rerooting walk. Inspect the state
-   under the lock, since another reader may have reversed the path. *)
+(* Inspect the state under the lock, since another reader may already
+   have given this version its own buffer. *)
 let[@inline] buffer c = match c.state with
   | Root (buf,k) -> #(buf,k)
-  | Diff _ | Swap _ -> root c
+  | Diff _ | Swap _ -> own c
   | Frozen (extent,read) ->
       (* A pop shortens a version, never its shared backing store. *)
       let buf = Array.init extent read in
