@@ -5928,3 +5928,24 @@ cycles -2.5%. Fuel is the runner's step budget (100M steps by default)
 and the steps on join-point jumps are what bound loops, so they stay;
 at about 2.5% for all of them, no cheaper form is worth a second copy
 of the generated code.
+
+## 2026-12-20 · One header read per accessor: 2-4% each
+
+With tools/ab-front.sh (single domain, minimum of interleaved runs) the
+accessors that read a constructor's header more than once show up:
+
+| Change | Array.Lemmas instr / cycles | HashMap.Basic | Balancing |
+| --- | --- | --- | --- |
+| field (933af56) | -1.7% / -3.9% | -1.2% / -2.8% | -1.9% / -4.0% |
+| tag (47a4f7e) | +0.3% / -3.9% | -0.3% / -1.8% | -0.5% / -1.7% |
+| scalar (46bb7dd) | -2.5% / -3.7% | -1.2% / -1.1% | |
+
+Field reads keep their exact bound (removing it altogether bounded at
+-4.1% cycles); the reserved bits of a mixed block, which every
+constructor made here is, give tag, object count and scalar length
+from one header. Runner text 36.2 to 31.4 MB.
+
+Not kept: reading a constructor's identity word inline instead of
+through `leanox_get_id`, with an OCaml range test for scalar addresses
+in place of `Z.numbits`: Array.Lemmas instructions -0.9%, cycles
++0.9%; HashMap.Basic within 0.3%.
