@@ -644,11 +644,18 @@ immediates directly; strings built by appending grow in place; the
 newest array version is read without a lock and older versions get
 their own copies; UInt64/USize cross compiled calls unboxed; scalar
 fields, compacted reads and identity tables no longer go through C or
-box their words. Init.Data.Array.Lemmas at 8 domains went from 43.5 s
-to about 16 s (stock Lean: 2.2 s). Next: the collector (about 15% of
-busy time), constant lookups through compacted `.olean` objects (about
-10%), and startup (an empty module takes 0.7 s at 8 domains against
-stock's 0.2 s; one process compiling many modules would pay it once).
+box their words; constant lookups are cached lock-free as in Lean
+4.37; constructors are allocated by generated OxCaml variants; and a
+constructor's block tag is its index plus one, so one header test tells
+it from a host value. Init.Data.Array.Lemmas at 8 domains went from
+43.5 s to about 13 s (stock Lean: 2.2 s); DTreeMap Balancing takes
+about 18.5 s (stock 3.4 s). The AOT selection is saturated (1-3% of
+time left interpreted). Per thread LeanOx is about 6 times stock, spread
+over every compiled function rather than in one place: next, the cost
+of a field read and a tag test in generated code, the collector (about
+15% of busy time), and startup (an empty module takes 0.7 s at 8
+domains against stock's 0.2 s; one process compiling many modules would
+pay it once).
 
 **Coverage (history).** Coverage came first; speed work waited for it.
 Mathlib v4.36.0 has 8,713 reachable Mathlib sources plus 404 dependency
