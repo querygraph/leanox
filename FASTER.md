@@ -5825,3 +5825,17 @@ Array.Lemmas, -2% to +2% on Balancing, peak memory +6% to +16%. o=150:
 cycles -1% to -6%, memory +11% to +20%. Wall times overlap within the
 run-to-run spread. Marking cost tracks the live major heap, so the
 lever is a smaller long-lived heap, not a lazier collector. Kept 80.
+
+## 2026-12-20 · What the live major heap holds
+
+`LEANOX_ALLOC_PROFILE` now also reports the sampled major blocks still
+alive after a final full collection. Balancing at -j1: about 1.8e8
+sampled words, but 36% of them are mapped `.olean` files, which Memprof
+samples at their full size (`CAML_MEMPROF_SRC_MAP_FILE`) although the
+collector never charges or marks them. The rest, about 1.15e8 words,
+is mostly the kernel's decoded imports (`Decode.Make`: name strings,
+which marking does not scan, terms, their id tables) and the IR
+declarations (`Ir_decl`, `Ir_code.resolve`). Each domain decodes the
+imported constants it needs into its own arena, but decoding is about
+0% of busy time at 8 domains and the kernel 4%; a shared decoded store
+would trim part of the 7% spent marking, roughly 2%. Not pursued.

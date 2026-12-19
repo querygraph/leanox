@@ -3,8 +3,9 @@
    runner samples the allocations of the domain that calls [start] and
    prints, at exit, the call paths that allocated the most and the call
    paths whose young allocations the minor collector promoted, which is
-   what the major heap pays for. Each sample stands for about 1/rate
-   words. *)
+   what the major heap pays for, and the call paths of the sampled major
+   blocks still alive after a final full collection, which is what every
+   marking pass walks. Each sample stands for about 1/rate words. *)
 
 let depth = 4
 
@@ -25,7 +26,7 @@ let add t path n =
 
 let report title rate t =
   let ranked = Hashtbl.fold (fun k n acc -> (n,k) :: acc) t.sites []
-    |> List.sort (fun (a,_) (b,_) -> compare b a) in
+    |> List.filter (fun (n,_) -> n > 0) |> List.sort (fun (a,_) (b,_) -> compare b a) in
   Printf.eprintf "%s samples: %d (about %.3g words)\n" title t.total
     (float_of_int t.total /. rate);
   List.iteri (fun i (n,path) ->
@@ -39,7 +40,8 @@ let start () =
       let rate = match float_of_string_opt text with
         | Some r when r > 0. && r <= 1. -> r
         | _ -> failwith "LEANOX_ALLOC_PROFILE: expected a sampling rate in (0, 1]" in
-      let lock = Mutex.create () and allocated = table () and promoted = table () in
+      let lock = Mutex.create () and allocated = table () and promoted = table ()
+      and live = table () in
       (* Reporting allocates under the lock, and Memprof may still call
          back for promotions then: callbacks stop first. *)
       let reporting = Atomic.make false in
@@ -55,14 +57,22 @@ let start () =
           Mutex.protect lock (fun () -> add allocated p info.n_samples);
           Some (p, info.n_samples)
         end in
+      (* A major block, promoted or allocated there, counts as live until
+         the collector frees it. *)
       let promote (p, n) =
-        if not (Atomic.get reporting) then Mutex.protect lock (fun () -> add promoted p n);
-        None in
+        if Atomic.get reporting then None else begin
+          Mutex.protect lock (fun () -> add promoted p n; add live p n);
+          Some (p, n)
+        end in
+      let alloc_major info = Option.map (fun (p, n) ->
+        Mutex.protect lock (fun () -> add live p n); (p, n)) (record info) in
+      let dealloc_major (p, n) =
+        if not (Atomic.get reporting) then Mutex.protect lock (fun () -> add live p (-n)) in
       let tracker = { Gc.Memprof.null_tracker with
-                      alloc_minor = record; alloc_major = (fun i -> ignore (record i); None);
-                      promote } in
+                      alloc_minor = record; alloc_major; promote; dealloc_major } in
       ignore (Gc.Memprof.start ~sampling_rate:rate ~callstack_size:depth tracker);
       at_exit (fun () ->
+        Gc.full_major ();
         Atomic.set reporting true;
         Gc.Memprof.stop ();
         let s = Gc.quick_stat () in
@@ -72,4 +82,5 @@ let start () =
           s.major_words s.minor_collections s.major_collections;
         Mutex.protect lock (fun () ->
           report "allocation" rate allocated;
-          report "promotion" rate promoted))
+          report "promotion" rate promoted;
+          report "live major" rate live))
