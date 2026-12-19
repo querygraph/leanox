@@ -6038,3 +6038,25 @@ compiled function but the kernel's caller reaches 2.2%, so translating
 single functions by hand would not pay; whole subsystems might:
 isDefEq with whnfCore and inferType (Lean's Meta core), simp with its
 DiscrTree, and the LCNF compiler where code is generated.
+
+The same profile over eight more modules (inclusive %, one domain):
+
+| Module              | kernel | simp | isDefEq | inferType | whnfCore | DiscrTree | synthInst | LCNF |
+|---------------------|------:|-----:|------:|-----:|-----:|----:|-----:|-----:|
+| BitVec.Lemmas       | 24.9 | 25.3 | 24.6 | 5.1 |  5.0 | 3.5 |  6.9 |  0.2 |
+| Int.DivMod.Lemmas   | 22.6 | 16.8 | 21.8 | 4.8 |  4.9 | 2.1 |  7.9 |  0.5 |
+| List.Lemmas         |  7.3 | 35.6 | 23.2 | 6.7 |  3.9 | 3.9 |  5.6 |  0.9 |
+| Nat.Lemmas          | 24.1 |  7.4 | 18.0 | 4.4 |  3.5 | 0.8 | 10.0 |  1.0 |
+| Vector.Lemmas       | 10.1 | 34.9 | 28.6 | 6.5 |  5.5 | 4.8 |  9.4 |  0.2 |
+| HashMap.Lemmas      |  6.0 |  2.1 | 39.0 | 6.0 | 14.9 | 0.3 | 10.6 |  0.3 |
+| Lean.Elab.App       |  4.5 |  0.0 |  5.0 | 3.0 |  4.9 | 0.0 |  6.1 | 68.2 |
+| Lean.Meta.ExprDefEq |  4.8 |  0.0 |  4.1 | 3.4 |  5.2 | 0.0 |  5.0 | 67.6 |
+
+Front-end sources are dominated by the LCNF compiler (its simp and
+inliner about half of that), lemma files by simp and isDefEq. The
+ratio to stock (`lean -j 1`) is alike for both kinds: Lean.Elab.App
+22.3 s / 5.9 s, 212G / 31G instructions; List.Lemmas 22.2 s / 5.3 s,
+165G / 29G. So no subsystem runs unusually badly here; a native
+translation would pay in proportion to its share: Meta's isDefEq,
+whnf and inferType (25–45% of lemma files), simp (up to 36%), and LCNF
+(about two thirds of definition-heavy files).
