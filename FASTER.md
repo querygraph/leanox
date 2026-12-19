@@ -5534,3 +5534,20 @@ Array.Lemmas and Balancing at 1 domain moved both ways by 1-3%. Kept
 because it removes two allocations per probe with no added indirection;
 ir_fast_test now compares every fast array read with the primitive on
 compacted arrays too.
+
+## 2026-12-19 · Allocation profile; compacted reads without boxes
+
+`LEANOX_ALLOC_PROFILE=RATE` (lib/alloc_profile.ml) samples the
+allocations of the runner's main domain with Gc.Memprof and prints the
+call paths that allocated the most at exit. On HashMap.Basic at one
+domain it showed every compacted pointer and scalar read boxing an
+int64: `Region.pointer` took its word boxed and `packed_bits` returned
+one. `pointer` is now an inline test of the low bit, with the region
+search (`locate`) taking an int, and `packed_bits` returns `int64_u`.
+Sampled heap words fall from about 40,300 to 37,200 (-7.7%; the
+mapped files' entry, which is constant, excluded).
+
+The same profile shows that IR loading at startup is a large share of
+a small module: an empty module takes 1.6-2.0 s and 13.6-14.7G
+instructions on the 4,000-function runner, against stock Lean's 0.20 s
+and 1.28G.

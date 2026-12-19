@@ -78,6 +78,7 @@ let run_entry ~fuel program entry =
    domains over the shared program and print in input order. A failed
    call prints its error and the others continue. *)
 let main ?(prepare=ignore) () =
+  Alloc_profile.start ();
   let dirs = ref [] and jobs = ref Parallel.capacity and fuel = ref 100_000_000 in
   let rest = ref [] and calls = ref None and inits = ref [] in
   let entry = ref None and roots = ref [] in

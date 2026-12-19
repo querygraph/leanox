@@ -165,22 +165,25 @@ module Region = struct
       {part;deps;identity_base}
     else create part deps
 
-  let rec child r at = pointer r (Compact.i64 r.part.data at)
-  (* Most pointers stay in their own region; search the dependencies,
-     depth first, only for the others. *)
-  and pointer r bits =
+  (* The object at address [ptr]. Most pointers stay in their own
+     region; search the dependencies, depth first, only for the others. *)
+  let locate r ptr =
+    let rec find r rest =
+      let i = ptr - r.part.base in
+      if i >= r.part.first && i < r.part.limit then begin
+        if i land 7 <> 0 then fail "unaligned pointer 0x%x" ptr;
+        of_host (Packed {region=r;at=i})
+      end else match r.deps @ rest with
+        | d :: rest -> find d rest
+        | [] -> fail "pointer 0x%x outside its compacted regions" ptr in
+    find r []
+
+  (* A pointer word: a boxed scalar (odd) or an object's address.
+     Inline, so the word read from the region needs no box. *)
+  let[@inline] pointer r bits =
     if Int64.logand bits 1L = 1L then of_uint64 (Int64.shift_right_logical bits 1)
-    else
-      let ptr = Int64.to_int bits in
-      let rec find r rest =
-        let i = ptr - r.part.base in
-        if i >= r.part.first && i < r.part.limit then begin
-          if i land 7 <> 0 then fail "unaligned pointer 0x%x" ptr;
-          of_host (Packed {region=r;at=i})
-        end else match r.deps @ rest with
-          | d :: rest -> find d rest
-          | [] -> fail "pointer 0x%x outside its compacted regions" ptr in
-      find r []
+    else locate r (Int64.to_int bits)
+  let[@inline] child r at = pointer r (Compact.i64 r.part.data at)
 
   (* The object at offset [at] of region [r]. *)
   let tag r at = Compact.u8 r.part.data (at+7)
@@ -444,17 +447,21 @@ let[@inline] scalar_offset origin off width objects length =
   if off < base || off - base > length - width then fail "scalar field out of range";
   off - base
 
-(* A compacted constructor's scalar, or a failure. *)
-let[@inline never] packed_bits origin v off width = match host v with
+external unbox64 : int64 -> int64_u = "%unbox_int64"
+external box64 : int64_u -> int64 = "%box_int64"
+
+(* A compacted constructor's scalar, or a failure. Out of line, so it
+   returns its bits unboxed. *)
+let[@inline never] packed_bits origin v off width : int64_u = match host v with
   | Packed {region;at} ->
       let l = Region.layout region at and d = region.part.data in
       let i = l.#start + scalar_offset origin off width l.#objects l.#length in
-      (match width with
+      unbox64 (match width with
        | 1 -> Int64.of_int (Compact.u8 d i)
        | 2 -> Int64.of_int (Compact.u16 d i)
        | 4 -> Int64.logand (Int64.of_int32 (Compact.i32 d i)) 0xffffffffL
        | _ -> Compact.i64 d i)
-  | _ -> fail "expected a constructor, found a %s" (kind v)
+  | _ -> unbox64 (fail "expected a constructor, found a %s" (kind v))
 
 (* Inline, so a heap constructor's scalar is one checked load and its
    bits need no box. *)
@@ -462,7 +469,7 @@ let[@inline] bits_of origin v off width =
   if is_obj v then begin
     let i = scalar_offset origin off width (L.objects v) (8 * L.words v) in
     L.get_scalar v i width
-  end else packed_bits origin v off width
+  end else box64 (packed_bits origin v off width)
 
 let[@inline] u64_of v off = bits_of Scalars v off 8
 let[@inline] u8_of v off = Int64.to_int (bits_of Scalars v off 1)
