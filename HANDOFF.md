@@ -1,8 +1,28 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-19 22:30 PST
+## Resume here · 2026-12-20 01:00 PST
 
-**Newest checkpoint (local): 0e37a49.** A constructor's block tag is
+**Live: Mathlib v4.37.0 extension on Morrobay at d00ccdc.** The
+626d4ee run finished: 9,211 modules, 9,088 `same`, 2 failed with
+typeclass heartbeat timeouts (StructureSheaf, which current code fixes,
+and Mathlib.RingTheory.Unramified.LocalStructure at line 301), 121 not
+built behind them; IR differences only in the known three
+(ImportGraph.Imports.Pretty fixed by f86b2a5, Echelon.Cert and the
+Finset proof, both from reference-count sharing). $N/leanox now holds
+d00ccdc (rsync), built and run by one nohup chain (PID 83136):
+build log $N/build-ext.log, then `$N/fullmathlib2.py` extends $N/full
+into $N/full2, log $N/full2.log, 16 workers, ending with "exit N".
+$N/full-26619e2, leanox-hb and leanox-prof are deleted; $N/leanox-cur
+(a half-rebuilt copy), repro437 and repro-imp can go after this run.
+
+**Since 0e37a49 (local):** 990bc9c keeps compacted views and errors
+out of line in tag and field reads (3-13% fewer cycles, runner text
+35.5 MB); 86bc582 calls Expr.data, Expr.mkAppData and mixHash with
+unboxed words (Ir_word_extern); d00ccdc adds promotion ranking to
+LEANOX_ALLOC_PROFILE (9.8% of minor words promoted on Balancing). An
+open-addressing Address_pairs was reverted (no win, +15% memory).
+
+**Checkpoint 0e37a49.** A constructor's block tag is
 its index plus one, leaving tag 0 to host values: 5-14% fewer cycles,
 runner text 59.4 to 50.9 MB; suites pass with LEANOX_AOT=1. Measured
 since and recorded as null or negative in FASTER.md: region search
@@ -62,7 +82,7 @@ Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
 626d4ee, 2ef2f45, 2388143, 7739cde, 6306581, f86b2a5, e10067a,
 a0e522c, 1982323, 2811aa5, 28606d1, 2987825, 5f36e22, 7fba623,
 aab079b, cfe659f, 556bea6, a83e5aa, 5374253, cdbf72d, e70694a, 1b9ce07,
-60389ba, dbe283a, 0ad5a5d, 8855b09, 8ef87a6, f5b5acb, b60b468, 05f9291, dee65b9, 376ee73, 0e37a49 and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
+60389ba, dbe283a, 0ad5a5d, 8855b09, 8ef87a6, f5b5acb, b60b468, 05f9291, dee65b9, 376ee73, 0e37a49, 7ada6c5, 990bc9c, 86bc582, d00ccdc and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
 release profile; the dev profile stops on old warnings in varray,
 olean_decode and nbe).
 
