@@ -5816,3 +5816,12 @@ words and the copies about 2%. Minor allocation is cheap and these
 blocks die young, so fusing the version and cell records, or reading
 older versions through their difference chain instead of copying,
 bounds at roughly 1-2% of time: not worth the complexity now.
+
+## 2026-12-20 · GC space overhead 120 and 150: not worth the memory
+
+Array.Lemmas and Balancing at 8 domains, two interleaved rounds,
+OCAMLRUNPARAM o=80 (default), 120, 150. o=120: cycles -2% to -6% on
+Array.Lemmas, -2% to +2% on Balancing, peak memory +6% to +16%. o=150:
+cycles -1% to -6%, memory +11% to +20%. Wall times overlap within the
+run-to-run spread. Marking cost tracks the live major heap, so the
+lever is a smaller long-lived heap, not a lazier collector. Kept 80.
