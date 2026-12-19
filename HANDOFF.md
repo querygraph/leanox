@@ -24,6 +24,12 @@ out of line in tag and field reads (3-13% fewer cycles, runner text
 unboxed words (Ir_word_extern); d00ccdc adds promotion ranking to
 LEANOX_ALLOC_PROFILE (9.8% of minor words promoted on Balancing). An
 open-addressing Address_pairs was reverted (no win, +15% memory).
+Since then, all null and recorded in FASTER.md (6d6c71e, 20996eb):
+an inline heap fast path for scalar reads (2-7% fewer instructions,
+cycles unchanged), minor heap 1M and 4M words (no win, more memory),
+and a bound of about 3% on removing compacted views. Next candidates:
+GC marking (7% self time, 24 major collections on Balancing) and the
+front end's compiled code, where the 6x per-thread gap is spread.
 
 **Checkpoint 0e37a49.** A constructor's block tag is
 its index plus one, leaving tag 0 to host values: 5-14% fewer cycles,
