@@ -5949,3 +5949,7 @@ Not kept: reading a constructor's identity word inline instead of
 through `leanox_get_id`, with an OCaml range test for scalar addresses
 in place of `Z.numbits`: Array.Lemmas instructions -0.9%, cycles
 +0.9%; HashMap.Basic within 0.3%.
+
+Also not kept: the same single header read in `write_bits` (scalar
+writes, rarer than reads): Array.Lemmas instructions -0.3%, cycles 0;
+HashMap.Basic -0.5%, +2.2%.
