@@ -1,3 +1,4 @@
+(executable (name ctor_shapes) (modules ctor_shapes))
 (executable (name embed) (modules embed))
 (executable (name toolchain) (modules toolchain) (libraries unix))
 (executable

@@ -116,10 +116,24 @@ let create tag n words =
     end
   end
 
-let[@inline always] map_ctor tag fields ~words f =
-  let v = create tag (Array.length fields) words in
-  Array.iteri (fun i field -> set_field v i (f field)) fields;
-  v
+(* Shapes the generated variants cover are allocated by OCaml, fields
+   written as the block is made (no C call, no write barrier). *)
+let[@inline] fits tag n words =
+  n <= Ctor_shapes.max_objects && words < Ctor_shapes.max_words && tag >= 0 && tag <= max_ctor
+
+(* Fields are read through [f] one at a time, never gathered into a new
+   array: an array whose first element is a boxed float would be made
+   flat. *)
+let map_ctor tag fields ~words f =
+  let n = Array.length fields in
+  if n = 0 && words = 0 then of_int tag
+  else if fits tag n words then
+    of_obj (Ctor_shapes.make n (words+1) tag (fun i -> to_obj (f (Array.unsafe_get fields i))))
+  else begin
+    let v = create tag n words in
+    Array.iteri (fun i field -> set_field v i (f field)) fields;
+    v
+  end
 
 let ctor tag fields words = map_ctor tag fields ~words Fun.id
 

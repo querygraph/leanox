@@ -135,9 +135,17 @@ let emit (p:Ir_eval.program) selection dir =
     | t -> failwith ("ir_aot: scalar of type " ^ ty_name t) in
   (* A fresh constructor is a heartbeat (Ir_heartbeat); a reuse is not. *)
   let ctor ~fresh (c:Ir.ctor) ys =
+    let n = Iarray.length ys and words = Ir.scalar_words c in
+    let alloc = if fresh then "Ir_eval.alloc m; " else "" in
     if c.size = 0 && c.usize = 0 && c.ssize = 0 then constant (Printf.sprintf "of_int %d" c.cidx)
-    else Printf.sprintf "(%smap_ctor %d [|%s|] ~words:%d Fun.id)"
-        (if fresh then "Ir_eval.alloc m; " else "") c.cidx (args "; " ys) (Ir.scalar_words c) in
+    else if Lean_obj.fits c.cidx n words then
+      (* Its variant constructor: allocated inline, fields written as
+         the block is made (Ctor_shapes). *)
+      let fields = List.mapi (fun i y -> Printf.sprintf "f%d = to_obj %s" i (arg y)) (Iarray.to_list ys)
+        @ List.init (words + 1) (Printf.sprintf "r%d = Ctor_shapes.unbox 0L") in
+      Printf.sprintf "(%sof_obj (Obj.repr (Ctor_shapes.S%d_%d.T%d { %s })))"
+        alloc n (words + 1) c.cidx (String.concat "; " fields)
+    else Printf.sprintf "(%smap_ctor %d [|%s|] ~words:%d Fun.id)" alloc c.cidx (args "; " ys) words in
   let expr (t:Ir.ty) = function
     | Ir.Ctor (c,ys) -> ctor ~fresh:true c ys
     | Reuse (_,c,_,ys) -> ctor ~fresh:false c ys

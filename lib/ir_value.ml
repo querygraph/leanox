@@ -329,6 +329,8 @@ let[@inline] to_foreign v = match host v with
    packed scalars in declaration order of offsets, in whole words. One
    with neither is its tag, as Lean boxes it. *)
 let map_ctor = L.map_ctor
+external to_obj : value -> Obj.t = "%identity"
+external of_obj : Obj.t -> value = "%identity"
 let with_scalars tag fields scalars =
   let len = Bytes.length scalars in
   let v = L.ctor tag fields ((len+7)/8) in

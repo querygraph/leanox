@@ -5619,3 +5619,29 @@ the locks; lock-free reads fixed that. Interleaved, two rounds:
 | Init.Data.Array.Lemmas | 8 | 169.8/171.5G → 153.3/155.3G | 470/456G → 396/392G | 15.8 → 14.1 s | 62.0 → 55.3 s |
 | Std.Data.DTreeMap.Internal.Balancing | 1 | 167.0/164.6G → 150.8/150.5G | 526/521G → 444/436G | 24.8 → 21.9 s | 60.8 → 55.1 s |
 | Std.Data.DTreeMap.Internal.Balancing | 8 | 166.3/171.9G → 153.3/152.8G | 497/507G → 439/440G | 26.5 → 21.2 s | 61.3 → 55.3 s |
+
+## 2026-12-19 · Constructors allocated by OCaml
+
+Every Lean constructor was allocated by the C stub `leanox_alloc_ctor`
+(through `caml_c_call`), its fields then stored one by one with a write
+barrier: about 3% of busy time on Balancing. `tools/ctor_shapes.ml`
+now generates `Ctor_shapes`: for each shape of up to 8 object fields
+and 1–4 raw words, a variant with a constructor per Lean tag, whose
+inline record OxCaml lays out exactly as the C stub did (tag, scanned
+prefix in the reserved header bits). Compiled code names the variant
+constructor and allocates inline; `Lean_obj.map_ctor` dispatches to
+it out of line (an inlined 8,784-arm match stalled the compiler).
+The fields are mutable: immutable ones let the compiler share or
+statically allocate a constant constructor, which Lean then updated
+in place (the oracles caught it).
+
+Interleaved against the lookup cache build, two rounds:
+
+| Module | Domains | Cycles | Instructions | User |
+| --- | ---: | --- | --- | --- |
+| Std.Data.HashMap.Basic | 8 | 12.9/13.4G → 11.8/11.6G | 27.3/26.9G → 24.8/24.6G | 3.63 → 3.49 s |
+| Init.Data.Array.Lemmas | 8 | 155.7/153.2G → 152.6/152.1G | 404/395G → 388/379G | 55.8 → 54.7 s |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 147.5/148.9G → 142.5/147.8G | 418/428G → 385/408G | 53.3 → 52.2 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 146.0/146.2G → 141.3/143.8G | 426/424G → 397/413G | 53.4 → 52.0 s |
+
+Runner text size 59.4 MB, unchanged.

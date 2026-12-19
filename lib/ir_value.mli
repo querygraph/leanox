@@ -76,6 +76,10 @@ val obj : int -> value array -> value
 
 (** Build fields directly in the constructor with a zeroed scalar area. *)
 val map_ctor : int -> 'a array -> words:int -> ('a -> value) -> value
+(* A value as the block it is, for constructors that compiled code
+   allocates as variants of Ctor_shapes. *)
+external to_obj : value -> Obj.t = "%identity"
+external of_obj : Obj.t -> value = "%identity"
 
 val with_scalars : int -> value array -> Bytes.t -> value
 val same : value -> value -> bool
