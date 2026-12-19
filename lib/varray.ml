@@ -11,13 +11,24 @@
 
    Arrays are shared across domains freely (in references, task results,
    promises), and reading an old version reroots its family, so every
-   operation on a family holds the family's lock: one compare-and-set,
-   since an array is mostly used on the domain that made it. A frozen
-   array (one of a compacted region) is read without it: it never changes
-   and holds that version; its first update copies it into a buffer. *)
+   update and every read of an old version holds the family's lock: one
+   compare-and-set, since an array is mostly used on the domain that made
+   it. A frozen array (one of a compacted region) is read without it: it
+   never changes and holds that version; its first update copies it into
+   a buffer.
+
+   A read of the version that owns the buffer takes no lock either: it
+   reads the state, the element, then the state again, and keeps the
+   element if the state is physically the same Root. This rests on one
+   invariant of the writers, who hold the lock: a cell stops being Root
+   before its buffer changes (edit, root). The state is an atomic field,
+   and OCaml executes each domain's accesses in order with atomics
+   sequentially consistent, so an element read after a change to the
+   buffer is followed by a state read that sees the cell is no longer
+   that Root. Each Root is a fresh block, so it cannot recur. *)
 
 type 'a t = { cell : 'a cell; length : int; mutable id : int [@atomic] }
-and 'a cell = { mutable state : 'a state; lock : bool Atomic.t }
+and 'a cell = { mutable state : 'a state [@atomic]; lock : bool Atomic.t }
 and 'a state =
   | Root of 'a array * int
   | Diff of int * 'a * 'a cell
@@ -43,13 +54,13 @@ let root (cell : 'a cell) =
     | Frozen _ -> assert false
     | Diff (_,_,next) | Swap (_,_,next) -> path (c::acc) next in
   let #(buf,k,older) = path [] cell in
+  (* Each step demotes the owner before writing its buffer. *)
   List.iter (fun c -> match c.state with
     | Diff (i,v,next) ->
         let shadowed = buf.(i) in
-        buf.(i) <- v; next.state <- Diff (i,shadowed,c); c.state <- Root (buf,k)
+        next.state <- Diff (i,shadowed,c); buf.(i) <- v; c.state <- Root (buf,k)
     | Swap (i,j,next) ->
-        exchange buf i j;
-        next.state <- Swap (i,j,c); c.state <- Root (buf,k)
+        next.state <- Swap (i,j,c); exchange buf i j; c.state <- Root (buf,k)
     | Root _ | Frozen _ -> assert false) older;
   #(buf,k)
 
@@ -70,9 +81,12 @@ let[@inline always] with_buffer c f =
   | v -> Atomic.set c.lock false; v
   | exception exn -> Atomic.set c.lock false; raise exn
 
-let get a i = match a.cell.state with
+let rec get a i = match a.cell.state with
   | Frozen (_,read) -> read i
-  | _ -> with_buffer a.cell (fun buf _ -> buf.(i))
+  | Root (buf,_) as owner ->
+      let x = buf.(i) in
+      if a.cell.state == owner then x else get a i
+  | Diff _ | Swap _ -> with_buffer a.cell (fun buf _ -> buf.(i))
 
 let to_array a =
   with_buffer a.cell (fun buf _ -> Array.sub buf 0 a.length)
@@ -83,9 +97,8 @@ let[@inline always] edit c buf k i ~undo ~write ~copy =
   let n = Array.length buf in
   if i < n && k < max 4 n then begin
     let next = { state = Root (buf,k+1); lock = c.lock } in
-    let back = undo next in
+    c.state <- undo next;
     write buf;
-    c.state <- back;
     next
   end else begin
     let fresh = copy n in

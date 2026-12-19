@@ -70,3 +70,27 @@ let () =
       assert (get prefix 0 = 0)
     done in
   ignore (Leanox_core.Parallel.init ~jobs:8 ~grain:1 8 check)
+
+(* Lock-free reads of the owning version race the rerooting that other
+   domains' reads of older versions cause. Every read of every version
+   must see that version's elements. *)
+let () =
+  let n = 16 and depth = 48 in
+  let versions = Array.make (depth + 1) (of_array (Array.init n Fun.id)) in
+  let model = Array.make (depth + 1) (Array.init n Fun.id) in
+  for k = 1 to depth do
+    let i = (7 * k) mod n and v = 1000 * k in
+    versions.(k) <- (if k mod 5 = 0 then swap versions.(k-1) i ((i+3) mod n) else set versions.(k-1) i v);
+    model.(k) <- Array.copy model.(k-1);
+    if k mod 5 = 0 then begin
+      let j = (i+3) mod n in
+      let x = model.(k).(i) in model.(k).(i) <- model.(k).(j); model.(k).(j) <- x
+    end else model.(k).(i) <- v
+  done;
+  ignore (Leanox_core.Parallel.init ~jobs:8 ~grain:1 8 (fun d ->
+    let seed = ref (d + 1) in
+    for _ = 1 to 20_000 do
+      seed := (!seed * 1103515245 + 12345) land 0x3fffffff;
+      let k = !seed mod (depth + 1) in
+      for i = 0 to n - 1 do assert (get versions.(k) i = model.(k).(i)) done
+    done))

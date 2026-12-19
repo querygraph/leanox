@@ -1288,10 +1288,17 @@ and older versions record their differences, so linear use updates in
 place, as Lean does for unshared arrays, and shared use stays correct
 without reference counts. Arrays are shared across domains (references,
 task results, promises) and reading an old version reroots its family,
-so each buffer operation holds the family's lock, one compare-and-set
-(a `Mutex` cost the compiled benchmark 12%). A frozen cell keeps its
-original extent and an immutable reader. Element reads use that reader
-without locking. A pop changes only the visible length. The first
+so updates and reads of old versions hold the family's lock, one
+compare-and-set (a `Mutex` cost the compiled benchmark 12%). A read of
+the version that owns the buffer, the common case, takes no lock: it
+reads the atomic state, the element and the state again, and keeps the
+element if the same `Root` is still there. Writers demote a version
+before they change its buffer, and OCaml's atomics are sequentially
+consistent, so a changed element is always seen with a changed state
+(the lock and its release were 9% of busy time on Array.Lemmas; the
+mutants that skip the check or write first fail test/varray_test.ml).
+A frozen cell keeps its original extent and an immutable reader.
+Element reads use that reader without locking. A pop changes only the visible length. The first
 update or snapshot under the lock materializes the full backing store,
 even through a shorter view. Publication follows successful decoding.
 A failed read releases the lock so another operation can retry.

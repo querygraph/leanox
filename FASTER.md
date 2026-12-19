@@ -5332,3 +5332,24 @@ oleans from run to run.
 Minimum/median retired instructions and median wall, three interleaved
 rounds (two for Array.Lemmas). Peak memory is unchanged.
 
+## 2026-12-19 · Reading the newest array version without its lock
+
+With words unboxed, a profile of Array.Lemmas put 9% of busy time in
+`caml_atomic_compare_exchange_field` and the exchange that releases a
+lock, nearly all from `Varray.get`: every element read took its
+family's lock, and an OCaml compare-and-set is a C call. A read of the
+version that owns the buffer now checks the state on either side of
+the element instead (ARCHITECTURE.md, arrays); an atomic load is an
+inline `dmb ishld; ldar`.
+
+| Module | Domains | Locked reads | Lock-free reads |
+| --- | ---: | ---: | ---: |
+| Std.Data.HashMap.Basic | 1 | 35.79/36.35G, 3.47 s | 34.92/35.01G, 3.37 s |
+| Std.Data.HashMap.Basic | 8 | 35.76/36.28G, 2.86 s | 34.97/34.98G, 2.87 s |
+| Init.Data.Array.Lemmas | 1 | 616/616G, 20.8 s | 594/594G, 19.5 s |
+| Init.Data.Array.Lemmas | 8 | 602/604G, 21.4 s | 573/585G, 18.6 s |
+
+Minimum/median retired instructions and median wall, three interleaved
+rounds (two for Array.Lemmas). Peak memory is unchanged. The larger
+gain at 8 domains is contention the lock no longer has.
+
