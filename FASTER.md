@@ -5953,3 +5953,16 @@ in place of `Z.numbits`: Array.Lemmas instructions -0.9%, cycles
 Also not kept: the same single header read in `write_bits` (scalar
 writes, rarer than reads): Array.Lemmas instructions -0.3%, cycles 0;
 HashMap.Basic -0.5%, +2.2%.
+
+## 2026-12-20 · Extern arguments as leaves, not unpacked views: mixed
+
+The general extern path (`Ir_eval.invoke`'s `strip`) unpacks each
+compacted constructor argument one level (`view`, a heap copy) though
+the accessors read compacted views in place. Passing `leaf v` instead
+(only strings, numbers and arrays decoded) passed the suites;
+tools/ab-front.sh: instructions -1.5% / -0.4% / -0.9% and cycles
++0.3% / +0.6% / -1.8% on Array.Lemmas / HashMap.Basic / Balancing.
+Reverted, with no consistent cycle win. The call protocol itself
+(argument list, strip, option result) is about 2-3% of single-domain
+time on Array.Lemmas; most time under these externs is their own work
+(Ir_expr instantiate and abstract, Ir_mvars, Ir_env lookups).
