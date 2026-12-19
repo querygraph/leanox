@@ -5658,3 +5658,19 @@ Runner text size 59.4 MB, unchanged.
   Balancing 6-8% fewer cycles at 1 and 8 domains, Array.Lemmas
   unchanged, peak memory +30% (2.5 to 3.3 GB). A memory-for-time trade,
   not a structural win; not adopted.
+
+## 2026-12-19 · The AOT selection is saturated; an inline leaf check
+
+A step-counting build of the 4,000-function runner (per-function steps
+of what is still interpreted) left 5M steps on HashMap.Basic, 50M on
+Init.Data.Array.Lemmas (235M before the 4,000), 43M on
+Init.Data.List.Lemmas and 73M on DTreeMap Balancing: at about 20 ns a
+step, 1-3% of their run time. Another 2,000 functions would add about
+45 MB for at most that; the selection stays. Balancing at 8 domains
+keeps about 3.7 cores busy, its workers waiting in the pool for tasks:
+the module's own critical path, which stock Lean also has (5.8 s at
+-j1, 3.4 s at -j8); ours is longer because each thread is slower.
+
+Testing `Lean_obj.is_host` inline in `Ir_value.leaf`, so only host
+values call `block_leaf`, changed cycles by -8% to +4% across modules
+and rounds (no consistent sign) and added 1 MB of code. Reverted.
