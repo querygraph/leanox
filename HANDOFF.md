@@ -1,40 +1,54 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-18 19:05 PST
+## Resume here · 2026-12-19 01:10 PST
 
 **Live: fresh Mathlib v4.37.0 on Morrobay at 626d4ee.** Stage
 $N = ~/.cache/leanox-ZLz3dWw9/mathlib437; leanox synced by rsync and
 built with LEANOX_AOT=1 (opam is /usr/local/bin/opam there). Started
 18:59 with `PYTHONPATH=test nice -n 10 python3 -B $N/fullmathlib.py $N 16`
-from $N/leanox, PID 94151, log $N/full.log, output $N/full. The
-previous run's output is $N/full-26619e2 (13 GB, delete once this run
-is through). Every 30 minutes it records the compared, dependency-closed
-prefix in $N/full, so a stopped run resumes with `test/mathlib.py ...
---extend $N/full` into a new directory (a64224e). Expected: every module
-matches except Finset.uIcc_map_sectR's module and
-AugmentedSimplexCategory's monoidal module (reference-count sharing,
-below), which are reported and left out of the record with their
-dependents. A Lean 4.35 export (another session, not mine) was using
-about 13 of the 36 cores at the start.
+from $N/leanox, PID 94151, log $N/full.log, output $N/full. At 4h22
+it had 3,425 modules "same". Differences so far: Finset.uIcc_map_sectR
+(aesop, reference counts, accepted) and the IR of
+ImportGraph.Imports.Pretty (fixed by f86b2a5, below; this run still
+reports it). The previous run's output is $N/full-26619e2 (13 GB, delete
+once this run is through). Every 30 minutes it records the compared,
+dependency-closed prefix in $N/full, so a stopped run resumes with
+`test/mathlib.py ... --extend $N/full` into a new directory (a64224e).
+Scratch on Morrobay to delete when done: $N/leanox-hb, $N/leanox-prof,
+$N/repro437, $N/repro-imp, /tmp/leanox-*437.sh.
 
 Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
-626d4ee, 2ef2f45, 2388143 and this docs commit. `@test/oracle` passes at 626d4ee.
-Scratch on Morrobay to delete when done: $N/leanox-hb, $N/leanox-prof,
-$N/repro437, /tmp/leanox-*437.sh.
+626d4ee, 2ef2f45, 2388143, 7739cde, 6306581, f86b2a5 and this docs
+commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
+release profile; the dev profile stops on old warnings in varray,
+olean_decode and nbe).
 
-**Strings grow in place (2388143).** A profile of the AOT runner put
-the collector at 29% of busy time; Gc.Memprof traced 93% of major-heap
-words to String.push copying (fromUTF8Lossy reads each source file a
-character at a time). Strings of 1 KiB or more built by appends are now
-Byte_vector prefixes: Array.Lemmas 43.5 s to 21.4 s and 3.7 to 2.3 GB at
-8 domains, HashMap.Basic -3% instructions and -15% memory; outputs
-byte-identical; `@runtest` and `@test/oracle` pass. Scratch runners in
-/private/tmp/claude-501/s/256696845666/scratchpad: aotshare.exe (626d4ee)
-and aottext.exe (2388143).
+**Views of one compacted object are one object (f86b2a5).**
+`Ir_value.same` missed a constructor view and its compacted original,
+so Lean's budgeted equality charged one more unit for a `have` type,
+the InferType cache answered differently and elaboration took 8 more
+fresh names; LCNF's bindCases orders join points by a hash map of
+those names, hence the different (equivalent) IR. Found by probing
+`mkFreshId` before each command (stock 2072, ours 2080 in a reduced
+file), then call 130 of the budgeted comparisons (23 vs 24 units),
+then an lldb walk of both expressions against a scratch-hook walk of
+ours. test/data/front/FreshIds.lean is the regression test. The
+Finset aesop divergence is unchanged by this fix.
 
-Next: profile aottext.exe again (sample, Gc.Memprof) before choosing
-between collector pacing and typed scalar locals; the earlier sample
-bounded scalar locals at about 5-8%.
+**Unboxed words in compiled code (6306581).** UInt64/USize locals used
+as words are int64_u: HashMap.Basic 40.0G to 36.0G instructions, 3.18
+to 2.90 s at 8 domains; Array.Lemmas 680G to 605G, 21.9 to 20.4 s.
+
+**Strings grow in place (2388143).** Array.Lemmas 43.5 s to 21.4 s and
+3.7 to 2.3 GB at 8 domains (FASTER.md).
+
+Scratch runners in /private/tmp/claude-501/s/256696845666/scratchpad:
+aotshare.exe (626d4ee), aottext.exe (2388143), aotword2.exe (6306581),
+aotsame.exe (f86b2a5). At 8 domains no build writes byte-identical
+oleans from run to run; compare with tools/compare_modules.exe.
+
+Next: profile aotsame.exe again and pick the next structural cost
+(collector pacing, thread-local runtime calls, interpreter fallbacks).
 
 ### Now on Lean 4.37 (merge e778871, local only, not pushed)
 
