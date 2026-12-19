@@ -18,12 +18,23 @@ dependents. A Lean 4.35 export (another session, not mine) was using
 about 13 of the 36 cores at the start.
 
 Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
-626d4ee and this docs commit. `@test/oracle` passes at 626d4ee.
+626d4ee, 2ef2f45, 2388143 and this docs commit. `@test/oracle` passes at 626d4ee.
 Scratch on Morrobay to delete when done: $N/leanox-hb, $N/leanox-prof,
 $N/repro437, /tmp/leanox-*437.sh.
 
-Next: AOT speed, typed unboxed scalar locals in the values backend
-(FASTER.md), measured with tools/ab.sh at 1 and 8 domains.
+**Strings grow in place (2388143).** A profile of the AOT runner put
+the collector at 29% of busy time; Gc.Memprof traced 93% of major-heap
+words to String.push copying (fromUTF8Lossy reads each source file a
+character at a time). Strings of 1 KiB or more built by appends are now
+Byte_vector prefixes: Array.Lemmas 43.5 s to 21.4 s and 3.7 to 2.3 GB at
+8 domains, HashMap.Basic -3% instructions and -15% memory; outputs
+byte-identical; `@runtest` and `@test/oracle` pass. Scratch runners in
+/private/tmp/claude-501/s/256696845666/scratchpad: aotshare.exe (626d4ee)
+and aottext.exe (2388143).
+
+Next: profile aottext.exe again (sample, Gc.Memprof) before choosing
+between collector pacing and typed scalar locals; the earlier sample
+bounded scalar locals at about 5-8%.
 
 ### Now on Lean 4.37 (merge e778871, local only, not pushed)
 
