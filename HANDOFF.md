@@ -50,7 +50,9 @@ dropped the float-array test from field access and Varray buffers
 (about -2% cycles each). Measured together against 86bc582 on one
 domain: cycles -11.4% Array.Lemmas, -9.4% Balancing, -5.6%
 HashMap.Basic; instructions -5.9%, -6.4%, -3.6%. Runner baseline binary for further A/Bs: a
-build of 8ea4ec6. `loopActivity` in the IR oracle
+build of 8ea4ec6. Then 182f406 (branch on comparisons, not a boxed
+Bool's tag) and bd8d2d4 (an unlimited step budget is not charged), each
+about -0.5% to -2.7% cycles; heartbeat charges measured free. `loopActivity` in the IR oracle
 failed once and passed four reruns: a timing flake. Next candidates:
 GC marking (7% self time, 24 major collections on Balancing) and the
 front end's compiled code, where the 6x per-thread gap is spread.

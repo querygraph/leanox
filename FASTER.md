@@ -6001,3 +6001,9 @@ A scratch runner without the heartbeat charge at constructor
 allocations (13,362 of 13,935 `Ir_eval.alloc` sites): Array.Lemmas
 instructions and cycles within 0.05%. Heartbeats cost nothing
 measurable; they stay as they are.
+
+Uncharged unlimited fuel, recorded on 2026-12-19 as within the 8-domain
+noise, measured with tools/ab-front.sh: instructions -1.25% / -0.6% /
+-0.45%, cycles -2.7% / -0.4% / -0.75% (Array.Lemmas / HashMap.Basic /
+Balancing). Kept (bd8d2d4); `--calls` reports "uncounted steps" for an
+unlimited budget.
