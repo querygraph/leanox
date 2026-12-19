@@ -2293,6 +2293,23 @@ need no visited table. A recursive comparison remembers only proven
 equal pairs below its root. This table belongs to one comparison, so
 alpha equivalence cannot supply a result to structural equality.
 Applications walk the function spine in tail position.
+Lean 4.37's `equalBudgeted` and `eqvBudgeted` take a meter and charge
+as `budgeted_expr_eq_fn`: a unit per constant or compound node the
+table does not settle, one per further application along a spine
+(walked without pointer checks), string bytes, metadata entries and
+syntax payloads. Running out answers undef, and the units spent count
+as heartbeats. The inference cache evicts on undef, so these charges
+decide which types are inferred again and which fresh ids follow. The
+charges match Lean's, but which subterms are shared can still differ.
+Lean caches only objects with more than one reference, and in
+`instantiateMVars` that makes extra copies where an application spine
+shares a prefix. LeanOx has no reference counts, so it cannot copy
+the same way. In two Mathlib v4.37.0 aesop proofs this is enough to
+pick a different hypothesis. `ShareCommon.shareCommon'`
+([Ir_value](lib/ir_value.ml) `share_common`) returns a fresh, maximally
+shared copy of constructors and arrays. Strings and numbers are shared
+by content, and closures, thunks and other host values stay as they
+are.
 
 [Ir_expr](lib/ir_expr.ml) implements instantiation, abstraction,
 lifting and lowering of bound variables, search, replacement and the

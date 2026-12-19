@@ -122,9 +122,15 @@ compared; a downstream client matched too. The final kernel audit
 rechecked all 9,117 modules: 807,070 declarations, 0 errors, 29.9 s at
 16 domains on Morrobay. The run took 9.7 h on 16 processes over three
 stages (2,107, then 4,512, then 2,498 modules); the five kernel
-failures in between were fixed (2a28951, dfaeee5). Next: Mathlib
-v4.37.0 on Lean's front end. slean comparisons
+failures in between were fixed (2a28951, dfaeee5). slean comparisons
 stay on 4.36 until slean moves.
+**Mathlib v4.37.0 (2026-12-18).** The first 4.37 run matched 8,693 of
+9,211 modules. It exposed missing allocation heartbeats (36dfcf5) and
+budgeted equality charges (626d4ee). Two aesop proofs still differ in a
+kernel-valid way: Lean's `instantiateMVars` copies by reference count,
+and LeanOx cannot see reference counts (ARCHITECTURE.md, Ir_expr_compare).
+A fresh run with these fixes is under way. It now records matching
+modules as it goes, so it can resume (a64224e).
 
 
 **Kernel: done to the bar.** `leanox check` verifies Lean's `Init`, `Std`
@@ -630,8 +636,8 @@ higher-kinded parameters remain open at this boundary.
 ## Next milestone toward Beta
 
 **Speed, now that coverage holds (2026-12-17).** All of Mathlib v4.36.0
-matches stock Lean on Lean's front end on LeanOx, and v4.37.0 is being
-compared. Speed work leads: the 4.37 profile compiles the 2,000 hottest
+matches stock Lean on Lean's front end on LeanOx, and v4.37.0 matches
+apart from two proofs that depend on reference counts. Speed work leads: the 4.37 profile compiles the 2,000 hottest
 functions ahead of time (36-37% fewer instructions than the
 interpreter, FASTER.md), and past that the cost is allocation and the
 value representation, so the runtime redesign above is next: typed,

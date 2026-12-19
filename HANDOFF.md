@@ -1,11 +1,29 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-17 19:10 PST
+## Resume here · 2026-12-18 19:05 PST
 
-**Native front end frozen (GOAL.md, 890afad).** Coverage work is full
-Mathlib on Lean's front end; speed work is the AOT runtime.
-An independent agent may resume it on branch `native-frontend`
-(from 2744f4c) under the brief in GOAL.md.
+**Live: fresh Mathlib v4.37.0 on Morrobay at 626d4ee.** Stage
+$N = ~/.cache/leanox-ZLz3dWw9/mathlib437; leanox synced by rsync and
+built with LEANOX_AOT=1 (opam is /usr/local/bin/opam there). Started
+18:59 with `PYTHONPATH=test nice -n 10 python3 -B $N/fullmathlib.py $N 16`
+from $N/leanox, PID 94151, log $N/full.log, output $N/full. The
+previous run's output is $N/full-26619e2 (13 GB, delete once this run
+is through). Every 30 minutes it records the compared, dependency-closed
+prefix in $N/full, so a stopped run resumes with `test/mathlib.py ...
+--extend $N/full` into a new directory (a64224e). Expected: every module
+matches except Finset.uIcc_map_sectR's module and
+AugmentedSimplexCategory's monoidal module (reference-count sharing,
+below), which are reported and left out of the record with their
+dependents. A Lean 4.35 export (another session, not mine) was using
+about 13 of the 36 cores at the start.
+
+Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
+626d4ee and this docs commit. `@test/oracle` passes at 626d4ee.
+Scratch on Morrobay to delete when done: $N/leanox-hb, $N/leanox-prof,
+$N/repro437, /tmp/leanox-*437.sh.
+
+Next: AOT speed, typed unboxed scalar locals in the values backend
+(FASTER.md), measured with tools/ab.sh at 1 and 8 domains.
 
 ### Now on Lean 4.37 (merge e778871, local only, not pushed)
 
@@ -70,17 +88,40 @@ allocation and value representation (collector 21%, values 20%; UInt64
 above 2^62 as Zarith is about 3%). Next: typed, unboxed locals in the
 values backend, fewer argument lists.
 
-### Live: full Mathlib v4.37.0 on Morrobay
+### Mathlib v4.37.0: two aesop proofs follow reference counts (626d4ee)
 
-Stage $N = ~/.cache/leanox-ZLz3dWw9/mathlib437 (created this session):
-m437 holds Mathlib v4.37.0 and its manifest dependencies as codeload
-tarballs (ProofWidgets commits its JS); leanox is a git archive of
-26619e2 plus the mathlib.py widget fix, built with LEANOX_AOT=1 and
-elan's bin on PATH. `$N/fullmathlib.py` runs a fresh stage $N/full,
-log $N/full.log, 16 workers, started 07:58 PST. Watcher: local task
-(see the session). The AOT frontend list lost 17 of 246 functions to
-4.37's renamed specializations (26619e2): reprofile it on 4.37
-(`ir_aot --names` lists candidates) before comparing AOT speed.
+The first 4.37 run ($N = ~/.cache/leanox-ZLz3dWw9/mathlib437, $N/full,
+log $N/full.log) built 8,693 of 9,211 modules; 517 dependents of
+Mathlib.Algebra.Star.ZeroHom never ran and it recorded nothing.
+
+1. **ZeroHom: fixed by allocation heartbeats (36dfcf5).** 25 h and
+   97 GB before; 36 s now.
+2. **Budgeted equality and shareCommon' (626d4ee).** Lean 4.37's
+   inference cache keeps one candidate per hash and evicts it when
+   budgeted equality runs out, so the units charged decide which types
+   are inferred again and hence fresh ids; aesop's forward hash sets
+   are keyed by fvar ids. Equality now charges as budgeted_expr_eq_fn,
+   and shareCommon' shares. CategoryTheory.Sums.Basic now matches; on
+   Mathlib.Order.Interval.Finset.Basic the first 1,178 of 37,781
+   budgeted comparisons match stock in result and cost.
+3. **Left open, by design: Finset.uIcc_map_sectR and
+   AugmentedSimplexCategory.instMonoidalCategory._proof_4.** Both are
+   kernel-valid with a different bound hypothesis. Cause, traced with
+   lldb on stock and hooks in LeanOx: stock's instantiate_mvars walks
+   an application spine without caching its prefixes and caches a
+   child only when its reference count exceeds 1. The prefix
+   `DFunLike.coe F α β inst toDual` shared by `toDual ?a` and
+   `toDual ?b` is rebuilt twice and its unshared `inst` copied twice;
+   LeanOx caches every node and makes one copy. The extra copy costs
+   stock 6 more units at comparison 1,179 and exhausts the budget at
+   7,002 (stock 64, LeanOx 58), evicting an entry LeanOx keeps. Matching
+   this needs reference counts, which LeanOx does not have; the
+   comparator flags these two modules as different.
+   Tools (scratch, /private/tmp/claude-501/s/256696845666/scratchpad/st437):
+   stock_budget.sh with budget_lldb.py logs every budgeted call;
+   keys_lldb.py, prov_lldb.py, imv_lldb.py and bt_lldb.py log cache
+   keys, constructions, instantiateMVars inputs and backtraces;
+   ours_tc.sh runs a LeanOx runner on the same file.
 
 ### Done: all of Mathlib v4.36.0 on Lean's front end (dfaeee5)
 
