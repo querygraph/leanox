@@ -495,10 +495,20 @@ let[@inline never] packed_bits origin v off width : int64_u = match host v with
 (* Inline, so a heap constructor's scalar is one checked load and its
    bits need no box: both branches join unboxed. *)
 let[@inline] bits_of origin v off width =
-  box64 (if is_obj v then begin
-    let i = scalar_offset origin off width (L.objects v) (8 * L.words v) in
-    unbox64 (L.get_scalar v i width)
-  end else packed_bits origin v off width)
+  box64 (if L.is_int v then packed_bits origin v off width else
+    let h = L.header (L.to_obj v) in
+    let t = Nativeint.to_int h land 0xff
+    and r = Nativeint.to_int (Nativeint.shift_right_logical h 56) in
+    if t <> 0 && t <= L.max_ctor + 1 && r <> 0 then begin
+      (* A mixed block (every constructor but a wide one): r - 1 object
+         fields, then size - r scalar words, read in place. *)
+      let objects = r - 1 in
+      let i = scalar_offset origin off width objects (8 * (L.size v - r)) in
+      unbox64 (L.get_bytes v (8 * objects + i) width)
+    end else if is_obj v then begin
+      let i = scalar_offset origin off width (L.objects v) (8 * L.words v) in
+      unbox64 (L.get_scalar v i width)
+    end else packed_bits origin v off width)
 
 (* Out of line, with unboxed results: inlining these copied bits_of
    into thousands of call sites and cost more cycles than it saved. *)
