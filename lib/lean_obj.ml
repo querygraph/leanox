@@ -128,7 +128,7 @@ let[@inline] tag (v : t) = if is_int v then (obj v : int) else block_tag v
 let[@inline] word v i = let v = storage v in get_word v (objects v + i)
 let[@inline] set_word_at v i w = let v = storage v in set_word v (objects v + i) w
 (* The number of scalar words of a constructor. *)
-let words v = let v = storage v in size v - objects v - 1
+let[@inline] words v = let v = storage v in size v - objects v - 1
 
 (* Scalars of 1, 2, 4 or 8 bytes by byte offset into the scalar area,
    zero-extended; the caller checks the offset against [words]. *)

@@ -5503,3 +5503,20 @@ Interleaved, before/after:
 | Std.Data.DTreeMap.Internal.Balancing | 1 | 525/527G → 516/517G | 28.0 → 26.4 s |
 | Init.Data.Array.Lemmas | 8 | 495/486G → 473/461G | 16.0 → 15.6 s |
 | Std.Data.DTreeMap.Internal.Balancing | 8 | 551/566G → 515/532G | 26.9 → 25.1 s |
+
+## 2026-12-19 · Inline scalar accessors
+
+After the previous change the profile still showed `u64_of` and
+`scalar` calling the minor collector: they and `of_bits`, `bytes_of`,
+`word` and `Lean_obj.words` were not inlined, so each read boxed its
+int64 (and `scalar` matched on the type at run time). They are now
+`[@inline]`; generated code passes a constant type, so the match
+folds. Interleaved, before/after (wall times on a loaded machine, load
+average 10-38 from other work):
+
+| Module | Domains | Instructions | Wall |
+| --- | ---: | --- | --- |
+| Std.Data.HashMap.Basic | 1 | 30.8/30.6G → 30.3/30.3G | noisy |
+| Std.Data.HashMap.Basic | 8 | 30.2/30.2G → 30.2/29.8G | 2.62 → 2.65 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 545/522G → 497/511G | noisy (25.7-31.3 s) |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 539/532G → 499/495G | 28.7 → 26.5 s |

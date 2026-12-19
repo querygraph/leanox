@@ -464,15 +464,15 @@ let[@inline] bits_of origin v off width =
     L.get_scalar v i width
   end else packed_bits origin v off width
 
-let u64_of v off = bits_of Scalars v off 8
-let u8_of v off = Int64.to_int (bits_of Scalars v off 1)
+let[@inline] u64_of v off = bits_of Scalars v off 8
+let[@inline] u8_of v off = Int64.to_int (bits_of Scalars v off 1)
 
-let bytes_of (t:Ir.ty) = match t with
+let[@inline] bytes_of (t:Ir.ty) = match t with
   | UInt8 -> 1 | UInt16 -> 2 | UInt32 | Float32 -> 4 | UInt64 | USize | Ir.Float -> 8
   | _ -> fail "unsupported scalar field type"
 
 (* A scalar value of type T from its bits. *)
-let of_bits (t:Ir.ty) w = match t with
+let[@inline] of_bits (t:Ir.ty) w = match t with
   | UInt8 | UInt16 | UInt32 -> of_int (Int64.to_int w)
   | UInt64 | USize -> of_uint64 w
   | Ir.Float -> of_float (Int64.float_of_bits w)
@@ -481,10 +481,10 @@ let of_bits (t:Ir.ty) w = match t with
 
 (* A scalar of type T, as a value, at byte OFF of a constructor counting
    its object fields, as the IR's sproj and sset count. *)
-let scalar v off t = of_bits t (bits_of Payload v off (bytes_of t))
+let[@inline] scalar v off t = of_bits t (bits_of Payload v off (bytes_of t))
 (* A UInt64 or USize field as its bits, for compiled code that keeps
    words unboxed. *)
-let word v off = bits_of Payload v off 8
+let[@inline] word v off = bits_of Payload v off 8
 
 let write_bits x off width bits =
   let o = the_obj x in
