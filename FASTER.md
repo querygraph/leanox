@@ -5966,3 +5966,8 @@ Reverted, with no consistent cycle win. The call protocol itself
 (argument list, strip, option result) is about 2-3% of single-domain
 time on Array.Lemmas; most time under these externs is their own work
 (Ir_expr instantiate and abstract, Ir_mvars, Ir_env lookups).
+
+Also mixed: starting `Ir_expr.replace`'s cache at 128 entries instead
+of 16 (its resizes are 0.7% of single-domain time on Array.Lemmas):
+cycles -1.9% Array.Lemmas, -1.2% Balancing, +1.7% HashMap.Basic,
+instructions within 0.4%. Kept 16.
