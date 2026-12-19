@@ -5769,3 +5769,20 @@ addressing over flat arrays, so an entry allocates nothing: cycles
 within ±3% either way across modules and rounds, peak memory +15% on
 Balancing (2.45 to 2.8 GB), the half-empty arrays outweighing the
 buckets. Reverted.
+
+## 2026-12-20 · Inline heap fast path for scalar reads: fewer instructions, same cycles
+
+As for tag and field reads (990bc9c), `scalar`, `word`, `u64_of` and
+`u8_of` inlined only a heap constructor's case (object count from the
+reserved bits, one bounds test, one load) and left wide constructors,
+compacted views and errors in one out-of-line `bits_slow`. Runner text
+35.5 to 36.2 MB. Instructions fell 2-7% in seven of eight pairs, but
+cycles moved -12% to +11% with no consistent sign (HashMap.Basic,
+Array.Lemmas, Balancing at 1 and 8 domains, two rounds, a loaded
+machine at the start). Reverted: these reads are not where the cycles
+go.
+
+Also recorded: on Balancing, `Ir_expr` (replace, instantiate,
+abstract) is 9% of busy time inclusive, a quarter of it in its
+`Address_pairs` lookups (13%) and resizes (9%); expression equality
+6%; LeanOx's own kernel 4%.
