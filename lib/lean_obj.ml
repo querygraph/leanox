@@ -45,14 +45,34 @@ let[@inline] set_field v i x = Obj.set_field (to_obj v) i (to_obj x)
 let max_ctor = 243
 
 external alloc_ctor : int -> int -> int -> t = "leanox_alloc_ctor"
-external get_word : t -> (int [@untagged]) -> (int64 [@unboxed])
-  = "leanox_get_word_byte" "leanox_get_word" [@@noalloc]
-external set_word : t -> (int [@untagged]) -> (int64 [@unboxed]) -> unit
-  = "leanox_set_word_byte" "leanox_set_word" [@@noalloc]
-external get_bytes : t -> (int [@untagged]) -> (int [@untagged]) -> (int64 [@unboxed])
-  = "leanox_get_bytes_byte" "leanox_get_bytes" [@@noalloc]
-external set_bytes : t -> (int [@untagged]) -> (int [@untagged]) -> (int64 [@unboxed]) -> unit
-  = "leanox_set_bytes_byte" "leanox_set_bytes" [@@noalloc]
+
+(* The raw words of a mixed block, read and written in place by byte
+   offset from its first field: the compiler's unchecked bytes
+   primitives are plain loads and stores, little-endian as Lean's
+   scalar area. Callers check offsets against the block's size. *)
+external get8 : t -> int -> char = "%bytes_unsafe_get"
+external get16 : t -> int -> int = "%caml_bytes_get16u"
+external get32 : t -> int -> int32 = "%caml_bytes_get32u"
+external get64 : t -> int -> int64 = "%caml_bytes_get64u"
+external set8 : t -> int -> char -> unit = "%bytes_unsafe_set"
+external set16 : t -> int -> int -> unit = "%caml_bytes_set16u"
+external set32 : t -> int -> int32 -> unit = "%caml_bytes_set32u"
+external set64 : t -> int -> int64 -> unit = "%caml_bytes_set64u"
+let () = assert (not Sys.big_endian)
+
+let[@inline] get_word v i = get64 v (8 * i)
+let[@inline] set_word v i w = set64 v (8 * i) w
+(* WIDTH (1, 2, 4 or 8) bytes at byte AT, zero-extended. *)
+let[@inline] get_bytes v at width = match width with
+  | 1 -> Int64.of_int (Char.code (get8 v at))
+  | 2 -> Int64.of_int (get16 v at)
+  | 4 -> Int64.logand (Int64.of_int32 (get32 v at)) 0xffffffffL
+  | _ -> get64 v at
+let[@inline] set_bytes v at width w = match width with
+  | 1 -> set8 v at (Char.unsafe_chr (Int64.to_int w land 0xff))
+  | 2 -> set16 v at (Int64.to_int w land 0xffff)
+  | 4 -> set32 v at (Int64.to_int32 w)
+  | _ -> set64 v at w
 external get_id : t -> (int [@untagged]) = "leanox_get_id_byte" "leanox_get_id" [@@noalloc]
 external claim_id : t -> (int [@untagged]) -> (int [@untagged])
   = "leanox_claim_id_byte" "leanox_claim_id" [@@noalloc]
@@ -105,8 +125,8 @@ let ctor tag fields words = map_ctor tag fields ~words Fun.id
 
 let[@inline] tag (v : t) = if is_int v then (obj v : int) else block_tag v
 (* The scalar word i of a constructor, counted after its object fields. *)
-let word v i = let v = storage v in get_word v (objects v + i)
-let set_word_at v i w = let v = storage v in set_word v (objects v + i) w
+let[@inline] word v i = let v = storage v in get_word v (objects v + i)
+let[@inline] set_word_at v i w = let v = storage v in set_word v (objects v + i) w
 (* The number of scalar words of a constructor. *)
 let words v = let v = storage v in size v - objects v - 1
 

@@ -5484,3 +5484,22 @@ an inline multiplicative hash. Interleaved, before/after:
 | Std.Data.DTreeMap.Internal.Balancing | 8 | 559/569G → 533/552G | 26.1 → 25.9 s |
 
 At 8 domains Array.Lemmas moved one round each way; the rest improved.
+
+## 2026-12-19 · Scalar fields without C calls
+
+`bits_of` was 9.2% of busy time inclusive on Balancing at 8 domains:
+every scalar read of a heap constructor called the C stub
+`leanox_get_bytes` (a variable-width memcpy), and since `bits_of` was
+not inlined its int64 came back boxed. Lean_obj now reads and writes
+raw words with the compiler's unchecked bytes primitives (plain loads
+and stores, little-endian like the stubs they replace), and `bits_of`
+inlines its heap path, leaving compacted objects to `packed_bits`.
+Interleaved, before/after:
+
+| Module | Domains | Instructions | Wall |
+| --- | ---: | --- | --- |
+| Std.Data.HashMap.Basic | 1 | 31.4/31.0G → 30.7/30.6G | noisy (3.1-4.3 s both) |
+| Init.Data.Array.Lemmas | 1 | 486/480G → 473/469G | 16.5 → 16.8 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 525/527G → 516/517G | 28.0 → 26.4 s |
+| Init.Data.Array.Lemmas | 8 | 495/486G → 473/461G | 16.0 → 15.6 s |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 551/566G → 515/532G | 26.9 → 25.1 s |

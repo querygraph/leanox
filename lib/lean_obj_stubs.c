@@ -25,34 +25,6 @@ value leanox_alloc_ctor(value tag, value objects, value words) {
   return v;
 }
 
-/* A raw word of a mixed block, by its index among all fields. */
-int64_t leanox_get_word(value v, intnat i) { return ((int64_t *)v)[i]; }
-value leanox_get_word_byte(value v, value i) { return caml_copy_int64(((int64_t *)v)[Long_val(i)]); }
-value leanox_set_word(value v, intnat i, int64_t w) { ((int64_t *)v)[i] = w; return Val_unit; }
-value leanox_set_word_byte(value v, value i, value w) {
-  ((int64_t *)v)[Long_val(i)] = Int64_val(w); return Val_unit;
-}
-
-/* Scalars of WIDTH bytes (1, 2, 4 or 8) at byte AT of a block: Lean packs
-   small scalars into its scalar words by byte offset. Little-endian, as
-   Lean's own layout of the scalar area. */
-#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#error "Lean_obj packs scalars little-endian"
-#endif
-#include <string.h>
-int64_t leanox_get_bytes(value v, intnat at, intnat width) {
-  uint64_t w = 0; memcpy(&w, (char *)v + at, width); return (int64_t)w;
-}
-value leanox_get_bytes_byte(value v, value at, value width) {
-  return caml_copy_int64(leanox_get_bytes(v, Long_val(at), Long_val(width)));
-}
-value leanox_set_bytes(value v, intnat at, intnat width, int64_t w) {
-  memcpy((char *)v + at, &w, width); return Val_unit;
-}
-value leanox_set_bytes_byte(value v, value at, value width, value w) {
-  return leanox_set_bytes(v, Long_val(at), Long_val(width), Int64_val(w));
-}
-
 /* A constructor's identity: its last raw word, 0 until claimed. Claiming
    stores A by compare-and-set and returns the identity that won. */
 intnat leanox_claim_id(value v, intnat a) {

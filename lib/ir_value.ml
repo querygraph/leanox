@@ -444,20 +444,25 @@ let[@inline] scalar_offset origin off width objects length =
   if off < base || off - base > length - width then fail "scalar field out of range";
   off - base
 
-let bits_of origin v off width =
+(* A compacted constructor's scalar, or a failure. *)
+let[@inline never] packed_bits origin v off width = match host v with
+  | Packed {region;at} ->
+      let l = Region.layout region at and d = region.part.data in
+      let i = l.#start + scalar_offset origin off width l.#objects l.#length in
+      (match width with
+       | 1 -> Int64.of_int (Compact.u8 d i)
+       | 2 -> Int64.of_int (Compact.u16 d i)
+       | 4 -> Int64.logand (Int64.of_int32 (Compact.i32 d i)) 0xffffffffL
+       | _ -> Compact.i64 d i)
+  | _ -> fail "expected a constructor, found a %s" (kind v)
+
+(* Inline, so a heap constructor's scalar is one checked load and its
+   bits need no box. *)
+let[@inline] bits_of origin v off width =
   if is_obj v then begin
     let i = scalar_offset origin off width (L.objects v) (8 * L.words v) in
     L.get_scalar v i width
-  end else match host v with
-    | Packed {region;at} ->
-        let l = Region.layout region at and d = region.part.data in
-        let i = l.#start + scalar_offset origin off width l.#objects l.#length in
-        (match width with
-         | 1 -> Int64.of_int (Compact.u8 d i)
-         | 2 -> Int64.of_int (Compact.u16 d i)
-         | 4 -> Int64.logand (Int64.of_int32 (Compact.i32 d i)) 0xffffffffL
-         | _ -> Compact.i64 d i)
-    | _ -> fail "expected a constructor, found a %s" (kind v)
+  end else packed_bits origin v off width
 
 let u64_of v off = bits_of Scalars v off 8
 let u8_of v off = Int64.to_int (bits_of Scalars v off 1)
