@@ -12,6 +12,9 @@ Finset proof, both from reference-count sharing). $N/leanox now holds
 d00ccdc (rsync), built and run by one nohup chain (PID 83136):
 build log $N/build-ext.log, then `$N/fullmathlib2.py` extends $N/full
 into $N/full2, log $N/full2.log, 16 workers, ending with "exit N".
+The finished run had recorded only a 418-module dependency-closed
+prefix, so this reuses those and rebuilds the rest (about 12 h): a full
+check of the day's changes against stock.
 $N/full-26619e2, leanox-hb and leanox-prof are deleted; $N/leanox-cur
 (a half-rebuilt copy), repro437 and repro-imp can go after this run.
 
