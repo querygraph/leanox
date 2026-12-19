@@ -5998,6 +5998,6 @@ tag of a boxed Bool (2,725 sites): instructions -0.1% to -0.4%, cycles
 -0.4% / -2.3% / -0.5% (Array.Lemmas / HashMap.Basic / Balancing).
 
 A scratch runner without the heartbeat charge at constructor
-allocations (13,935 of 14,508 `Ir_eval.alloc` sites): Array.Lemmas
+allocations (13,362 of 13,935 `Ir_eval.alloc` sites): Array.Lemmas
 instructions and cycles within 0.05%. Heartbeats cost nothing
 measurable; they stay as they are.
