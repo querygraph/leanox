@@ -5563,3 +5563,14 @@ sampled words by 2.1% (117.2k to 114.7k samples at rate 2e-5). The rest
 is the `Lean.Expr.data` primitive's closure, which still boxes before
 `of_uint64`. Wall times were not measurable this hour (load average
 19-55 from other work).
+
+## 2026-12-19 · Words to values without a box
+
+The remaining `u64_of` box was `of_uint64`: its rare branch hands the
+word to Zarith, which takes a boxed int64, and the compiler boxed the
+word before the range test. That branch is now `big_uint64`, out of
+line and taking `int64_u`; `bits_of` also joins its heap and compacted
+branches unboxed. Sampled words on Balancing at one domain: 114.4k to
+111.7k (-2.4%), and the `u64_of` site is gone. `of_uint64` is also
+what the generated `of_word` calls. Load average 67-89 from other work:
+no timings.

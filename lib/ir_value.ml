@@ -131,11 +131,16 @@ end
 
 let is_scalar v = L.is_int v || (is_num v && Z.fits_int64 (to_z v))
 
+external unbox64 : int64 -> int64_u = "%unbox_int64"
+external box64 : int64_u -> int64 = "%box_int64"
+
 (* A machine word shares the representation of its unsigned bit pattern
-   as a Nat. Only patterns above [max_int] cross the Zarith boundary. *)
+   as a Nat. Only patterns above [max_int] cross the Zarith boundary,
+   out of line, so the common case never boxes the word. *)
+let[@inline never] big_uint64 (n : int64_u) = of_z (Z.of_int64_unsigned (box64 n))
 let[@inline] of_uint64 n =
   if Int64.unsigned_compare n (Int64.of_int max_int) <= 0 then of_int (Int64.to_int n)
-  else of_z (Z.of_int64_unsigned n)
+  else big_uint64 (unbox64 n)
 
 let[@inline] to_uint64 v =
   if L.is_int v && (L.obj v : int) >= 0 then Int64.of_int (L.obj v)
@@ -447,9 +452,6 @@ let[@inline] scalar_offset origin off width objects length =
   if off < base || off - base > length - width then fail "scalar field out of range";
   off - base
 
-external unbox64 : int64 -> int64_u = "%unbox_int64"
-external box64 : int64_u -> int64 = "%box_int64"
-
 (* A compacted constructor's scalar, or a failure. Out of line, so it
    returns its bits unboxed. *)
 let[@inline never] packed_bits origin v off width : int64_u = match host v with
@@ -464,12 +466,12 @@ let[@inline never] packed_bits origin v off width : int64_u = match host v with
   | _ -> unbox64 (fail "expected a constructor, found a %s" (kind v))
 
 (* Inline, so a heap constructor's scalar is one checked load and its
-   bits need no box. *)
+   bits need no box: both branches join unboxed. *)
 let[@inline] bits_of origin v off width =
-  if is_obj v then begin
+  box64 (if is_obj v then begin
     let i = scalar_offset origin off width (L.objects v) (8 * L.words v) in
-    L.get_scalar v i width
-  end else box64 (packed_bits origin v off width)
+    unbox64 (L.get_scalar v i width)
+  end else packed_bits origin v off width)
 
 let[@inline] u64_of v off = bits_of Scalars v off 8
 let[@inline] u8_of v off = Int64.to_int (bits_of Scalars v off 1)
