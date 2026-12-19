@@ -88,6 +88,7 @@ let fiber worker job =
           let task = current_task () and used = kernel_ticks () in
           let beats = !(Ir_heartbeat.here ()) in
           let restore_profile = Ir_profile.suspend () in
+          let restore_frames = Ir_prof.suspend () in
           Dropped.begin_wait ();
           on_fill c (fun _ ->
             Ir_task_pool.resume worker (fun () ->
@@ -95,6 +96,7 @@ let fiber worker job =
               set_kernel_ticks used;
               Ir_heartbeat.here () := beats;
               restore_profile ();
+              restore_frames ();
               Effect.Deep.continue k ());
             Dropped.end_wait ()))
       | _ -> None }
@@ -130,7 +132,7 @@ let block owner c =
   Dropped.begin_wait ();
   on_fill c (fun _ -> finish (); Ir_task_call.wake owner);
   Dropped.check ();
-  try Ir_task_call.wait owner (fun () -> pending c)
+  try Ir_prof.blocked (fun () -> Ir_task_call.wait owner (fun () -> pending c))
   with e -> finish (); raise e
 
 let rec get c =

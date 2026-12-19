@@ -8,6 +8,8 @@ open Ir_aot_layout
    machine, so module initialization, constants computed once and
    evalConst work unchanged. *)
 let emit (p:Ir_eval.program) selection dir =
+  (* LEANOX_AOT_PROFILE=1: a runner that profiles itself (Ir_prof). *)
+  let profile = Sys.getenv_opt "LEANOX_AOT_PROFILE" = Some "1" in
   let l = layout p selection in
   let current = ref "" in
   let direct name =
@@ -242,8 +244,11 @@ let emit (p:Ir_eval.program) selection dir =
     let body = body ~word name in
     (* fail returns a value; a word result needs its own layout. *)
     let failing call = if word then Printf.sprintf "(let () = %s in #0L)" call else call in
+    (* A profiling build (Ir_prof) pops the function's frame before it
+       returns or tail-calls. *)
+    let leaving text = if profile then Printf.sprintf "(Ir_prof.leave prof_d; %s)" text else text in
     let text = match b with
-    | Let (x,t,e,k) when Ir.tail_call x e k -> if word then word_expr t e else expr t e
+    | Let (x,t,e,k) when Ir.tail_call x e k -> leaving (if word then word_expr t e else expr t e)
     (* A comparison cased on at once, the usual shape: branch on the test
        itself, not on the tag of a boxed Bool (x stays bound for any
        later use and is dropped when there is none). *)
@@ -287,7 +292,7 @@ let emit (p:Ir_eval.program) selection dir =
         Printf.sprintf "(match tag %s with%s%s)" (arg (Ir.Var x)) (String.concat "" arms)
           (if total then "" else Printf.sprintf "%s| _ -> %s" nl
              (failing (Printf.sprintf "fail \"%%s: missing IR branch\" %S" name)))
-    | Ret y -> if word then warg y else arg y
+    | Ret y -> leaving (if word then warg y else arg y)
     | Unreachable -> failing (Printf.sprintf "fail \"%%s: reached unreachable code\" %S" name) in
     text in
   let params (d:Ir.decl) = match Iarray.to_list d.params with
@@ -301,9 +306,11 @@ let emit (p:Ir_eval.program) selection dir =
        interpreter charges each instruction; compiled code need not
        match its counts, which only bound the work. *)
     let word = word_result d.id in
-    Printf.sprintf "(* %s *)\n%s (m : Ir_eval.machine) %s : %s =\n  Ir_eval.step m; %s\n"
+    let enter = if not profile then "" else Printf.sprintf "let prof_d = Ir_prof.enter %s in "
+      (constant (Printf.sprintf "(Ir_symbol.intern %S).id" d.id)) in
+    Printf.sprintf "(* %s *)\n%s (m : Ir_eval.machine) %s : %s =\n  Ir_eval.step m; %s%s\n"
       d.id (ident "f_" d.id) (params d) (if word then "int64_u" else "value")
-      (body ~word d.id 2 (Option.get d.code)) in
+      enter (body ~word d.id 2 (Option.get d.code)) in
   let header = "[@@@ocaml.warning \"-26-27-32-33-35-37-39-69\"]\nopen Leanox\nopen Ir_value\n\
     module U = Stdlib_upstream_compatible.Int64_u\n\
     let[@inline] to_word v = U.of_int64 (to_uint64 v)\n\
@@ -353,6 +360,7 @@ let emit (p:Ir_eval.program) selection dir =
     Printf.sprintf "  let install = Ir_selection.installer p (Array.concat [%s]) in\n"
       (String.concat "; " (List.map (fun m -> m ^ ".entries") required)) ^
     String.concat "" (List.map (fun m -> Printf.sprintf "  %s.install install;\n" m) installs) ^
+    (if profile then "  Ir_prof.start ();\n" else "") ^
     "  ()\n");
   write dir "aot_run.ml" "(* ir_run, with the compiled functions. *)\nlet () = Leanox.Ir_main.main ~prepare:Aot_values.Aot_root.register ()\n";
   write dir "dune" (Printf.sprintf

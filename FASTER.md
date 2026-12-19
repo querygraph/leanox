@@ -6007,3 +6007,34 @@ noise, measured with tools/ab-front.sh: instructions -1.25% / -0.6% /
 -0.45%, cycles -2.7% / -0.4% / -0.75% (Array.Lemmas / HashMap.Basic /
 Balancing). Kept (bd8d2d4); `--calls` reports "uncounted steps" for an
 unlimited budget.
+
+## 2026-12-20 · Where compiled time goes, by Lean subsystem
+
+A runner generated with `LEANOX_AOT_PROFILE=1` (lib/ir_prof.ml) keeps a
+shadow stack of compiled Lean functions per domain (a pool fiber's
+frames leave the stack while it awaits) and samples every stack each
+millisecond from a sampler domain; time blocked on a task is not
+charged. Self time includes the runtime and collector work a function
+causes; inclusive time counts each function once per sample. Normal
+runners contain none of it. On one domain (`LEANOX_MAX_DOMAINS=1`),
+inclusive share of compiled-code samples:
+
+| Subsystem                           | Array.Lemmas | Balancing | HashMap.Basic |
+|-------------------------------------|-------------:|----------:|--------------:|
+| Kernel check (native LeanOx)        | 13.5% | 19.8% |  4.8% |
+| Simp (`simpImpl`)                   | 34.8% | 24.5% |  0.2% |
+| isDefEq (`isExprDefEqAuxImpl`)      | 24.2% | 19.6% |  5.6% |
+| inferType                           |  6.4% |  7.8% |  3.9% |
+| DiscrTree matching                  |  4.5% |  6.0% |  0.0% |
+| Typeclass synthesis                 |  4.5% |  1.7% |  6.9% |
+| whnfCore                            |  4.3% |  3.2% |  1.2% |
+| instantiateMVars                    |  3.5% |  2.6% |  1.1% |
+| Name.quickCmp (self)                |  4.2% |  2.9% |  3.2% |
+| LCNF compiler                       |  0.7% |  3.7% | 36.8% |
+| Parser                              |  2.9% |  0.5% |  3.0% |
+
+The subsystems overlap (simp calls isDefEq). Self time is flat: no
+compiled function but the kernel's caller reaches 2.2%, so translating
+single functions by hand would not pay; whole subsystems might:
+isDefEq with whnfCore and inferType (Lean's Meta core), simp with its
+DiscrTree, and the LCNF compiler where code is generated.
