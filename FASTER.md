@@ -5839,3 +5839,13 @@ declarations (`Ir_decl`, `Ir_code.resolve`). Each domain decodes the
 imported constants it needs into its own arena, but decoding is about
 0% of busy time at 8 domains and the kernel 4%; a shared decoded store
 would trim part of the 7% spent marking, roughly 2%. Not pursued.
+
+## 2026-12-20 · Wide words: boxing kept, reading back not worth a stub
+
+92911dd builds a wide UInt64's Nat with one Zarith call instead of
+two (HashMap.Basic -9% cycles). Reading one back,
+`Z.to_int64_unsigned`, is a C call returning a boxed Int64; an
+unboxed noalloc stub would have to read Zarith's limb layout, which is
+private to caml_z.c (two layouts, by build flag), an unstated
+invariant. Bound on Balancing: `caml_copy_int64` from every caller
+plus `ml_z_to_int64_unsigned` are under 1% of busy time. Not done.
