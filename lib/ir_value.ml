@@ -466,11 +466,17 @@ let of_bits (t:Ir.ty) w = match t with
 (* A scalar of type T, as a value, at byte OFF of a constructor counting
    its object fields, as the IR's sproj and sset count. *)
 let scalar v off t = of_bits t (bits_of Payload v off (bytes_of t))
+(* A UInt64 or USize field as its bits, for compiled code that keeps
+   words unboxed. *)
+let word v off = bits_of Payload v off 8
+
+let write_bits x off width bits =
+  let o = the_obj x in
+  let off = scalar_offset Payload off width (L.objects o) (8 * L.words o) in
+  L.set_scalar o off width bits
+let set_word x off bits = write_bits x off 8 bits
 
 let set_scalar x off (t:Ir.ty) v =
-  let o = the_obj x in
-  let width = bytes_of t in
-  let off = scalar_offset Payload off width (L.objects o) (8 * L.words o) in
   let bits = match t with
     | UInt8 | UInt16 | UInt32 | UInt64 | USize when is_num v -> to_uint64 v
     | Ir.Float -> (match host v with
@@ -480,7 +486,7 @@ let set_scalar x off (t:Ir.ty) v =
         | Float f -> Int64.of_int32 (Int32.bits_of_float f)
         | _ -> fail "unsupported scalar field write")
     | _ -> fail "unsupported scalar field write" in
-  L.set_scalar o off width bits
+  write_bits x off (bytes_of t) bits
 
 (* Lean stores wide boxed scalars in a tag-zero constructor. The
    distinction survives polymorphic code and CompactedRegion.save,

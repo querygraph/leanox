@@ -1192,6 +1192,17 @@ externs and removes erased arguments. Generated units bind each primitive
 once and read its operands with `Ir_value.leaf`. No domain shares a
 machine or frame through those bindings.
 
+A `UInt64` or `USize` local that a word primitive, a box, a scalar
+store or a jump uses as a word is an unboxed `int64_u`. Its
+arithmetic, shifts and comparisons compile to machine instructions;
+64-bit arithmetic already wraps, and shifts take their count modulo
+64 as Lean does. Scalar fields are read and written as bits
+(`Ir_value.word`, `set_word`) and boxed with `box_uint64`. Anywhere
+else the local is converted to a value, so function parameters and
+results keep one representation and the interpreter's calls see no
+difference. Hash-map and `PersistentHashMap` code is where these locals
+live: hashes, shifts and masks.
+
 Each linked program owns its compiled table. Before initialization,
 [Ir_selection](lib/ir_selection.ml) compares every linked selection
 with the generator's input, including its entire body. A named

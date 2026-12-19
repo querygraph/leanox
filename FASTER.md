@@ -5310,3 +5310,25 @@ before this change, o=200 and o=300 took Array.Lemmas at 8 domains from
 46 s to 33 s and 29 s, at the cost of 5.2 GB and 5.9 GB peak. The
 minor-heap size made no difference.
 
+## 2026-12-18 · Unboxed word locals in compiled code
+
+After strings, the profile of the AOT runner showed 13% of busy time
+in thread-local lookups from `caml_copy_int64`, `ml_z_logand` and
+`ml_z_of_int64`: every `UInt64` and `USize` operation in compiled code
+converted its operands from values to boxed `int64` and its result back,
+often through Zarith for hashes above 2^62. The values backend now
+keeps such locals in `int64_u` (ARCHITECTURE.md, code generation).
+`compare_modules` finds the HashMap.Basic declarations equal to stock
+for both builds; at 8 domains neither build writes byte-identical
+oleans from run to run.
+
+| Module | Domains | Text strings | Unboxed words |
+| --- | ---: | ---: | ---: |
+| Std.Data.HashMap.Basic | 1 | 40.03/40.03G, 3.69 s | 36.10/36.81G, 3.47 s |
+| Std.Data.HashMap.Basic | 8 | 39.92/40.02G, 3.18 s | 35.98/36.08G, 2.90 s |
+| Init.Data.Array.Lemmas | 1 | 671/685G, 23.1 s | 604/607G, 20.8 s |
+| Init.Data.Array.Lemmas | 8 | 677/681G, 21.9 s | 604/611G, 20.4 s |
+
+Minimum/median retired instructions and median wall, three interleaved
+rounds (two for Array.Lemmas). Peak memory is unchanged.
+

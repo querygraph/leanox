@@ -25,7 +25,16 @@ let emit (p:Ir_eval.program) selection dir =
         let k = Printf.sprintf "k_%d" (Hashtbl.length constants) in
         Hashtbl.replace constants text k; order := (k,text) :: !order; k in
   let var x = Printf.sprintf "x_%d" x in
-  let arg = function Ir.Var x -> var x | Irrelevant -> "unit" in
+  (* UInt64 and USize locals that some instruction uses as a word are
+     unboxed (int64_u, module U in the header); other positions box them. *)
+  let unboxed = Hashtbl.create 64 and join_params = Hashtbl.create 16 in
+  let is_unboxed x = Hashtbl.mem unboxed x in
+  let arg = function
+    | Ir.Var x when is_unboxed x -> Printf.sprintf "(of_word %s)" (var x)
+    | Ir.Var x -> var x
+    | Irrelevant -> "unit" in
+  let word_var x = if is_unboxed x then var x else Printf.sprintf "(to_word %s)" (var x) in
+  let warg = function Ir.Var x -> word_var x | Irrelevant -> "#0L" in
   let args sep ys = String.concat sep (List.map arg (Iarray.to_list ys)) in
   let list ys = "[" ^ args "; " ys ^ "]" in
   let call f ys =
@@ -52,6 +61,57 @@ let emit (p:Ir_eval.program) selection dir =
       | Ternary (_,x,y,z) -> primitive "Ternary" [x;y;z]
       | _ -> Printf.sprintf "Ir_eval.call_site m %s %s"
                (constant (Printf.sprintf "Ir_eval.site %S" f)) (list ys) in
+  (* Word primitives compiled inline on unboxed operands: exact, as
+     64-bit arithmetic wraps and shifts reduce their count modulo 64. *)
+  let word_op f ys =
+    let all_vars = Iarray.for_all (function Ir.Var _ -> true | Irrelevant -> false) ys in
+    match String.index_opt f '.' with
+    | Some i when all_vars && (let t = String.sub f 0 i in t = "UInt64" || t = "USize") ->
+        let w k = warg (Iarray.get ys k) and n = Iarray.length ys in
+        let bin op = if n = 2 then Some (`Word (Printf.sprintf "(%s %s %s)" op (w 0) (w 1))) else None in
+        let shift op = if n = 2 then Some (`Word (Printf.sprintf "(%s %s (U.to_int %s land 63))" op (w 0) (w 1))) else None in
+        let un op = if n = 1 then Some (`Word (Printf.sprintf "(%s %s)" op (w 0))) else None in
+        let cmp test = if n = 2 then Some (`Bool (Printf.sprintf "(U.unsigned_compare %s %s %s 0)" (w 0) (w 1) test)) else None in
+        (match String.sub f (i+1) (String.length f - i - 1) with
+         | "add" -> bin "U.add" | "sub" -> bin "U.sub" | "mul" -> bin "U.mul"
+         | "land" -> bin "U.logand" | "lor" -> bin "U.logor" | "xor" -> bin "U.logxor"
+         | "shiftLeft" -> shift "U.shift_left" | "shiftRight" -> shift "U.shift_right_logical"
+         | "complement" -> un "U.lognot" | "neg" -> un "U.neg"
+         | "toUSize" | "toUInt64" -> if n = 1 then Some (`Word (w 0)) else None
+         | "decEq" -> cmp "=" | "decLt" -> cmp "<" | "decLe" -> cmp "<="
+         | _ -> None)
+    | _ -> None in
+  let is_word : Ir.ty -> bool = function UInt64 | USize -> true | _ -> false in
+  (* Which word locals to unbox: those used as a word by a word
+     primitive, a box, a scalar store or a jump to an unboxed join
+     parameter. Function parameters and results stay boxed. *)
+  let choose_unboxed (d:Ir.decl) =
+    Hashtbl.reset unboxed; Hashtbl.reset join_params;
+    let typed = Hashtbl.create 64 and joins = Hashtbl.create 16 and used = Hashtbl.create 64 in
+    let use = function Ir.Var x -> Hashtbl.replace used x () | Irrelevant -> () in
+    let rec scan (b:Ir.body) = match b with
+      | Let (x,t,e,k) ->
+          if is_word t then Hashtbl.replace typed x ();
+          (match e with
+           | Fap (f,ys) when word_op f ys <> None -> Iarray.iter use ys
+           | Box (ty,x) when is_word ty -> use (Ir.Var x)
+           | _ -> ());
+          scan k
+      | Join (j,ps,v,k) ->
+          Hashtbl.replace joins j ps;
+          Iarray.iter (fun (q:Ir.param) -> if is_word q.ty then Hashtbl.replace typed q.x ()) ps;
+          scan v; scan k
+      | Jump (j,ys) ->
+          (match Hashtbl.find_opt joins j with
+           | Some ps -> Iarray.iteri (fun i (q:Ir.param) -> if is_word q.ty then use (Iarray.get ys i)) ps
+           | None -> ())
+      | USet (_,_,y,k) -> use (Ir.Var y); scan k
+      | SSet (_,_,_,y,t,k) -> if is_word t then use (Ir.Var y); scan k
+      | Set (_,_,_,k) | SetTag (_,_,k) | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> scan k
+      | Case (_,_,_,alts) -> Iarray.iter (function Ir.Alt (_,k) | Default k -> scan k) alts
+      | Ret _ | Unreachable -> () in
+    scan (Option.get d.code);
+    Hashtbl.iter (fun x () -> if Hashtbl.mem used x then Hashtbl.replace unboxed x ()) typed in
   let scalar_ty : Ir.ty -> string = function
     | UInt8 -> "Ir.UInt8" | UInt16 -> "Ir.UInt16" | UInt32 -> "Ir.UInt32" | UInt64 -> "Ir.UInt64"
     | USize -> "Ir.USize" | Float -> "Ir.Float" | Float32 -> "Ir.Float32"
@@ -68,11 +128,17 @@ let emit (p:Ir_eval.program) selection dir =
     | Proj (i,x) -> Printf.sprintf "(field %s %d)" (var x) i
     | UProj (i,x) -> Printf.sprintf "(scalar %s %d Ir.USize)" (var x) (Ir.scalar_byte_offset i 0)
     | SProj (n,off,x) -> Printf.sprintf "(scalar %s %d %s)" (var x) (Ir.scalar_byte_offset n off) (scalar_ty t)
-    | Fap (f,ys) -> call f ys
+    | Fap (f,ys) ->
+        let unboxed_operand = Iarray.exists (function Ir.Var x -> is_unboxed x | _ -> false) ys in
+        (match word_op f ys with
+         | Some (`Bool b) when unboxed_operand -> Printf.sprintf "(of_bool %s)" b
+         | Some (`Word w) when unboxed_operand -> Printf.sprintf "(of_word %s)" w
+         | _ -> call f ys)
     | Pap (f,ys) ->
         Printf.sprintf "(Ir_eval.alloc m; closure_of_iarray (Named %S) %d [:%s:])" f
           (Iarray.length (l.decl (l.target f)).params) (args "; " ys)
     | Ap (x,ys) -> Printf.sprintf "(Ir_eval.apply m %s %s)" (var x) (list ys)
+    | Box (ty,x) when is_word ty && is_unboxed x -> Printf.sprintf "(box_uint64 (U.to_int64 %s))" (var x)
     | Box (ty,x) when Ir_value.needs_box ty ->
         Printf.sprintf "(box %s %s)" (scalar_ty ty) (var x)
     | Unbox x when Ir_value.needs_box t -> Printf.sprintf "(unbox %s %s)" (scalar_ty t) (var x)
@@ -80,25 +146,43 @@ let emit (p:Ir_eval.program) selection dir =
     | Num n -> constant (Printf.sprintf "of_z (Z.of_string %S)" (Z.to_string n))
     | Str s -> constant (Printf.sprintf "of_string %S" s)
     | IsShared _ -> constant "of_bool true" in
+  let word_expr (t:Ir.ty) (e:Ir.expr) = match e with
+    | SProj (n,off,x) -> Printf.sprintf "(U.of_int64 (word %s %d))" (var x) (Ir.scalar_byte_offset n off)
+    | UProj (i,x) -> Printf.sprintf "(U.of_int64 (word %s %d))" (var x) (Ir.scalar_byte_offset i 0)
+    | Unbox x -> Printf.sprintf "(U.of_int64 (word %s 0))" (var x)
+    | Fap (f,ys) -> (match word_op f ys with
+        | Some (`Word w) -> w
+        | _ -> Printf.sprintf "(to_word (%s))" (expr t e))
+    | e -> Printf.sprintf "(to_word (%s))" (expr t e) in
   let rec body name ind (b:Ir.body) =
     let nl = "\n" ^ String.make ind ' ' in
     let body = body name in
     let text = match b with
     | Let (x,t,e,k) when Ir.tail_call x e k -> expr t e
+    | Let (x,t,e,k) when is_unboxed x ->
+        Printf.sprintf "let %s = %s in%s%s" (var x) (word_expr t e) nl (body ind k)
     | Let (x,t,e,k) -> Printf.sprintf "let %s = %s in%s%s" (var x) (expr t e) nl (body ind k)
     | Join (j,ps,v,k) ->
+        Hashtbl.replace join_params j ps;
         let ps = match Iarray.to_list ps with
           | [] -> "()"
-          | ps -> String.concat " " (List.map (fun (q:Ir.param) -> var q.x) ps) in
+          | ps -> String.concat " " (List.map (fun (q:Ir.param) ->
+              if is_unboxed q.x then Printf.sprintf "(%s : int64_u)" (var q.x) else var q.x) ps) in
         Printf.sprintf "let j_%d %s =%s  %s in%s%s" j ps nl (body (ind+2) v) nl (body ind k)
     | Jump (j,ys) -> Printf.sprintf "Ir_eval.step m; j_%d %s" j
-        (match Iarray.to_list ys with [] -> "()" | ys -> String.concat " " (List.map arg ys))
+        (match Hashtbl.find_opt join_params j, Iarray.to_list ys with
+         | _,[] -> "()"
+         | Some ps,ys -> String.concat " " (List.mapi (fun i y ->
+             if is_unboxed (Iarray.get ps i : Ir.param).x then warg y else arg y) ys)
+         | None,ys -> String.concat " " (List.map arg ys))
     | Set (x,i,y,k) ->
         Printf.sprintf "set_field %s %d %s;%s%s" (var x) i (arg y) nl (body ind k)
     | SetTag (x,c,k) ->
         Printf.sprintf "set_tag %s %d;%s%s" (var x) c nl (body ind k)
     | USet (x,i,y,k) ->
-        Printf.sprintf "set_scalar %s %d Ir.USize %s;%s%s" (var x) (Ir.scalar_byte_offset i 0) (var y) nl (body ind k)
+        Printf.sprintf "set_word %s %d (U.to_int64 %s);%s%s" (var x) (Ir.scalar_byte_offset i 0) (word_var y) nl (body ind k)
+    | SSet (x,n,off,y,t,k) when is_word t ->
+        Printf.sprintf "set_word %s %d (U.to_int64 %s);%s%s" (var x) (Ir.scalar_byte_offset n off) (word_var y) nl (body ind k)
     | SSet (x,n,off,y,t,k) ->
         Printf.sprintf "set_scalar %s %d %s %s;%s%s" (var x) (Ir.scalar_byte_offset n off) (scalar_ty t) (var y) nl (body ind k)
     | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> body ind k
@@ -107,7 +191,7 @@ let emit (p:Ir_eval.program) selection dir =
           | Ir.Alt (c,k) -> Printf.sprintf "%s| %d ->%s  %s" nl c.cidx nl (body (ind+2) k)
           | Default k -> Printf.sprintf "%s| _ ->%s  %s" nl nl (body (ind+2) k)) in
         let total = Iarray.exists (function Ir.Default _ -> true | _ -> false) alts in
-        Printf.sprintf "(match tag %s with%s%s)" (var x) (String.concat "" arms)
+        Printf.sprintf "(match tag %s with%s%s)" (arg (Ir.Var x)) (String.concat "" arms)
           (if total then "" else Printf.sprintf "%s| _ -> fail \"%%s: missing IR branch\" %S" nl name)
     | Ret y -> arg y
     | Unreachable -> Printf.sprintf "fail \"%%s: reached unreachable code\" %S" name in
@@ -116,13 +200,17 @@ let emit (p:Ir_eval.program) selection dir =
     | [] -> "()"
     | ps -> String.concat " " (List.map (fun (q:Ir.param) -> var q.x) ps) in
   let definition (d:Ir.decl) =
+    choose_unboxed d;
     (* One step per call and per jump, so every loop iteration is
        charged and a budget still ends any unbounded computation. The
        interpreter charges each instruction; compiled code need not
        match its counts, which only bound the work. *)
     Printf.sprintf "(* %s *)\n%s (m : Ir_eval.machine) %s : value =\n  Ir_eval.step m; %s\n"
       d.id (ident "f_" d.id) (params d) (body d.id 2 (Option.get d.code)) in
-  let header = "[@@@ocaml.warning \"-26-27-32-33-35-37-39-69\"]\nopen Leanox\nopen Ir_value\n" in
+  let header = "[@@@ocaml.warning \"-26-27-32-33-35-37-39-69\"]\nopen Leanox\nopen Ir_value\n\
+    module U = Stdlib_upstream_compatible.Int64_u\n\
+    let[@inline] to_word v = U.of_int64 (to_uint64 v)\n\
+    let[@inline] of_word w = of_uint64 (U.to_int64 w)\n" in
   List.iter (fun (u,groups) ->
     current := u; Hashtbl.reset constants; order := [];
     let text = Buffer.create (1 lsl 16) in
@@ -169,6 +257,6 @@ let emit (p:Ir_eval.program) selection dir =
     "  ()\n");
   write dir "aot_run.ml" "(* ir_run, with the compiled functions. *)\nlet () = Leanox.Ir_main.main ~prepare:Aot_values.Aot_root.register ()\n";
   write dir "dune" (Printf.sprintf
-    "; Generated by tools/ir_aot --values.\n(library\n (name aot_values)\n (modules (:standard \\ aot_run))\n (flags (:standard -w -a))\n (ocamlopt_flags (:standard %s))\n (libraries leanox zarith))\n\n(executable\n (name aot_run)\n (modules aot_run)\n (libraries aot_values leanox))\n"
+    "; Generated by tools/ir_aot --values.\n(library\n (name aot_values)\n (modules (:standard \\ aot_run))\n (flags (:standard -w -a))\n (ocamlopt_flags (:standard %s))\n (libraries leanox zarith stdlib_upstream_compatible))\n\n(executable\n (name aot_run)\n (modules aot_run)\n (libraries aot_values leanox))\n"
     (Option.value ~default:"-O3" (Sys.getenv_opt "AOT_OPT")));
   Printf.printf "%d functions in %d units\n" (List.length l.fns) (List.length l.units)

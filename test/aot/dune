@@ -19,7 +19,7 @@
 (executable
  (name selected)
  (modules selected m_Separate m_Sample aot_root aot_required_0 aot_install_0)
- (libraries leanox))
+ (libraries leanox stdlib_upstream_compatible))
 
 (rule
  (alias ir-aot)

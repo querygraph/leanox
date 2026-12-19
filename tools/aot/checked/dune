@@ -17,7 +17,7 @@
   (modules (:standard \ aot_run))
   (flags (:standard -w -a))
   (ocamlopt_flags (:standard -O2))
-  (libraries leanox zarith))
+  (libraries leanox zarith stdlib_upstream_compatible))
  (executable
   (name aot_run)
   (enabled_if (= %{env:LEANOX_AOT=0} 1))
