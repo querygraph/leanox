@@ -5753,3 +5753,19 @@ Interleaved, two rounds:
 | Init.Data.Array.Lemmas | 8 | 136.3/133.5G → 131.4/133.6G | 48.6 → 47.1 s |
 | Std.Data.DTreeMap.Internal.Balancing | 8 | 131.0/134.1G → 127.4/127.1G | 47.4 → 45.7 s |
 | Std.Data.DTreeMap.Internal.Balancing | 1 | 128.7/124.3G → 124.4/126.1G | 46.1 → 45.7 s |
+
+## 2026-12-19 · Promotion profile; an open-addressing pair table
+
+`LEANOX_ALLOC_PROFILE` now also ranks the call paths whose sampled
+young allocations the minor collector promoted, and prints the domain's
+minor, promoted and major words. On Balancing at -j1 9.8% of 4.0G minor
+words are promoted. By path: mapping `.olean` files 14% (once), the
+kernel's interned terms about 13%, `Ir_expr.replace`'s
+`Address_pairs` cache and the terms it builds about 15%, persistent
+array cells about 7%, `.olean` decoding about 6%.
+
+Replacing `Address_pairs` (a `Hashtbl` over int pairs) with open
+addressing over flat arrays, so an entry allocates nothing: cycles
+within ±3% either way across modules and rounds, peak memory +15% on
+Balancing (2.45 to 2.8 GB), the half-empty arrays outweighing the
+buckets. Reverted.

@@ -1,8 +1,10 @@
 (* Sampled allocation sites, a diagnostic. With LEANOX_ALLOC_PROFILE set
    to a sampling rate per allocated word (1e-4 is a good start), the
    runner samples the allocations of the domain that calls [start] and
-   prints, at exit, the call paths that allocated the most. Each sample
-   stands for about 1/rate words. *)
+   prints, at exit, the call paths that allocated the most and the call
+   paths whose young allocations the minor collector promoted, which is
+   what the major heap pays for. Each sample stands for about 1/rate
+   words. *)
 
 let depth = 4
 
@@ -12,6 +14,24 @@ let frame slot =
   | None, Some l -> Printf.sprintf "%s:%d" l.filename l.line_number
   | None, None -> "?"
 
+(* Samples by call path, under one lock. *)
+type table = { sites : (string, int) Hashtbl.t; mutable total : int }
+
+let table () = { sites = Hashtbl.create 1024; total = 0 }
+
+let add t path n =
+  t.total <- t.total + n;
+  Hashtbl.replace t.sites path (n + Option.value ~default:0 (Hashtbl.find_opt t.sites path))
+
+let report title rate t =
+  let ranked = Hashtbl.fold (fun k n acc -> (n,k) :: acc) t.sites []
+    |> List.sort (fun (a,_) (b,_) -> compare b a) in
+  Printf.eprintf "%s samples: %d (about %.3g words)\n" title t.total
+    (float_of_int t.total /. rate);
+  List.iteri (fun i (n,path) ->
+    if i < 40 then Printf.eprintf "%6d %5.1f%% %s\n" n
+      (100. *. float_of_int n /. float_of_int (max 1 t.total)) path) ranked
+
 let start () =
   match Ir_environment.get "LEANOX_ALLOC_PROFILE" with
   | None -> ()
@@ -19,27 +39,37 @@ let start () =
       let rate = match float_of_string_opt text with
         | Some r when r > 0. && r <= 1. -> r
         | _ -> failwith "LEANOX_ALLOC_PROFILE: expected a sampling rate in (0, 1]" in
-      let lock = Mutex.create () and sites = Hashtbl.create 1024 and total = ref 0 in
+      let lock = Mutex.create () and allocated = table () and promoted = table () in
+      (* Reporting allocates under the lock, and Memprof may still call
+         back for promotions then: callbacks stop first. *)
+      let reporting = Atomic.make false in
+      let path (info : Gc.Memprof.allocation) =
+        match Printexc.backtrace_slots info.callstack with
+        | None -> "(no debug information)"
+        | Some slots ->
+            Array.to_list slots |> List.filteri (fun i _ -> i < depth)
+            |> List.map frame |> String.concat " < " in
       let record (info : Gc.Memprof.allocation) =
-        let path = match Printexc.backtrace_slots info.callstack with
-          | None -> "(no debug information)"
-          | Some slots ->
-              Array.to_list slots |> List.filteri (fun i _ -> i < depth)
-              |> List.map frame |> String.concat " < " in
-        Mutex.protect lock (fun () ->
-          total := !total + info.n_samples;
-          Hashtbl.replace sites path
-            (info.n_samples + Option.value ~default:0 (Hashtbl.find_opt sites path)));
+        if Atomic.get reporting then None else begin
+          let p = path info in
+          Mutex.protect lock (fun () -> add allocated p info.n_samples);
+          Some (p, info.n_samples)
+        end in
+      let promote (p, n) =
+        if not (Atomic.get reporting) then Mutex.protect lock (fun () -> add promoted p n);
         None in
-      let tracker = { Gc.Memprof.null_tracker with alloc_minor = record; alloc_major = record } in
+      let tracker = { Gc.Memprof.null_tracker with
+                      alloc_minor = record; alloc_major = (fun i -> ignore (record i); None);
+                      promote } in
       ignore (Gc.Memprof.start ~sampling_rate:rate ~callstack_size:depth tracker);
       at_exit (fun () ->
+        Atomic.set reporting true;
         Gc.Memprof.stop ();
+        let s = Gc.quick_stat () in
+        Printf.eprintf "this domain: minor %.3g words, promoted %.3g (%.1f%%), major %.3g; \
+                        %d minor and %d major collections\n"
+          s.minor_words s.promoted_words (100. *. s.promoted_words /. s.minor_words)
+          s.major_words s.minor_collections s.major_collections;
         Mutex.protect lock (fun () ->
-          let ranked = Hashtbl.fold (fun k n acc -> (n,k) :: acc) sites []
-            |> List.sort (fun (a,_) (b,_) -> compare b a) in
-          Printf.eprintf "allocation samples: %d (about %.3g words)\n" !total
-            (float_of_int !total /. rate);
-          List.iteri (fun i (n,path) ->
-            if i < 40 then Printf.eprintf "%6d %5.1f%% %s\n" n
-              (100. *. float_of_int n /. float_of_int (max 1 !total)) path) ranked))
+          report "allocation" rate allocated;
+          report "promotion" rate promoted))
