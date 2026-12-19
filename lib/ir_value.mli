@@ -42,6 +42,7 @@ module Integer : sig
 end
 val is_scalar : value -> bool
 val pointer : value -> value
+val pointer_word : value -> int64_u
 val to_bool : value -> bool
 val small : string -> value -> int
 val of_float : float -> value

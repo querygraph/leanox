@@ -677,9 +677,10 @@ end)
 
 (* Heap identities fit a host int. Lean's boxed scalar addresses can
    use all 64 bits of a USize. *)
-let pointer v =
-  if is_scalar v then of_uint64 (Int64.logor (Int64.shift_left (to_uint64 v) 1) 1L)
-  else of_int (address v)
+let pointer_word v : int64_u =
+  if is_scalar v then unbox64 (Int64.logor (Int64.shift_left (to_uint64 v) 1) 1L)
+  else unbox64 (Int64.of_int (address v))
+let pointer v = of_uint64 (box64 (pointer_word v))
 
 (* ShareCommon's view of objects: one level of structure, whose fields
    must be the same objects. *)
