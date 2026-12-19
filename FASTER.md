@@ -5444,3 +5444,23 @@ Worth keeping for its shape rather than its speed: at 8 domains the
 instruction counts include collector and waiting work and moved within
 their noise. The remaining compacted-read cost is the header check that
 `Region.layout` repeats on every field read.
+
+## 2026-12-19 · Words across compiled calls
+
+A per-thread sample put 2.9% of busy time in Zarith: UInt64 values at
+or above 2^62, mostly hashes, became Zarith blocks when they crossed a
+call as a `value`, and `land` on them went through C. Compiled
+functions that compiled code calls directly now take UInt64/USize
+parameters and return such results as `int64_u` (670 parameters and 34
+results among the 4,000 functions); installers convert for the
+interpreter. Word literals are unboxed constants. Interleaved,
+before/after:
+
+| Module | Domains | Instructions | Wall |
+| --- | ---: | --- | --- |
+| Std.Data.HashMap.Basic | 1 | 31.17-32.22G → 30.50-30.73G | 3.25 → 3.11 s (median of 3) |
+| Init.Data.Array.Lemmas | 1 | 496/515G → 485/499G | 16.7 → 16.5 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 571/605G → 537/542G | 27.4 → 26.2 s |
+| Init.Data.Array.Lemmas | 8 | 520/525G → 500/508G | 17.0 → 17.2 s |
+
+At 8 domains the wall times stay within noise. Peak memory is unchanged.

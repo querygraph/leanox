@@ -25,6 +25,18 @@ for runner, steps in ((interpreter, 6), (selected, 4)):
     exact = call(runner, '.', steps)
     assert exact.returncode == 0 and exact.stdout == '42\n' and f'{steps} steps' in exact.stderr, exact
 
+# Word parameters and results above 2^62, between compiled functions
+# and from the interpreter into a compiled function.
+def mix(a, b):
+    return (a * 0x9E3779B97F4A7C15 + (b ^ (b >> 7))) % 2**64
+
+for entry, n, expected in [('wordCall', 2**63 + 5, mix(mix(2**63 + 5, 0xF000000000000001), 2**63 + 5)),
+                           ('wordCall', 20, mix(mix(20, 0xF000000000000001), 20)),
+                           ('wordInterp', 2**62, mix(2**62, 0xF000000000000001))]:
+    for runner in (interpreter, selected):
+        p = run([runner, '-I', '.', '-I', lib, entry, str(n)], text=True, capture_output=True, check=True)
+        assert p.stdout.strip() == str(expected), (runner, entry, n, p)
+
 # The same binary can link either root without importing the other.
 for root, entry, expected in [('Sample', 'exampleCall', '42'), ('Separate', 'independent', '22')]:
     p = run([selected, '-I', '.', '-I', lib, '--root', root, entry, '20'],

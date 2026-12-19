@@ -8,7 +8,7 @@
   (bash "set -eu
     lean -o Sample.olean Sample.lean
     lean -o Separate.olean Separate.lean
-    printf 'externalCall\\nindependent\\ncaptureCall\\nchooseCall\\nexampleCall\\ntwice\\ntwice\\n' > names
+    printf 'externalCall\\nindependent\\ncaptureCall\\nchooseCall\\nexampleCall\\ntwice\\ntwice\\nwordCall\\nmixWord\\n' > names
     %{exe:../../tools/ir_aot.exe} -I . -I \"$(lean --print-libdir)\" --select names gen
     printf 'twice\\nmissing\\n' > invalid
     if %{exe:../../tools/ir_aot.exe} -I . --select invalid bad 2>error; then exit 1; fi
