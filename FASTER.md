@@ -5904,3 +5904,18 @@ instruction count varies up to 7% between runs at 8 domains (the
 elaborator's parallel tasks are not deterministic), so these A/Bs
 cannot resolve wins under about 3%; smaller candidates need a
 deterministic single-domain measure first.
+
+## 2026-12-20 · Single-domain minimum: a finer A/B, same verdicts
+
+With `LEANOX_MAX_DOMAINS=1` the runner's instruction count repeats to
+about 0.2% (with an occasional second mode about 3% higher, so take
+the minimum of several interleaved runs). Re-measured that way:
+
+- inline `leaf` (HashMap.Basic): instructions +0.2%, cycles +3%;
+- `replace` cache skip: HashMap.Basic 0 and 0; Array.Lemmas
+  instructions +0.7%, cycles +0.4%;
+- inline heap path for scalar reads: HashMap.Basic instructions
+  -2.3%, cycles -2.2%; Array.Lemmas instructions -4.1%, cycles +1.6%.
+
+All stay reverted: the scalar path saves instructions but its code
+size (runner text +0.7 MB) costs as many cycles on the larger module.
