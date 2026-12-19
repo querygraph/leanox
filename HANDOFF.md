@@ -1,6 +1,23 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-19 10:30 PST
+## Resume here · 2026-12-19 15:10 PST
+
+**Newest checkpoints (local).** 8855b09 caches constant lookups
+lock-free per ImportedConsts, as Lean 4.37's const_cache does
+(Balancing at 8 domains 26.5 to 21.2 s); 8ef87a6 allocates Lean
+constructors as generated OxCaml variants (tools/ctor_shapes.ml)
+instead of the C stub (4-9% fewer instructions). Both pass
+`@runtest @test/oracle` with LEANOX_AOT=1. Measured runners are in
+the session scratchpad (aotlf2 = 8855b09, aotcs = 8ef87a6).
+
+**Two new Mathlib findings (run at 626d4ee, 11h37, 7,618 same):**
+Mathlib.AlgebraicGeometry.StructureSheaf FAILED with a typeclass
+heartbeat timeout at line 229 (stock Lean compiles it), and
+Mathlib.Tactic.Echelon.Cert has different IR for
+certifyDecomposition. Both are being reproduced with current code in
+$N/leanox-cur (an rsync of the working tree, built separately so the
+live run is untouched) using `/tmp/leanox-cmpmod437.sh RUNNER MODULE`;
+f86b2a5 changed InferType cache answers and may already fix them.
 
 **Live: fresh Mathlib v4.37.0 on Morrobay at 626d4ee.** Stage
 $N = ~/.cache/leanox-ZLz3dWw9/mathlib437; leanox synced by rsync and
@@ -21,7 +38,7 @@ Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
 626d4ee, 2ef2f45, 2388143, 7739cde, 6306581, f86b2a5, e10067a,
 a0e522c, 1982323, 2811aa5, 28606d1, 2987825, 5f36e22, 7fba623,
 aab079b, cfe659f, 556bea6, a83e5aa, 5374253, cdbf72d, e70694a, 1b9ce07,
-60389ba, dbe283a and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
+60389ba, dbe283a, 0ad5a5d, 8855b09, 8ef87a6 and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
 release profile; the dev profile stops on old warnings in varray,
 olean_decode and nbe).
 
