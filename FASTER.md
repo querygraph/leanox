@@ -5861,3 +5861,14 @@ overflowed only three times. With the minor heap at 1M or 4M words
 tracks the 0.39G words copied to the major heap, not the pauses.
 Shrinking that means fewer long-lived young objects at their source
 (the promotion ranking in `LEANOX_ALLOC_PROFILE`), not GC settings.
+
+## 2026-12-20 · Replace: keep unchanged nodes out of the cache, no win
+
+`Ir_expr.replace` caches every visited node; Lean's C++ caches only
+shared ones. A `~keep` test from each caller (no loose bound variable
+in reach, no free or meta variable, no level parameter) returned those
+nodes before the cache, so it held only rebuilt or replaced nodes.
+Suites and oracle passed. Cycles moved -5% to +6% with no consistent
+sign over two rounds (HashMap.Basic, Array.Lemmas, Balancing at 8
+domains), memory unchanged. Reverted: the cache's promoted entries
+(about 11% of promoted samples) are not where the cycles go either.
