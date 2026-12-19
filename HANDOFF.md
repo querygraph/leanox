@@ -34,7 +34,12 @@ shared decoded store all bound at 1-2% (377634a, 942346c, 4e1bd1b).
 cycles). Remaining Zarith cost: `Z.to_int64_unsigned` reading big
 words back (a C call returning a boxed Int64), under 1%, not worth a
 stub on Zarith's private layout (1d1f67c). Minor GC cost tracks the
-promoted volume, not collection frequency (3c365e4). Next candidates:
+promoted volume, not collection frequency (3c365e4). A cache skip in
+`Ir_expr.replace` was no win (6107ac4). Per-function comparison with
+stock (69c3bfa): bc5a0bb compiles small-word conversions inline and
+11c4b44 makes ptrAddrUnsafe a word extern, both neutral; what remains
+above stock's share is structural (no reference counts, so in-place
+updates copy). Next candidates:
 GC marking (7% self time, 24 major collections on Balancing) and the
 front end's compiled code, where the 6x per-thread gap is spread.
 
