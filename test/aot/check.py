@@ -1,4 +1,7 @@
-"""Compiled calls must spend the same fuel and match the linked IR."""
+"""Compiled calls must stay within the fuel budget and match the linked IR.
+
+The interpreter charges a step per instruction; compiled code charges one per
+call and per jump, so it spends fewer, and both stop when the budget ends."""
 import re
 from pathlib import Path
 from subprocess import check_output, run
@@ -14,11 +17,13 @@ def call(binary, directory, fuel):
                 'exampleCall', '20'], capture_output=True, text=True)
 
 
-for runner in (interpreter, selected):
-    short = call(runner, '.', 5)
+# exampleCall runs six interpreted instructions, or three compiled calls and
+# the runner's entry call.
+for runner, steps in ((interpreter, 6), (selected, 4)):
+    short = call(runner, '.', steps - 1)
     assert short.returncode and 'IR step budget exhausted' in short.stdout, short
-    exact = call(runner, '.', 6)
-    assert exact.returncode == 0 and exact.stdout == '42\n' and '6 steps' in exact.stderr, exact
+    exact = call(runner, '.', steps)
+    assert exact.returncode == 0 and exact.stdout == '42\n' and f'{steps} steps' in exact.stderr, exact
 
 # The same binary can link either root without importing the other.
 for root, entry, expected in [('Sample', 'exampleCall', '42'), ('Separate', 'independent', '22')]:
@@ -35,9 +40,9 @@ with TemporaryDirectory(dir='.') as tmp:
         result = run([binary, '-j', '8', '-I', '.', '-I', lib, '--calls', calls],
                      capture_output=True, text=True, check=True)
         assert result.stdout == '14\n42\n20\n' * 16, result
-        return re.search(r'(\d+) steps', result.stderr)[1]
+        return int(re.search(r'(\d+) steps', result.stderr)[1])
 
-    assert batch(interpreter) == batch(selected)
+    assert 0 < batch(selected) < batch(interpreter)
 
     def rebuild(old, new):
         Path(tmp, 'Sample.lean').write_text(source.replace(old, new))

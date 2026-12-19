@@ -1,6 +1,6 @@
 ; Compile both branches. The helper bump must remain interpreted.
 (rule
- (targets m_Separate.ml m_Sample.ml aot_root.ml
+ (targets m_Separate.ml m_Sample.ml aot_root.ml aot_required_0.ml aot_install_0.ml
           Separate.ir Separate.ir.sig Separate.olean
           Sample.ir Sample.ir.sig Sample.olean)
  (deps Separate.lean Sample.lean ../../lean-toolchain)
@@ -12,13 +12,13 @@
     %{exe:../../tools/ir_aot.exe} -I . -I \"$(lean --print-libdir)\" --select names gen
     printf 'twice\\nmissing\\n' > invalid
     if %{exe:../../tools/ir_aot.exe} -I . --select invalid bad 2>error; then exit 1; fi
-    grep -q 'no IR body for missing' error
+    grep -q 'no IR body for 1 selected functions:.*missing' error
     test ! -d bad
-    cp gen/m_Separate.ml gen/m_Sample.ml gen/aot_root.ml .")))
+    cp gen/m_Separate.ml gen/m_Sample.ml gen/aot_root.ml gen/aot_required_0.ml gen/aot_install_0.ml .")))
 
 (executable
  (name selected)
- (modules selected m_Separate m_Sample aot_root)
+ (modules selected m_Separate m_Sample aot_root aot_required_0 aot_install_0)
  (libraries leanox))
 
 (rule
