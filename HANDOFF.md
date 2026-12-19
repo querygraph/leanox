@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-19 02:00 PST
+## Resume here · 2026-12-19 05:00 PST
 
 **Live: fresh Mathlib v4.37.0 on Morrobay at 626d4ee.** Stage
 $N = ~/.cache/leanox-ZLz3dWw9/mathlib437; leanox synced by rsync and
@@ -19,7 +19,8 @@ $N/repro437, $N/repro-imp, /tmp/leanox-*437.sh.
 
 Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
 626d4ee, 2ef2f45, 2388143, 7739cde, 6306581, f86b2a5, e10067a,
-a0e522c, 1982323, 2811aa5, 28606d1 and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
+a0e522c, 1982323, 2811aa5, 28606d1, 2987825, 5f36e22, 7fba623,
+aab079b and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
 release profile; the dev profile stops on old warnings in varray,
 olean_decode and nbe).
 
@@ -74,9 +75,23 @@ tools/compare_modules.exe. The step-counting worktree is
 scratchpad/prof (detached at 2811aa5, clean; patch in
 scratchpad/fnprof.patch and fnprof.ml).
 
-Next: one block per compacted reference (inline record carrying its
-validated shape), then thread-local runtime calls (_tlv_get_addr 2.4%:
-Zarith, caml_copy_int64, Array.make for interpreter frames).
+**Morning of 2026-12-19 (5f36e22, 7fba623, aab079b).** Packed is one
+inline-record block; compiled functions pass UInt64/USize parameters
+and results as int64_u (hashes no longer become Zarith blocks);
+traversal caches use int-keyed Addresses/Address_pairs tables instead
+of polymorphic Hashtbl. Together about 8-12% fewer instructions at one
+domain. Runners: aotpk.exe (5f36e22), aotws2.exe (7fba623), aotid.exe
+(aab079b). Suites pass at aab079b (LEANOX_AOT=1, release).
+
+Flake seen once at 5f36e22, passed six reruns: ir_eval's
+resourceQueries `monotone` (getrusage counters between two calls) was
+false at -j 8. A C reproduction with exiting and running threads never
+saw a counter fall. Watch for it again.
+
+Next: compacted-object reads in ConstTrie lookups (bits_of 4%,
+lowerBound 3%, block_leaf 2%, layout, pointer: each child read
+allocates a Packed block and re-validates the header), and the minor
+collector's promotion work (oldify, try_promote about 7% at 8 domains).
 
 ### Now on Lean 4.37 (merge e778871, local only, not pushed)
 
