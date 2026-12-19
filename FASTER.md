@@ -5715,3 +5715,21 @@ runner's text shrank from 59.4 to 50.9 MB. Interleaved, two rounds:
 | Init.Data.Array.Lemmas | 8 | 151.6/149.5G → 144.2/138.6G | 369/367G → 361/359G | 14.0 → 13.2 s | 54.2 → 50.6 s |
 | Std.Data.DTreeMap.Internal.Balancing | 8 | 145.4/145.8G → 137.4/135.2G | 408/396G → 376/383G | 20.1 → 18.5 s | 52.5 → 49.1 s |
 | Std.Data.DTreeMap.Internal.Balancing | 1 | 140.3/143.7G → 132.2/130.4G | 395/410G → 385/372G | 20.7 → 18.9 s | 51.9 → 47.9 s |
+
+## 2026-12-19 · Compacted views and errors out of line
+
+`Ir_value.tag` and `field` inlined their fallback (a compacted view's
+region read with its bounds check, the error with its formatting) at
+every tag test and field read of compiled code, although nearly every
+call takes the constructor path. `packed_tag`, `packed_field` and
+`field_out_of_range` now hold them out of line. Runner text 50.9 to
+35.5 MB. Interleaved, two rounds (the machine was loaded at the start):
+
+| Module | Domains | Cycles | User |
+| --- | ---: | --- | --- |
+| Std.Data.HashMap.Basic | 8 | 12.7/12.6G → 11.0/11.1G | 3.44 → 3.20 s |
+| Init.Data.Array.Lemmas | 8 | 142.2/141.1G → 131.7/136.4G | 50.9 → 48.1 s (wall 12.8 → 11.6 s) |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 137.7/137.6G → 128.6/132.1G | 49.5 → 46.8 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 139.8/138.5G → 130.4/134.5G | 50.8 → 48.2 s |
+
+Instructions moved within ±5% either way; peak memory fell 1-3%.

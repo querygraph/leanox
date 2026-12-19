@@ -391,26 +391,29 @@ let view v = match host v with
 let is_ctor v = is_obj v || match host v with
   | Packed {region;at} -> Region.tag region at <= Region.max_ctor
   | _ -> false
+(* Compiled code tests tags and reads fields inline; only compacted
+   views and errors go out of line. *)
+let[@inline never] packed_tag v = match host v with
+  | Packed {region;at} -> Region.tag region at
+  | _ -> fail "expected a constructor, found a %s" (kind v)
 let[@inline] tag v =
   if L.is_int v then (L.obj v : int)
   else if is_obj v then L.ctor_index v
-  else match host v with
-    | Packed {region;at} -> Region.tag region at
-    | _ -> fail "expected a constructor, found a %s" (kind v)
+  else packed_tag v
 let nfields v =
   if is_obj v then L.objects v
   else match host v with
     | Packed {region;at} -> (Region.layout region at).#objects
     | _ -> 0
+let[@inline never] field_out_of_range v i =
+  fail "field %d of a constructor with %d" i (L.objects v)
 let[@inline] obj_field v i =
-  if i < 0 || i >= L.objects v then fail "field %d of a constructor with %d" i (L.objects v);
-  L.field v i
+  if i < 0 || i >= L.objects v then field_out_of_range v i else L.field v i
 (* A field as it is stored: a compacted object stays compacted. *)
-let[@inline] field v i =
-  if is_obj v then obj_field v i
-  else match host v with
-    | Packed {region;at} -> Region.field region at i
-    | _ -> fail "expected a constructor, found a %s" (kind v)
+let[@inline never] packed_field v i = match host v with
+  | Packed {region;at} -> Region.field region at i
+  | _ -> fail "expected a constructor, found a %s" (kind v)
+let[@inline] field v i = if is_obj v then obj_field v i else packed_field v i
 (* A field ready to read: one that is a compacted leaf (a string, a big
    number, an array) comes decoded; a constructor stays where it lies. *)
 let[@inline never] block_leaf v = match host_block v with
