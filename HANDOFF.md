@@ -39,7 +39,11 @@ promoted volume, not collection frequency (3c365e4). A cache skip in
 stock (69c3bfa): bc5a0bb compiles small-word conversions inline and
 11c4b44 makes ptrAddrUnsafe a word extern, both neutral; what remains
 above stock's share is structural (no reference counts, so in-place
-updates copy). Next candidates:
+updates copy). The gap to stock is instructions (7.6x stock's,
+cycles 6.1x; ee58bf7). For front-end A/Bs use `tools/ab-front.sh RUNS
+SOURCE A B` (single domain, minimum of interleaved runs, repeats to
+0.2%); 8-domain runs vary up to 7%. `loopActivity` in the IR oracle
+failed once and passed four reruns: a timing flake. Next candidates:
 GC marking (7% self time, 24 major collections on Balancing) and the
 front end's compiled code, where the 6x per-thread gap is spread.
 
