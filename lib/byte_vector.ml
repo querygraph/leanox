@@ -31,18 +31,26 @@ let to_string = function
           p.snapshot <- This s;
           s
 
-let push v byte =
+(* Extend [v] by [k] bytes that [write] stores at the offset it is given:
+   in place when [v] may still claim its buffer's next bytes, else into a
+   copy with room to grow, so appends one at a time cost amortized O(1). *)
+let[@inline] extend v k write =
   let n = length v in
   let data = match v with
-    | Prefix p when n < Bytes.length p.data &&
+    | Prefix p when k <= Bytes.length p.data - n &&
         Atomic.Loc.compare_and_set [%atomic.loc p.claimed] false true -> p.data
     | _ ->
-        if n = Sys.max_string_length then invalid_arg "ByteArray.push";
-        let extra = min (Sys.max_string_length - n) (max 16 n) in
-        let buf = Bytes.create (n + extra) in
+        if k > Sys.max_string_length - n then invalid_arg "Byte_vector.extend";
+        let extra = min (Sys.max_string_length - n - k) (max 16 (n + k)) in
+        let buf = Bytes.create (n + k + extra) in
         (match v with
          | Flat s -> Bytes.blit_string s 0 buf 0 n
          | Prefix p -> Bytes.blit p.data 0 buf 0 n);
         buf in
-  Bytes.set data n byte;
-  Prefix {data; length = n + 1; claimed = false; snapshot = Null}
+  write data n;
+  Prefix {data; length = n + k; claimed = false; snapshot = Null}
+
+let push v byte = extend v 1 (fun data n -> Bytes.set data n byte)
+let append v s =
+  let k = String.length s in
+  if k = 0 then v else extend v k (fun data n -> Bytes.blit_string s 0 data n k)

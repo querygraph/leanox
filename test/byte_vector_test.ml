@@ -37,3 +37,17 @@ let () =
     Array.iter (fun v -> check v ("start:" ^ String.make 2 (Char.chr i)))
       branch) branches;
   Array.iter (fun root -> check root "start:") roots
+
+(* Appends of several bytes share the buffer like pushes: each version
+   keeps its prefix, and only one child extends it in place. *)
+let () =
+  let v = append (of_string "ab") "cdef" in
+  let w = append v "gh" and x = append v "XY" in
+  check v "abcdef"; check w "abcdefgh"; check x "abcdefXY";
+  check (append w "") "abcdefgh";
+  let long = ref (of_string "") and expected = Buffer.create 4096 in
+  for i = 0 to 999 do
+    let piece = string_of_int i in
+    long := append !long piece; Buffer.add_string expected piece
+  done;
+  check !long (Buffer.contents expected)

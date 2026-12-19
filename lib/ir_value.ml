@@ -40,6 +40,8 @@ type Lean_obj.host +=
   | BigInt of Z.t
   | Array of varray
   | Bytes of Byte_vector.t
+  (* A string being built by appends (Ir_value.append_string). *)
+  | Text of Byte_vector.t
   | Closure of closure
   | Cell of reference
   | Thunk of thunk Atomic.t
@@ -89,6 +91,7 @@ let kind v = match L.kind v with
   | Scalar | Nat -> "scalar" | String -> "string" | Ctor -> "constructor"
   | Host -> match host v with
     | BigInt _ -> "integer" | Float _ -> "float" | Array _ -> "array" | Bytes _ -> "byte array"
+    | Text _ -> "string"
     | Closure _ -> "closure" | Cell _ -> "reference" | Thunk _ -> "thunk"
     | Foreign _ -> "host object" | Packed _ -> "compacted object"
     | _ -> "host value"
@@ -225,11 +228,30 @@ let[@inline] to_float v = match host v with
   | Float f -> f
   | _ -> fail "expected a float, found a %s" (kind v)
 
-(* Strings are native. Byte arrays can also be persistent prefixes. *)
+(* Strings are native OCaml strings. Lean appends in place to a string
+   nobody else holds, and its programs build long strings a character at
+   a time (String.fromUTF8Lossy reads every source file so). Copying on
+   each append would make that quadratic, so a string built by appends
+   is a Text: a byte-array prefix (Byte_vector) that appends extend in
+   place while they may, read through one immutable snapshot. Short
+   strings, where a copy costs less than a buffer, stay native. *)
 let[@inline] of_string (s : string) : value = L.repr s
-let[@inline] is_string v = L.is_block v && L.block_tag v = Obj.string_tag
-let[@inline] to_string v : string =
-  if is_string v then L.obj v else fail "expected a string, found a %s" (kind v)
+let[@inline] is_native_string v = L.is_block v && L.block_tag v = Obj.string_tag
+let is_string v =
+  is_native_string v || match host v with Text _ -> true | _ -> false
+let to_string v : string =
+  if is_native_string v then L.obj v
+  else match host v with
+    | Text t -> Byte_vector.to_string t
+    | _ -> fail "expected a string, found a %s" (kind v)
+let text_from = 1024
+let append_string v s =
+  match host v with
+  | Text t -> of_host (Text (Byte_vector.append t s))
+  | _ ->
+      let a = to_string v in
+      if String.length a + String.length s < text_from then of_string (a ^ s)
+      else of_host (Text (Byte_vector.append (Byte_vector.of_string a) s))
 let of_byte_vector b = of_host (Bytes b)
 let of_bytes s = of_byte_vector (Byte_vector.of_string s)
 let[@inline] to_byte_vector v = match host v with
@@ -515,6 +537,7 @@ let rec classify v = match L.kind v with
   | String -> String (L.obj v)
   | Ctor -> Constructor
   | Host -> match host v with
+    | Text t -> String (Byte_vector.to_string t)
     | BigInt n -> Bignum n
     | Float f -> Floating f
     | Array a -> Elements a
@@ -566,7 +589,7 @@ end)
 let leaves = Leaves.create 64
 let leaves_lock = Mutex.create ()
 
-let address v =
+let rec address v =
   let claim get set = match get () with
     | 0 -> let a = fresh_address () in if set a then a else get ()
     | a -> a in
@@ -584,6 +607,8 @@ let address v =
     | Array a -> claim (fun () -> a.id) (fun i -> Atomic.Loc.compare_and_set [%atomic.loc a.id] 0 i)
     | Cell r -> claim (fun () -> r.id) (fun a -> Atomic.Loc.compare_and_set [%atomic.loc r.id] 0 a)
     | BigInt _ | Bytes _ | Float _ -> leaf ()
+    (* Its snapshot lives as long as it does. *)
+    | Text t -> address (of_string (Byte_vector.to_string t))
     | Packed p -> Region.address p
     | _ -> fail "ptrAddrUnsafe of a %s" (kind v)
 
@@ -652,6 +677,7 @@ let share_common v =
           let parts = Array.map visit (Varray.to_array a) in
           canonical (Arr (Array.map snd parts)) (fun () -> of_array (Array.map fst parts)))
       | Bytes b -> by_content (Share_key.Data (Byte_vector.to_string b)) v
+      | Text t -> by_content (Share_key.Text (Byte_vector.to_string t)) v
       | BigInt z -> by_content (Share_key.Num ("-" ^ Z.to_string z)) v
       | _ -> v,Share_key.Made (address v)
   and ctor v =

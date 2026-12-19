@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 
 runner = str(Path(sys.argv[1]).resolve())
 root = Path(__file__).resolve().parent
-pure = ('sumTo ranges digits arrays insertions repeatedAppend lists big strings chars words scramble mapBench hashing json '
+pure = ('sumTo ranges digits arrays insertions repeatedAppend lists big strings textBuild chars words scramble mapBench hashing json '
         'options names structures thunks frameCalls benchClosure changingClosure primitiveCalls buildBytes integerObjects signedWords wordEdges crossWidths floats '
         'runtimeMisc identities expressions expressionEquality wideRoundTrip bvEvaluate '
         'printed metavariables assignmentKeys compilerFlags arithmetic437').split()

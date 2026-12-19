@@ -45,7 +45,7 @@ let boundary s i = i = String.length s || (i < String.length s && Char.code s.[i
 let primitive name =
   let at f = binary (fun s i -> f (to_string s) (to_z i)) in
   match name with
-  | "String.append" | "String.Internal.append" -> binary (fun a b -> of_string (to_string a ^ to_string b))
+  | "String.append" | "String.Internal.append" -> binary (fun a b -> append_string a (to_string b))
   | "String.decEq" -> binary (fun a b -> of_bool (String.equal (to_string a) (to_string b)))
   | "String.decidableLT" -> binary (fun a b -> of_bool (String.compare (to_string a) (to_string b) < 0))
   | "String.compare" -> compare_bytes to_string
@@ -53,9 +53,8 @@ let primitive name =
   | "String.length" | "String.Internal.length" -> unary (fun s -> of_int (chars (to_string s)))
   | "String.Internal.isEmpty" -> unary (fun s -> of_bool (to_string s = ""))
   | "String.push" -> binary (fun s c ->
-      let s = to_string s in
-      let b = Buffer.create (String.length s + 4) in
-      Buffer.add_string b s; push_char b (to_int c); of_string (Buffer.contents b))
+      let b = Buffer.create 4 in
+      push_char b (to_int c); append_string s (Buffer.contents b))
   | "String.mk" | "String.ofList" -> unary (fun cs ->
       let b = Buffer.create 16 in
       List.iter (fun c -> push_char b (small name c)) (list_of name cs);

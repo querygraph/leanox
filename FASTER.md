@@ -5278,3 +5278,35 @@ the work.
 
 Minimum/median retired instructions and median wall over three
 interleaved rounds, peak memory unchanged.
+
+## 2026-12-18 · Strings built by appending grow in place
+
+A native profile of the AOT runner put the collector at 29% of busy
+time, and on Init.Data.Array.Lemmas 4.85G words went straight to the
+major heap against 373M promoted: 280 major cycles, each marking about
+2 GB. Statistical memory profiling (Gc.Memprof on major allocations)
+put 93% of those words in `String.push`, which copied its string every
+time. The `lean` command reads every source file with
+`String.fromUTF8Lossy`, one push per character, so that cost is n²/2
+bytes: 18 GB for the 191 KB Array.Lemmas, 136 MB for an average Mathlib
+module, 1.2 TB across Mathlib. Lean pushes in place on a string nobody
+else holds. LeanOx now builds a string of 1 KiB or more as a
+`Byte_vector` prefix that appends extend in place, the mechanism byte
+arrays already used (ARCHITECTURE.md). The olean for Array.Lemmas is
+byte-identical.
+
+| Module | Domains | Before | Text |
+| --- | ---: | ---: | ---: |
+| Std.Data.HashMap.Basic | 1 | 41.12/41.12G, 3.73 s, 1241 MB | 39.99/40.05G, 3.70 s, 1055 MB |
+| Std.Data.HashMap.Basic | 8 | 41.09/41.14G, 3.26 s, 1244 MB | 39.92/40.00G, 3.14 s, 1066 MB |
+| Init.Data.Array.Lemmas | 1 | 822/829G, 44.0 s, 3840 MB | 676/689G, 22.1 s, 2306 MB |
+| Init.Data.Array.Lemmas | 8 | 823/830G, 43.5 s, 3747 MB | 678/692G, 21.4 s, 2310 MB |
+
+Minimum/median retired instructions, median wall and peak memory over
+three interleaved rounds (two for Array.Lemmas), AOT runner.
+
+Raising `space_overhead` showed the same pressure from the other side:
+before this change, o=200 and o=300 took Array.Lemmas at 8 domains from
+46 s to 33 s and 29 s, at the cost of 5.2 GB and 5.9 GB peak. The
+minor-heap size made no difference.
+

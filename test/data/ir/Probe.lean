@@ -101,6 +101,18 @@ public def strings (n : Nat) : String :=
   let s := String.join ((List.range n).map fun i => s!"é{i}λ ")
   s!"{s.length} {s.utf8ByteSize} {s.toUpper.take 9} {s.splitOn " " |>.length} {s.contains 'λ'} {(s.drop 3).take 4} {"a,b,,c".splitOn ","} {s.trimAscii.toString.endsWith "λ"} {"hello".capitalize} {"x".isPrefixOf "xy"} {String.ofList ['a', 'β']} {"abc".toList.reverse} {decide ("zebra" < "apple")} {s.hash % 1000}"
 
+/-- A long string built a character at a time, then branched twice from
+the same version: each branch keeps its own suffix and the base its
+length. Decoding bytes is how Lean reads a source file. -/
+public def textBuild (n : Nat) : String := Id.run do
+  let mut s := ""
+  for i in [0:40 * n + 1500] do s := s.push (Char.ofNat (97 + i % 26))
+  let a := s.push 'λ' ++ "A"
+  let b := s ++ "Bé" |>.push 'z'
+  let bytes := (String.join ((List.range (n + 400)).map fun i => s!"é{i}")).toUTF8
+  let d := String.fromUTF8Lossy bytes
+  s!"{s.length} {a.length} {b.length} {a.takeEnd 3} {b.takeEnd 3} {s.takeEnd 2} {s.hash % 997} {a.hash % 997} {decide (a == b)} {d.length} {d.takeEnd 4} {d == String.fromUTF8! bytes}"
+
 public def chars (n : Nat) : String :=
   let c := Char.ofNat (n + 955)
   s!"{c} {c.toNat} {c.isAlpha} {'q'.toUpper} {c.toString.utf8ByteSize} {repr c} {'7'.isDigit}"
@@ -256,17 +268,15 @@ def fibTask : Nat → Task Nat
   | 0, acc => acc
   | k + 1, acc => consList k (k :: acc)
 
-/-- Heartbeats count small allocations: they can be set, a thousand
-conses count at least a thousand, and a task starts from zero. -/
+/-- Heartbeats count small allocations: they can be set, and a thousand
+conses count at least a thousand. Not compared: a task's count, which in
+Lean depends on whether the waiting thread runs the task itself. -/
 public def heartbeats (n : Nat) : IO String := do
-  IO.setNumHeartbeats 1000000000
-  let t ← IO.asTask IO.getNumHeartbeats
   IO.setNumHeartbeats 5
   let set ← IO.getNumHeartbeats
   let l := consList (1000 + n) []
   let after ← IO.getNumHeartbeats
-  let inTask := match ← IO.wait t with | .ok v => v | .error _ => 0
-  return s!"{decide (5 ≤ set && set < 100)} {decide (after ≥ set + 1000 + n)} {l.length} {decide (inTask < 1000000)}"
+  return s!"{decide (5 ≤ set && set < 100)} {decide (after ≥ set + 1000 + n)} {l.length}"
 
 /-- Tasks, promises and locks: nested waits, map and bind chains, IO tasks
 that fail, promises resolved from outside, waiting for the first of

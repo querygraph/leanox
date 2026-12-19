@@ -1300,8 +1300,22 @@ version costs a copy.
 Size and indexed reads use the prefix directly. A consumer needing a
 string, including region export and byte-array identity comparison,
 gets a cached immutable snapshot of exactly those bytes. Concurrent
-readers may compute identical snapshots. String updates and arbitrary
-byte replacements still copy.
+readers may compute identical snapshots. Arbitrary byte replacements
+still copy.
+
+Strings are native OCaml strings, except those built by appending.
+Lean appends in place to a string that nobody else holds, and Lean
+programs rely on it. The `lean` command itself reads every source file
+with `String.fromUTF8Lossy`, one `String.push` per character. A copy on
+every append made that quadratic: 18 GB of copying for a 191 KB file,
+most of it allocated straight into the major heap. `String.push` and
+`String.append` therefore produce a `Text` host value once the result
+reaches 1 KiB. A `Text` is a `Byte_vector` prefix, extended by
+`Byte_vector.extend` like a byte array, so a chain of appends takes
+linear time and a version that has already been extended copies.
+Readers see it through `to_string`, which takes its snapshot once.
+`is_string`, `classify`, `address` and `share_common` treat it as a
+string. Other string updates still copy.
 
 [Ir_runtime](lib/ir_runtime.ml) resolves extern functions over these values.
 A family chooses its operation during resolution, so an operation it
