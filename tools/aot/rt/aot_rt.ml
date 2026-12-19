@@ -73,9 +73,12 @@ let rec apply (f : o) (ys : o array) : o =
    (Root, with the differences made since it was copied) or the newer
    version with one element changed back (Diff). *)
 module Varray = Leanox.Varray
-type arr = o Varray.t
+(* Elements as Lean values, never flat floats (see Varray). *)
+type arr = Leanox.Lean_obj.t Varray.t
+let[@inline] el (x : o) = Leanox.Lean_obj.of_obj x
+let[@inline] un v : o = Leanox.Lean_obj.to_obj v
 let[@inline] arr (x : o) : arr = Obj.obj x
-let of_array data : o = Obj.repr (Varray.of_array data)
+let of_array data : o = Obj.repr (Varray.of_array (Array.map el data))
 
 exception Unreachable
 let panic default msg = prerr_endline (Obj.obj msg : string); default
@@ -115,17 +118,17 @@ let e_Array__mk _ l = of_array (Array.of_list (list_to_array l []))
 let e_Array__replicate _ n v = of_array (Array.make (small_nat n) v)
 let e_Array__size _ a = of_int (arr a).length
 let e_Array__usize _ a = w64 (Int64.of_int (arr a).length)
-let[@inline] get a i = let a = arr a in if i >= 0 && i < a.length then Some (Varray.get a i) else None
+let[@inline] get a i = let a = arr a in if i >= 0 && i < a.length then Some (un (Varray.get a i)) else None
 let e_Array__getInternal _ a i _ = match get a (small_nat i) with Some v -> v | None -> raise Unreachable
 let e_Array__getInternalBorrowed _ a i _ = e_Array__getInternal () a i ()
 let e_Array__get_21_InternalBorrowed _ d a i =
   match get a (small_nat i) with Some v -> v | None -> panic d (Obj.repr "index out of bounds")
-let e_Array__ugetBorrowed _ a (i : int64_u) _ = Varray.get (arr a) (Int64.to_int (u64 i))
-let e_Array__push _ a v = Obj.repr (Varray.push (arr a) v)
+let e_Array__ugetBorrowed _ a (i : int64_u) _ = un (Varray.get (arr a) (Int64.to_int (u64 i)))
+let e_Array__push _ a v = Obj.repr (Varray.push (arr a) (el v))
 let e_Array__set _ a i v _ =
   let r = arr a and i = small_nat i in
-  if i < r.length then Obj.repr (Varray.set r i v) else a
-let e_Array__uset _ a (i : int64_u) v _ = Obj.repr (Varray.set (arr a) (Int64.to_int (u64 i)) v)
+  if i < r.length then Obj.repr (Varray.set r i (el v)) else a
+let e_Array__uset _ a (i : int64_u) v _ = Obj.repr (Varray.set (arr a) (Int64.to_int (u64 i)) (el v))
 let e_Array__propagateMark _ _ _ b = b
 
 let e_getObjTagNat _ x = of_int (tag_of x)

@@ -1,8 +1,8 @@
 (** Persistent arrays shared between the IR interpreter and compiled code.
     The identity belongs to a single version. The cell and any buffer it
     owns stay internal, so shorter versions cannot change a reader's extent. *)
-type 'a cell
-type 'a t = private { cell : 'a cell; length : int; mutable id : int [@atomic] }
+type ('a : value non_float) cell
+type ('a : value non_float) t = private { cell : 'a cell; length : int; mutable id : int [@atomic] }
 
 val empty : unit -> 'a t
 

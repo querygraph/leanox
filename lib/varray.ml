@@ -29,9 +29,11 @@
    sees the cell is no longer that Root. Each Root is a fresh block, so
    it cannot recur. *)
 
-type 'a t = { cell : 'a cell; length : int; mutable id : int [@atomic] }
-and 'a cell = { mutable state : 'a state [@atomic]; lock : bool Atomic.t }
-and 'a state =
+(* Elements are never flat floats (Lean values), so buffers are arrays of
+   pointers and immediates, read and written without a float test. *)
+type ('a : value non_float) t = { cell : 'a cell; length : int; mutable id : int [@atomic] }
+and ('a : value non_float) cell = { mutable state : 'a state [@atomic]; lock : bool Atomic.t }
+and ('a : value non_float) state =
   | Root of 'a array * int
   | Diff of int * 'a * 'a cell
   | Swap of int * int * 'a cell
