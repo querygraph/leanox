@@ -5984,3 +5984,9 @@ float-boxing path): `Obj.field` must, for an arbitrary block.
 | Varray elements `value non_float` (8ea4ec6) | -0.2% / -2.2% | 0 / -1.1% | -0.1% / -1.4% |
 
 Runner text 31.4 to 29.9 MB with the first.
+
+Also not kept: passing word externs their value arguments without
+`leaf` (ptr_addr testing for a constructor itself before decoding a
+leaf), which removes a `block_leaf` call from each pointer-equality
+test: instructions within 0.4%, cycles +1.0% / +0.4% / +1.1%
+(Array.Lemmas / HashMap.Basic / Balancing).
