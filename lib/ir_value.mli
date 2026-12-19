@@ -114,6 +114,8 @@ type view =
   | Opaque of foreign
 val classify : value -> view
 val address : value -> int
+(* ShareCommon.shareCommon': a maximally shared fresh copy, as Lean's. *)
+val share_common : value -> value
 val shallow_equal : value -> value -> bool
 val shallow_hash : value -> int
 (* Exact fast paths of primitives for immediates; see ir_value.ml. *)

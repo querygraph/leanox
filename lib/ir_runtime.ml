@@ -160,7 +160,7 @@ let resolve_object name : (context -> value list -> value option) option =
   | "isExclusiveUnsafe" -> Some (fun _ _ -> ok (of_bool false))
   | "isScalarObj" -> Some (fun _ -> function
       | [v] -> ok (of_bool (is_scalar v)) | _ -> None)
-  | "ShareCommon.shareCommon'" -> Some (fun _ -> function [a] -> ok a | _ -> None)
+  | "ShareCommon.shareCommon'" -> Some (fun _ -> function [a] -> ok (share_common a) | _ -> None)
   | "ShareCommon.State.shareCommon" -> Some (fun _ -> function
       | [_;s;a] -> ok (obj 0 [|a;s|]) | _ -> None)
   | "Void.mk" -> Some (fun _ _ -> ok unit)

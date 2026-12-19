@@ -608,6 +608,62 @@ let shallow_hash a =
     Hashtbl.hash (L.block_tag a, Bytes.to_string b, Array.init (L.objects a) (fun i -> address (L.field a i)))
   else Hashtbl.hash (address a)
 
+(* ShareCommon.shareCommon', as Lean's sharecommon_quick_fn: a fresh copy
+   of every constructor and array, built bottom-up so that equal copies
+   are one object (same tag and scalars, the same fields). Strings, byte
+   arrays and big numbers are shared by content; closures, thunks,
+   references, floats and other host values stay as they are. The copy
+   is observable: Lean 4.37's budgeted cache lookups read sharing. *)
+module Share_key = struct
+  (* A canonical part: an immediate, a content, or a copy made here. *)
+  type part = Imm of int | Text of string | Data of string | Num of string | Made of int
+  type t = Ctor of int * string * part array | Arr of part array
+  let equal (a : t) b = a = b
+  let hash = function
+    | Ctor (tag,scalars,parts) ->
+        Array.fold_left (fun h p -> h * 31 + Hashtbl.hash p) (Hashtbl.hash (tag,scalars)) parts
+    | Arr parts -> Array.fold_left (fun h p -> h * 31 + Hashtbl.hash p) 17 parts
+end
+module Shared = Hashtbl.Make (Share_key)
+
+let share_common v =
+  let made = Shared.create 64 and contents = Hashtbl.create 16 and seen = Hashtbl.create 64 in
+  let by_content key v = match Hashtbl.find_opt contents key with
+    | Some w -> w,key
+    | None -> Hashtbl.add contents key v; v,key in
+  let canonical key build =
+    let w = match Shared.find_opt made key with
+      | Some w -> w
+      | None -> let w = build () in Shared.add made key w; w in
+    w,Share_key.Made (address w) in
+  (* Each input object is copied once, however often it is reached. *)
+  let once v copy = let a = address v in
+    match Hashtbl.find_opt seen a with
+    | Some r -> r
+    | None -> let r = copy () in Hashtbl.add seen a r; r in
+  let rec visit v = match L.kind v with
+    | _ when L.is_int v -> v,Share_key.Imm (L.obj v)
+    | String -> by_content (Share_key.Text (L.obj v)) v
+    | Scalar | Nat -> by_content (Share_key.Num (Z.to_string (to_z v))) v
+    | Ctor -> once v (fun () -> ctor v)
+    | Host -> match host v with
+      | Packed _ when is_ctor v -> once v (fun () -> ctor v)
+      | Array a -> once v (fun () ->
+          let parts = Array.map visit (Varray.to_array a) in
+          canonical (Arr (Array.map snd parts)) (fun () -> of_array (Array.map fst parts)))
+      | Bytes b -> by_content (Share_key.Data (Byte_vector.to_string b)) v
+      | BigInt z -> by_content (Share_key.Num ("-" ^ Z.to_string z)) v
+      | _ -> v,Share_key.Made (address v)
+  and ctor v =
+    let parts = Array.map visit (fields v) in
+    let b,start,length = scalars_of v in
+    (* Whole words, as a constructor built here stores them. *)
+    let scalars = Bytes.make ((length + 7) / 8 * 8) '\000' in
+    Bytes.blit b start scalars 0 length;
+    canonical (Ctor (tag v,Bytes.to_string scalars,Array.map snd parts))
+      (fun () -> with_scalars (tag v) (Array.map fst parts) scalars) in
+  fst (visit v)
+
 (* Exact fast paths for compiled code, for the hottest primitives on
    numbers that are immediates (a Nat, or a word up to [max_int]). Each
    falls back to the generic primitive [op], which it must equal. *)

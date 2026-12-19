@@ -123,16 +123,64 @@ let lit_eq a b = tag a = tag b && atom_eq (field a 0) (field b 0)
 let lit_lt a b =
   if tag a <> tag b then tag a < tag b else atom_compare (field a 0) (field b 0) < 0
 
+(* Budgeted comparison (Lean 4.37's budgeted_expr_eq_fn in
+   expr_eq_fn.cpp): a meter holds the units left, and running out
+   answers undef. Uncapped comparisons pass no meter. *)
+exception Out_of_budget
+type meter = { mutable left : int }
+let charge meter n = match meter with
+  | None -> ()
+  | Some m -> if n > m.left then raise Out_of_budget else m.left <- m.left - n
+
+(* A string's bytes are charged only when pointer and length leave
+   equality open. *)
+let string_eq meter a b = match meter with
+  | None -> atom_eq a b
+  | Some _ ->
+      same a b ||
+      let x = to_string a and y = to_string b in
+      String.length x = String.length y && (charge meter (String.length x); String.equal x y)
+
+(* Syntax metadata is charged by its unfolded size before comparison:
+   object fields, array elements, string bytes with Lean's terminator
+   and the limbs of naturals beyond Lean's scalars (2^63). *)
+let rec charge_payload meter v =
+  if is_num v then begin
+    let bits = Z.numbits (to_z v) in
+    if bits > 63 then charge meter (8 * ((bits + 63) / 64))
+  end
+  else if is_string v then charge meter (String.length (to_string v) + 1)
+  else if is_array v then begin
+    let xs = to_array v in
+    charge meter (Array.length xs); Array.iter (charge_payload meter) xs
+  end
+  else if is_ctor v then begin
+    let n = nfields v in
+    charge meter n; for i = 0 to n - 1 do charge_payload meter (field v i) done
+  end
+  else raise Out_of_budget
+
 (* Metadata maps are lists of (name, value); values compare by Lean's
-   own equality. *)
-let rec kvmap_eq (ctx:context) a b =
+   own equality. A meter charges each entry not settled by a shared
+   tail. Data values: ofString, ofBool, ofName, ofNat, ofInt, ofSyntax. *)
+let rec kvmap_eq ?meter (ctx:context) a b =
   if is_num a || is_num b then is_num a && is_num b
   else
       same a b ||
-      let x = field a 0 and y = field b 0 in
-      name_eq (field x 0) (field y 0)
-      && (same (field x 1) (field y 1) || to_bool (ctx.call "Lean.DataValue.beqExp" [field x 1;field y 1]))
-      && kvmap_eq ctx (field a 1) (field b 1)
+      (charge meter 1;
+       let x = field a 0 and y = field b 0 in
+       name_eq (field x 0) (field y 0)
+       && data_value_eq ?meter ctx (field x 1) (field y 1)
+       && kvmap_eq ?meter ctx (field a 1) (field b 1))
+
+and data_value_eq ?meter ctx a b =
+  same a b ||
+  (tag a = tag b &&
+   match tag a with
+   | 0 -> string_eq meter (field a 0) (field b 0)
+   | t ->
+       if t = 5 && Option.is_some meter then (charge_payload meter a; charge_payload meter b);
+       to_bool (ctx.call "Lean.DataValue.beqExp" [a;b]))
 
 (* Data values: ofString, ofBool, ofName, ofNat, then others unordered. *)
 let data_value_lt (ctx:context) a b =
@@ -160,49 +208,41 @@ let rec kvmap_lt ctx a b =
    A hash mismatch settles inequality, a match still requires the fields.
    Only recursive comparisons need a table. In an acyclic expression the
    root cannot recur, so it needs neither a key nor a table entry. *)
-exception Out_of_budget
-
-(* Lean 4.37 eqvBudgeted and equalBudgeted: each compound comparison the
-   table does not settle costs one unit, and a string literal its byte
-   length; running out answers undef. Uncapped comparisons pass None. *)
-let charge budget n = match budget with
-  | None -> ()
-  | Some left -> left := !left - n; if !left < 0 then raise Out_of_budget
-
-let rec equal_node ?budget ctx ~binders seen a b =
+(* With a meter, as budgeted_expr_eq_fn: every comparison of a constant
+   or compound node that the pair table does not settle costs one unit,
+   and so does each further application along a spine, which is walked
+   without pointer checks. Variables, sorts and literals are free. *)
+let rec equal_node ?meter ctx ~binders seen a b =
   same a b ||
   (hash a = hash b && tag a = tag b &&
    match tag a with
    | 0 -> nat_eq (field a 0) (field b 0)
    | 1 | 2 -> name_eq (field a 0) (field b 0)
    | 3 -> level_eq (field a 0) (field b 0)
-   | 4 -> name_eq (field a 0) (field b 0) && levels_eq (field a 1) (field b 1)
    | 9 ->
-       (match budget with
-        | Some _ when tag (field a 0) = 1 && is_string (field (field a 0) 0) ->
-            charge budget (String.length (to_string (field (field a 0) 0)))
-        | _ -> ());
-       lit_eq (field a 0) (field b 0)
+       let x = field a 0 and y = field b 0 in
+       tag x = tag y && (if tag x = 1 then string_eq meter (field x 0) (field y 0) else lit_eq x y)
    | k ->
        match seen with
-       | Null -> charge budget 1; equal_children ?budget ctx ~binders (Hashtbl.create 16) k a b
+       | Null -> charge meter 1; equal_children ?meter ctx ~binders (Hashtbl.create 16) k a b
        | This pairs ->
            let key = address a, address b in
            Hashtbl.mem pairs key ||
-           (charge budget 1;
-            equal_children ?budget ctx ~binders pairs k a b &&
+           (charge meter 1;
+            equal_children ?meter ctx ~binders pairs k a b &&
             (Hashtbl.add pairs key (); true)))
 
-and equal_children ?budget ctx ~binders pairs k a b =
-  let eq x y = equal_node ?budget ctx ~binders (This pairs) x y in
+and equal_children ?meter ctx ~binders pairs k a b =
+  let eq x y = equal_node ?meter ctx ~binders (This pairs) x y in
   let child i = eq (field a i) (field b i) in
   let names () = name_eq (field a 0) (field b 0) in
   match k with
+  | 4 -> names () && levels_eq (field a 1) (field b 1)
   | 5 ->
       let rec spine x y =
-        same x y ||
+        (Option.is_none meter && same x y) ||
         (if tag x <> app then eq x y
-         else tag y = app && eq (field x 1) (field y 1)
+         else tag y = app && (charge meter 1; eq (field x 1) (field y 1))
               && spine (field x 0) (field y 0)) in
       child 1 && spine (field a 0) (field b 0)
   | 6 | 7 ->
@@ -210,17 +250,22 @@ and equal_children ?budget ctx ~binders pairs k a b =
   | 8 ->
       child 1 && child 2 && child 3 && byte a 8 = byte b 8
       && (not binders || names ())
-  | 10 -> child 1 && kvmap_eq ctx (field a 0) (field b 0)
+  | 10 -> child 1 && kvmap_eq ?meter ctx (field a 0) (field b 0)
   | 11 -> child 2 && names () && nat_eq (field a 1) (field b 1)
   | _ -> assert false
 
 let equal ctx ~binders a b = equal_node ctx ~binders Null a b
 
-(* Some answer, or None when the budget ran out. *)
+(* Some answer, or None when the budget ran out. As in Lean, the units
+   spent count as heartbeats. *)
 let equal_budgeted ctx ~binders ~budget a b =
-  match equal_node ~budget:(ref budget) ctx ~binders Null a b with
-  | r -> Some r
-  | exception Out_of_budget -> None
+  let m = {left=budget} in
+  let result = match equal_node ~meter:m ctx ~binders Null a b with
+    | r -> Some r
+    | exception Out_of_budget -> None in
+  let beats = Ir_heartbeat.here () in
+  beats := !beats + (budget - m.left);
+  result
 
 (* The total orders Expr.lt (structural) and Expr.quickLt (hashes
    first). *)

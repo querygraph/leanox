@@ -386,7 +386,18 @@ public unsafe def identities (n : Nat) : String :=
   let found := a.toList.all set.contains && b.toList.all set.contains
   let fresh := (n + 1000, s!"w{n}")
   s!"{ptrEq a a} {ptrEq a b} {ptrEq xs xs} {ptrEq a[0]! b[0]!} {found} {set.contains fresh} " ++
-  s!"{ptrAddrUnsafe a == ptrAddrUnsafe a} {ptrAddrUnsafe a != ptrAddrUnsafe b}"
+  s!"{ptrAddrUnsafe a == ptrAddrUnsafe a} {ptrAddrUnsafe a != ptrAddrUnsafe b} {shared n}"
+where
+  /-- shareCommon' makes equal parts one object, in a fresh copy. -/
+  shared (n : Nat) : String :=
+    let e (k : Nat) := Lean.mkApp (Lean.mkConst `f) (Lean.mkNatLit (k + n))
+    let pair := ([e 1, e 2, e 1], s!"s{n}", s!"s{n}")
+    let (l, s, t) := ShareCommon.shareCommon' pair
+    match l, pair.1 with
+    | [x, y, z], [x', _, _] =>
+      s!"{ptrEq x z} {ptrEq x y} {ptrEq s t} {ptrEq x x'} {x == x'} {ptrEq x.appFn! z.appFn!} " ++
+      s!"{ptrEq x.appFn! y.appFn!}"
+    | _, _ => "?"
 
 open Lean in
 /-- Render the binder indices and metadata explicitly after each operation. -/
