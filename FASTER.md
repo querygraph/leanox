@@ -5645,3 +5645,16 @@ Interleaved against the lookup cache build, two rounds:
 | Std.Data.DTreeMap.Internal.Balancing | 1 | 146.0/146.2G → 141.3/143.8G | 426/424G → 397/413G | 53.4 → 52.0 s |
 
 Runner text size 59.4 MB, unchanged.
+
+## 2026-12-19 · Two negative results
+
+- **Region search without list copies.** `Region.locate` appends a
+  region's dependencies to the work list (`r.deps @ rest`) when a
+  pointer leaves its region: 5.2% of allocated words on Balancing. A
+  search over the lists in place (same order, an option per hit) cost
+  1-3% more cycles and up to 6% more instructions, both rounds; the
+  allocation is short-lived and cheap. Reverted.
+- **Major GC space overhead 200** (`OCAMLRUNPARAM=o=200`, default 120):
+  Balancing 6-8% fewer cycles at 1 and 8 domains, Array.Lemmas
+  unchanged, peak memory +30% (2.5 to 3.3 GB). A memory-for-time trade,
+  not a structural win; not adopted.
