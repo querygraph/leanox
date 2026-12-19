@@ -4,7 +4,7 @@ open Leanox
 module L = Lean_obj
 
 (* As tools/ir_aot declares a constructor with two objects and one word. *)
-type s_2_1 = S0 of { o0 : L.t; o1 : L.t; mutable w0 : int64_u } | S1 of { o0 : L.t; o1 : L.t; mutable w0 : int64_u }
+type s_2_1 = Host_tag of { host : Obj.t } | S0 of { o0 : L.t; o1 : L.t; mutable w0 : int64_u } | S1 of { o0 : L.t; o1 : L.t; mutable w0 : int64_u }
 external box64 : int64_u -> int64 = "%box_int64"
 external unbox64 : int64 -> int64_u = "%unbox_int64"
 type L.host += Cell of L.t ref
@@ -92,10 +92,17 @@ let () =
     check "kind" (L.kind v = L.Ctor)) [built; compiled];
   (match (L.obj built : s_2_1) with
    | S1 r -> check "read as compiled" (box64 r.w0 = 0x1234_5678_9abc_def0L)
-   | S0 _ -> check "compiled tag" false);
+   | S0 _ | Host_tag _ -> check "compiled tag" false);
   check "boxed word" (L.unbox_word (L.box_word (-1L)) = -1L);
   check "host" (L.kind (L.repr (Cell (ref L.box0))) = L.Host);
   check "ctor not host" (L.kind (L.ctor 0 [|L.box0|] 0) = L.Ctor);
+  (* Indices 0 and 242 come from Ctor_shapes, 243 from the C stub; each
+     is its index plus one as a block tag, never a host's 0. *)
+  List.iter (fun i ->
+    let v = L.ctor i [|L.box0|] 1 in
+    check "index round trip" (L.tag v = i && L.kind v = L.Ctor && not (L.is_host v)
+                              && L.block_tag v = i + 1 && L.objects v = 1 && L.words v = 1))
+    [0; 1; 242; 243];
   check "ctor of a host not host" (L.kind (L.ctor 0 [|L.repr (Cell (ref L.box0))|] 0) = L.Ctor);
   check "nat" (L.kind (L.repr (Z.pow (Z.of_int 2) 100)) = L.Nat);
   check "scalar" (L.kind (L.ctor 3 [||] 0) = L.Scalar);

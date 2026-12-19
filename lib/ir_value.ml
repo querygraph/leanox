@@ -85,7 +85,7 @@ let[@inline] of_host (h : L.host) : value = L.repr h
 (* A constructor built here: a block of a constructor's tag that is not a
    host value. *)
 let[@inline] is_obj (v : value) =
-  L.is_block v && L.block_tag v <= L.max_ctor && not (L.is_host v)
+  L.is_ctor_block v
 
 let kind v = match L.kind v with
   | Scalar | Nat -> "scalar" | String -> "string" | Ctor -> "constructor"
@@ -393,7 +393,7 @@ let is_ctor v = is_obj v || match host v with
   | _ -> false
 let[@inline] tag v =
   if L.is_int v then (L.obj v : int)
-  else if is_obj v then L.block_tag v
+  else if is_obj v then L.ctor_index v
   else match host v with
     | Packed {region;at} -> Region.tag region at
     | _ -> fail "expected a constructor, found a %s" (kind v)
@@ -541,7 +541,7 @@ let unbox t v = if needs_box t then scalar v 0 t else v
 let list_of what v =
   let rec loop acc v =
     if is_num v then List.rev acc
-    else if is_obj v && L.block_tag v = 1 && L.objects v = 2 then loop (L.field v 0::acc) (L.field v 1)
+    else if is_obj v && L.ctor_index v = 1 && L.objects v = 2 then loop (L.field v 0::acc) (L.field v 1)
     else match host v with
       | Packed _ -> loop acc (view v)
       | _ -> fail "%s: expected a list, found a %s" what (kind v) in

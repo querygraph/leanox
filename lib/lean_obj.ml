@@ -5,8 +5,8 @@
      2^62 are immediates; a larger natural is Zarith's custom block, so a
      Nat is a Z.t either way.
    - A String is an OxCaml string.
-   - A constructor is a block whose tag is Lean's constructor index (at
-     most [max_ctor]), its object fields first, then its scalar area as
+   - A constructor is a block whose tag is Lean's constructor index plus
+     one (so 1 to [max_ctor] + 1), its object fields first, then its scalar area as
      raw 64-bit words the collector skips, then one raw identity word
      (0 until [address] first asks, then claimed by compare-and-set): an
      OxCaml mixed block, as an inline record of compiled code is. When
@@ -18,7 +18,8 @@
    - Everything else (arrays, references, closures, thunks, tasks, byte
      arrays, handles) is a [host] value: an extensible variant, which
      OxCaml lays out as a fully scanned block of tag 0. Keep each
-     extension to a single boxed payload. *)
+     extension to a single boxed payload. Tag 0 is theirs alone, so one
+     header read tells a constructor from a host value. *)
 
 (* A Lean value: an OxCaml value never a flat float, so arrays of them
    are arrays of pointers and immediates, read without a float check. *)
@@ -43,6 +44,11 @@ let[@inline] field v i = of_obj (Obj.field (to_obj v) i)
 let[@inline] set_field v i x = Obj.set_field (to_obj v) i (to_obj x)
 
 let max_ctor = 243
+(* The block tag of a constructor and the constructor index of a block,
+   which must be a constructor. *)
+let[@inline] block_tag_of_ctor index = index + 1
+let[@inline] ctor_index v = block_tag v - 1
+let[@inline] is_ctor_block v = is_block v && (let t = block_tag v in t <> 0 && t <= max_ctor + 1)
 
 external alloc_ctor : int -> int -> int -> t = "leanox_alloc_ctor"
 
@@ -108,9 +114,9 @@ let create tag n words =
     if tag < 0 || tag > max_ctor then Compact.fail "constructor index %d is out of range" tag;
     if n < 0 || words < 0 || words >= Sys.max_array_length - n then
       Compact.fail "invalid constructor size";
-    if n <= max_inline then alloc_ctor tag n (words+1)
+    if n <= max_inline then alloc_ctor (block_tag_of_ctor tag) n (words+1)
     else begin
-      let v = alloc_ctor tag (n+1) 0 in
+      let v = alloc_ctor (block_tag_of_ctor tag) (n+1) 0 in
       set_field v n (alloc_ctor 0 0 (words+1));
       v
     end
@@ -119,7 +125,7 @@ let create tag n words =
 (* Shapes the generated variants cover are allocated by OCaml, fields
    written as the block is made (no C call, no write barrier). *)
 let[@inline] fits tag n words =
-  n <= Ctor_shapes.max_objects && words < Ctor_shapes.max_words && tag >= 0 && tag <= max_ctor
+  n <= Ctor_shapes.max_objects && words < Ctor_shapes.max_words && tag >= 0 && tag <= Ctor_shapes.max_ctor
 
 (* Fields are read through [f] one at a time, never gathered into a new
    array: an array whose first element is a boxed float would be made
@@ -137,7 +143,7 @@ let map_ctor tag fields ~words f =
 
 let ctor tag fields words = map_ctor tag fields ~words Fun.id
 
-let[@inline] tag (v : t) = if is_int v then (obj v : int) else block_tag v
+let[@inline] tag (v : t) = if is_int v then (obj v : int) else ctor_index v
 (* The scalar word i of a constructor, counted after its object fields. *)
 let[@inline] word v i = let v = storage v in get_word v (objects v + i)
 let[@inline] set_word_at v i w = let v = storage v in set_word v (objects v + i) w
@@ -166,15 +172,13 @@ type host = ..
    region, showing a value. *)
 type kind = Scalar | Nat | String | Ctor | Host
 
-(* Every inline constructor has a raw identity word, so only wide
-   constructors and host values have fully scanned blocks. *)
-let[@inline] is_host (v : t) =
-  block_tag v = 0 && reserved v = 0 && not (wide v)
+let[@inline] is_host (v : t) = block_tag v = 0
 
 let kind (v : t) =
   if is_int v then Scalar
   else match block_tag v with
     | t when t = Obj.string_tag -> String
     | t when t = Obj.custom_tag -> Nat
-    | t when t <= max_ctor -> if is_host v then Host else Ctor
+    | 0 -> Host
+    | t when t <= max_ctor + 1 -> Ctor
     | t -> Compact.fail "not a Lean value (block tag %d)" t

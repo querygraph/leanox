@@ -1156,7 +1156,7 @@ representation of a Nat. A value is a [Lean_obj](lib/lean_obj.ml), the
 layout compiled code uses. A Nat is a Zarith `Z.t` (an immediate, or
 a custom block when big), a `String` an
 OxCaml string, a constructor with fields a mixed block tagged with its
-constructor index (object fields, then the scalar area as raw words, Lean's
+constructor index plus one (object fields, then the scalar area as raw words, Lean's
 small scalars packed in them by byte offset, then one raw identity word).
 The mixed-block header stores the scanned field count plus one in eight
 bits. For Lean's largest constructor with 255 object fields, a fully
@@ -1253,10 +1253,12 @@ Everything else is a host value, one constructor each of the extensible
 packed region objects, and floats (an OxCaml boxed float in a `value array`
 would make it a flat float array). Each host extension carries one
 boxed payload. Its fully scanned tag-zero block has two fields, the
-extension slot and the payload. Even a constructor with only object
-fields has an unscanned identity word. The only fully scanned
-constructor blocks are the wide ones described above. This lets
-`is_host` classify a block from its header without reading its fields.
+extension slot and the payload. Tag 0 belongs to host values alone,
+since constructor index c is block tag c + 1 (1 to 244), so `is_host`
+is one tag test and `Ir_value.is_obj` one range test on the header,
+even for the fully scanned wide constructors. Compiled constructors
+(`Ctor_shapes`) put a placeholder at variant position 0; OCaml's limit
+of 244 non-constant constructors leaves index 243 to the C stub.
 `Ir_value.value` is abstract with the kind `value non_float`, so
 arrays of values are pointer arrays.
 

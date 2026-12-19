@@ -5695,3 +5695,23 @@ for `tag` and for `field`, where stock reads the header once.
 The gap is spread over every compiled function rather than in one
 place; closing it means changing what a field read and a tag test cost
 in the generated code, not tuning around them.
+
+## 2026-12-19 · Constructor index plus one as the block tag
+
+Host values (OxCaml extensible variants: arrays, closures, compacted
+views and the rest) are blocks of tag 0, and so was every constructor
+of index 0, so telling a constructor from a host took the tag, the
+reserved header bits and a size test for wide constructors, inlined at
+every `tag`, `field` and scalar read of compiled code. A constructor of
+index c is now block tag c + 1 (`Lean_obj.block_tag_of_ctor`,
+`ctor_index`); `is_host` is `tag = 0` and `is_obj` one range test.
+Ctor_shapes puts a placeholder at position 0 and covers indices
+0-242 (OCaml's 244-constructor limit); 243 keeps the C stub. The
+runner's text shrank from 59.4 to 50.9 MB. Interleaved, two rounds:
+
+| Module | Domains | Cycles | Instructions | Wall | User |
+| --- | ---: | --- | --- | --- | --- |
+| Std.Data.HashMap.Basic | 8 | 13.3/12.9G → 12.6/11.1G | 25.7/25.3G → 24.7/23.5G | 2.43 → 2.68 s (one 3.3 s outlier) | 3.54 → 3.27 s |
+| Init.Data.Array.Lemmas | 8 | 151.6/149.5G → 144.2/138.6G | 369/367G → 361/359G | 14.0 → 13.2 s | 54.2 → 50.6 s |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 145.4/145.8G → 137.4/135.2G | 408/396G → 376/383G | 20.1 → 18.5 s | 52.5 → 49.1 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 140.3/143.7G → 132.2/130.4G | 395/410G → 385/372G | 20.7 → 18.9 s | 51.9 → 47.9 s |
