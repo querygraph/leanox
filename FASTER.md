@@ -6060,3 +6060,23 @@ ratio to stock (`lean -j 1`) is alike for both kinds: Lean.Elab.App
 translation would pay in proportion to its share: Meta's isDefEq,
 whnf and inferType (25–45% of lemma files), simp (up to 36%), and LCNF
 (about two thirds of definition-heavy files).
+
+## 2026-12-20 · Start-up is a fixed 2.5 s and 780 MB per process
+
+A file with only `import Lean` and one theorem (one domain, `-j 1`):
+stock Lean 0.25 s, 0.58G instructions, 56 MB; LeanOx 6.3 s, 28G
+instructions, 1.86 GB (4.5 s, 13.5G and 1 GB with no import at all).
+Before any elaboration the runner links the front end's IR, the closure
+of `Lean`: 2,484 modules (`--root Lean --init Lean --calls` an empty
+file: link 1.8–3.0 s, init 0.4–0.6 s, 9–10G instructions, 780 MB).
+Every Mathlib module pays it, about 5% of an average module there,
+more on small ones, and 16 workers hold 16 copies.
+
+Where link goes (sampled): mapping three files per module (`.ir`,
+`.ir.sig`, and the public `.olean` read only for the export and init
+attributes): open, mmap and first-touch faults, about 0.8 s; decoding
+every declaration's name into an OCaml string for the index
+(`Olean_decode.name`), about 0.45 s; the collector for what both
+allocate, about 0.35 s. Call-site counts on List.Lemmas also showed
+47M generic `Ir_eval.call_site` calls, 25M of them closed constants,
+a bound of about 1–3% for a direct path, not pursued.
