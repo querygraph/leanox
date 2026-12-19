@@ -148,6 +148,10 @@ module Fast : sig
   val eq : (value -> value -> value) -> value -> value -> value
   val lt : (value -> value -> value) -> value -> value -> value
   val le : (value -> value -> value) -> value -> value -> value
+  (* The same tests as an OxCaml bool, for a branch on the result. *)
+  val eq_b : (value -> value -> value) -> value -> value -> bool
+  val lt_b : (value -> value -> value) -> value -> value -> bool
+  val le_b : (value -> value -> value) -> value -> value -> bool
   val same64 : (value -> value) -> value -> value
   val div : (value -> value -> value) -> value -> value -> value
   val rem : (value -> value -> value) -> value -> value -> value

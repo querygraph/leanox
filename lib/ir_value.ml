@@ -798,6 +798,9 @@ module Fast = struct
   let[@inline] eq op a b = if both a b then of_bool (n a = n b) else op a b
   let[@inline] lt op a b = if both a b then of_bool (n a < n b) else op a b
   let[@inline] le op a b = if both a b then of_bool (n a <= n b) else op a b
+  let[@inline] eq_b op a b = if both a b then n a = n b else tag (op a b) = 1
+  let[@inline] lt_b op a b = if both a b then n a < n b else tag (op a b) = 1
+  let[@inline] le_b op a b = if both a b then n a <= n b else tag (op a b) = 1
   (* A Nat or word below 2^62 is the same 64-bit word. *)
   let[@inline] same64 op a = if L.is_int a then a else op a
   (* Nat division by zero is zero, and the remainder is the dividend. *)

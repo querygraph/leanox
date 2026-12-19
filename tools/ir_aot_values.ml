@@ -209,6 +209,33 @@ let emit (p:Ir_eval.program) selection dir =
         | Some (`Word w) -> w
         | _ -> Printf.sprintf "(to_word (%s))" (expr t e))
     | e -> Printf.sprintf "(to_word (%s))" (expr t e) in
+  (* A Bool-valued comparison as an OxCaml bool expression, if it is one:
+     an unboxed word comparison or a Nat or small-word fast test. *)
+  let bool_test t e = match e with
+    | Ir.Fap (f,ys) ->
+        let unboxed_operand = Iarray.exists (function Ir.Var x -> is_unboxed x | _ -> false) ys in
+        (match word_op f ys with
+         | Some (`Bool b) when unboxed_operand -> Some b
+         | _ ->
+             let text = expr t e in
+             List.find_map (fun p ->
+               let prefix = Printf.sprintf "(Fast.%s " p in
+               if String.starts_with ~prefix text then
+                 Some (Printf.sprintf "(Fast.%s_b %s" p
+                         (String.sub text (String.length prefix) (String.length text - String.length prefix)))
+               else None) ["eq";"lt";"le"])
+    | _ -> None in
+  (* The arms of a case on a Bool: true's body, false's body. *)
+  let bool_arms alts =
+    let arm c = Iarray.find_map (function Ir.Alt (k,b) when k.cidx = c -> Some b | _ -> None) alts
+    and default = Iarray.find_map (function Ir.Default b -> Some b | _ -> None) alts in
+    let ok = Iarray.for_all (function Ir.Alt (k,_) -> k.cidx = 0 || k.cidx = 1 | Default _ -> true) alts in
+    match arm 1, arm 0, default with
+    | _ when not ok -> None
+    | Some y, Some n, _ -> Some (y,n)
+    | Some y, None, Some d -> Some (y,d)
+    | None, Some n, Some d -> Some (d,n)
+    | _ -> None in
   let rec body ~word name ind (b:Ir.body) =
     let nl = "\n" ^ String.make ind ' ' in
     let body = body ~word name in
@@ -216,6 +243,14 @@ let emit (p:Ir_eval.program) selection dir =
     let failing call = if word then Printf.sprintf "(let () = %s in #0L)" call else call in
     let text = match b with
     | Let (x,t,e,k) when Ir.tail_call x e k -> if word then word_expr t e else expr t e
+    (* A comparison cased on at once, the usual shape: branch on the test
+       itself, not on the tag of a boxed Bool (x stays bound for any
+       later use and is dropped when there is none). *)
+    | Let (x,t,e,Case (_,y,_,alts)) when y = x && not (is_unboxed x)
+                                        && Option.is_some (bool_test t e) && bool_arms alts <> None ->
+        let c = Option.get (bool_test t e) and yes,no = Option.get (bool_arms alts) in
+        Printf.sprintf "let c_%d = %s in%slet %s = of_bool c_%d in%s(if c_%d then (%s  %s)%selse (%s  %s))"
+          x c nl (var x) x nl x nl (body (ind+2) yes) nl nl (body (ind+2) no)
     | Let (x,t,e,k) when is_unboxed x ->
         Printf.sprintf "let %s = %s in%s%s" (var x) (word_expr t e) nl (body ind k)
     | Let (x,t,e,k) -> Printf.sprintf "let %s = %s in%s%s" (var x) (expr t e) nl (body ind k)
