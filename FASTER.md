@@ -5849,3 +5849,15 @@ unboxed noalloc stub would have to read Zarith's limb layout, which is
 private to caml_z.c (two layouts, by build flag), an unstated
 invariant. Bound on Balancing: `caml_copy_int64` from every caller
 plus `ml_z_to_int64_unsigned` are under 1% of busy time. Not done.
+
+## 2026-12-20 · Minor collections: frequency is not the cost
+
+Balancing, runner domain: 2,050 minor and 27 major collections at
+`-j 1`, 1,967 and 21 at `-j 8`, 4.0G minor words and 9.7% promoted
+either way. The kernel's task pool keeps the other cores busy (about
+45 s user time over 17 s wall) whatever `-j` says. The remembered set
+overflowed only three times. With the minor heap at 1M or 4M words
+(fewer collections) no faster, minor GC time (about 11% of busy time)
+tracks the 0.39G words copied to the major heap, not the pauses.
+Shrinking that means fewer long-lived young objects at their source
+(the promotion ranking in `LEANOX_ALLOC_PROFILE`), not GC settings.
