@@ -5551,3 +5551,15 @@ The same profile shows that IR loading at startup is a large share of
 a small module: an empty module takes 1.6-2.0 s and 13.6-14.7G
 instructions on the 4,000-function runner, against stock Lean's 0.20 s
 and 1.28G.
+
+## 2026-12-19 · Inline cached-data readers
+
+The allocation profile of Balancing at one domain put 4.2% of sampled
+words in an int64 box from `u64_of`: `Ir_expr_compare.data`, the
+reader of an expression's or level's cached data word, was out of line,
+and so were `hash`, `loose_range`, `has_fvar`, `has_mvar` and
+`level_depth` built on it. Inlined, that site falls to 2.2% and total
+sampled words by 2.1% (117.2k to 114.7k samples at rate 2e-5). The rest
+is the `Lean.Expr.data` primitive's closure, which still boxes before
+`of_uint64`. Wall times were not measurable this hour (load average
+19-55 from other work).

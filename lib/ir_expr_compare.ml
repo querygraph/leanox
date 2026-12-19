@@ -35,18 +35,19 @@ let name_compare a b =
   go (limbs [] a,limbs [] b)
 
 (* The object view. Every level and expression carries its cached data
-   word as the first scalar. *)
+   word as the first scalar. Its readers are inline, so the word is
+   never boxed. *)
 let field = field_of
 (* Level zero is a scalar: depth 0, and its hash is only compared with
    another zero's. *)
-let data v = if is_num v then 0L else u64_of v 0
+let[@inline] data v = if is_num v then 0L else u64_of v 0
 let byte = u8_of
-let bits d lo n = Int64.to_int (Int64.shift_right_logical d lo) land (1 lsl n - 1)
-let hash v = bits (data v) 0 32
-let loose_range e = bits (data e) 44 20
-let has_fvar e = bits (data e) 40 1 = 1
-let has_mvar e = bits (data e) 41 2 <> 0
-let level_depth l = bits (data l) 40 24
+let[@inline] bits d lo n = Int64.to_int (Int64.shift_right_logical d lo) land (1 lsl n - 1)
+let[@inline] hash v = bits (data v) 0 32
+let[@inline] loose_range e = bits (data e) 44 20
+let[@inline] has_fvar e = bits (data e) 40 1 = 1
+let[@inline] has_mvar e = bits (data e) 41 2 <> 0
+let[@inline] level_depth l = bits (data l) 40 24
 
 (* Expression constructors, by tag. *)
 let bvar = 0 and fvar = 1 and mvar = 2 and sort = 3 and const = 4 and app = 5
