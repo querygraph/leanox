@@ -86,3 +86,14 @@ let () =
   Ir_region.release path;
   Sys.remove path;
   Printf.printf "fast array reads agree on %d inputs\n" !checked
+
+(* Words above the immediate range box to the Nat of their unsigned bit
+   pattern, and read back unchanged. *)
+let () =
+  let words = [Int64.of_int max_int; Int64.succ (Int64.of_int max_int); Int64.max_int;
+               Int64.min_int; -1L; -2L; 0x8000_0000_0000_0001L; 0x4000_0000_0000_0000L] in
+  List.iter (fun w ->
+    let v = of_uint64 w in
+    assert (Z.equal (to_z v) (Z.of_int64_unsigned w));
+    assert (Int64.equal (to_uint64 v) w)) words;
+  Printf.printf "boxed words agree on %d patterns\n" (List.length words)

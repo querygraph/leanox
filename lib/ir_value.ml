@@ -137,7 +137,16 @@ external box64 : int64_u -> int64 = "%box_int64"
 (* A machine word shares the representation of its unsigned bit pattern
    as a Nat. Only patterns above [max_int] cross the Zarith boundary,
    out of line, so the common case never boxes the word. *)
-let[@inline never] big_uint64 (n : int64_u) = of_z (Z.of_int64_unsigned (box64 n))
+(* One C call: Zarith's of_int64_unsigned makes two (of_int64, then a
+   logand with the 64-bit mask), each allocating a number. *)
+let[@inline never] big_uint64 (n : int64_u) =
+  let n = box64 n in
+  if Int64.compare n 0L >= 0 then of_z (Z.of_int64 n)
+  else begin
+    let b = Bytes.create 8 in
+    Bytes.set_int64_le b 0 n;
+    of_z (Z.of_bits (Bytes.unsafe_to_string b))
+  end
 let[@inline] of_uint64 n =
   if Int64.unsigned_compare n (Int64.of_int max_int) <= 0 then of_int (Int64.to_int n)
   else big_uint64 (unbox64 n)
