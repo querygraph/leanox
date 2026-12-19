@@ -22,6 +22,16 @@ let rec name_eq a b = same a b ||
        && atom_eq (field_of a 1) (field_of b 1)
        && name_eq (field_of a 0) (field_of b 0)
 
+(* A name's stored hash; the anonymous name is a scalar. *)
+let name_hash v = if is_num v then 1723 else Int64.to_int (box64 (u64_of v 0))
+
+(* Tables keyed by name, with Lean's name equality and stored hash. *)
+module Names = Hashtbl.Make (struct
+  type t = value
+  let equal = name_eq
+  let hash = name_hash
+end)
+
 (* Name order: component by component from the root, numbers before
    strings, then by value; a prefix comes first. *)
 let name_compare a b =

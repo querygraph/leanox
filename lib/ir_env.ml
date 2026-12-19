@@ -132,17 +132,61 @@ let run_main (ctx:context) env args =
   | exception Unknown _ -> fail "(interpreter) unknown declaration 'main'"
   | name,d -> execute_main ctx.call name d args
 
-type foreign += Lookup_cache
+(* Lean 4.37's LookupCache (const_cache.cpp): the answers of
+   findEntryCore t n, memoized for one ImportedConsts t, which never
+   changes. Lock-free, as Lean's: each shard is an immutable map from a
+   name's stored hash to the names with that hash and their answers,
+   read with one atomic load and replaced by compare-and-set. A miss
+   walks the tree outside any lock; two domains that miss together
+   compute the same answer, and the second store keeps the first. *)
+module By_hash = Map.Make (Int)
+type lookup_cache = (value * value) list By_hash.t Atomic.t array
+type foreign += Lookup_cache of lookup_cache
+
+let new_cache () : lookup_cache = Array.init 64 (fun _ -> Atomic.make By_hash.empty)
+
+(* An ImportedConsts without a cache of its own uses one kept for it in
+   a process-wide table by identity, which keeps it alive, as Lean's
+   global table does. *)
+let by_tree : (value * lookup_cache) Addresses.t = Addresses.create 16
+let by_tree_lock = Mutex.create ()
+
+let cache_of cache t = match classify (if is_ctor cache && tag cache = 1 then field_of cache 0 else unit) with
+  | Opaque (Lookup_cache c) -> c
+  | _ ->
+      let a = address t in
+      Mutex.protect by_tree_lock (fun () -> match Addresses.find_opt by_tree a with
+        | Some (_,c) -> c
+        | None -> let c = new_cache () in Addresses.add by_tree a (t,c); c)
+
+let cached (ctx:context) core cache t n =
+  let c = cache_of cache t and h = Ir_expr_compare.name_hash n in
+  let shard = c.(h land (Array.length c - 1)) in
+  let find map = Option.bind (By_hash.find_opt h map) (fun bucket ->
+    List.find_map (fun (k,r) -> if Ir_expr_compare.name_eq k n then Some r else None) bucket) in
+  match find (Atomic.get shard) with
+  | Some r -> r
+  | None ->
+      let r = ctx.call core [t;n] in
+      let rec store () =
+        let map = Atomic.get shard in
+        match find map with
+        | Some kept -> kept
+        | None ->
+            let bucket = Option.value ~default:[] (By_hash.find_opt h map) in
+            if Atomic.compare_and_set shard map (By_hash.add h ((n,r) :: bucket) map) then r
+            else store () in
+      store ()
 
 (* findEntryCore t n : Option (α × Nat), the module index second. *)
 let entry core = Some (fun (ctx:context) -> function
-  | [_cache;t;n] -> Some (ctx.call core [t;n])
+  | [cache;t;n] -> Some (cached ctx core cache t n)
   | _ -> None)
 
 (* The module index plus one, or zero when absent. *)
 let module_index core = Some (fun (ctx:context) -> function
-  | [_cache;t;n] ->
-      let r = ctx.call core [t;n] in
+  | [cache;t;n] ->
+      let r = cached ctx core cache t n in
       Some (if is_ctor r then of_z (Z.succ (to_z (field (field r 0) 1))) else of_int 0)
   | _ -> None)
 
@@ -150,12 +194,11 @@ let resolve name : (context -> value list -> value option) option =
   match name with
   | "_private.Lean.Shell.0.Lean.runMain" -> Some (fun ctx -> function
       | [env;_opts;args] -> Some (run_main ctx env args) | _ -> None)
-  (* Lean 4.37 ImportedConsts: the C++ cached lookups (const_cache.cpp)
-     answer misses with these exported Lean walks of the merged prefix
-     trees. LeanOx calls the walk directly; its cache handle is empty.
-     BaseIO results are the values themselves. *)
+  (* Lean 4.37 ImportedConsts: the cached lookups answer misses with
+     these exported Lean walks of the merged prefix trees. BaseIO
+     results are the values themselves. *)
   | "Lean.LookupCache.new" -> Some (fun _ -> function
-      | [] -> Some (of_foreign Lookup_cache) | _ -> None)
+      | [] -> Some (of_foreign (Lookup_cache (new_cache ()))) | _ -> None)
   | "_private.Lean.ConstMap.0.Lean.ImportedConsts.findConstEntryCachedImpl" ->
       entry "_private.Lean.ConstMap.0.Lean.ImportedConsts.findEntryCore"
   | "_private.Lean.ConstTrie.0.Lean.ImportedConsts.findExtraEntryCachedImpl" ->

@@ -16,12 +16,6 @@ open Ir_value
 open Ir_expr
 open Ir_beta
 
-(* Tables keyed by name, with Lean's name equality and stored hash. *)
-module Names = Hashtbl.Make (struct
-  type t = value
-  let equal = name_eq
-  let hash v = if is_num v then 1723 else Int64.to_int (box64 (u64_of v 0))
-end)
 
 type state = { ctx : context; mutable mctx : value }
 let call st name args = st.ctx.call name args

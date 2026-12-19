@@ -5596,3 +5596,26 @@ boxes either; generated code uses `word` as a word directly.
 Wall times in that run varied 24-29 s for every build and are not
 used. Lesson recorded: compare cycles as well as instructions, and
 check code size, before keeping an inlining change.
+
+## 2026-12-19 · Lean's constant lookup cache
+
+Lean 4.37 answers `findConstEntryCached?`, `findExtraEntryCached?` and
+their module-index forms from a lock-free C++ cache
+(const_cache.cpp) and walks the merged prefix trees only on a miss.
+LeanOx had no cache: every lookup walked the trie through compacted
+objects, 14.5% of busy time on Balancing at 8 domains. `Ir_env` now
+keeps one per `ImportedConsts` (`LookupCache.new`, or a process-wide
+one per tree by identity when it has none, as Lean does): 64 shards,
+each an immutable map from a name's stored hash to its names and
+answers, read with one atomic load and replaced by compare-and-set.
+
+A first version with a mutex per shard won 12% on HashMap.Basic but
+lost 13% cycles on Array.Lemmas, whose parallel proofs contended on
+the locks; lock-free reads fixed that. Interleaved, two rounds:
+
+| Module | Domains | Cycles | Instructions | Wall | User |
+| --- | ---: | --- | --- | --- | --- |
+| Std.Data.HashMap.Basic | 8 | 14.0/13.8G → 12.0/12.0G | 30.4/30.0G → 26.3/26.1G | 2.58 → 2.88 s (one 3.5 s outlier) | 3.88 → 3.59 s |
+| Init.Data.Array.Lemmas | 8 | 169.8/171.5G → 153.3/155.3G | 470/456G → 396/392G | 15.8 → 14.1 s | 62.0 → 55.3 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 167.0/164.6G → 150.8/150.5G | 526/521G → 444/436G | 24.8 → 21.9 s | 60.8 → 55.1 s |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 166.3/171.9G → 153.3/152.8G | 497/507G → 439/440G | 26.5 → 21.2 s | 61.3 → 55.3 s |
