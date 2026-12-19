@@ -27,7 +27,12 @@ open-addressing Address_pairs was reverted (no win, +15% memory).
 Since then, all null and recorded in FASTER.md (6d6c71e, 20996eb):
 an inline heap fast path for scalar reads (2-7% fewer instructions,
 cycles unchanged), minor heap 1M and 4M words (no win, more memory),
-and a bound of about 3% on removing compacted views. Next candidates:
+and a bound of about 3% on removing compacted views; minor heap
+sizes, GC space overhead 120/150, persistent-array redesign and a
+shared decoded store all bound at 1-2% (377634a, 942346c, 4e1bd1b).
+92911dd boxes wide words with one Zarith call (HashMap.Basic -9%
+cycles). Remaining Zarith cost: `Z.to_int64_unsigned` reading big
+words back (a C call returning a boxed Int64). Next candidates:
 GC marking (7% self time, 24 major collections on Balancing) and the
 front end's compiled code, where the 6x per-thread gap is spread.
 
