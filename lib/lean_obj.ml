@@ -40,8 +40,16 @@ let[@inline] is_block v = Obj.is_block (to_obj v)
 external header : Obj.t -> nativeint = "%get_header"
 let[@inline] block_tag v = Nativeint.to_int (header (to_obj v)) land 0xff
 let[@inline] size v = Obj.size (to_obj v)
-let[@inline] field v i = of_obj (Obj.field (to_obj v) i)
-let[@inline] set_field v i x = Obj.set_field (to_obj v) i (to_obj x)
+(* Object fields of a constructor block, read and written as an array
+   of pointers: Obj.field and Obj.set_field must test every block for a
+   flat float array (tag 254) and box or unbox, but a constructor's tag
+   is at most [max_ctor] + 1, so these are plain loads and stores (the
+   store keeps its write barrier). Callers pass constructor blocks only,
+   with the index in range. *)
+external pointer_get : Obj.t ref array -> int -> Obj.t ref = "%array_unsafe_get"
+external pointer_set : Obj.t ref array -> int -> Obj.t ref -> unit = "%array_unsafe_set"
+let[@inline] field v i = of_obj (Obj.repr (pointer_get (Obj.magic v) i))
+let[@inline] set_field v i x = pointer_set (Obj.magic v) i (Obj.magic x)
 
 let max_ctor = 243
 (* The block tag of a constructor and the constructor index of a block,
