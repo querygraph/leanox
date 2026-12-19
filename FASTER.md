@@ -5674,3 +5674,24 @@ the module's own critical path, which stock Lean also has (5.8 s at
 Testing `Lean_obj.is_host` inline in `Ir_value.leaf`, so only host
 values call `block_leaf`, changed cycles by -8% to +4% across modules
 and rounds (no consistent sign) and added 1 MB of code. Reverted.
+
+## 2026-12-19 · Three null results against the per-thread gap
+
+Sampled self time on Balancing at -j1: LeanOx is busy 6.2 times as long
+as stock Lean. Memory management takes a similar share in both (stock's
+reference counting, malloc and free about 22%, our GC 15-18%), and the
+compiled Lean functions are uniformly slower: `Expr.getAppFn` 3.4×,
+`Name.quickCmpImpl` 6.9×, `whnfEasyCases` 8.9× in absolute samples.
+In `getAppFn` each iteration charges a step (on arm64 a `dmb ishld`
+before the store to the mutable fuel field) and tests the header twice,
+for `tag` and for `field`, where stock reads the header once.
+
+- **Uncharged unlimited fuel** (`step` skips budgets of max_int): within
+  ±2% across modules and rounds. Reverted.
+- **-O3 for the generated code** (the runner's `aot_values` is at -O2):
+  bit-identical text section. Not adopted.
+- The inline `leaf` check above.
+
+The gap is spread over every compiled function rather than in one
+place; closing it means changing what a field read and a tag test cost
+in the generated code, not tuning around them.
