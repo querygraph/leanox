@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-19 05:00 PST
+## Resume here · 2026-12-19 08:30 PST
 
 **Live: fresh Mathlib v4.37.0 on Morrobay at 626d4ee.** Stage
 $N = ~/.cache/leanox-ZLz3dWw9/mathlib437; leanox synced by rsync and
@@ -20,7 +20,8 @@ $N/repro437, $N/repro-imp, /tmp/leanox-*437.sh.
 Local, not pushed: a0f8bcb, cfd8f38, 36dfcf5, a64224e, 614ce84,
 626d4ee, 2ef2f45, 2388143, 7739cde, 6306581, f86b2a5, e10067a,
 a0e522c, 1982323, 2811aa5, 28606d1, 2987825, 5f36e22, 7fba623,
-aab079b and this docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
+aab079b, cfe659f, 556bea6, a83e5aa, 5374253, cdbf72d, e70694a and this
+docs commit. `@runtest` and `@test/oracle` pass at f86b2a5 (LEANOX_AOT=1,
 release profile; the dev profile stops on old warnings in varray,
 olean_decode and nbe).
 
@@ -88,10 +89,36 @@ resourceQueries `monotone` (getrusage counters between two calls) was
 false at -j 8. A C reproduction with exiting and running threads never
 saw a counter fall. Watch for it again.
 
-Next: compacted-object reads in ConstTrie lookups (bits_of 4%,
-lowerBound 3%, block_leaf 2%, layout, pointer: each child read
-allocates a Packed block and re-validates the header), and the minor
-collector's promotion work (oldify, try_promote about 7% at 8 domains).
+**Later (556bea6, a83e5aa, 5374253, cdbf72d, e70694a).** Scalar fields
+read and written with inline bytes primitives instead of C stubs;
+scalar accessors inlined; compacted arrays read in place on the array
+fast paths; Region.pointer and packed_bits no longer box; the
+cached-data readers inlined. Balancing at 8 domains went from about
+551-566G to 495-499G instructions over these. Suites pass at e70694a.
+
+New diagnostic: `LEANOX_ALLOC_PROFILE=2e-5` prints the main domain's
+heaviest allocation paths at exit (lib/alloc_profile.ml; raise `depth`
+temporarily for longer paths). The local machine was loaded (load
+average 10-55 from other sessions) for most of this stretch: compare
+instructions or this profile, not wall time, until it quiets.
+
+Where the time is now (Balancing, 8 domains): collector about 15%
+(marking, promotion, sweep; a larger minor heap s=1M/4M did not help),
+ConstTrie lookups about 10%, interpreter about 6%. Allocation (main
+domain): compacted references (Region.locate) 10%, Varray Diff cells
+for array updates 6-7%, expression traversal caches, interpreter
+frames.
+
+Startup: an empty module takes 0.71 s at -j 8 (1.3-1.6 s at -j 1)
+against stock Lean's 0.20 s; linking (loading and indexing all IR) is
+0.44 s of that at -j 8, 1.0 s at -j 1, initialization 0.22 s. Across
+Mathlib's modules this is CPU-hours. The structural answer is one
+process that links once and compiles many modules (shared frozen IR
+and imported environments); not started.
+
+Next: the Lean.Expr.data primitive still boxes (2% of words); then
+decide between per-operation work (ConstTrie lookups, Varray Diff
+cells) and the many-module process.
 
 ### Now on Lean 4.37 (merge e778871, local only, not pushed)
 
