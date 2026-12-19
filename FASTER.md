@@ -5885,3 +5885,22 @@ inline); quickCmpImpl took pointer addresses through a boxed closure
 (ptrAddrUnsafe is now a word extern). Both within noise. The rest is
 structural: with no reference counts `isShared` is always true, so
 updates such as setTransparency copy where Lean writes in place.
+
+## 2026-12-20 · The gap is instruction count; A/B noise floor
+
+Stock Lean on Balancing (`lean -j 8`, two runs): 47.9G instructions,
+20.5G cycles, 3.5 s. LeanOx: about 365G instructions, 126G cycles,
+17 s. Instructions 7.6x, cycles 6.1x: LeanOx's IPC is higher (2.9
+against 2.3), so the gap is instructions executed per IR operation,
+not memory behaviour.
+
+Not reuse: the IR compiled here has no reset/reuse pairs (a counter
+saw 126M fresh constructor allocations and no reuse), so in-place
+reuse would save at most their allocation, about 1-2%.
+
+Inline constructor test in `leaf` (skipping the out-of-line
+`block_leaf`, 2% self time): within noise, reverted. The same binary's
+instruction count varies up to 7% between runs at 8 domains (the
+elaborator's parallel tasks are not deterministic), so these A/Bs
+cannot resolve wins under about 3%; smaller candidates need a
+deterministic single-domain measure first.
