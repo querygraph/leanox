@@ -5733,3 +5733,23 @@ call takes the constructor path. `packed_tag`, `packed_field` and
 | Std.Data.DTreeMap.Internal.Balancing | 1 | 139.8/138.5G → 130.4/134.5G | 50.8 → 48.2 s |
 
 Instructions moved within ±5% either way; peak memory fell 1-3%.
+
+## 2026-12-19 · Word externs: Expr.data, Expr.mkAppData, mixHash unboxed
+
+UInt64 values at or above 2^62 are Zarith big integers when boxed, so
+`Expr.app` (Lean's override builds the data word from both children's)
+made up to three of them: `Lean.Expr.data` returned the word boxed and
+`Lean.Expr.mkAppData` unboxed both and boxed its result. `Ir_word_extern`
+now holds those two and `mixHash` with unboxed words, listed by Lean
+name; the generator treats their UInt64/USize parameters and results as
+it does a compiled function's (`word_param`, `word_result`,
+`choose_unboxed`), and Ir_primitive boxes around the same functions for
+the interpreter. `Expr.app` now computes its data word without boxing.
+Interleaved, two rounds:
+
+| Module | Domains | Cycles | User |
+| --- | ---: | --- | --- |
+| Std.Data.HashMap.Basic | 8 | 12.3/12.1G → 10.9/10.8G | 3.25 → 3.14 s |
+| Init.Data.Array.Lemmas | 8 | 136.3/133.5G → 131.4/133.6G | 48.6 → 47.1 s |
+| Std.Data.DTreeMap.Internal.Balancing | 8 | 131.0/134.1G → 127.4/127.1G | 47.4 → 45.7 s |
+| Std.Data.DTreeMap.Internal.Balancing | 1 | 128.7/124.3G → 124.4/126.1G | 46.1 → 45.7 s |

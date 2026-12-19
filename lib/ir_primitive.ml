@@ -88,11 +88,13 @@ let named name =
   | "Int.decNonneg" -> unary (fun a -> of_bool (Z.sign (Integer.to_z a) >= 0))
   | "strictOr" -> test2 to_z (fun a b -> Z.sign a <> 0 || Z.sign b <> 0)
   | "strictAnd" -> test2 to_z (fun a b -> Z.sign a <> 0 && Z.sign b <> 0)
-  | "mixHash" -> binary (fun a b -> of_uint64 (Hash64.mix (to_uint64 a) (to_uint64 b)))
+  | "mixHash" -> binary (fun a b ->
+      of_uint64 (box64 (Ir_word_extern.mix_hash (unbox64 (to_uint64 a)) (unbox64 (to_uint64 b)))))
   | "mixHash32" -> binary (fun a b -> of_int (Hash64.mix32 (to_int a) (to_int b)))
   | "Lean.Literal.natHash" -> unary (fun n -> of_uint64 (Hash64.nat_hash (to_z n)))
-  | "Lean.Expr.data" -> unary (fun e -> of_uint64 (Ir_expr.data e))
-  | "Lean.Expr.mkAppData" -> binary (fun f a -> Ir_expr.mk_app_data (to_uint64 f) (to_uint64 a))
+  | "Lean.Expr.data" -> unary (fun e -> of_uint64 (box64 (Ir_word_extern.expr_data e)))
+  | "Lean.Expr.mkAppData" -> binary (fun f a ->
+      of_uint64 (box64 (Ir_word_extern.mk_app_data (unbox64 (to_uint64 f)) (unbox64 (to_uint64 a)))))
   | "Lean.Level.beq" -> binary (fun a b -> of_bool (Ir_expr.level_eq a b))
   | "Thunk.get" -> unary force
   | "getObjTagNat" -> unary (fun v ->

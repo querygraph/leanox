@@ -74,15 +74,15 @@ let mk_data h range depth flags =
            + sl (Int64.of_int flags) 40 + sl (Int64.of_int r) 44)
   | _ -> fail "too many bound variables"
 
-let mk_app_data f a =
+(* Lean 4.37 lean_expr_mk_app_data: a 32-bit mix of the two hashes. *)
+let[@inline] mk_app_data_word f a =
   let depth d = bits d 32 8 and range d = bits d 44 20 in
-  (* Lean 4.37 lean_expr_mk_app_data: a 32-bit mix of the two hashes. *)
   let low32 x = Int64.to_int (Int64.logand x 0xffffffffL) in
   let h = Int64.of_int (Hash64.mix32 (low32 f) (low32 a)) in
   let sl = Int64.shift_left in
-  of_uint64 (Int64.logor (Int64.logand (Int64.logor f a) (sl 15L 40))
-         (Int64.logor h (Int64.logor (sl (Int64.of_int (min 255 (max (depth f) (depth a) + 1))) 32)
-                           (sl (Int64.of_int (max (range f) (range a))) 44))))
+  Int64.logor (Int64.logand (Int64.logor f a) (sl 15L 40))
+    (Int64.logor h (Int64.logor (sl (Int64.of_int (min 255 (max (depth f) (depth a) + 1))) 32)
+                      (sl (Int64.of_int (max (range f) (range a))) 44)))
 
 let level_mk_data h depth has_mvar has_param =
   match small_index depth with

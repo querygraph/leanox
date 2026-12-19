@@ -19,6 +19,16 @@ let emit (p:Ir_eval.program) selection dir =
      cross calls without becoming numbers on the heap. *)
   let word_param f i = direct f && is_word (Iarray.get (l.decl (l.target f)).params i : Ir.param).ty in
   let word_result f = direct f && is_word (l.decl (l.target f)).result in
+  (* So do the runtime functions of Ir_word_extern, called by name. *)
+  let word_extern f = match List.assoc_opt f Ir_word_extern.names with
+    | Some id -> Option.map (fun (d:Ir.decl) -> id,d) (Ir_eval.compiled_decl p f)
+    | None -> None in
+  let word_param f i = word_param f i || match word_extern f with
+    | Some (_,d) -> i < Iarray.length d.params && is_word (Iarray.get d.params i).ty
+    | None -> false in
+  let word_result f = word_result f || match word_extern f with
+    | Some (_,d) -> is_word d.result
+    | None -> false in
   let fname name =
     let name = l.target name in
     let u = l.unit_of name in
@@ -44,9 +54,13 @@ let emit (p:Ir_eval.program) selection dir =
   let args sep ys = String.concat sep (List.map arg (Iarray.to_list ys)) in
   let list ys = "[" ^ args "; " ys ^ "]" in
   let call f ys =
-    if direct f then Printf.sprintf "%s m %s" (fname f)
-        (String.concat " " (List.mapi (fun i y -> if word_param f i then warg y else arg y) (Iarray.to_list ys)))
-    else
+    let typed_args leaf = String.concat " " (List.mapi (fun i y ->
+      if word_param f i then warg y else if leaf then "(leaf " ^ arg y ^ ")" else arg y) (Iarray.to_list ys)) in
+    if direct f then Printf.sprintf "%s m %s" (fname f) (typed_args false)
+    else match word_extern f with
+    | Some (id,d) when Iarray.length d.params = Iarray.length ys && Iarray.length ys > 0 ->
+        Printf.sprintf "Ir_word_extern.%s %s" id (typed_args true)
+    | _ ->
       (* Use exactly the interpreter's extern selection and erased arguments.
          Resolve the operation once per generated unit, outside the loop. *)
       let fn : Ir_code.fn = {name=f;decl=Ir_eval.compiled_decl p f;state=Pending} in
@@ -106,7 +120,7 @@ let emit (p:Ir_eval.program) selection dir =
       | Let (x,t,e,k) ->
           if is_word t then Hashtbl.replace typed x ();
           (match e with
-           | Fap (f,ys) when direct f ->
+           | Fap (f,ys) when direct f || word_extern f <> None ->
                Iarray.iteri (fun i y -> if word_param f i then use y) ys;
                if word_result f then use (Ir.Var x)
            | Fap (f,ys) when word_op f ys <> None -> Iarray.iter use ys
