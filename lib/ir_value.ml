@@ -405,10 +405,12 @@ let is_ctor v = is_obj v || match host v with
 let[@inline never] packed_tag v = match host v with
   | Packed {region;at} -> Region.tag region at
   | _ -> fail "expected a constructor, found a %s" (kind v)
+(* One header read: a constructor's index is its block tag minus one. *)
 let[@inline] tag v =
   if L.is_int v then (L.obj v : int)
-  else if is_obj v then L.ctor_index v
-  else packed_tag v
+  else
+    let t = L.block_tag v in
+    if t <> 0 && t <= L.max_ctor + 1 then t - 1 else packed_tag v
 let nfields v =
   if is_obj v then L.objects v
   else match host v with
