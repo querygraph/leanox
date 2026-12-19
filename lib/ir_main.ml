@@ -10,7 +10,7 @@ let rec show v = match Ir_value.classify v with
   | Byte_array s -> Printf.sprintf "bytes %S" s
   | Constructor -> Printf.sprintf "(ctor_%d%s)" (Ir_value.tag v)
       (String.concat "" (List.map (fun v -> " " ^ show v) (Array.to_list (Ir_value.fields v))))
-  | Function (Named name) -> "<closure " ^ name ^ ">"
+  | Function (Named s) -> "<closure " ^ s.name ^ ">"
   | Function _ -> "<closure>"
   | Reference -> "<ref>" | Suspension -> "<thunk>" | Opaque _ -> "<host object>"
 

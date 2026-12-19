@@ -79,7 +79,7 @@ let eval_const (ctx:context) env name_value =
   | exception Unknown name -> error ("unknown declaration '" ^ name ^ "'")
   | name,d ->
       let n = Iarray.length d.params in
-      if n > 0 then ok (closure (Named name) n []) else
+      if n > 0 then ok (closure (Named (Ir_symbol.intern name)) n []) else
       (* An initializer runs on import. In its defining module evalConst
          must return Except.error without executing the placeholder or
          re-running the initializer. Imported values take precedence. *)
@@ -104,7 +104,7 @@ let run_init (ctx:context) env decl init =
   match define ctx env init with
   | exception Unknown name -> raise (Ir_os.Lean_error (Ir_os.user_error ("unknown declaration '" ^ name ^ "'")))
   | name,d ->
-      let action = if Iarray.length d.params = 0 then ctx.call name [] else closure (Named name) (Iarray.length d.params) [] in
+      let action = if Iarray.length d.params = 0 then ctx.call name [] else closure (Named (Ir_symbol.intern name)) (Iarray.length d.params) [] in
       let v = io_value ("initializer " ^ name) (ctx.apply action [unit]) in
       let decoder = D.{ctx=();table=Term.Ids.create 8;on_name=(fun _ _ -> ())} in
       ctx.set_initialized (D.name decoder decl) v

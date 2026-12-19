@@ -6,6 +6,7 @@ open Ir_value
 
 type fn = {
   name : string;
+  symbol : Ir_symbol.t;
   mutable decl : Ir.decl option;
   mutable state : state;
 }

@@ -19,7 +19,7 @@ and region = { part : Compact.part; deps : region list; identity_base : int }
    until ptrAddrUnsafe first asks for it. *)
 and closure = { fn : target; arity : int; args : value iarray; mutable id : int [@atomic] }
 (* A compiled function, or a function supplied by the host. *)
-and target = Named of string | Host of (value list -> value)
+and target = Named of Ir_symbol.t | Host of (value list -> value)
 (* Arrays are persistent; see Varray. *)
 and varray = value Varray.t
 and reference = { mutable contents : value; mutable id : int [@atomic] }

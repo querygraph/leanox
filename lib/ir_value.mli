@@ -6,7 +6,7 @@ type value : value non_float
 (* A loaded part of a compacted region, and the parts its pointers reach. *)
 and region = private { part : Compact.part; deps : region list; identity_base : int }
 (* A closure's function: compiled, or supplied by the host. *)
-and target = Named of string | Host of (value list -> value)
+and target = Named of Ir_symbol.t | Host of (value list -> value)
 and varray = value Varray.t
 type context = {
   apply : value -> value list -> value;

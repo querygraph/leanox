@@ -35,6 +35,9 @@ type program = {
 and machine = {
   program : program;
   fns : fn Functions.t;
+  (* The same functions by symbol number (Ir_symbol), for closures;
+     unresolved where not yet looked up. *)
+  mutable by_symbol : fn array;
   mutable fuel : int;
   (* Call sites of compiled code, by site number: each resolved once per
      machine, as the interpreter resolves its own call sites. *)
@@ -73,9 +76,9 @@ let link_dirs ?(plugins=[]) ?(roots=[]) ~jobs dirs =
       let names = List.map (fun (_,_,name) -> name) plugins in
       index ~plugins (Ir.closure ~jobs ~dirs (roots @ names))
 
-let unresolved : fn = {name="";decl=None;state=Pending}
+let unresolved : fn = {name="";symbol=Ir_symbol.intern "";decl=None;state=Pending}
 let machine ~fuel program =
-  {program;fns=Functions.create 1024;fuel;sites=[||];beats=Ir_heartbeat.here ()}
+  {program;fns=Functions.create 1024;by_symbol=[||];fuel;sites=[||];beats=Ir_heartbeat.here ()}
 
 (* An allocation Lean counts as a heartbeat. *)
 let[@inline] alloc m = incr m.beats
@@ -139,8 +142,23 @@ let lookup m name = match Functions.find m.fns name with
       let decl = find_decl m.program name in
       let state = match initialized_value m.program name with
         | Some v -> initialized_state decl v | None -> Pending in
-      let f = {name;decl;state} in
+      let f = {name;symbol=Ir_symbol.intern name;decl;state} in
       Functions.add m.fns name f; f
+
+(* A closure's function: by name once per symbol, then by number. *)
+let lookup_symbol m (s:Ir_symbol.t) =
+  let a = m.by_symbol in
+  if s.id < Array.length a && a.(s.id) != unresolved then a.(s.id)
+  else begin
+    let f = lookup m s.name in
+    if s.id >= Array.length a then begin
+      let b = Array.make (max (s.id + 1) (2 * Array.length a)) unresolved in
+      Array.blit a 0 b 0 (Array.length a);
+      m.by_symbol <- b
+    end;
+    m.by_symbol.(s.id) <- f;
+    f
+  end
 
 (* A name looked up before the program defined it. *)
 let decl_of m f = match f.decl with
@@ -157,11 +175,11 @@ let resolve m =
 (* Remember the first named target at this site. Hits read the current
    function state and the closure's own captures. Other names use the
    machine table without churning the cache on alternating calls. *)
-let resolve_target m site name =
+let resolve_target m site (s:Ir_symbol.t) =
   match site.target with
-  | This g -> if g.name == name then g else lookup m name
+  | This g -> if g.symbol == s then g else lookup_symbol m s
   | Null ->
-      let g = lookup m name in
+      let g = lookup_symbol m s in
       site.target <- This g;
       g
 
@@ -238,7 +256,7 @@ and apply_args m fn arity bound args =
   let all = Iarray.fold_right List.cons bound args in
   let n = Iarray.length bound + List.length args in
   let enter args = match fn with
-    | Named name -> invoke m (lookup m name) args
+    | Named s -> invoke m (lookup_symbol m s) args
     | Host run -> run args in
   if n < arity then closure fn arity all
   else if n = arity then enter all
@@ -249,10 +267,10 @@ and apply_frame m vars site =
   if Array.length ys = 0 then f else
   let fn,arity,bound = closure_parts f in
   match fn with
-  | Named name when Iarray.length bound = arity - Array.length ys ->
-      let g = resolve_target m site name in
+  | Named s when Iarray.length bound = arity - Array.length ys ->
+      let g = resolve_target m site s in
       (match g.state with
-       | Code c -> run m g c.body (Frame.bind name c bound vars ys)
+       | Code c -> run m g c.body (Frame.bind s.name c bound vars ys)
        | _ -> invoke m g (Iarray.fold_right List.cons bound (Frame.values vars ys)))
   | _ -> apply_args m fn arity bound (Frame.values vars ys)
 
@@ -273,7 +291,7 @@ and expr m vars e =
   | Unary (run,a) -> run (primitive_arg a)
   | Binary (run,a,b) -> run (primitive_arg a) (primitive_arg b)
   | Ternary (run,a,b,c) -> run (primitive_arg a) (primitive_arg b) (primitive_arg c)
-  | Partial (g,arity,ys) -> alloc m; closure_of_iarray (Named g.name) arity (Frame.capture vars ys)
+  | Partial (g,arity,ys) -> alloc m; closure_of_iarray (Named g.symbol) arity (Frame.capture vars ys)
   | Apply site -> apply_frame m vars site
   | Make {tag;words;fields;fresh} -> if fresh then alloc m; map_ctor tag fields ~words (Frame.read vars)
   | Field (i,x) -> field vars.(x) i

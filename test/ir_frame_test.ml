@@ -160,7 +160,7 @@ let () =
   let call f = Ir_eval.call machine "apply" [f;of_int 4;of_int 3] in
   let check v =
     assert (List.init 5 (fun i -> to_int (field v i)) = [1;2;3;4;3]) in
-  let packed = closure (Named "pack") 5 [of_int 1;of_int 2] in
+  let packed = closure (Named (Ir_symbol.intern "pack")) 5 [of_int 1;of_int 2] in
   (* The first call resolves pack. The next one transfers directly. *)
   for _ = 1 to 2 do
     machine.fuel <- 3;
@@ -168,15 +168,15 @@ let () =
     assert (machine.fuel = 0)
   done;
   machine.fuel <- 20;
-  let partial = call (closure (Named "pack") 5 []) in
+  let partial = call (closure (Named (Ir_symbol.intern "pack")) 5 []) in
   let _,_,args = to_closure partial in
   assert (List.map to_int args = [3;4;3]);
   (* Extra arguments apply to the result, even across a host function. *)
   let host = closure (Host (function
-    | [x] -> closure (Named "pack") 5 [of_int 1;of_int 2;x]
+    | [x] -> closure (Named (Ir_symbol.intern "pack")) 5 [of_int 1;of_int 2;x]
     | _ -> failwith "wrong host arity")) 1 [] in
   check (call host);
-  match call (closure (Named "pack") 3 []) with
+  match call (closure (Named (Ir_symbol.intern "pack")) 3 []) with
   | exception Failure msg when msg = "IR arity mismatch for pack" -> ()
   | _ -> failwith "accepted an inconsistent closure"
 
@@ -189,7 +189,7 @@ let () =
   define "owner" [:param 1:] Unreachable;
   define "dispatch" [:param 1:]
     (Let (2,Object,Ap (1,[:Irrelevant:]),Ret (Var 2)));
-  let shared = Ir_value.closure (Named "owner") 1 [] in
+  let shared = Ir_value.closure (Named (Ir_symbol.intern "owner")) 1 [] in
   let run m = Ir_value.to_bool (Ir_eval.call m "dispatch" [shared]) in
   assert (run first && not (run second) && run first && not (run second))
 

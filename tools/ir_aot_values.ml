@@ -63,7 +63,7 @@ let emit (p:Ir_eval.program) selection dir =
     | _ ->
       (* Use exactly the interpreter's extern selection and erased arguments.
          Resolve the operation once per generated unit, outside the loop. *)
-      let fn : Ir_code.fn = {name=f;decl=Ir_eval.compiled_decl p f;state=Pending} in
+      let fn : Ir_code.fn = {name=f;symbol=Ir_symbol.intern f;decl=Ir_eval.compiled_decl p f;state=Pending} in
       let primitive kind args =
         let op = constant (Printf.sprintf
           "(match Ir_runtime.primitive %S with Some (Ir_primitive.%s op) -> op | _ -> fail %S)"
@@ -187,7 +187,8 @@ let emit (p:Ir_eval.program) selection dir =
          | Some (`Value v) when unboxed_operand -> v
          | _ -> call f ys)
     | Pap (f,ys) ->
-        Printf.sprintf "(Ir_eval.alloc m; closure_of_iarray (Named %S) %d [:%s:])" f
+        Printf.sprintf "(Ir_eval.alloc m; closure_of_iarray %s %d [:%s:])"
+          (constant (Printf.sprintf "(Named (Ir_symbol.intern %S))" f))
           (Iarray.length (l.decl (l.target f)).params) (args "; " ys)
     | Ap (x,ys) -> Printf.sprintf "(Ir_eval.apply m %s %s)" (var x) (list ys)
     | Box (ty,x) when is_word ty && is_unboxed x -> Printf.sprintf "(box_uint64 (U.to_int64 %s))" (var x)
