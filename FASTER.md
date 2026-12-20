@@ -6264,3 +6264,14 @@ stock, ratio; then instructions and peak memory now:
 | Lean.Meta.ExprDefEq | 10.69 → 8.84 s | 2.18 s | 4.1 | 105G, 1.5 GB |
 
 Single runs vary about 6% here; Balancing did not move.
+
+Balancing scales like stock: 24.9 / 15.6 / 14.0 s at 1 / 4 / 8 domains
+(stock 5.8 / 3.4 / 3.4 s), so the file allows about 2x either way. Our
+instructions grow with domains, 248G to 296G (stock flat at 48G); at 8
+domains promotion work (oldify_one, try_promote, oldify_mopup) is about
+12% of busy samples, twice its single-domain share, since a minor
+collection stops every domain. Not kept: answering Ir_expr.replace's
+unchanged subterms (a test on the node's data) before its cache:
+cycles -1.2% / +1.0% / +0.7% / -0.7% on one domain (Balancing /
+List.Lemmas / Elab.App / HashMap.Basic), and no change on Balancing at
+8 domains over three interleaved rounds.
