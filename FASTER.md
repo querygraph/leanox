@@ -6102,3 +6102,10 @@ stock (`-j 1`): no import 1.3 s / 10.1G / 800 MB against 0.22 s / 1.28G
 386 MB, `.ir` 314 MB (3,375 mappings for 2,484 modules: the link and
 Lean's own import each map a module's `.ir`), `.olean` 235 MB, heap
 280 MB.
+
+Kept: UInt8 fields without type dispatch (121eaa4): cycles -1.6% /
+-1.6% / -1.0%. Not kept: comparing two compacted names in place
+(Region.graph_equal at the top of name_eq): instructions +2.3% / +0.4%
+/ +0.7%, cycles +1.1% / +0.3% / +0.3%. Most name comparisons have a heap
+name on one side; testing both sides for a compacted region costs more
+than the copied components it saves.
