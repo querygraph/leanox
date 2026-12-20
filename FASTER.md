@@ -6553,3 +6553,11 @@ is those reads on compacted names, not its code, so a hand port would
 not remove it. The lever this points at is the representation of
 compacted objects (reads without a view, and the views' share of
 promotion), not ports of Lean functions.
+
+Bound on validating compacted regions once instead of at each read: a
+measurement-only runner with the per-read checks removed (layout's
+tag and size tests, field's bound, locate's alignment; unsound, not
+kept), three interleaved one-domain runs against 8d8dac8: InferType
+instructions -2.6%, cycles -0.6%; Balancing -2.0%, -0.7%. The checks
+are cheap compared with the reads themselves; load-time validation
+would not pay for its walk. They stay.
