@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Lean modules with a few long-lived LeanOx runners.
 
-Usage: build_many.py [--fresh] RUNNER LIBDIR ROOT OUT WORKERS DOMAINS SOURCE...
+Usage: build_many.py [--fresh | --recycle N] RUNNER LIBDIR ROOT OUT WORKERS DOMAINS SOURCE...
 
 Each worker is one `RUNNER --compile-many -` process, linked and
 initialized once (start-up is about half of a small module's compile).
@@ -9,6 +9,9 @@ A module is sent to an idle worker when its imports among SOURCES are
 built. Sources are paths under ROOT; outputs go to OUT in module layout,
 which precedes LIBDIR on LEAN_PATH so later modules import them.
 --fresh starts a new runner for every module instead, for comparison.
+--recycle N (default 8) replaces a runner after N modules: a runner keeps
+about the imported environment of every module it compiled (HANDOFF,
+an open leak), so its memory grows with each one.
 Prints per-module status and the wall time; exits nonzero on a failure.
 """
 import os, re, subprocess, sys, threading, time, queue
@@ -17,6 +20,9 @@ args = sys.argv[1:]
 fresh = args[:1] == ["--fresh"]
 if fresh:
     args = args[1:]
+recycle = 8
+if args[:1] == ["--recycle"]:
+    recycle, args = int(args[1]), args[2:]
 runner, libdir, root, out, workers, domains = args[:6]
 workers, domains = int(workers), int(domains)
 sources = args[6:]
@@ -88,6 +94,7 @@ def send(p, m):
     sent.add(m)
 
 t0 = time.time()
+uses = {}
 idle = [None if fresh else start() for _ in range(workers)]
 busy = 0
 while len(done) + len(failed) < len(mods):
@@ -100,12 +107,17 @@ while len(done) + len(failed) < len(mods):
         break
     p, m, status = events.get()
     if m is None:
-        if fresh and p.stdin.closed:
+        if p.stdin.closed:
             continue  # a fresh runner ends after its one module
         sys.exit("a runner exited unexpectedly")
     busy -= 1
     (done.add(m) if status == 0 else failed.append(m))
     print(f"{'ok' if status == 0 else 'FAILED'} {m} {time.time() - t0:.2f}s", flush=True)
+    if not fresh:
+        uses[p] = uses.get(p, 0) + 1
+        if uses[p] >= recycle:
+            p.stdin.close()  # it exits after its last module; a new one replaces it
+            p = start()
     idle.append(None if fresh else p)
 for p in idle:
     if p is not None:

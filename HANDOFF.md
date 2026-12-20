@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+**2026-12-20 open: a long-lived runner keeps each module's imports.**
+`--compile-many` live heap after a full major GC grows per module: the
+same InferType six times 369 -> 728 MB; an empty module importing Std
++5 MB a run, `import Lean` +43 MB a run, so it scales with the imported
+environment. Not held by program.initialized (every Lean builtin ref's
+reachable size is flat), Ir_region.regions, the kernel's per-domain
+caches, the machine's fns and sites, or Ir_env.by_tree (made weak: no
+change, reverted). Gc.Memprof recorded almost nothing (13 surviving
+samples where about 2,800 were expected), so the holder is still
+unknown; next probes: Ir_task_pool state (outstanding tasks after a
+module), Ir_symbol.table, dedicated threads. Meanwhile
+tools/build_many.py replaces a runner after --recycle N modules
+(default 8). Stock Lean never repeats runFrontend in one process, so
+this is ours to bound.
+
 **2026-12-20 checkpoint: one process compiles many modules.** Start-up
 is 45% of compile wall time over 20 sampled Lean modules. `aot_run
 --compile-many FILE` (lines SOURCE OUTPUT [-D...]) links and initializes
