@@ -681,7 +681,7 @@ modules 37.5 -> 23.3 s, matching stock. tools/build_many.py drives a
 few such runners over a module DAG: 27 Std.Data.Iterators modules
 8.6 -> 3.7-5.0 s, 20 HashMap modules -15%, Std without lemma files
 (402 modules) 267.5 -> 197.5 s, and the whole Lean package (1,301
-modules) in 690 s on the Mac (4 x 2), all matching stock. A
+modules) 984.8 -> 690.1 s on the Mac (4 x 2), all matching stock. A
 runner still keeps about each module's imports (HANDOFF, open), so the
 driver recycles runners after 8 modules. Next: that leak, then
 parallel modules sharing one frozen program.

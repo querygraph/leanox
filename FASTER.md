@@ -6472,3 +6472,5 @@ build_many.py on the development Mac, 4 workers x 2 domains, --recycle
 8, nice, over a symlink overlay of the stock package: 690.12 s wall,
 1,301 built; compare_modules against stock 4.37: 0 different (102,274
 declarations, 331,142 IR declarations).
+The same 1,301 modules with a runner per module (--fresh), same
+workers and nice: 984.77 s against 690.12 s (-30%; one run each).
