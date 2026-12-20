@@ -6537,3 +6537,19 @@ Threads inside a module help LeanOx no more than they help stock: from
 parallelism is between modules, which both use equally; the gap is
 single-module cost, and only lowering it narrows the ratio. 8 x 1 is
 the best split for both.
+
+## 2026-12-20 · Where a library build's time goes (30 Lean.Meta modules)
+
+Time Profiler over one runner compiling 30 Lean.Meta modules (-j1,
+stock imports, 51k samples). Self time: the collector about 20%
+(marking 6%, promotion 5-6%, sweeping 1.4%); compacted-object reads
+about 11% (block_leaf 2.4, layout 1.7, object_at 1.5, unpack 1.4,
+word 1.1, packed_bits 1.0, packed_field 0.8, u64_of 0.8, packed_tag
+0.7); name comparison about 4% (Name.quickCmpImpl 2.0, Ir_expr_compare
+name_eq 1.6); the evaluator's call protocol (run, strip, invoke) about
+4.4%. The hottest Lean function, Name.quickCmpImpl, already compiles to
+one same_address test, two tag tests and two hash-word reads: its cost
+is those reads on compacted names, not its code, so a hand port would
+not remove it. The lever this points at is the representation of
+compacted objects (reads without a view, and the views' share of
+promotion), not ports of Lean functions.
