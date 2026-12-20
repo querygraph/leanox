@@ -95,6 +95,21 @@ extension-constructor slot, whose address varies with each process
 process-specific pointers before images can be shared, and step 4
 moves ahead of step 3.
 
+## Feasibility spike (done, outside the repository)
+
+A standalone OxCaml 5.4.0+ox program built one million out-of-heap
+constructor blocks in C, shaped as `Lean_obj` constructors (tag 2, two
+object fields, a raw scalar word and an identity word: a mixed block
+with reserved bits 3, colour `NOT_MARKABLE`), chained through their
+first field. Heap arrays and tuples pointing into the image were
+allocated and dropped around them. Five rounds of `Gc.full_major` and
+`Gc.compact` on one domain, then four domains allocating, reading the
+whole chain and forcing major collections concurrently, then a
+compaction: every sum correct, identities and tags intact. So the
+runtime accepts such blocks as values; the open risks are the
+translator's own invariants (no image-to-heap pointer, no writes), not
+the collector.
+
 ## Plan, each step measured before the next
 
 1. Census of the regions by object kind and size (done, above).
