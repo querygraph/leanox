@@ -6171,3 +6171,11 @@ tools/ab-front.sh, one domain, against a4a4f5a:
 | Init.Data.Array.Lemmas | -1.2% | -1.6% |
 | Std.Data.HashMap.Basic | -1.3% | -0.5% |
 | Lean.Elab.App | -4.1% | -3.7% |
+
+A second count on the 4,773-function runner, over seven modules (adding
+Lean.Meta.ExprDefEq and Init.Data.BitVec.Lemmas): 0.17M to 2.8M
+interpreted calls per module over about 17,000 functions. The next
+1,000 by summed share cover 71–89% of those calls; frontend.txt now
+holds 5,773 and the runner is 77.3 MB. Against 09f8c45, cycles -2.2% /
+-1.4% / -1.8% / -2.0%, instructions -2.9% / -1.1% / -2.0% / -1.6%
+(List.Lemmas / HashMap.Basic / Elab.App / ExprDefEq).
