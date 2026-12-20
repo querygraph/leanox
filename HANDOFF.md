@@ -70,7 +70,11 @@ At 5,068 same, it has 2 FAILED with "Too many open files in system"
 (ENFILE while reading an import's .ir: RingTheory.Flat.Equalizer,
 AlgebraicGeometry.EllipticCurve.Weierstrass); our runners hold mappings,
 not descriptors (lsof: about 7,900 txt entries, 3 fds each), and the
-host runs other heavy jobs. Rerun those two when the run ends. `loopActivity` in the IR oracle
+host runs other heavy jobs. Rerun niced on 2026-12-20 with the same
+arguments into $N/rerun ($N/rerun-tree for tools/compare_modules.exe):
+both compile and match stock (240 declarations, 140 IR declarations),
+so the failures were transient. Their dependents in the run were not
+built; extend the stage after it ends to cover them. `loopActivity` in the IR oracle
 failed once and passed four reruns: a timing flake. Next candidates:
 GC marking (7% self time, 24 major collections on Balancing) and the
 front end's compiled code, where the 6x per-thread gap is spread.
