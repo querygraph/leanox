@@ -6064,8 +6064,12 @@ whnf and inferType (25–45% of lemma files), simp (up to 36%), and LCNF
 ## 2026-12-20 · Start-up is a fixed 2.5 s and 780 MB per process
 
 A file with only `import Lean` and one theorem (one domain, `-j 1`):
-stock Lean 0.25 s, 0.58G instructions, 56 MB; LeanOx 6.3 s, 28G
-instructions, 1.86 GB (4.5 s, 13.5G and 1 GB with no import at all).
+stock Lean 1.3 s, 5.5–6.2G instructions, 1.12 GB; LeanOx 3.1–6.3 s, 28G
+instructions, 1.86 GB. With no import at all: stock 0.22 s, 1.28G,
+251 MB; LeanOx 4.5 s, 13.5G, 1 GB. (Corrected 2026-12-20: the first
+stock figures, 0.25 s and 56 MB, came from a run that failed at once,
+`lean` resolving to elan's default toolchain outside the repository;
+name the 4.37.0 binary.)
 Before any elaboration the runner links the front end's IR, the closure
 of `Lean`: 2,484 modules (`--root Lean --init Lean --calls` an empty
 file: link 1.8–3.0 s, init 0.4–0.6 s, 9–10G instructions, 780 MB).
@@ -6085,7 +6089,16 @@ Kept: the link cache (e829596, lib/ir_link.ml). Link 1.2 s to 0.4 s,
 start-up to the first elaboration 2.5 s to 0.85 s and 893 MB to 554 MB;
 instructions -2.0% / -14.8% / -1.8%, cycles -0.9% / -12.3% / -0.6%
 (Array.Lemmas / HashMap.Basic / Balancing). A trivial `import Lean`
-file still takes about 2.7 s (stock 0.25 s): initializing 2,484 modules
+file still takes about 2.7 s (stock 1.3 s): initializing 2,484 modules
 (0.4 s), mapping the imports' .olean files, and importing extension
 state, where the LCNF specialization cache compares equal keys from
 different modules in full (`Ir_expr_compare.equal_node`, about 0.3 s).
+
+Kept: comparing compacted expressions in place (e37e10d). `import Lean`
+file: 29.7G to 27.1G instructions. With both changes, LeanOx against
+stock (`-j 1`): no import 1.3 s / 10.1G / 800 MB against 0.22 s / 1.28G
+/ 251 MB; `import Lean` about 3.1 s / 27G / 1.98 GB against 1.3 s /
+5.9G / 1.12 GB. Resident mappings of the import: `.olean.private`
+386 MB, `.ir` 314 MB (3,375 mappings for 2,484 modules: the link and
+Lean's own import each map a module's `.ir`), `.olean` 235 MB, heap
+280 MB.
