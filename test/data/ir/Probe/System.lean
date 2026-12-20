@@ -58,7 +58,9 @@ public def resourceQueries (n : Nat) : IO String := do
     writes := writes.push (← outcome (osSetPriority missing level))
   let elapsed := (← uptime) >= start
   let after ← getrusage
-  let monotone := ((counters before).zip (counters after)).all fun (a,b) => a <= b
+  -- User and system time leave out: on macOS a process's times can step
+  -- back slightly when its threads exit, as domains do at -j 8.
+  let monotone := (((counters before).zip (counters after)).extract 2).all fun (a,b) => a <= b
   return s!"{p == self} {narrowed} {same} {read} {writes} {decide elapsed} {after.maxRSS != 0} {monotone}"
 
 open Std.Time.Database.Windows
