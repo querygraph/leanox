@@ -6150,3 +6150,24 @@ argument is kept and none is compacted (Ir_eval's strip), cycles +1.5%
 walk costs what the saved list cells did. The baseline's List.Lemmas
 instructions differed by 5% between two sessions of runs (163.9G,
 155.9G), so compare only within one session.
+
+## 2026-12-20 · Compile 773 more functions (4,773)
+
+A temporary counter on interpreted calls (Ir_eval.invoke, Code state)
+over Array.Lemmas, List.Lemmas, HashMap.Basic, Balancing and
+Lean.Elab.App found a few million interpreted calls per module, thin:
+the hottest 36,751 calls on Array.Lemmas, 564,900 on Elab.App. The
+original ranking took lemma files only, so LCNF (which a front-end
+source compiles) and some `_boxed` wrappers of compiled functions
+stayed interpreted. The top 300 of each module, ranked by summed share,
+gave 773 functions not yet compiled; frontend.txt now holds 4,773. The
+runner grows from 67.8 to 71.1 MB.
+
+tools/ab-front.sh, one domain, against a4a4f5a:
+
+| Module | Instructions | Cycles |
+| --- | ---: | ---: |
+| Init.Data.List.Lemmas | -2.2% | -3.0% |
+| Init.Data.Array.Lemmas | -1.2% | -1.6% |
+| Std.Data.HashMap.Basic | -1.3% | -0.5% |
+| Lean.Elab.App | -4.1% | -3.7% |
