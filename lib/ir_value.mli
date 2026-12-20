@@ -133,6 +133,10 @@ val unbox : Ir.ty -> value -> value
 val bytes_of : Ir.ty -> int
 val scalar : value -> int -> Ir.ty -> value
 val set_scalar : value -> int -> Ir.ty -> value -> unit
+(* A UInt8 field, as scalar and set_scalar with that type, without
+   their dispatch on it. *)
+val scalar_u8 : value -> int -> value
+val set_u8 : value -> int -> value -> unit
 val list_of : string -> value -> value list
 val to_list : value list -> value
 val of_option : value option -> value

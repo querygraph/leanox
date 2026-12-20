@@ -601,13 +601,29 @@ let[@inline never] scalar v off t = of_bits t (bits_of Payload v off (bytes_of t
    words unboxed. *)
 let[@inline never] word v off : int64_u = unbox64 (bits_of Payload v off 8)
 
-let write_bits x off width bits =
-  let o = the_obj x in
-  let off = scalar_offset Payload off width (L.objects o) (8 * L.words o) in
-  L.set_scalar o off width bits
-let set_word x off bits = write_bits x off 8 bits
+(* As bits_of: a mixed block's scalars are written in place after one
+   header read; a wide constructor writes its storage. *)
+let[@inline] write_bits x off width bits =
+  let r = if L.is_int x then 0 else
+    let h = L.header (L.to_obj x) in
+    let t = Nativeint.to_int h land 0xff in
+    if t <> 0 && t <= L.max_ctor + 1 then Nativeint.to_int (Nativeint.shift_right_logical h 56) else 0 in
+  if r <> 0 then begin
+    let objects = r - 1 in
+    let i = scalar_offset Payload off width objects (8 * (L.size x - r)) in
+    L.set_bytes x (8 * objects + i) width bits
+  end else begin
+    let o = the_obj x in
+    let off = scalar_offset Payload off width (L.objects o) (8 * L.words o) in
+    L.set_scalar o off width bits
+  end
+let[@inline never] set_word x off bits = write_bits x off 8 bits
 
-let set_scalar x off (t:Ir.ty) v =
+(* A UInt8 field (a Bool, a small enumeration: the commonest scalars),
+   read and written without set_scalar's and scalar's type dispatch. *)
+let[@inline never] scalar_u8 v off = of_int (Int64.to_int (bits_of Payload v off 1))
+
+let[@inline never] set_scalar x off (t:Ir.ty) v =
   let bits = match t with
     | UInt8 | UInt16 | UInt32 | UInt64 | USize when is_num v -> to_uint64 v
     | Ir.Float -> (match host v with
@@ -618,6 +634,8 @@ let set_scalar x off (t:Ir.ty) v =
         | _ -> fail "unsupported scalar field write")
     | _ -> fail "unsupported scalar field write" in
   write_bits x off (bytes_of t) bits
+let[@inline never] set_u8 x off v =
+  if L.is_int v then write_bits x off 1 (Int64.of_int (L.obj v : int)) else set_scalar x off Ir.UInt8 v
 
 (* Lean stores wide boxed scalars in a tag-zero constructor. The
    distinction survives polymorphic code and CompactedRegion.save,

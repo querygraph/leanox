@@ -179,6 +179,7 @@ let emit (p:Ir_eval.program) selection dir =
     | Reset _ -> "unit"
     | Proj (i,x) -> Printf.sprintf "(field %s %d)" (var x) i
     | UProj (i,x) -> Printf.sprintf "(scalar %s %d Ir.USize)" (var x) (Ir.scalar_byte_offset i 0)
+    | SProj (n,off,x) when t = UInt8 -> Printf.sprintf "(scalar_u8 %s %d)" (var x) (Ir.scalar_byte_offset n off)
     | SProj (n,off,x) -> Printf.sprintf "(scalar %s %d %s)" (var x) (Ir.scalar_byte_offset n off) (scalar_ty t)
     | Fap (f,ys) when word_result f -> Printf.sprintf "(of_word (%s))" (call f ys)
     | Fap (f,ys) ->
@@ -281,6 +282,8 @@ let emit (p:Ir_eval.program) selection dir =
         Printf.sprintf "set_word %s %d (U.to_int64 %s);%s%s" (var x) (Ir.scalar_byte_offset i 0) (word_var y) nl (body ind k)
     | SSet (x,n,off,y,t,k) when is_word t ->
         Printf.sprintf "set_word %s %d (U.to_int64 %s);%s%s" (var x) (Ir.scalar_byte_offset n off) (word_var y) nl (body ind k)
+    | SSet (x,n,off,y,t,k) when t = UInt8 ->
+        Printf.sprintf "set_u8 %s %d %s;%s%s" (var x) (Ir.scalar_byte_offset n off) (var y) nl (body ind k)
     | SSet (x,n,off,y,t,k) ->
         Printf.sprintf "set_scalar %s %d %s %s;%s%s" (var x) (Ir.scalar_byte_offset n off) (scalar_ty t) (var y) nl (body ind k)
     | Inc (_,_,k) | Dec (_,_,k) | Del (_,k) -> body ind k
