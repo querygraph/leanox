@@ -6455,3 +6455,11 @@ of them. Removing views means a value encoding for a compacted object
 without a host block; Lean's small scalars occupy every OCaml int, so
 that is the value-representation redesign bounded at 10-15% above, not
 a generator change.
+
+Std without lemma files (402 modules) through build_many.py, 4 workers
+x 2 domains, --recycle 8: 197.46 s wall, 402 built; compare_modules
+against stock 4.37: 0 different (28,755 declarations, 37,696 IR). The
+first try failed 188 modules: a module waited only for the rebuilt
+modules it imports directly, not for those imported through prebuilt
+ones (the stock lemma files); the driver now follows imports through
+modules outside the set by their sources.

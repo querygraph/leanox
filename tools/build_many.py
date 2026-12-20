@@ -32,13 +32,12 @@ def module(src):
 
 header = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)")
 mods = {module(s): s for s in sources}
-deps = {}
-for m, s in mods.items():
-    ds = set()
-    with open(os.path.join(root, s)) as f:
+
+def imports(path):
+    with open(path) as f:
         text = f.read()
     # The header: module, prelude and imports, after comments (nesting /- -/).
-    i, depth, line_start = 0, 0, True
+    i, depth = 0, 0
     clean = []
     while i < len(text):
         if text.startswith("/-", i):
@@ -51,6 +50,7 @@ for m, s in mods.items():
             i = text.find("\n", i) if text.find("\n", i) >= 0 else len(text)
         else:
             clean.append(text[i]); i += 1
+    found = []
     for line in "".join(clean).splitlines():
         line = line.strip()
         if line in ("module", "prelude") or not line:
@@ -58,9 +58,27 @@ for m, s in mods.items():
         hit = header.match(line)
         if not hit:
             break
-        if hit.group(1) in mods:
-            ds.add(hit.group(1))
-    deps[m] = ds
+        found.append(hit.group(1))
+    return found
+
+# A module waits for the modules of SOURCES it imports, directly or
+# through modules outside SOURCES (whose sources under ROOT are read
+# when present: a prebuilt module there still imports rebuilt ones).
+outside = {}
+def through(name):
+    if name not in outside:
+        outside[name] = set()
+        path = os.path.join(root, name.replace(".", "/") + ".lean")
+        if os.path.exists(path):
+            for i in imports(path):
+                outside[name] |= {i} if i in mods else through(i)
+    return outside[name]
+
+deps = {}
+for m, s in mods.items():
+    deps[m] = set()
+    for i in imports(os.path.join(root, s)):
+        deps[m] |= {i} if i in mods else through(i)
 
 env = dict(os.environ, LEAN_PATH=out + ":" + libdir, LEANOX_MAX_DOMAINS=str(domains))
 done, failed, sent = set(), [], set()
