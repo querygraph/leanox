@@ -224,6 +224,13 @@ let rec kvmap_lt ctx a b =
    and so does each further application along a spine, which is walked
    without pointer checks. Variables, sorts and literals are free. *)
 let rec equal_node ?meter ctx ~binders seen a b =
+  match in_place a, in_place b, meter with
+  | This r1, This r2, None ->
+      (try in_place_eq ctx ~binders seen r1 (in_place_at a) r2 (in_place_at b)
+       with Region.Not_in_place -> equal_view ctx ~binders seen a b)
+  | _ -> equal_view ?meter ctx ~binders seen a b
+
+and equal_view ?meter ctx ~binders seen a b =
   same a b ||
   (hash a = hash b && tag a = tag b &&
    match tag a with
@@ -264,6 +271,59 @@ and equal_children ?meter ctx ~binders pairs k a b =
   | 10 -> child 1 && kvmap_eq ?meter ctx (field a 0) (field b 0)
   | 11 -> child 2 && names () && nat_eq (field a 1) (field b 1)
   | _ -> assert false
+
+(* Two compacted expressions compared where they lie (Region): as
+   equal_view without a meter, reading no view per node. Names, levels
+   and literals compare as object graphs (Region.graph_equal): their
+   cached data is a function of their structure, so that is Lean's
+   equality of each. Metadata takes the view path. *)
+and in_place_eq ctx ~binders seen r1 a1 r2 a2 =
+  Region.address r1 a1 = Region.address r2 a2 ||
+  (bits (Region.data_word r1 a1) 0 32 = bits (Region.data_word r2 a2) 0 32 &&
+   let t = Region.tag r1 a1 in
+   t = Region.tag r2 a2 &&
+   match t with
+   | 0 | 1 | 2 | 3 | 9 -> Region.field_equal r1 a1 0 r2 a2 0
+   | 10 -> equal_view ctx ~binders seen (Region.view r1 a1) (Region.view r2 a2)
+   | k ->
+       match seen with
+       | Null -> in_place_children ctx ~binders (Address_pairs.create 16) k r1 a1 r2 a2
+       | This pairs ->
+           let key = Region.address r1 a1, Region.address r2 a2 in
+           Address_pairs.mem pairs key ||
+           (in_place_children ctx ~binders pairs k r1 a1 r2 a2 &&
+            (Address_pairs.add pairs key (); true)))
+
+and in_place_child ctx ~binders pairs r1 a1 r2 a2 i =
+  in_place_eq ctx ~binders (This pairs) (Region.child_region r1 a1 i) (Region.child_at r1 a1 i)
+    (Region.child_region r2 a2 i) (Region.child_at r2 a2 i)
+
+and in_place_children ctx ~binders pairs k r1 a1 r2 a2 =
+  let names () = Region.field_equal r1 a1 0 r2 a2 0 in
+  let byte8 () = Region.scalar_byte r1 a1 8 = Region.scalar_byte r2 a2 8 in
+  match k with
+  | 4 -> names () && Region.field_equal r1 a1 1 r2 a2 1
+  | 5 ->
+      in_place_child ctx ~binders pairs r1 a1 r2 a2 1
+      && in_place_spine ctx ~binders pairs (Region.child_region r1 a1 0) (Region.child_at r1 a1 0)
+           (Region.child_region r2 a2 0) (Region.child_at r2 a2 0)
+  | 6 | 7 ->
+      in_place_child ctx ~binders pairs r1 a1 r2 a2 1 && in_place_child ctx ~binders pairs r1 a1 r2 a2 2
+      && (not binders || (names () && byte8 ()))
+  | 8 ->
+      in_place_child ctx ~binders pairs r1 a1 r2 a2 1 && in_place_child ctx ~binders pairs r1 a1 r2 a2 2
+      && in_place_child ctx ~binders pairs r1 a1 r2 a2 3 && byte8 () && (not binders || names ())
+  | 11 -> in_place_child ctx ~binders pairs r1 a1 r2 a2 2 && names () && Region.field_equal r1 a1 1 r2 a2 1
+  | _ -> assert false
+
+(* An application spine, as equal_view's: arguments pairwise, without
+   the pair table, down to the heads. *)
+and in_place_spine ctx ~binders pairs r1 a1 r2 a2 =
+  Region.address r1 a1 = Region.address r2 a2 ||
+  (if Region.tag r1 a1 <> app then in_place_eq ctx ~binders (This pairs) r1 a1 r2 a2
+   else Region.tag r2 a2 = app && in_place_child ctx ~binders pairs r1 a1 r2 a2 1
+        && in_place_spine ctx ~binders pairs (Region.child_region r1 a1 0) (Region.child_at r1 a1 0)
+             (Region.child_region r2 a2 0) (Region.child_at r2 a2 0))
 
 let equal ctx ~binders a b = equal_node ctx ~binders Null a b
 

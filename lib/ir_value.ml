@@ -234,7 +234,74 @@ module Region = struct
     if len > cap || cap > (r.part.limit - at - header) / width then
       fail "invalid compacted array at 0x%x" (logical r at);
     len
+
+  (* Reading in place, for comparisons that walk whole graphs
+     (Ir_expr_compare): an object is its region and offset, and no view
+     is made. *)
+  exception Not_in_place
+
+  (* The region holding address [ptr]: this one or a dependency, as
+     [locate] searches them, without making a view. *)
+  let home r ptr =
+    let inside r = let i = ptr - r.part.base in i >= r.part.first && i < r.part.limit in
+    let rec search = function
+      | [] -> Null
+      | d :: ds -> if inside d then This d else match search d.deps with
+          | This _ as found -> found
+          | Null -> search ds in
+    if inside r then r else match search r.deps with
+      | This d -> d
+      | Null -> fail "pointer 0x%x outside its compacted regions" ptr
+
+  let[@inline] word_at r at i = Compact.i64 r.part.data (at+8+8*i)
+  (* The object a field points to; Not_in_place for a scalar. *)
+  let[@inline] child_region r at i =
+    let w = word_at r at i in
+    if Int64.logand w 1L = 1L then raise Not_in_place else home r (Int64.to_int w)
+  let[@inline] child_at r at i =
+    let w = Int64.to_int (word_at r at i) in
+    let h = home r w in
+    let o = w - h.part.base in
+    if o land 7 <> 0 then fail "unaligned pointer 0x%x" w;
+    o
+  let[@inline] scalar_start r at = at + 8 + 8 * Compact.u8 r.part.data (at+6)
+  let[@inline] data_word r at = Compact.i64 r.part.data (scalar_start r at)
+  let[@inline] scalar_byte r at k = Compact.u8 r.part.data (scalar_start r at + k)
+
+  (* Structural equality of two object graphs: constructors with equal
+     tags, fields and scalar bytes, strings with equal bytes. Other kinds
+     raise Not_in_place. *)
+  let rec graph_equal r1 a1 r2 a2 =
+    address r1 a1 = address r2 a2 ||
+    let t = tag r1 a1 in
+    t = tag r2 a2 &&
+    if t <= max_ctor then begin
+      let l1 = layout r1 a1 and l2 = layout r2 a2 in
+      l1.#objects = l2.#objects && l1.#length = l2.#length &&
+      bytes_equal r1.part.data l1.#start r2.part.data l2.#start l1.#length &&
+      fields_equal r1 a1 r2 a2 0 l1.#objects
+    end else if t = 249 then begin
+      let n = sized r1 a1 1 32 in
+      n = sized r2 a2 1 32 && bytes_equal r1.part.data (a1+32) r2.part.data (a2+32) n
+    end else raise Not_in_place
+  and fields_equal r1 a1 r2 a2 i n =
+    i >= n || (field_equal r1 a1 i r2 a2 i && fields_equal r1 a1 r2 a2 (i+1) n)
+  (* Field i of one object and field j of another. *)
+  and field_equal r1 a1 i r2 a2 j =
+    let w1 = word_at r1 a1 i and w2 = word_at r2 a2 j in
+    let s1 = Int64.logand w1 1L = 1L and s2 = Int64.logand w2 1L = 1L in
+    if s1 || s2 then s1 && s2 && Int64.equal w1 w2
+    else graph_equal (child_region r1 a1 i) (child_at r1 a1 i) (child_region r2 a2 j) (child_at r2 a2 j)
+  and bytes_equal d1 o1 d2 o2 n =
+    let rec go k = k >= n || (Compact.u8 d1 (o1+k) = Compact.u8 d2 (o2+k) && go (k+1)) in
+    go 0
+
+  let view r at = of_host (Packed {region=r;at})
 end
+
+(* A compacted value's region, else Null; and its offset. *)
+let in_place v = match host v with Packed {region;_} -> This region | _ -> Null
+let in_place_at v = match host v with Packed {at;_} -> at | _ -> -1
 
 module Varray = Varray
 

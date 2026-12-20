@@ -646,3 +646,13 @@
 (alias
  (name oracle)
  (deps (alias ir-family)))
+
+(executable
+ (name ir_expr_equal_test)
+ (modules ir_expr_equal_test)
+ (libraries leanox))
+
+(rule
+ (alias oracle)
+ (deps ../lean-toolchain)
+ (action (bash "%{exe:ir_expr_equal_test.exe} \"$(lean --print-libdir)\"")))

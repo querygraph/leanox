@@ -24,7 +24,29 @@ val kind : value -> string
 module Region : sig
   val create : Compact.part -> region list -> region
   val pointer : region -> int64 -> value
+  (** Reading in place, for comparisons that walk whole graphs
+      (Ir_expr_compare): a compacted object is its region and offset,
+      and no view is made. Readers raise Not_in_place for what they do
+      not read. *)
+  exception Not_in_place
+  val tag : region -> int -> int
+  (** The identity every view of the object has (see [same]). *)
+  val address : region -> int -> int
+  val data_word : region -> int -> int64
+  val scalar_byte : region -> int -> int -> int
+  (** The object field i points to; Not_in_place for a scalar. *)
+  val child_region : region -> int -> int -> region
+  val child_at : region -> int -> int -> int
+  (** Constructors with equal tags, fields and scalar bytes, and strings
+      with equal bytes, all the way down. *)
+  val graph_equal : region -> int -> region -> int -> bool
+  (** Field i of one object and field j of another, scalars included. *)
+  val field_equal : region -> int -> int -> region -> int -> int -> bool
+  val view : region -> int -> value
 end
+(** A compacted value's region (else Null) and offset. *)
+val in_place : value -> region or_null
+val in_place_at : value -> int
 module Varray = Varray
 val unit : value
 val of_z : Z.t -> value
