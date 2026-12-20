@@ -129,8 +129,13 @@ stay on 4.36 until slean moves.
 budgeted equality charges (626d4ee). Two aesop proofs still differ in a
 kernel-valid way: Lean's `instantiateMVars` copies by reference count,
 and LeanOx cannot see reference counts (ARCHITECTURE.md, Ir_expr_compare).
-A fresh run with these fixes is under way. It now records matching
-modules as it goes, so it can resume (a64224e).
+The run with these fixes (d00ccdc, 2026-12-20) matched 8,731 of 8,793
+modules built; the other two hit the host's open-file limit and match
+on rerun, and an extension builds the 60 behind them. The only IR
+differences are the two known ones (a Finset proof, Echelon.Cert), and
+LeanOx's kernel checked the 511,259 declarations of the 4,314 modules
+it audited with 0 errors. Runs record matching modules as they go, so
+they resume (a64224e).
 
 
 **Kernel: done to the bar.** `leanox check` verifies Lean's `Init`, `Std`
