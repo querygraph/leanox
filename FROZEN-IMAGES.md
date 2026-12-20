@@ -110,6 +110,13 @@ runtime accepts such blocks as values; the open risks are the
 translator's own invariants (no image-to-heap pointer, no writes), not
 the collector.
 
+A second spike built an out-of-heap extensible-variant block (tag 0,
+the constructor slot copied from a live value, a payload) for a
+top-level `type host += Img of int`: it matched as `Img 41` through
+five rounds of full major collection and compaction with heavy
+allocation around it. The slot of a top-level extension constructor is
+static data, never moved, so image host blocks may point to it.
+
 ## Arrays cannot be frozen Varrays
 
 A frozen `Varray` is written after it is made: its first update
@@ -123,8 +130,16 @@ of elements read directly, whose first update copies into a fresh heap
 (`packed_array`). Every array operation (Ir_value's array externs, the
 generator's `Fast.array_*`, equality, hashing, Varray conversions)
 gains that case in place of the `Packed` one, so the prototype changes
-the array paths as well as the reads. It is a multi-day change, mostly
-in Ir_value, Varray's callers and the generator's fast paths.
+the array paths as well as the reads. Today compacted arrays reach
+the runtime only through `unpack` (a fresh `Varray.frozen` over the
+region on each view) and three fast paths (`array_size`, `array_get`,
+`array_get_or` in Ir_value), so an image array mirrors exactly those:
+a host block `Image_array` whose payload is an out-of-heap block of
+elements, unpacked by `view` into a `Varray.frozen` reading it. Big
+naturals (26 in these files) are a host block over their raw limbs,
+decoded by `view` as today. The work is the translator (C, two passes:
+sizes and relocation, then emission), those Ir_value cases, and
+loading images instead of regions behind a flag; several days.
 
 ## Plan, each step measured before the next
 
