@@ -138,16 +138,18 @@ let[@inline] fits tag n words =
 (* Fields are read through [f] one at a time, never gathered into a new
    array: an array whose first element is a boxed float would be made
    flat. *)
-let map_ctor tag fields ~words f =
-  let n = Array.length fields in
+(* A constructor whose field i is [f i], its scalar words zero. *)
+let[@inline] init_ctor tag n ~words f =
   if n = 0 && words = 0 then of_int tag
   else if fits tag n words then
-    of_obj (Ctor_shapes.make n (words+1) tag (fun i -> to_obj (f (Array.unsafe_get fields i))))
+    of_obj (Ctor_shapes.make n (words+1) tag (fun i -> to_obj (f i)))
   else begin
     let v = create tag n words in
-    Array.iteri (fun i field -> set_field v i (f field)) fields;
+    for i = 0 to n - 1 do set_field v i (f i) done;
     v
   end
+let map_ctor tag fields ~words f =
+  init_ctor tag (Array.length fields) ~words (fun i -> f (Array.unsafe_get fields i))
 
 let ctor tag fields words = map_ctor tag fields ~words Fun.id
 

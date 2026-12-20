@@ -435,8 +435,13 @@ let unpack r at t =
   let d = r.part.data in
   match t with
   | t when t <= Region.max_ctor ->
+      (* One allocation: fields read from the region, then its scalar
+         bytes copied word by word. *)
       let l = Region.layout r at in
-      let o = with_scalars t (Region.fields r at l) (Region.scalars r l) in
+      let len = l.#length and start = l.#start in
+      let o = L.init_ctor t l.#objects ~words:((len+7)/8) (Region.object_at r at) in
+      for i = 0 to len/8 - 1 do L.set_word_at o i (Compact.i64 d (start + 8*i)) done;
+      for i = len land (-8) to len - 1 do L.set_scalar o i 1 (Int64.of_int (Compact.u8 d (start + i))) done;
       if is_obj o then ignore (L.claim o (Region.address r at));
       o
   | 246 ->

@@ -6215,3 +6215,11 @@ over compacted objects, views, fresh constructors and scalars.
 | Lean.Meta.ExprDefEq | -3.5% | -2.3% |
 | Init.Data.List.Lemmas | -0.2% | -0.7% |
 | Std.Data.HashMap.Basic | -1.0% | -0.7% |
+
+Unpacking a compacted constructor in one allocation (Lean_obj.init_ctor,
+fields read from the region and scalar words copied from it, instead of
+a field array, a scalar string and the constructor): cycles -0.5% /
+-0.7% / -0.8% / -0.2% (List.Lemmas over five rounds / Array.Lemmas /
+Elab.App / HashMap.Basic). Small, but it removes two allocations and
+map_ctor now shares init_ctor. A three-round List.Lemmas A/B first
+showed +2.1%: noise of that module, as the five-round rerun shows.
