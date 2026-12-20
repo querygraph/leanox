@@ -6365,3 +6365,18 @@ the value runtime and the OxCaml runtime (9-15%): the cost of running
 Lean's IR over generic OxCaml values, spread everywhere. Neither 1:1
 ports keeping Lean's layout (about 5-10% for the Meta core) nor this
 redesign changes the single-thread picture by itself.
+
+## 2026-12-20 · First native port (instantiateBetaRevRange): correct, no win
+
+50da1a7 adds native ports: a table of Lean functions ported by hand
+(lib/native_ports.ml), compiled as calls to the port, and a checking
+build (LEANOX_AOT_NATIVE_CHECK=1) that runs port and generated body on
+every call. The first port, Expr.instantiateBetaRevRange (InferType,
+0.4-0.8% inclusive), keeps Lean's cache keyed by Expr.equal and Lean's
+argument order (its two traversals share the cache and differ on
+bound-variable heads, so both decide results): 0 differences over
+131k+ calls on List.Lemmas and Balancing and 65k on Elab.App. Against
+1864a7c, five rounds in both orders: Balancing instructions -1.2% both
+times, cycles +0.3% / +0.4%; List.Lemmas cycles +0.5% / +1.3%.
+Reverted. Like direct extern calls and every instruction-only cut
+today, a port over Lean's values removes instructions, not cycles.
