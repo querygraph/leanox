@@ -6194,3 +6194,24 @@ runner is 93.5 MB. Against 4979304:
 | Lean.Meta.ExprDefEq | -4.5% | -3.5% |
 | Init.Data.List.Lemmas | -1.2% | -0.8% |
 | Std.Data.HashMap.Basic | -0.3% | -1.3% |
+
+## 2026-12-20 · ptrEq without claiming identities
+
+Lean compiles `ptrEq a b` (Name.quickCmp's first test, and 617 other
+sites in the compiled front end) as ptrAddrUnsafe of each side and
+USize.decEq. Our address gives a heap constructor a fresh identity the
+first time it is asked (an atomic compare-and-set), so every name
+comparison claimed identities for both names: Ir_value.address and the
+atomic took 3.6% of Elab.App. The generator now turns the three
+instructions, when the addresses are used for nothing else, into
+Ir_value.same_address: physically equal, or neither an unclaimed heap
+constructor (whose fresh address would equal no other) and the
+addresses equal. test/ir_expr_equal_test.ml checks it against address
+over compacted objects, views, fresh constructors and scalars.
+
+| Module | Instructions | Cycles |
+| --- | ---: | ---: |
+| Lean.Elab.App | -4.0% | -3.6% |
+| Lean.Meta.ExprDefEq | -3.5% | -2.3% |
+| Init.Data.List.Lemmas | -0.2% | -0.7% |
+| Std.Data.HashMap.Basic | -1.0% | -0.7% |

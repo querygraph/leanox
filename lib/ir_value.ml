@@ -767,6 +767,16 @@ let rec address v =
     | Packed {region;at} -> Region.address region at
     | _ -> fail "ptrAddrUnsafe of a %s" (kind v)
 
+(* address a = address b, without giving either an identity: a heap
+   constructor that has none would take a fresh address, equal to no
+   other object's. (unpack claims a view's region address before the
+   view is published, so a published constructor's identity is 0 only
+   until address gives it a fresh one.) *)
+let same_address a b =
+  a == b ||
+  let unclaimed v = is_obj v && L.id v = 0 in
+  not (unclaimed a) && not (unclaimed b) && address a = address b
+
 (* Tables keyed by identity, for traversals that remember the objects
    they have seen, alone or with a binder depth, an offset or a second
    object. Hashing and comparing the ints directly keeps the polymorphic

@@ -39,4 +39,19 @@ let () =
     if i > 0 then check x b.(i-1);
     check x a.((i * 7919) mod Array.length a)) a;
   assert (!equal = Array.length a && !needs_ctx < Array.length a / 10);
-  Printf.printf "%d types compared in place and by view (%d with metadata)\n" (Array.length a) !needs_ctx
+  (* same_address agrees with address, asked first so that no object has
+     an identity yet: compacted objects, their views (which share their
+     address), fresh heap constructors and scalars. *)
+  let fresh () = map_ctor 0 [| of_int 1 |] ~words:0 Fun.id in
+  let pool = Array.concat [
+    Array.sub a 0 8; Array.map view (Array.sub a 0 8); Array.sub b 0 8;
+    Array.init 4 (fun _ -> fresh ()); [| of_int 3; of_int 3; of_int 4 |] ] in
+  let shared = fresh () in
+  let pool = Array.append pool [| shared; shared |] in
+  let pairs = ref 0 in
+  Array.iter (fun x -> Array.iter (fun y ->
+    let fast = same_address x y in
+    if fast <> (address x = address y) then failwith "same_address disagrees with address";
+    incr pairs) pool) pool;
+  Printf.printf "%d types compared in place and by view (%d with metadata), %d address pairs\n"
+    (Array.length a) !needs_ctx !pairs

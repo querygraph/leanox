@@ -7,6 +7,15 @@ open Ir_aot_layout
    (runtime functions, constants, closures) it reaches through the
    machine, so module initialization, constants computed once and
    evalConst work unchanged. *)
+(* ptrEq as Lean compiles it, ptrAddrUnsafe of both sides compared with
+   USize.decEq, becomes one test that gives neither object an identity
+   (Ir_value.same_address); this name stands for it in rewritten IR. *)
+let same_address_op = "ptrAddrUnsafe.sameAddress"
+let ptr_addr_of : Ir.expr -> int option = function
+  | Fap ("ptrAddrUnsafe",ys) when Iarray.length ys = 2 ->
+      (match Iarray.get ys 1 with Var a -> Some a | Irrelevant -> None)
+  | _ -> None
+
 let emit (p:Ir_eval.program) selection dir =
   (* LEANOX_AOT_PROFILE=1: a runner that profiles itself (Ir_prof). *)
   let profile = Sys.getenv_opt "LEANOX_AOT_PROFILE" = Some "1" in
@@ -90,6 +99,9 @@ let emit (p:Ir_eval.program) selection dir =
   (* Word primitives compiled inline on unboxed operands: exact, as
      64-bit arithmetic wraps and shifts reduce their count modulo 64. *)
   let word_op f ys =
+    if f = same_address_op then
+      Some (`Bool (Printf.sprintf "(same_address %s %s)" (arg (Iarray.get ys 0)) (arg (Iarray.get ys 1))))
+    else
     let all_vars = Iarray.for_all (function Ir.Var _ -> true | Irrelevant -> false) ys in
     match String.index_opt f '.' with
     | Some i when all_vars && (let t = String.sub f 0 i in t = "UInt64" || t = "USize") ->
@@ -185,7 +197,7 @@ let emit (p:Ir_eval.program) selection dir =
     | Fap (f,ys) ->
         let unboxed_operand = Iarray.exists (function Ir.Var x -> is_unboxed x | _ -> false) ys in
         (match word_op f ys with
-         | Some (`Bool b) when unboxed_operand -> Printf.sprintf "(of_bool %s)" b
+         | Some (`Bool b) when unboxed_operand || f = same_address_op -> Printf.sprintf "(of_bool %s)" b
          | Some (`Word w) when unboxed_operand -> Printf.sprintf "(of_word %s)" w
          | Some (`Value v) when unboxed_operand -> v
          | _ -> call f ys)
@@ -219,7 +231,7 @@ let emit (p:Ir_eval.program) selection dir =
     | Ir.Fap (f,ys) ->
         let unboxed_operand = Iarray.exists (function Ir.Var x -> is_unboxed x | _ -> false) ys in
         (match word_op f ys with
-         | Some (`Bool b) when unboxed_operand -> Some b
+         | Some (`Bool b) when unboxed_operand || f = same_address_op -> Some b
          | _ ->
              let text = expr t e in
              List.find_map (fun p ->
@@ -250,6 +262,14 @@ let emit (p:Ir_eval.program) selection dir =
     let leaving text = if profile then Printf.sprintf "(Ir_prof.leave prof_d; %s)" text else text in
     let text = match b with
     | Let (x,t,e,k) when Ir.tail_call x e k -> leaving (if word then word_expr t e else expr t e)
+    (* ptrEq: two addresses compared and used for nothing else. *)
+    | Let (x1,_,e1,Let (x2,_,e2,Let (x3,t,Fap ("USize.decEq",ys),k)))
+      when Iarray.length ys = 2 && Option.is_some (ptr_addr_of e1) && Option.is_some (ptr_addr_of e2)
+           && (let y = Iarray.get ys 0 and z = Iarray.get ys 1 in
+               (y = Var x1 && z = Var x2) || (y = Var x2 && z = Var x1))
+           && not (Ir.occurs x1 k) && not (Ir.occurs x2 k) ->
+        let a = Option.get (ptr_addr_of e1) and b = Option.get (ptr_addr_of e2) in
+        body ind (Let (x3,t,Fap (same_address_op,[:Ir.Var a; Ir.Var b:]),k))
     (* A comparison cased on at once, the usual shape: branch on the test
        itself, not on the tag of a boxed Bool (x stays bound for any
        later use and is dropped when there is none). *)

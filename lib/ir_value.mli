@@ -155,6 +155,8 @@ type view =
   | Opaque of foreign
 val classify : value -> view
 val address : value -> int
+(* address a = address b, without giving either an identity. *)
+val same_address : value -> value -> bool
 (* Tables keyed by [address], alone or paired with another int. *)
 module Addresses : Hashtbl.S with type key = int
 module Address_pairs : Hashtbl.S with type key = int * int

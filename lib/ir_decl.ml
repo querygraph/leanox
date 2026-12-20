@@ -64,6 +64,26 @@ type body =
   | Unreachable
 and alt = Alt of ctor * body | Default of body
 
+(* Whether a body reads local X. *)
+let rec occurs x (b:body) =
+  let arg = function Var y -> y = x | Irrelevant -> false in
+  let args ys = Iarray.exists arg ys in
+  let expr = function
+    | Ctor (_,ys) | Fap (_,ys) | Pap (_,ys) -> args ys
+    | Reuse (y,_,_,ys) | Ap (y,ys) -> y = x || args ys
+    | Reset (_,y) | Proj (_,y) | UProj (_,y) | SProj (_,_,y) | Box (_,y) | Unbox y | IsShared y -> y = x
+    | Num _ | Str _ -> false in
+  match b with
+  | Let (_,_,e,k) -> expr e || occurs x k
+  | Join (_,_,v,k) -> occurs x v || occurs x k
+  | Set (y,_,a,k) -> y = x || arg a || occurs x k
+  | SetTag (y,_,k) | Inc (y,_,k) | Dec (y,_,k) | Del (y,k) -> y = x || occurs x k
+  | USet (y,_,z,k) | SSet (y,_,_,z,_,k) -> y = x || z = x || occurs x k
+  | Case (_,y,_,alts) -> y = x || Iarray.exists (function Alt (_,k) | Default k -> occurs x k) alts
+  | Ret a -> arg a
+  | Jump (_,ys) -> args ys
+  | Unreachable -> false
+
 (* A returned call is one instruction in both execution engines. *)
 let tail_call x e k = match e,k with
   | (Fap _ | Ap _),Ret (Var y) -> x = y
