@@ -6270,8 +6270,9 @@ Balancing scales like stock: 24.9 / 15.6 / 14.0 s at 1 / 4 / 8 domains
 instructions grow with domains, 248G to 296G (stock flat at 48G); at 8
 domains promotion work (oldify_one, try_promote, oldify_mopup) is about
 12% of busy samples, twice its single-domain share, since a minor
-collection stops every domain. Not kept: answering Ir_expr.replace's
-unchanged subterms (a test on the node's data) before its cache:
+collection stops every domain. Not kept, a repeat of the earlier
+"Replace: keep unchanged nodes out of the cache" entry with the same
+outcome: answering Ir_expr.replace's unchanged subterms before its cache:
 cycles -1.2% / +1.0% / +0.7% / -0.7% on one domain (Balancing /
 List.Lemmas / Elab.App / HashMap.Basic), and no change on Balancing at
 8 domains over three interleaved rounds.
