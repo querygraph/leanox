@@ -6591,3 +6591,6 @@ about 1,100 core-seconds on Std. Whole libraries spend less of their
 time reading imported objects than InferType does. So images give
 about 5% on library builds as they stand; the remaining cost of
 imported reads, now plain loads, is no longer the lever.
+- Memory, InferType, one domain, two runs each: peak RSS 0.97 GB
+  without, 1.61 GB with images; footprint 0.57 GB without, 1.01 GB with
+  (+0.44 GB private memory a runner, the size the census predicted).
