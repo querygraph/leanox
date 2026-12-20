@@ -146,18 +146,23 @@ type foreign += Lookup_cache of lookup_cache
 let new_cache () : lookup_cache = Array.init 64 (fun _ -> Atomic.make By_hash.empty)
 
 (* An ImportedConsts without a cache of its own uses one kept for it in
-   a process-wide table by identity, which keeps it alive, as Lean's
-   global table does. *)
-let by_tree : (value * lookup_cache) Addresses.t = Addresses.create 16
+   a process-wide table by identity, for as long as the ImportedConsts
+   lives: a runner that compiles many modules must not keep every
+   module's imports. *)
+module By_tree = Ephemeron.K1.Make (struct
+  type t = value
+  let equal a b = address a = address b
+  let hash t = Hashtbl.hash (address t)
+end)
+let by_tree : lookup_cache By_tree.t = By_tree.create 16
 let by_tree_lock = Mutex.create ()
 
 let cache_of cache t = match classify (if is_ctor cache && tag cache = 1 then field_of cache 0 else unit) with
   | Opaque (Lookup_cache c) -> c
   | _ ->
-      let a = address t in
-      Mutex.protect by_tree_lock (fun () -> match Addresses.find_opt by_tree a with
-        | Some (_,c) -> c
-        | None -> let c = new_cache () in Addresses.add by_tree a (t,c); c)
+      Mutex.protect by_tree_lock (fun () -> match By_tree.find_opt by_tree t with
+        | Some c -> c
+        | None -> let c = new_cache () in By_tree.add by_tree t c; c)
 
 let cached (ctx:context) core cache t n =
   let c = cache_of cache t and h = Ir_expr_compare.name_hash n in

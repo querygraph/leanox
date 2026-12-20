@@ -68,6 +68,7 @@ module Dropped = Ir_dropped.Make (struct
   type nonrec cell = cell
   let cell p = p.result
   let pending = pending
+  let on_fill c k = on_fill c (fun _ -> k ())
   let dropped c = fill c (Done unit)
 end)
 

@@ -1,6 +1,9 @@
-(* Lean resolves a promise to none when its last owner lets go. A
-   weak entry pairs the promise with its independently live result.
-   The pool calls check after its last active worker suspends. *)
+(* Lean resolves a promise to none when its last owner lets go. An
+   entry pairs the promise, held weakly, with its result cell, held
+   until the cell is filled: a fiber waiting for the cell is reachable
+   only through it, and a filled cell kept here would keep its value
+   (an environment, say) alive. The pool calls check after its last
+   active worker suspends. *)
 [@@@alert "-unsafe_multidomain"]
 
 module Make (P : sig
@@ -8,6 +11,7 @@ module Make (P : sig
   type cell
   val cell : t -> cell
   val pending : cell -> bool
+  val on_fill : cell -> (unit -> unit) -> unit
   val dropped : cell -> unit
 end) : sig
   val watch : P.t -> unit
@@ -15,26 +19,27 @@ end) : sig
   val end_wait : unit -> unit
   val check : unit -> unit
 end = struct
-  let waiting = Atomic.make 0
-  let begin_wait () = Atomic.incr waiting
-  let end_wait () = Atomic.decr waiting
+  let waiters = Atomic.make 0
+  let begin_wait () = Atomic.incr waiters
+  let end_wait () = Atomic.decr waiters
 
-  let promises : (P.t Weak.t * P.cell) list ref = ref []
+  let promises : (P.t Weak.t * P.cell option Atomic.t) list ref = ref []
+  let waiting (_,c) = match Atomic.get c with Some c -> P.pending c | None -> false
   (* Resolved entries leave at each collection, and whenever the table has
      doubled since it was last pruned. *)
   let pruned = ref 0 and entries = Atomic.make 0
   let promises_lock = Mutex.create ()
 
   let stuck () =
-    Atomic.get waiting > 0 && Atomic.get entries > 0 && Ir_task_pool.idle ()
+    Atomic.get waiters > 0 && Atomic.get entries > 0 && Ir_task_pool.idle ()
 
   (* Resolve the promises the collector reclaimed; say whether there were any. *)
   let sweep () =
     let dropped = Mutex.protect promises_lock (fun () ->
-      let live,dropped = List.partition (fun (w,c) -> Weak.check w 0)
-          (List.filter (fun (_,c) -> P.pending c) !promises) in
+      let live,dropped = List.partition (fun (w,_) -> Weak.check w 0)
+          (List.filter waiting !promises) in
       promises := live; pruned := List.length live; Atomic.set entries !pruned; dropped) in
-    List.iter (fun (_,c) -> P.dropped c) dropped;
+    List.iter (fun (_,c) -> Option.iter P.dropped (Atomic.get c)) dropped;
     dropped <> []
 
   let minors = Atomic.make 0 and majors = Atomic.make 0
@@ -76,13 +81,14 @@ end = struct
     end
 
   let watch p =
-    let w = Weak.create 1 in
+    let w = Weak.create 1 and c = Atomic.make (Some (P.cell p)) in
     Weak.set w 0 (Some p);
+    P.on_fill (P.cell p) (fun () -> Atomic.set c None);
     Mutex.protect promises_lock (fun () ->
-      promises := (w,P.cell p) :: !promises;
+      promises := (w,c) :: !promises;
       let count = Atomic.get entries + 1 in
       if count > 2 * max 64 !pruned then begin
-        promises := List.filter (fun (_,c) -> P.pending c) !promises;
+        promises := List.filter waiting !promises;
         pruned := List.length !promises;
         Atomic.set entries !pruned
       end else Atomic.set entries count)
