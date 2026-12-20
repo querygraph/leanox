@@ -6466,3 +6466,9 @@ modules outside the set by their sources.
 The same 402 modules with a runner per module (--fresh), same workers
 and nice: 267.53 s against 197.46 s (-26%; one run each, so treat as
 indicative).
+
+Lean's own Lean package (all 1,301 modules of src/lean/Lean) through
+build_many.py on the development Mac, 4 workers x 2 domains, --recycle
+8, nice, over a symlink overlay of the stock package: 690.12 s wall,
+1,301 built; compare_modules against stock 4.37: 0 different (102,274
+declarations, 331,142 IR declarations).

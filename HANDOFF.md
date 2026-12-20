@@ -1,6 +1,8 @@
 # LeanOx development handoff
 
-**2026-12-20 live: Lean package through build_many.** All 1,301 modules
+**2026-12-20 done: Lean package through build_many: 1,301 modules in
+690 s, 0 different from stock (102,274 declarations, 331,142 IR).**
+Was live: All 1,301 modules
 of src/lean/Lean through tools/build_many.py (4 x 2, recycle 8, nice),
 overlay of stock Lean in $K/leanb, script $K/lean_run.sh, logs
 $K/lean_build.log, $K/lean_cmp.txt, $K/lean_cmp_ir.txt
