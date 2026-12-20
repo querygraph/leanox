@@ -16,6 +16,20 @@ it returns (those from initialization stay). InferType six times:
 module importing Lean grows 43 MB a run with roots empty between
 modules; also ruled out Ir_value.leaves (7 entries) and Ir_env.by_tree
 made weak (no change, reverted). --recycle stays.
+The interpreter runner (ir_run) leaks the same 43 MB a run, so it is
+not generated code. Gc.Memprof started on both the main domain and the
+pool's worker (earlier probes sampled only the main domain, which is
+why they saw almost nothing): of 3,057 samples surviving four runs,
+most were allocated by Lean's import itself:
+EnvExtension.modifyStateImpl and setImportedEntries (extension states
+filled from imported entries), ImportedConsts.mergeLazy expansion and
+findEntryAux in ConstTrie (forced through Ir_env's lookup cache),
+Namespace and ScopedEnvExtension registration. So each run's imported
+environment stays reachable from something not yet found. The holders
+ruled out so far are listed above. Next: compare Obj.reachable_words
+of each initialized constant and of every DLS value before and after
+a run with the roots scoped, and check Ir_env's Lookup_cache values
+created for an environment (line 201) and whatever holds them.
 
 **2026-12-20 open: a long-lived runner keeps each module's imports.**
 `--compile-many` live heap after a full major GC grows per module: the
