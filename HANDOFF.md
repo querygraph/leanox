@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+**2026-12-20 verification note.** Suite runs for 0a2e891, eb3b2a1 and
+the first try of 30348be printed `rc=$?` after `| tail`, i.e. tail's
+status. Rerun at 30348be with dune's own status: rc=0, no errors
+(`dune build --profile release @test/runtest @test/oracle` with
+LEANOX_AOT=1), covering all three. Capture dune's status directly.
+
 **2026-12-20: one cause found.** Runtime.markPersistent and
 Runtime.forget add their value to Ir_primitive.roots for the process
 lifetime; Lean's front end marks each imported environment and the
