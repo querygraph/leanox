@@ -6223,3 +6223,21 @@ a field array, a scalar string and the constructor): cycles -0.5% /
 Elab.App / HashMap.Basic). Small, but it removes two allocations and
 map_ctor now shares init_ctor. A three-round List.Lemmas A/B first
 showed +2.1%: noise of that module, as the five-round rerun shows.
+
+## 2026-12-20 · Link cache per build; A/B runs no longer relink
+
+The link cache file was named by its roots and search path only, and
+its prologue holds the writer's identity (executable and stamp). Two
+builds run in turn, as every tools/ab-front.sh comparison does, each
+rejected the other's file, relinked (about 4G instructions and 300 MB)
+and overwrote it. Every A/B since e829596 paid that in both arms: the
+comparisons were fair, but noisier, and on small modules the
+percentages are diluted (HashMap.Basic per run: 20.4G with the relink,
+16.0G without). The file name now carries the identity; writing one
+keeps the most recent other build's file for the same closure and
+removes the rest (Cache_io.sweep, which Store_cache's eviction now
+uses too). Two copies of one runner, interleaved over five rounds:
+16.029G / 16.018G on HashMap.Basic and 146.782G / 146.779G on
+List.Lemmas, where the relinking runs had varied by up to 5%.
+The compactor's written-object table also moves from the polymorphic
+Hashtbl to Ir_value.Addresses (int keys, no C hash or compare).

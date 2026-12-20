@@ -60,7 +60,7 @@ let region_value path (r:region) root =
    Values read from a region are copied like the rest. A Compactor
    remembers what earlier parts wrote, so later parts of one module point
    into them, and where the next part goes. *)
-type foreign += Compactor of { written : (int,int64) Hashtbl.t; mutable next : int64 }
+type foreign += Compactor of { written : int64 Addresses.t; mutable next : int64 }
 
 let save ~path ~key data prev =
   let written,base = match prev with
@@ -69,18 +69,18 @@ let save ~path ~key data prev =
     | None ->
         (* Lean_hash.base: the key's hash, below 0x7f0000000000, 64 KiB aligned. *)
         let hash = if is_ctor key then box64 (u64_of key 0) else 1723L in
-        Hashtbl.create 4096,Int64.logand (Int64.unsigned_rem hash 0x7f0000000000L) (-65536L) in
+        Addresses.create 4096,Int64.logand (Int64.unsigned_rem hash 0x7f0000000000L) (-65536L) in
   let h = Compact_write.create ~origin:(Compact_write.origin base) () in
   let scalar_ctor tag b = Compact_write.ctor h tag [] ~extra:b in
   let rec write v = match classify v with
     | Number z -> Compact_write.nat h z
     | _ ->
         let k = address v in
-        match Hashtbl.find_opt written k with
+        match Addresses.find_opt written k with
         | Some p -> p
         | None ->
             let p = object_ v in
-            Hashtbl.replace written k p; p
+            Addresses.replace written k p; p
   and object_ v = match classify v with
     | Constructor -> ctor v
     | String s -> Compact_write.string h s

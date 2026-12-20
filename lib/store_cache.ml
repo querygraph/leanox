@@ -59,13 +59,11 @@ let file_name root dirs =
    every way of reaching them. A reader that has one of them mapped
    keeps it until it is done. *)
 let evict file =
-  let dir = Filename.dirname file and own = Filename.basename file in
+  let own = Filename.basename file in
   let stem = String.sub own 0 (String.length own - 32 - String.length ".store") in
-  let others = try Sys.readdir dir with Sys_error _ -> [||] in
-  Array.iter (fun f ->
-    if f <> own && String.length f = String.length own
-       && String.starts_with ~prefix:stem f && Filename.check_suffix f ".store"
-    then try Sys.remove (Filename.concat dir f) with Sys_error _ -> ()) others
+  Cache_io.sweep ~keep:0 file ~same:(fun f ->
+    String.length f = String.length own
+    && String.starts_with ~prefix:stem f && Filename.check_suffix f ".store")
 
 let up x = (x + align - 1) / align * align
 

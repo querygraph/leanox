@@ -82,3 +82,18 @@ let stamp path =
 let identity format =
   let exe = try Unix.realpath Sys.executable_name with _ -> Sys.executable_name in
   Digest.string (Marshal.to_string (format,exe,stamp exe,Sys.big_endian,Sys.word_size) [])
+
+(* After writing OWN, remove the other files of DIR that [same] says
+   cache the same thing, all but the KEEP most recently written: a
+   reader that has one mapped keeps it until it is done. *)
+let sweep ~keep ~same own =
+  let dir = Filename.dirname own and name = Filename.basename own in
+  let others = try Sys.readdir dir with Sys_error _ -> [||] in
+  let dated = List.filter_map (fun f ->
+    if f = name || not (same f) then None
+    else let path = Filename.concat dir f in
+      match Unix.stat path with
+      | s -> Some (s.Unix.st_mtime,path)
+      | exception Unix.Unix_error _ -> None) (Array.to_list others) in
+  List.iteri (fun i (_,path) -> if i >= keep then try Sys.remove path with Sys_error _ -> ())
+    (List.sort (fun (a,_) (b,_) -> Float.compare b a) dated)

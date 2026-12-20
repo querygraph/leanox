@@ -123,4 +123,20 @@ let () =
   ignore (Unix.lseek fd 100 SEEK_SET);
   ignore (Unix.write fd b 0 1);
   Unix.close fd;
-  refused "a corrupt body"
+  refused "a corrupt body";
+  (* Other builds' files for this closure: writing keeps the most
+     recent one and removes the rest; other closures' files stay. *)
+  let other name age =
+    let path = Filename.concat cache name in
+    Out_channel.with_open_bin path (fun oc -> output_string oc "x");
+    let t = Unix.time () -. age in Unix.utimes path t t; path in
+  let stem = String.sub (Filename.basename file) 0 (String.length "link-" + 32) in
+  let newest = other (stem ^ "-" ^ String.make 32 'a' ^ ".ir-link") 100.
+  and older = other (stem ^ "-" ^ String.make 32 'b' ^ ".ir-link") 200.
+  and legacy = other (stem ^ ".ir-link") 300.
+  and unrelated = other ("link-" ^ String.make 32 'c' ^ "-" ^ String.make 32 'd' ^ ".ir-link") 400. in
+  Cache_io.sweep ~keep:1 file ~same:(fun f ->
+    String.starts_with ~prefix:stem f && Filename.check_suffix f ".ir-link");
+  assert (Sys.file_exists file && Sys.file_exists newest && Sys.file_exists unrelated);
+  assert (not (Sys.file_exists older) && not (Sys.file_exists legacy));
+  print_endline "link cache: valid, refused when changed, other builds swept"

@@ -47,8 +47,13 @@ let sources (m : Ir.t) =
 
 let stamp_opt path = if Sys.file_exists path then Some (stamp path) else None
 
+(* One file per closure and build, so two builds used in turn (an A/B
+   comparison, a checker beside a runner) do not each invalidate the
+   other's; writing one keeps the most recent other build's and removes
+   the rest, and the unnamed file of earlier versions. *)
+let key roots dirs = "link-" ^ Digest.to_hex (Digest.string (String.concat "\000" (roots @ "" :: dirs)))
 let file_name roots dirs =
-  Printf.sprintf "link-%s.ir-link" (Digest.to_hex (Digest.string (String.concat "\000" (roots @ "" :: dirs))))
+  Printf.sprintf "%s-%s.ir-link" (key roots dirs) (Digest.to_hex (Lazy.force identity))
 
 exception Invalid of string
 let invalid why = raise (Invalid why)
@@ -118,5 +123,10 @@ let closure ~jobs ~dirs roots =
       | Error _ ->
           let modules = Ir.closure ~jobs ~dirs roots in
           if Iarray.for_all (fun (m : Ir.t) -> Filename.check_suffix m.path ".ir") modules then
-            ignore (try write ~jobs file roots dirs modules with _ -> Ok ());
+            (match write ~jobs file roots dirs modules with
+             | Ok () ->
+                 let key = key roots dirs in
+                 Cache_io.sweep ~keep:1 file ~same:(fun f ->
+                   String.starts_with ~prefix:key f && Filename.check_suffix f ".ir-link")
+             | Error _ | exception _ -> ());
           modules
