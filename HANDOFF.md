@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-## Resume here · 2026-12-20 01:00 PST
+## Resume here · 2026-12-20 (after 4979304)
 
 **Live: Mathlib v4.37.0 extension on Morrobay at d00ccdc.** The
 626d4ee run finished: 9,211 modules, 9,088 `same`, 2 failed with
@@ -62,8 +62,15 @@ compacted expressions in place (import Lean: -9% instructions;
 test/ir_expr_equal_test.ml). Start-up against stock is now 1.3 s vs
 0.22 s with no import and 3.1 s vs 1.3 s with `import Lean`; measure
 stock with the 4.37.0 binary by path (outside the repository `lean` is
-elan's default and fails at once). Runner baseline for A/Bs: a build of
-e37e10d. Morrobay: no
+elan's default and fails at once). Then 121eaa4 reads and writes UInt8
+fields without type dispatch (-1.0 to -1.6% cycles), a4a4f5a compares
+memcmpStr ranges in place (up to -2.1%), and 09f8c45 and 4979304 grow
+tools/aot/frontend.txt to 5,773 functions from interpreted-call counts
+over seven modules, Lean.Elab.App and ExprDefEq among them (-0.5 to
+-3.7% and -1.4 to -2.0% cycles; runner 77.3 MB). Not kept: in-place
+name equality, extern argument pass-through (FASTER.md). Headline at
+8 threads over eleven modules (121eaa4): 3.3-5.2x stock's time.
+Runner baseline for A/Bs: a build of 4979304. Morrobay: no
 performance measurements until the Talmud job and the other jobs there
 finish (user, 2026-12-19); the Mathlib correctness run continues.
 At 5,068 same, it has 2 FAILED with "Too many open files in system"
