@@ -6521,3 +6521,19 @@ between them by the OS.
 The Lean package, 1,301 modules, same setup, one run each: stock
 168.24 s, LeanOx 654.63 s (3.9x); LeanOx's outputs 0 different from
 stock (102,274 declarations).
+
+Std, 402 modules, by split of the Mac's 8 performance cores between
+workers and threads per module (one run each, nice):
+
+| Workers x threads | Stock | LeanOx | Ratio |
+|---|---:|---:|---:|
+| 8 x 1 | 34.76 s | 145.59 s | 4.2x |
+| 4 x 2 | 37.06 s | 178.16 s | 4.8x |
+| 2 x 4 | 58.16 s | 251.19 s | 4.3x |
+| 1 x 8 | 104.70 s | 545.62 s | 5.2x |
+
+Threads inside a module help LeanOx no more than they help stock: from
+8 x 1 to 1 x 8 stock slows 3.0x and LeanOx 3.7x. On this workload the
+parallelism is between modules, which both use equally; the gap is
+single-module cost, and only lowering it narrows the ratio. 8 x 1 is
+the best split for both.

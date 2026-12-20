@@ -3,7 +3,9 @@
 **2026-12-20: Std against stock over the same DAG.** build_many.py
 --stock: stock 37.1/36.8 s, LeanOx 178.2/177.9 s (4.8x), 402 modules,
 4 x 2, Mac; Lean package 1,301 modules: stock 168 s, LeanOx 655 s
-(3.9x), matching. Parallel modules inside one runner not built (FASTER: its
+(3.9x), matching. Splits of 8 cores on Std: 8x1 4.2x, 4x2 4.8x,
+2x4 4.3x, 1x8 5.2x; threads inside a module do not narrow the gap.
+Parallel modules inside one runner not built (FASTER: its
 per-module state is process-wide; Lean upstream runs one module per
 process). Promotion ranking unchanged. Next: single-module cost, the
 source of the 4.8x; Morrobay still busy (no perf runs). No run live.
