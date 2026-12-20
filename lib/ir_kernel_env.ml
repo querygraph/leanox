@@ -8,19 +8,35 @@ module D = Decode.Make (Ir_objects)
    references and the reverse map to Lean names belong to one arena.
    This gives each domain a dense id space and no shared write path. *)
 type cache = {
+  generation : int;
   decoder : D.decoder;
   names : (string,value) Hashtbl.t;
   constants : (Env.decl * D.safety) Term.Ids.t;
 }
 
-let caches : cache Domain.DLS.key =
-  (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) (fun () ->
-    let names = Hashtbl.create 4096 in
-    let source : D.names = {ctx=();table=Term.Ids.create 4096;on_name=Hashtbl.replace names} in
-    let decoder = D.decoder ~label:"Lean value" source (Term.arena ~shared:true) in
-    {decoder;names;constants=Term.Ids.create 1024})
+(* The decoded constants belong to one module's environment. A runner
+   that compiles many modules calls [forget] between them, and each
+   domain starts its next module with an empty cache. *)
+let generation = Atomic.make 0
+let forget () = Atomic.incr generation
 
-let cache () = (Domain.DLS.get [@alert "-unsafe_multidomain"]) caches
+let fresh () =
+  let names = Hashtbl.create 4096 in
+  let source : D.names = {ctx=();table=Term.Ids.create 4096;on_name=Hashtbl.replace names} in
+  let decoder = D.decoder ~label:"Lean value" source (Term.arena ~shared:true) in
+  {generation=Atomic.get generation;decoder;names;constants=Term.Ids.create 1024}
+
+let caches : cache Domain.DLS.key =
+  (Domain.DLS.new_key [@alert "-unsafe_multidomain"]) fresh
+
+let cache () =
+  let c = (Domain.DLS.get [@alert "-unsafe_multidomain"]) caches in
+  if c.generation = Atomic.get generation then c
+  else begin
+    let c = fresh () in
+    (Domain.DLS.set [@alert "-unsafe_multidomain"]) caches c;
+    c
+  end
 let here () = (cache ()).decoder
 let name_value n = Hashtbl.find_opt (cache ()).names n
 

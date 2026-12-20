@@ -82,6 +82,7 @@ let run_entry ~fuel program entry =
                   let s = Ir_primitive.with_lifetime (fun () ->
                     try Ir_value.to_int (Ir_compile.compile m src out opts)
                     with Ir_os.Exit_requested c -> c) in
+            Ir_kernel_env.forget ();
                   Printf.eprintf "leanox-done %d %s\n%!" s src;
                   loop (if status <> 0 then status else s)
               | _ -> loop status in
