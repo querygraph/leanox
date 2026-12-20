@@ -6440,3 +6440,18 @@ Std.Data.Iterators without lemma files (27 small modules, 2,285 lines),
 4 workers x 2 domains, --recycle 8, two alternating rounds: 5.01 / 3.69 s
 against 8.63 / 8.51 s with a runner per module (--fresh), about -50%.
 compare_modules: 0 different (361 declarations, 380 IR) in both rounds.
+
+## 2026-12-20 · Projection-chain fusion for compacted views: no case
+
+Each pointer read out of an imported .olean makes a `Packed` view
+(about 4 words). Balancing, one domain, temporary counters: 59.7M views,
+47.9M of them from field reads on views; about 6% of its minor words,
+matching the 5.7% sampled earlier. Statically, of 41,314 field
+projections in the generated front end, 66% read a projection's result,
+but only 206 (0.5%) have a result used solely by further reads: nearly
+every view escapes into a call, a constructor or a result. Fusing
+projection chains in the generator would therefore remove almost none
+of them. Removing views means a value encoding for a compacted object
+without a host block; Lean's small scalars occupy every OCaml int, so
+that is the value-representation redesign bounded at 10-15% above, not
+a generator change.
