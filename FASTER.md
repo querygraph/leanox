@@ -6241,3 +6241,26 @@ uses too). Two copies of one runner, interleaved over five rounds:
 List.Lemmas, where the relinking runs had varied by up to 5%.
 The compactor's written-object table also moves from the polymorphic
 Hashtbl to Ir_value.Addresses (int keys, no C hash or compare).
+
+## 2026-12-20 · Headline at 8 threads (519ece5, local Mac)
+
+The same eleven modules, one run each, after the compiled-function
+rounds, same_address, the one-allocation unpack and the per-build link
+cache; stock's figures are the 121eaa4 table's. Wall (121eaa4 → now),
+stock, ratio; then instructions and peak memory now:
+
+| Module | LeanOx wall | stock | × | instructions, memory |
+|---|---|---:|---:|---|
+| Array.Lemmas | 10.95 → 8.72 s | 2.23 s | 3.9 | 273G, 2.1 GB |
+| DTreeMap Balancing | 14.98 → 15.18 s | 3.54 s | 4.3 | 289G, 2.3 GB |
+| HashMap.Basic | 1.96 → 1.81 s | 0.25 s | 7.2 | 17.6G, 0.9 GB |
+| List.Lemmas | 7.65 → 6.85 s | 1.82 s | 3.8 | 215G, 1.7 GB |
+| Nat.Lemmas | 6.52 → 6.06 s | 1.26 s | 4.8 | 158G, 1.7 GB |
+| Int.DivMod.Lemmas | 7.62 → 7.22 s | 1.80 s | 4.0 | 216G, 1.9 GB |
+| HashMap.Lemmas | 6.13 → 5.41 s | 1.59 s | 3.4 | 90.9G, 1.3 GB |
+| Vector.Lemmas | 9.14 → 8.08 s | 2.19 s | 3.7 | 206G, 1.7 GB |
+| BitVec.Lemmas | 21.46 → 19.16 s | 6.59 s | 2.9 | 517G, 3.3 GB |
+| Lean.Elab.App | 17.51 → 14.14 s | 3.56 s | 4.0 | 177G, 1.8 GB |
+| Lean.Meta.ExprDefEq | 10.69 → 8.84 s | 2.18 s | 4.1 | 105G, 1.5 GB |
+
+Single runs vary about 6% here; Balancing did not move.

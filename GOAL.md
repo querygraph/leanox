@@ -650,9 +650,9 @@ constructor's block tag is its index plus one, so one header test tells
 it from a host value. Init.Data.Array.Lemmas at 8 domains went from
 43.5 s to about 10 s (stock Lean: 2.2 s); DTreeMap Balancing takes
 about 15 s (stock 3.5 s), HashMap.Basic 2.0 s (stock 0.25 s). Over
-eleven modules at 8 threads the runner takes 3.3–5.2 times stock's
-time (7.8 on the smallest), 5–10 times the instructions and 4–6 times
-the memory (2026-12-20, 121eaa4; FASTER.md). The AOT selection is saturated (1-3% of
+eleven modules at 8 threads the runner takes 2.9–4.8 times stock's
+time (7.2 on the smallest), 5–9 times the instructions and 4–6 times
+the memory (2026-12-20, 519ece5; FASTER.md). The AOT selection is saturated (1-3% of
 time left interpreted). Per thread LeanOx executes about 7.6 times
 stock's instructions (6.1 times its cycles), spread over every compiled
 function rather than in one place. On 2026-12-20 field, tag and scalar
