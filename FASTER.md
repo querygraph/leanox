@@ -6276,3 +6276,16 @@ outcome: answering Ir_expr.replace's unchanged subterms before its cache:
 cycles -1.2% / +1.0% / +0.7% / -0.7% on one domain (Balancing /
 List.Lemmas / Elab.App / HashMap.Basic), and no change on Balancing at
 8 domains over three interleaved rounds.
+
+LEANOX_ALLOC_PROFILE reads mapped files as allocations: on Balancing
+the same 4,695 samples (about 47M words, the mapped .ir and .olean
+bytes) appear under Unix.map_file in the allocation, promotion and live
+rankings, 11.8% of "promoted" and 36% of "live". It is memprof's
+accounting, not heap: Unix.map_file allocates its block with
+caml_alloc_custom(.., 0, 1), no memory pressure. Read those rankings
+without that line; earlier live-heap shares overstate the heap by it.
+Excluding it, promotion on Balancing is Ir_expr.replace (its cache and
+the expressions it rebuilds, about 19%), kernel term interning (about
+13%, long-lived by design) and Varray buffers (about 8%). A minor heap
+of 2M words at 8 domains: cycles 99.6–101.3G against 100.0–100.8G over
+three interleaved rounds, memory +3%; no change, as at one domain.
