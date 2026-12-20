@@ -9,9 +9,10 @@ A module is sent to an idle worker when its imports among SOURCES are
 built. Sources are paths under ROOT; outputs go to OUT in module layout,
 which precedes LIBDIR on LEAN_PATH so later modules import them.
 --fresh starts a new runner for every module instead, for comparison.
---recycle N (default 8) replaces a runner after N modules: a runner keeps
-about the imported environment of every module it compiled (HANDOFF,
-an open leak), so its memory grows with each one.
+--recycle N (default 32) replaces a runner after N modules. A runner
+frees each module's environment, but its heap stays fragmented and its
+lazily initialized program state grows to a bound; on Std a runner
+restarted every 32 modules ran about 4% faster than one never restarted.
 Prints per-module status and the wall time; exits nonzero on a failure.
 """
 import os, re, subprocess, sys, threading, time, queue
@@ -20,7 +21,7 @@ args = sys.argv[1:]
 fresh = args[:1] == ["--fresh"]
 if fresh:
     args = args[1:]
-recycle = 8
+recycle = 32
 if args[:1] == ["--recycle"]:
     recycle, args = int(args[1]), args[2:]
 runner, libdir, root, out, workers, domains = args[:6]

@@ -6489,3 +6489,8 @@ build: 0 different (28,755 declarations, 37,696 IR). The large
 slowdown is gone; a runner that never restarts is still about 13%
 slower than one restarted every 32 modules, so something smaller still
 grows with a runner's age. The default stays 8 until that is found.
+
+After 8d8dac8 (kernel caches scoped to one module), same Std run,
+interleaved: never restarted 197.56 / 181.53 s, restarted every 32
+modules 182.73 / 175.13 s (minimums 4% apart, against 13% before);
+0 different from stock. The driver's default interval is now 32.

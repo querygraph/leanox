@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+**2026-12-20 8d8dac8: kernel caches scoped to one module.** A census of
+the heap by module global showed globals reach only ~25 MB; the growth
+was the worker domain's Ir_kernel_env cache (0.3 -> 248 MB over four
+large modules). A generation counter, advanced by --compile-many after
+each module, gives each module empty caches. 24 Std modules: live
+757 -> 507 MB, RSS 2.93 -> 2.53 GB. Std 402: never restarted 198/182 s,
+every 32 183/175 s; build_many default recycle 8 -> 32. Suites rc=0.
+The runner leak is closed. Next: AOT speed (single-module compile
+cost), Morrobay still on hold for performance runs. No run live.
+
 **2026-12-20 b46dcf4: runner leak fixed.** A C heap walk from every
 unit's globals (caml_globals; temporary, removed) found the holders:
 Ir_dropped kept filled promise cells until its list doubled, and
