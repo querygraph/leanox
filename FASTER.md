@@ -6131,3 +6131,14 @@ runner (`-j 8`), one run each; wall, peak resident, instructions:
 
 Time 3.3–5.2× stock (7.8× on the smallest, where start-up weighs
 most), instructions 5–10×, memory 4–6×.
+
+Memory of Array.Lemmas at 8 threads (vmmap mid-run): 2.1 GB resident,
+of which the OCaml heap 1.3 GB, `.ir` mappings 231 MB, malloc 205 MB,
+`.olean` 28 MB; stock's whole process peaks at 414 MB. On one domain
+the live major heap at exit (LEANOX_ALLOC_PROFILE, mapped files
+excluded) is about 0.5 GB and spread out: the unmarshalled link cache
+(every declaration name a string, 4.9%), decoded IR names and bodies
+(Decode.Make.name, Ir_decl, about 10% together), the kernel's decoded
+terms (Decode.Make.expr, about 6%), Varray buffers (about 6%). The rest
+of the resident heap is the collector's slack at its default space
+overhead, which was measured before and kept for its memory cost.
