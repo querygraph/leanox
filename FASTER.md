@@ -6322,3 +6322,16 @@ Also bounded: heartbeat counting (`incr m.beats` per fresh constructor,
 a store OCaml 5 precedes with `dmb ishld` on arm64). A scratch runner
 counting nothing: cycles -0.5% / +0.3% (Balancing / List.Lemmas), so
 the barrier is not a cost and the counter stays as it is.
+
+## 2026-12-20 · Direct calls to the hot Expr externs: fewer instructions, same cycles
+
+Compiled code reached Ir_expr's and Ir_mvars' externs (eqv,
+instantiate*, abstract*, loose-bvar shifts, instantiateMVars) through a
+call site, an argument list, `strip` and an option result. A typed
+table (Ir_extern_direct) let 249 call sites call the same functions
+directly with a context cached in the machine. tools/ab-front.sh
+against 1864a7c, three rounds, one domain: instructions -2.7% / -1.4%
+/ -0.5%, cycles +0.5% / -0.9% / 0.0% (Balancing / List.Lemmas /
+Elab.App). Reverted: as with strip's pass-through and leaf arguments
+(2026-12-20 entries), the call protocol's instructions are not where
+the cycles go.
