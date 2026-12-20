@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-20 live: Lean package through build_many.** All 1,301 modules
+of src/lean/Lean through tools/build_many.py (4 x 2, recycle 8, nice),
+overlay of stock Lean in $K/leanb, script $K/lean_run.sh, logs
+$K/lean_build.log, $K/lean_cmp.txt, $K/lean_cmp_ir.txt
+(K=/private/tmp/claude-501/s/256696845666/scratchpad). Started
+~03:15 local. Open question to the user: value-representation redesign
+(bounded 10-15%) or parallel modules in one runner (needs the leak and
+a Morrobay measurement). Morrobay still busy (VM 356%): no perf there.
+
 **2026-12-20 verification note.** Suite runs for 0a2e891, eb3b2a1 and
 the first try of 30348be printed `rc=$?` after `| tail`, i.e. tail's
 status. Rerun at 30348be with dune's own status: rc=0, no errors
