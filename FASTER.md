@@ -6479,3 +6479,13 @@ Restart interval, same 402 Std modules, one run each: --recycle 2
 267.53 s). The retained imports cost time as well as memory: a runner
 slows as its heap grows. 8 stays the default; fixing the leak is worth
 more than tuning it.
+
+## 2026-12-20 · Long-lived runners after the leak fix (b46dcf4)
+
+Same 402 Std modules, 4 x 2, nice, one run each, runner at b46dcf4:
+--recycle 8 192.27 s, 32 185.82 s, never 210.50 s (before the fix: 8
+197.46 s, 32 292.30 s). compare_modules after the never-restarted
+build: 0 different (28,755 declarations, 37,696 IR). The large
+slowdown is gone; a runner that never restarts is still about 13%
+slower than one restarted every 32 modules, so something smaller still
+grows with a runner's age. The default stays 8 until that is found.

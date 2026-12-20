@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+**2026-12-20 b46dcf4: runner leak fixed.** A C heap walk from every
+unit's globals (caml_globals; temporary, removed) found the holders:
+Ir_dropped kept filled promise cells until its list doubled, and
+Ir_env.by_tree kept every ImportedConsts. Live heap over four empty
+modules 347/391/434/477 -> 335/337/337/337 MB. Suites rc=0 (996 lines).
+Std 402 modules: recycle 8 192 s, 32 186 s, never 210 s, matching
+stock. Next: find what still slows a never-restarted runner (live heap
+and per-module time over a long sequence of real modules), then drop
+--recycle if nothing remains. No run live.
+
 **2026-12-20 done: Lean package through build_many: 1,301 modules in
 690 s, 0 different from stock (102,274 declarations, 331,142 IR);
 fresh runner per module 985 s (-30%). Std restart interval: 2 ->
