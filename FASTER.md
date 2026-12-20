@@ -6179,3 +6179,18 @@ interpreted calls per module over about 17,000 functions. The next
 holds 5,773 and the runner is 77.3 MB. Against 09f8c45, cycles -2.2% /
 -1.4% / -1.8% / -2.0%, instructions -2.9% / -1.1% / -2.0% / -1.6%
 (List.Lemmas / HashMap.Basic / Elab.App / ExprDefEq).
+
+A third round ranked by interpreted steps instead of calls (a
+temporary counter in Ir_eval.run on the 5,773-function runner):
+interpreted steps were 3.2M (HashMap.Basic) to 91M (Elab.App) per
+module, concentrated in LCNF specialization and normalization on the
+front-end sources. The next 1,000 by summed step share cover 72% of
+Elab.App's and 67% of ExprDefEq's; frontend.txt now holds 6,773 and the
+runner is 93.5 MB. Against 4979304:
+
+| Module | Instructions | Cycles |
+| --- | ---: | ---: |
+| Lean.Elab.App | -5.0% | -4.4% |
+| Lean.Meta.ExprDefEq | -4.5% | -3.5% |
+| Init.Data.List.Lemmas | -1.2% | -0.8% |
+| Std.Data.HashMap.Basic | -0.3% | -1.3% |
