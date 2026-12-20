@@ -131,7 +131,9 @@ kernel-valid way: Lean's `instantiateMVars` copies by reference count,
 and LeanOx cannot see reference counts (ARCHITECTURE.md, Ir_expr_compare).
 The run with these fixes (d00ccdc, 2026-12-20) matched 8,731 of 8,793
 modules built; the other two hit the host's open-file limit and match
-on rerun, and an extension builds the 60 behind them. The only IR
+on rerun, and the 60 behind them, built afterwards, match too (2,
+58: 3,805 declarations, 4,037 IR declarations), so all 8,793 modules
+of Mathlib v4.37.0 match stock. The only IR
 differences are the two known ones (a Finset proof, Echelon.Cert), and
 LeanOx's kernel checked the 511,259 declarations of the 4,314 modules
 it audited with 0 errors. Runs record matching modules as they go, so
@@ -671,6 +673,31 @@ per-operation costs in generated code, the collector (about 20% of busy
 time, tracking promoted volume), and startup (an empty module takes 0.7 s at 8
 domains against stock's 0.2 s; one process compiling many modules would
 pay it once).
+
+**Native ports of whole subsystems (approved 2026-12-19).** Profiles
+over eleven modules (FASTER.md, 2026-12-20) put no compiled function
+above about 2% of time, but whole subsystems far above it: the Meta
+core (isDefEq, whnf, inferType: 25-45% of lemma files), simp with its
+DiscrTree (up to 36%) and LCNF (two thirds of definition-heavy files).
+Inside the Meta core about half the time is generated code and 40% the
+value runtime. The plan is slean's hybrid: generated code for all of
+Lean, and a 1:1 hand port in OxCaml of the hot subsystems, behind the
+same interface:
+
+- One OxCaml module per Lean file (`lib/meta/`), functions in Lean's
+  order under Lean's names, over Lean values, so ported and generated
+  code call each other freely and share Meta's state.
+- Field offsets come from Lean's own constructor layouts
+  (`ctorLayoutExt` in the `.olean` files) at generation time, never
+  written by hand.
+- The generator calls a ported function directly in place of its
+  generated body; a port reaches unported Lean by name.
+- A differential mode runs the generated and the ported function on the
+  same arguments and state and reports any difference in result,
+  Meta/Core state or heartbeats. Mathlib against stock decides.
+- Order: inferType, whnf, isDefEq (with LevelDefEq and the Basic
+  helpers they use), then simp and DiscrTree, then LCNF. Each port is
+  kept only for a measured win (tools/ab-front.sh).
 
 **Coverage (history).** Coverage came first; speed work waited for it.
 Mathlib v4.36.0 has 8,713 reachable Mathlib sources plus 404 dependency

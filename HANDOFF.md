@@ -2,31 +2,21 @@
 
 ## Resume here · 2026-12-20 (after 4979304)
 
-**Mathlib v4.37.0 on Morrobay (d00ccdc), finished 2026-12-20:** 8,731
-of 8,793 modules matched stock's compiler output (32,793 s on 16
-processes); 2 FAILED with ENFILE (RingTheory.Flat.Equalizer,
-AlgebraicGeometry.EllipticCurve.Weierstrass), both clean on a niced
-rerun ($N/rerun), and 60 not built behind them; the 2 IR differences
+**Mathlib v4.37.0 on Morrobay (d00ccdc) is complete:** all 8,793
+modules match stock's compiler output. The main run matched 8,731
+(32,793 s on 16 processes); 2 hit ENFILE (RingTheory.Flat.Equalizer,
+AlgebraicGeometry.EllipticCurve.Weierstrass) and matched on a niced
+rerun ($N/rerun); the 60 behind them were built by $N/rest.py (only
+modules missing from $N/full2, in dependency order) once the host's
+file table had room, and match: 2 from rest.log and 58 from rest2/3.log,
+3,805 declarations and 4,037 IR declarations. The only IR differences
 are the known Finset.uIcc proof and Echelon.Cert (reference-count
 sharing). The kernel audit checked 511,259 declarations through 4,314
-completed modules, 0 errors. The 60 unbuilt modules are still
-open: an extension ($N/fullmathlib3.py into $N/full3) rebuilds the
-~4,400 unrecorded descendants of the known Finset difference, and it
-and a targeted build ($N/rest.py, building only modules missing from
-$N/full2 in dependency order, log $N/rest.log) both failed with ENFILE
-("Too many open files in system"; Lean reports it as "object file ...
-does not exist"). The system table is 491,520 files and a co-tenant
-Virtualization.framework VM holds about 218,000. The rerun outputs of
-the two ENFILE modules are now in $N/full2/ours. On 2026-12-19 the
-handles were released (kern.num_files 21,496); rest.py (log
-$N/rest2.log) built 14 and failed 44 with "object file ... does not
-exist" for imports it had itself just built: its readiness test checked
-module names against the futures (`d not in running`), so dependents
-started before their imports finished. rest.log's 10 such errors were
-the same race; only its 3 "Too many open files" were ENFILE. Fixed
-(`running.values()`) and rerunning: log $N/rest3.log, ends "exit N". Then compare those modules with
-tools/compare_modules.exe (and --ir).
-$N/full3, $N/leanox-cur, repro437 and repro-imp can be deleted.
+modules, 0 errors. Earlier "object file ... does not exist" failures of
+rest.py were its own race (readiness tested module names against the
+futures, fixed with `running.values()`), not ENFILE; only 3 errors in
+rest.log were "Too many open files". $N/full3, $N/leanox-cur, repro437
+and repro-imp are deleted.
 
 **Since 0e37a49 (local):** 990bc9c keeps compacted views and errors
 out of line in tag and field reads (3-13% fewer cycles, runner text
