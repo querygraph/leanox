@@ -17,9 +17,11 @@ $N/full2 in dependency order, log $N/rest.log) both failed with ENFILE
 ("Too many open files in system"; Lean reports it as "object file ...
 does not exist"). The system table is 491,520 files and a co-tenant
 Virtualization.framework VM holds about 218,000. The rerun outputs of
-the two ENFILE modules are now in $N/full2/ours. Rerun `PYTHONPATH=test
-python3 -B $N/rest.py $N 4` from $N/leanox when Morrobay is quieter,
-then compare those modules with tools/compare_modules.exe (and --ir).
+the two ENFILE modules are now in $N/full2/ours. On 2026-12-19 the
+handles were released (kern.num_files 21,496) and `PYTHONPATH=test
+python3 -B $N/rest.py $N 4` is running from $N/leanox (log
+$N/rest2.log, ends with "exit N"). Then compare those modules with
+tools/compare_modules.exe (and --ir).
 $N/full3, $N/leanox-cur, repro437 and repro-imp can be deleted.
 
 **Since 0e37a49 (local):** 990bc9c keeps compacted views and errors
