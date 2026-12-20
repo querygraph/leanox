@@ -74,7 +74,7 @@ let link_dirs ?(plugins=[]) ?(roots=[]) ~jobs dirs =
   | [] -> link ~plugins ~dirs ~jobs (Ir.companions dirs)
   | _ ->
       let names = List.map (fun (_,_,name) -> name) plugins in
-      index ~plugins (Ir.closure ~jobs ~dirs (roots @ names))
+      index ~plugins (Ir_link.closure ~jobs ~dirs (roots @ names))
 
 let unresolved : fn = {name="";symbol=Ir_symbol.intern "";decl=None;state=Pending}
 let machine ~fuel program =

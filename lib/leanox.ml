@@ -44,6 +44,7 @@ module Ir_index = Ir_index
 module Ir_moves = Ir_moves
 module Ir_eval = Ir_eval
 module Ir_symbol = Ir_symbol
+module Ir_link = Ir_link
 module Ir_prof = Ir_prof
 module Ir_bridge = Ir_bridge
 module Ir_selection = Ir_selection

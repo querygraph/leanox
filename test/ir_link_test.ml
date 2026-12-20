@@ -78,3 +78,49 @@ let () =
     if action = "seed" then raise Exit in
   (match visit "Main" reject with exception Exit -> () | () -> assert false);
   assert (!events = ["counter","seed",true])
+
+(* The link cache gives the same modules as linking the files, maps a
+   module only when a declaration is decoded, and is refused once a
+   source changes or its own bytes do. *)
+let () =
+  let lib = Sys.argv.(1) in
+  let tmp = Filename.temp_dir "leanox-link" "" in
+  let dir = Filename.concat tmp "lib" and cache = Filename.concat tmp "cache" in
+  Unix.mkdir dir 0o755; Unix.mkdir (Filename.concat dir "Init") 0o755;
+  let copy rel =
+    let text = In_channel.with_open_bin (Filename.concat lib rel) In_channel.input_all in
+    Out_channel.with_open_bin (Filename.concat dir rel) (fun oc -> output_string oc text) in
+  List.iter copy ["Init/Prelude.ir"; "Init/Prelude.ir.sig"; "Init/Prelude.olean"];
+  Unix.putenv "LEANOX_CACHE" cache;
+  let dirs = [dir] and roots = ["Init.Prelude"] in
+  let file = Filename.concat cache (Ir_link.file_name roots dirs) in
+  let linked = Ir.closure ~jobs:2 ~dirs roots in
+  let first = Ir_link.closure ~jobs:2 ~dirs roots in
+  assert (Sys.file_exists file);
+  let cached = match Ir_link.read ~jobs:2 file roots dirs with Ok ms -> ms | Error e -> failwith e in
+  let same (a:Ir.t) (b:Ir.t) =
+    assert (a.path = b.path && a.module_name = b.module_name && a.package = b.package
+            && a.imports = b.imports && a.exports = b.exports && a.inits = b.inits);
+    assert (Iarray.length a.decls = Iarray.length b.decls);
+    Iarray.iteri (fun i e ->
+      let f = Iarray.get b.decls i in
+      assert (Ir.id e = Ir.id f && Ir.address e = Ir.address f)) a.decls in
+  Iarray.iteri (fun i m -> same m (Iarray.get first i); same m (Iarray.get cached i)) linked;
+  let m = Iarray.get linked 0 and c = Iarray.get cached 0 in
+  Iarray.iteri (fun i e -> assert (Ir.decode e = Ir.decode (Iarray.get c.decls i))) m.decls;
+  let refused why = match Ir_link.read ~jobs:2 file roots dirs with
+    | Ok _ -> failwith ("accepted a cache with " ^ why) | Error _ -> () in
+  let later = Unix.time () +. 10. in
+  Unix.utimes (Filename.concat dir "Init/Prelude.ir.sig") later later;
+  refused "a changed source";
+  ignore (Ir_link.closure ~jobs:2 ~dirs roots);
+  assert (Result.is_ok (Ir_link.read ~jobs:2 file roots dirs));
+  let fd = Unix.openfile file [O_RDWR] 0 in
+  ignore (Unix.lseek fd 100 SEEK_SET);
+  let b = Bytes.create 1 in
+  ignore (Unix.read fd b 0 1);
+  Bytes.set b 0 (Char.chr (Char.code (Bytes.get b 0) lxor 1));
+  ignore (Unix.lseek fd 100 SEEK_SET);
+  ignore (Unix.write fd b 0 1);
+  Unix.close fd;
+  refused "a corrupt body"

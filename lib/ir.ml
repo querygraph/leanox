@@ -60,6 +60,7 @@ let index owner image name entries =
 
 let id e = e.id
 let owner e = e.origin.owner
+let address e = e.address
 
 let decode e = match e.cached with
   | This d -> d
@@ -175,6 +176,19 @@ let closure ~jobs ~dirs roots =
     ~read:(fun path -> fst (load ~dirs path)) ~imports:(fun m -> m.imports)
     ~resolve (List.map resolve roots) in
   modules
+
+(* A module as the link cache (Ir_link) recorded it: its index without
+   its image, which is mapped when one of its declarations is first
+   decoded, under the module's lock, as [index] would have read it. *)
+let of_index ~path ~module_name ~package ~imports ~exports ~inits ids addresses =
+  let reader = lazy (
+    let image,root = open_ir path in
+    let src = Olean_decode.read_root path image root in
+    Compacted.decl image (Olean_decode.name src.names)) in
+  let origin = {owner=module_name; lock=Mutex.create (); read=(fun a -> Lazy.force reader a)} in
+  let decls = Iarray.init (Array.length ids) (fun i ->
+    {id=ids.(i); origin; address=addresses.(i); cached=Null}) in
+  {path;module_name;package;decls;exports;imports;inits}
 
 (* Names and sizes of the extension entries in one module part. *)
 let entries path =

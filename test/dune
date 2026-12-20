@@ -385,7 +385,7 @@
 (executable
  (name ir_link_test)
  (modules ir_link_test)
- (libraries leanox leanox_core))
+ (libraries leanox leanox_core unix))
 
 (rule
  (alias oracle)

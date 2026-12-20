@@ -27,31 +27,8 @@ let align = 65536
 let magic = "LEANOXC1"
 let prologue = 128
 
-(* $LEANOX_CACHE, else the user's cache directory; LEANOX_CACHE=off for none. *)
-let directory () =
-  match Sys.getenv_opt "LEANOX_CACHE" with
-  | Some "off" -> None
-  | Some d when d <> "" -> Some d
-  | _ ->
-      let home = Sys.getenv_opt "HOME" in
-      match Sys.getenv_opt "XDG_CACHE_HOME",home with
-      | Some d,_ when d <> "" -> Some (Filename.concat d "leanox")
-      | _,Some h when h <> "" ->
-          let mac = Filename.concat h "Library/Caches" in
-          Some (Filename.concat (if Sys.file_exists mac then mac else Filename.concat h ".cache") "leanox")
-      | _ -> None
-
-(* A file as it is now; any write to it changes its change time. *)
-type stamp = { dev : int; ino : int; size : int; mtime : int64; ctime : int64 }
-let stamp path =
-  let s = Unix.stat path in
-  { dev = s.st_dev; ino = s.st_ino; size = s.st_size;
-    mtime = Int64.bits_of_float s.st_mtime; ctime = Int64.bits_of_float s.st_ctime }
-
-(* The build that writes and reads: the format and the executable. *)
-let identity = lazy (
-  let exe = try Unix.realpath Sys.executable_name with _ -> Sys.executable_name in
-  Digest.string (Marshal.to_string (format,exe,stamp exe,Sys.big_endian,Sys.word_size) []))
+(* The build that writes and reads: this format and the executable. *)
+let identity = lazy (Cache_io.identity format)
 
 type header = {
   root : string;
