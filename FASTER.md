@@ -6109,3 +6109,25 @@ Kept: UInt8 fields without type dispatch (121eaa4): cycles -1.6% /
 / +0.7%, cycles +1.1% / +0.3% / +0.3%. Most name comparisons have a heap
 name on one side; testing both sides for a compacted region costs more
 than the copied components it saves.
+
+## 2026-12-20 · Headline at 8 threads (121eaa4, local Mac)
+
+Stock Lean 4.37.0 (`lean -j 8`, the binary named by path) against the
+runner (`-j 8`), one run each; wall, peak resident, instructions:
+
+| Module              | stock               | LeanOx                 | time × |
+|---------------------|---------------------|------------------------|-------:|
+| Array.Lemmas        | 2.23 s, 414 MB, 41.7G  | 10.95 s, 2.4 GB, 315G  | 4.9 |
+| DTreeMap Balancing  | 3.54 s, 450 MB, 47.8G  | 14.98 s, 2.4 GB, 317G  | 4.2 |
+| HashMap.Basic       | 0.25 s, 147 MB, 2.1G   | 1.96 s, 900 MB, 19.3G  | 7.8 |
+| List.Lemmas         | 1.82 s, 341 MB, 29.6G  | 7.65 s, 1.8 GB, 225G   | 4.2 |
+| Nat.Lemmas          | 1.26 s, 283 MB, 18.5G  | 6.52 s, 1.7 GB, 189G   | 5.2 |
+| Int.DivMod.Lemmas   | 1.80 s, 363 MB, 28.9G  | 7.62 s, 1.9 GB, 217G   | 4.2 |
+| HashMap.Lemmas      | 1.59 s, 290 MB, 19.5G  | 6.13 s, 1.3 GB, 98.7G  | 3.9 |
+| Vector.Lemmas       | 2.19 s, 328 MB, 30.2G  | 9.14 s, 1.7 GB, 221G   | 4.2 |
+| BitVec.Lemmas       | 6.59 s, 728 MB, 93.3G  | 21.46 s, 3.4 GB, 584G  | 3.3 |
+| Lean.Elab.App       | 3.56 s, 441 MB, 30.7G  | 17.51 s, 1.8 GB, 213G  | 4.9 |
+| Lean.Meta.ExprDefEq | 2.18 s, 304 MB, 18.0G  | 10.69 s, 1.5 GB, 125G  | 4.9 |
+
+Time 3.3–5.2× stock (7.8× on the smallest, where start-up weighs
+most), instructions 5–10×, memory 4–6×.
