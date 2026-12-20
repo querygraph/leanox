@@ -70,7 +70,7 @@ over seven modules, Lean.Elab.App and ExprDefEq among them (-0.5 to
 -3.7% and -1.4 to -2.0% cycles; runner 77.3 MB). Not kept: in-place
 name equality, extern argument pass-through (FASTER.md). Headline at
 8 threads over eleven modules (121eaa4): 3.3-5.2x stock's time.
-Runner baseline for A/Bs: a build of 4979304. Morrobay: no
+tools/aot/frontend.txt then grew to 6,773 functions ranked by interpreted steps (-4.4% cycles on Elab.App, runner 93.5 MB), and the getrusage probe no longer compares process times (a macOS flake at -j 8). Runner baseline for A/Bs: a build of the 6,773-function commit. Morrobay: no
 performance measurements until the Talmud job and the other jobs there
 finish (user, 2026-12-19); the Mathlib correctness run continues.
 At 5,068 same, it has 2 FAILED with "Too many open files in system"
