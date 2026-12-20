@@ -6494,3 +6494,8 @@ After 8d8dac8 (kernel caches scoped to one module), same Std run,
 interleaved: never restarted 197.56 / 181.53 s, restarted every 32
 modules 182.73 / 175.13 s (minimums 4% apart, against 13% before);
 0 different from stock. The driver's default interval is now 32.
+
+Promotion ranking rechecked at 8d8dac8 (Balancing, -j1, rate 1e-4):
+10.1% of 3.55G minor words promoted; excluding mapped files, the same
+three sources as above (Ir_expr.replace and its cache, kernel term
+interning, Varray buffers), each already tried. No new lever.
