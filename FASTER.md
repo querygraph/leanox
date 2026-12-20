@@ -6408,3 +6408,17 @@ which start-up 16.79 s (45%); a typical module takes 1-3 s with
 0.7-0.9 s of start-up. Linking once and compiling modules in turn in
 one process would remove most of that 45% for libraries of small
 modules (less for Mathlib's larger ones).
+
+## 2026-12-20 · One process compiles many modules: -38% on 20 modules
+
+`aot_run --compile-many FILE` links and initializes once, then runs
+Lean's shellMain for each line's SOURCE OUTPUT in turn. shellMain ends
+in IO.Process.exit; in this mode that extern raises Ir_os.Exit_requested,
+caught per module (Lean code between unwinds without running, as at a
+real exit). The same 20 sampled modules, 8 domains: 37.48 s as 20
+processes, 23.30 s in one (-38%, against the 45% bound). compare_modules
+against stock 4.37: 0 different in 20 modules (1,430 declarations,
+2,756 IR declarations). Separate runs are not byte-identical either
+(async elaboration order at 8 domains), so byte equality is not the
+test. Modules run in turn: module-level parallelism in one process, and
+a build driver using it, are next.

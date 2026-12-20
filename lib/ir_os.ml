@@ -15,6 +15,13 @@ open Ir_value
 
 external lean_io_error : Unix.error -> int * int * string = "leanox_io_error"
 external stat : string -> bool -> int * int * int * int * int * int * int = "leanox_stat"
+(* A process that runs several of Lean's main programs in turn (ir_main
+   --compile-many) turns IO.Process.exit into this exception, caught
+   where that program was called. Lean code between unwinds without
+   running, as it would at a real exit. *)
+exception Exit_requested of int
+let exit_returns = Atomic.make false
+
 let mono_nanos = Ir_profile.mono_nanos
 external realtime : unit -> int * int = "leanox_realtime"
 external flock : Unix.file_descr -> int -> bool -> bool = "leanox_flock"
@@ -512,7 +519,9 @@ let resolve name : (context -> value list -> value option) option =
           ok (result (fun () -> obj 0 [|input; obj 0 [|unit;out;err;field child 3|]|]))
       | _ -> None)
   | "IO.Process.getPID" -> Some (fun _ _ -> ok (nat (Unix.getpid ())))
-  | "IO.Process.exit" -> Some (fun _ -> function [c] -> exit (to_int c) | _ -> None)
+  | "IO.Process.exit" -> Some (fun _ -> function
+      | [c] -> if Atomic.get exit_returns then raise (Exit_requested (to_int c)) else exit (to_int c)
+      | _ -> None)
   | "IO.Process.forceExit" -> Some (fun _ -> function [c] -> Unix._exit (to_int c) | _ -> None)
   | "IO.getRandomBytes" -> Some (fun _ -> function
       | [n] -> ok (result (fun () -> of_bytes (random_bytes (to_int n)))) | _ -> None)

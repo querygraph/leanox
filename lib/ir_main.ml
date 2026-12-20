@@ -40,7 +40,12 @@ let invoke ~fuel program fn args =
   let result = Ir_eval.call m fn values in
   render result,fuel - m.fuel
 
-type entry = Main of string * string list | Compile of string * string * string list
+type entry =
+  | Main of string * string list
+  | Compile of string * string * string list
+  (* Lines of SOURCE OUTPUT [-Dname=value ...], compiled in turn after one
+     link and one initialization; the status is the first nonzero one. *)
+  | Compile_many of string
 type request =
   | Entry of entry
   | Calls of string list iarray
@@ -63,6 +68,16 @@ let run_entry ~fuel program entry =
     let m = Ir_eval.machine ~fuel program in
     let status = match entry with
       | Compile (source,output,options) -> Ir_compile.compile m source output options
+      | Compile_many file ->
+          let jobs = In_channel.with_open_text file In_channel.input_lines
+            |> List.filter_map (fun l -> match List.filter ((<>) "") (String.split_on_char ' ' l) with
+              | src::out::opts -> Some (src,out,List.map (fun s -> String.sub s 2 (String.length s - 2)) opts)
+              | _ -> None) in
+          Atomic.set Ir_os.exit_returns true;
+          List.fold_left (fun status (src,out,opts) ->
+            let s = try Ir_compile.compile m src out opts
+              with Ir_os.Exit_requested c -> Ir_value.of_int c in
+            if Ir_value.to_int status <> 0 then status else s) (Ir_value.of_int 0) jobs
       | Main (name,args) ->
           let d = match Ir_eval.compiled_decl program name with
             | Some d -> d | None -> failwith ("unknown entry " ^ name) in
@@ -100,6 +115,8 @@ let main ?(prepare=fun ~jobs:_ _ -> ()) () =
                    select (Compile (src,out,options))
                | _ -> raise (Arg.Bad "expected --compile SOURCE OUTPUT [-Dname=value ...]")),
              "SOURCE OUTPUT [-Dname=value ...] compile using the linked compiler";
+             "--compile-many",Arg.String (fun f -> select (Compile_many f)),
+             "FILE compile each line's SOURCE OUTPUT [-Dname=value ...] in turn";
              "--entry",Arg.Rest_all (function
                | name::args -> select (Main (name,args))
                | [] -> raise (Arg.Bad "expected --entry NAME [ARGS...]")),
@@ -111,7 +128,7 @@ let main ?(prepare=fun ~jobs:_ _ -> ()) () =
   let request = request !entry !calls (List.rev !rest) in
   let start = Unix.gettimeofday () in
   let roots = match request with
-    | Entry (Compile _) -> "Lean" :: List.rev !roots @ List.rev !inits
+    | Entry (Compile _ | Compile_many _) -> "Lean" :: List.rev !roots @ List.rev !inits
     | _ -> if !roots = [] then [] else List.rev !roots @ List.rev !inits in
   let program =
     try Ir_eval.link_dirs ~roots ~plugins:!plugins ~jobs:!jobs (List.rev !dirs)
@@ -128,7 +145,7 @@ let main ?(prepare=fun ~jobs:_ _ -> ()) () =
     let start fn = Option.iter (Ir_eval.initialize m) (Ir_eval.compiled_in program fn) in
     match request with
     | Entry (Main (name,_)) -> start name
-    | Entry (Compile _) -> Ir_eval.initialize m "Lean"
+    | Entry (Compile _ | Compile_many _) -> Ir_eval.initialize m "Lean"
     | Calls lines -> Iarray.iter (function fn::_ -> start fn | [] -> ()) lines in
   (try Ir_task_call.run init_program
    with Failure msg -> print_endline ("error: " ^ msg); exit 1);

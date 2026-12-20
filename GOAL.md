@@ -674,6 +674,12 @@ time, tracking promoted volume), and startup (an empty module takes 0.7 s at 8
 domains against stock's 0.2 s; one process compiling many modules would
 pay it once).
 
+**Start-up and one-process builds (2026-12-20).** Start-up is 45% of
+compile time for typical Lean modules (0.7-0.9 s each at 8 domains).
+`aot_run --compile-many` links once and compiles modules in turn: 20
+modules 37.5 -> 23.3 s, matching stock. Next: a dependency-ordered
+driver over it, then parallel modules sharing one frozen program.
+
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles
 over eleven modules (FASTER.md, 2026-12-20) put no compiled function
 above about 2% of time, but whole subsystems far above it: the Meta

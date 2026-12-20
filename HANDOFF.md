@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-20 checkpoint: one process compiles many modules.** Start-up
+is 45% of compile wall time over 20 sampled Lean modules. `aot_run
+--compile-many FILE` (lines SOURCE OUTPUT [-D...]) links and initializes
+once and runs shellMain per module; IO.Process.exit raises
+Ir_os.Exit_requested in this mode only. 20 modules: 37.48 -> 23.30 s,
+compare_modules vs stock 0 different (decls and IR). Suites and oracle
+pass. Next: a build driver feeding --compile-many in dependency order,
+then modules in parallel within one process. Nothing pushed.
+
 **2026-12-20 checkpoint: parallel selection check.** Runner start-up
 dominates small modules (empty module 2.6G cycles vs stock 0.17G). The
 compiled-IR selection check now runs on all domains: empty compile at
