@@ -19,9 +19,6 @@ let ptr_addr_of : Ir.expr -> int option = function
 let emit (p:Ir_eval.program) selection dir =
   (* LEANOX_AOT_PROFILE=1: a runner that profiles itself (Ir_prof). *)
   let profile = Sys.getenv_opt "LEANOX_AOT_PROFILE" = Some "1" in
-  (* LEANOX_AOT_NATIVE_CHECK=1: native ports checked against the
-     generated code on every call (Native_ports.check). *)
-  let native_check = Sys.getenv_opt "LEANOX_AOT_NATIVE_CHECK" = Some "1" in
   let l = layout p selection in
   let current = ref "" in
   let direct name =
@@ -336,21 +333,9 @@ let emit (p:Ir_eval.program) selection dir =
     let word = word_result d.id in
     let enter = if not profile then "" else Printf.sprintf "let prof_d = Ir_prof.enter %s in "
       (constant (Printf.sprintf "(Ir_symbol.intern %S).id" d.id)) in
-    let generated () = body ~word d.id 2 (Option.get d.code) in
-    (* A native port (Native_ports) replaces the body; a checking build
-       runs both and compares their results. *)
-    let code = match List.find_opt (fun (n,_,_) -> n = d.id) Native_ports.names with
-      | Some (_,port,same) when not word && not profile
-                                && not (Iarray.exists (fun (q:Ir.param) -> is_unboxed q.x) d.params) ->
-          let xs = String.concat " " (List.map (fun (q:Ir.param) -> var q.x) (Iarray.to_list d.params)) in
-          let native = Printf.sprintf "Native_ports.%s m %s" port xs in
-          if not native_check then native
-          else Printf.sprintf "let native = %s in\n  let generated = (%s) in\n  Native_ports.check %S Native_ports.%s m native generated"
-                 native (generated ()) d.id same
-      | _ -> generated () in
     Printf.sprintf "(* %s *)\n%s (m : Ir_eval.machine) %s : %s =\n  Ir_eval.step m; %s%s\n"
       d.id (ident "f_" d.id) (params d) (if word then "int64_u" else "value")
-      enter code in
+      enter (body ~word d.id 2 (Option.get d.code)) in
   let header = "[@@@ocaml.warning \"-26-27-32-33-35-37-39-69\"]\nopen Leanox\nopen Ir_value\n\
     module U = Stdlib_upstream_compatible.Int64_u\n\
     let[@inline] to_word v = U.of_int64 (to_uint64 v)\n\

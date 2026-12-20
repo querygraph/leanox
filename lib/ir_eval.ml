@@ -45,9 +45,6 @@ and machine = {
   (* Heartbeats (Ir_heartbeat) of the domain that made the machine: a
      machine runs only there. *)
   beats : int ref;
-  (* This machine's context, made once on first use, for native ports
-     that compiled code calls directly (Native_ports). *)
-  mutable ctx : context option;
 }
 
 (* Index the immutable program once, after parallel discovery. *)
@@ -81,7 +78,7 @@ let link_dirs ?(plugins=[]) ?(roots=[]) ~jobs dirs =
 
 let unresolved : fn = {name="";symbol=Ir_symbol.intern "";decl=None;state=Pending}
 let machine ~fuel program =
-  {program;fns=Functions.create 1024;by_symbol=[||];fuel;sites=[||];beats=Ir_heartbeat.here ();ctx=None}
+  {program;fns=Functions.create 1024;by_symbol=[||];fuel;sites=[||];beats=Ir_heartbeat.here ()}
 
 (* An allocation Lean counts as a heartbeat. *)
 let[@inline] alloc m = incr m.beats
@@ -364,11 +361,6 @@ let call m name args = invoke m (lookup m name) args
 (* A call from compiled code to a function it does not define. Generated
    units create their sites once, when they are linked. *)
 type site = { id : int; target : string }
-(* The context a native port receives from compiled code. *)
-let ctx m = match m.ctx with
-  | Some c -> c
-  | None -> let c = context m in m.ctx <- Some c; c
-
 let sites = Atomic.make 0
 let site target = { id = Atomic.fetch_and_add sites 1; target }
 
