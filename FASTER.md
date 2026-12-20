@@ -6463,3 +6463,6 @@ first try failed 188 modules: a module waited only for the rebuilt
 modules it imports directly, not for those imported through prebuilt
 ones (the stock lemma files); the driver now follows imports through
 modules outside the set by their sources.
+The same 402 modules with a runner per module (--fresh), same workers
+and nice: 267.53 s against 197.46 s (-26%; one run each, so treat as
+indicative).
