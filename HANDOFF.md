@@ -18,9 +18,13 @@ $N/full2 in dependency order, log $N/rest.log) both failed with ENFILE
 does not exist"). The system table is 491,520 files and a co-tenant
 Virtualization.framework VM holds about 218,000. The rerun outputs of
 the two ENFILE modules are now in $N/full2/ours. On 2026-12-19 the
-handles were released (kern.num_files 21,496) and `PYTHONPATH=test
-python3 -B $N/rest.py $N 4` is running from $N/leanox (log
-$N/rest2.log, ends with "exit N"). Then compare those modules with
+handles were released (kern.num_files 21,496); rest.py (log
+$N/rest2.log) built 14 and failed 44 with "object file ... does not
+exist" for imports it had itself just built: its readiness test checked
+module names against the futures (`d not in running`), so dependents
+started before their imports finished. rest.log's 10 such errors were
+the same race; only its 3 "Too many open files" were ENFILE. Fixed
+(`running.values()`) and rerunning: log $N/rest3.log, ends "exit N". Then compare those modules with
 tools/compare_modules.exe (and --ir).
 $N/full3, $N/leanox-cur, repro437 and repro-imp can be deleted.
 
