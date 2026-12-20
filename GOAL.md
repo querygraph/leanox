@@ -684,7 +684,9 @@ few such runners over a module DAG: 27 Std.Data.Iterators modules
 modules) 984.8 -> 690.1 s on the Mac (4 x 2), all matching stock. A
 runner frees each module's imports and kernel caches (b46dcf4,
 8d8dac8); its live heap stays near 400-500 MB, and the driver restarts
-runners every 32 modules (about 4% faster than never). Next: that leak, then
+runners every 32 modules (about 4% faster than never). Against stock
+Lean over the same DAG (build_many --stock), Std's 402 modules take
+178 s to stock's 37 s (4.8x) on the Mac at 4 x 2. Next: that leak, then
 parallel modules sharing one frozen program.
 
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles

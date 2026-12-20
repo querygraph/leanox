@@ -6499,3 +6499,22 @@ Promotion ranking rechecked at 8d8dac8 (Balancing, -j1, rate 1e-4):
 10.1% of 3.55G minor words promoted; excluding mapped files, the same
 three sources as above (Ir_expr.replace and its cache, kernel term
 interning, Varray buffers), each already tried. No new lever.
+
+## 2026-12-20 · Std against stock Lean over the same DAG
+
+build_many.py --stock runs stock `lean -j 2 -o` (4.37.0) per module
+over the same dependency graph and workers. Std without lemma files,
+402 modules, 4 workers x 2 threads, nice, development Mac, interleaved:
+stock 37.06 / 36.83 s, LeanOx (runner at 8d8dac8, recycle 32) 178.16 /
+177.88 s: 4.8x stock. Stock's outputs match the installed library (0
+different, 28,755 declarations). This is the whole-library figure to
+improve; the single-module gap (cycles about 6x) is its source, since
+start-up is already shared.
+
+Not built: several modules at once inside one runner. Its per-module
+state is process-wide (the persistent roots that with_lifetime
+restores, the kernel cache generation), and Lean's front end keeps
+process-global references and never elaborates two modules in one
+process upstream (the server runs a process per file). Worker
+processes already fill the cores, and mapped .olean pages are shared
+between them by the OS.

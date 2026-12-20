@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20: Std against stock over the same DAG.** build_many.py
+--stock: stock 37.1/36.8 s, LeanOx 178.2/177.9 s (4.8x), 402 modules,
+4 x 2, Mac. Parallel modules inside one runner not built (FASTER: its
+per-module state is process-wide; Lean upstream runs one module per
+process). Promotion ranking unchanged. Next: single-module cost, the
+source of the 4.8x; Morrobay still busy (no perf runs). No run live.
+
 **2026-12-20 8d8dac8: kernel caches scoped to one module.** A census of
 the heap by module global showed globals reach only ~25 MB; the growth
 was the worker domain's Ir_kernel_env cache (0.3 -> 248 MB over four

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Lean modules with a few long-lived LeanOx runners.
 
-Usage: build_many.py [--fresh | --recycle N] RUNNER LIBDIR ROOT OUT WORKERS DOMAINS SOURCE...
+Usage: build_many.py [--fresh | --stock | --recycle N] RUNNER LIBDIR ROOT OUT WORKERS DOMAINS SOURCE...
 
 Each worker is one `RUNNER --compile-many -` process, linked and
 initialized once (start-up is about half of a small module's compile).
@@ -9,6 +9,8 @@ A module is sent to an idle worker when its imports among SOURCES are
 built. Sources are paths under ROOT; outputs go to OUT in module layout,
 which precedes LIBDIR on LEAN_PATH so later modules import them.
 --fresh starts a new runner for every module instead, for comparison.
+--stock runs RUNNER as stock `lean -j DOMAINS -o OUT SRC` per module,
+for the same comparison against Lean over the same DAG.
 --recycle N (default 32) replaces a runner after N modules. A runner
 frees each module's environment, but its heap stays fragmented and its
 lazily initialized program state grows to a bound; on Std a runner
@@ -18,7 +20,8 @@ Prints per-module status and the wall time; exits nonzero on a failure.
 import os, re, subprocess, sys, threading, time, queue
 
 args = sys.argv[1:]
-fresh = args[:1] == ["--fresh"]
+stock = args[:1] == ["--stock"]
+fresh = stock or args[:1] == ["--fresh"]
 if fresh:
     args = args[1:]
 recycle = 32
@@ -101,16 +104,28 @@ def start():
     threading.Thread(target=watch, daemon=True).start()
     return p
 
+def lean(m, o):
+    p = subprocess.Popen([runner, "-j", str(domains), "-o", o, mods[m]], cwd=root, env=env,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    def wait():
+        events.put((p, m, p.wait()))
+        events.put((p, None, None))
+    threading.Thread(target=wait, daemon=True).start()
+    return p
+
 def send(p, m):
-    if fresh:
-        p = start()
     o = os.path.join(out, mods[m][:-len(".lean")] + ".olean")
     os.makedirs(os.path.dirname(o), exist_ok=True)
+    sent.add(m)
+    if stock:
+        lean(m, o)
+        return
+    if fresh:
+        p = start()
     p.stdin.write(f"{mods[m]} {o}\n")
     p.stdin.flush()
     if fresh:
         p.stdin.close()
-    sent.add(m)
 
 t0 = time.time()
 uses = {}
@@ -126,7 +141,7 @@ while len(done) + len(failed) < len(mods):
         break
     p, m, status = events.get()
     if m is None:
-        if p.stdin.closed:
+        if stock or p.stdin.closed:
             continue  # a fresh runner ends after its one module
         sys.exit("a runner exited unexpectedly")
     busy -= 1
