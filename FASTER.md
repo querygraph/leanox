@@ -6435,3 +6435,8 @@ compare_modules: 0 different (1,793 declarations, 2,360 IR).
 Lean resolves a package from the first search-path entry holding its
 directory, so a partial output tree must overlay the rest of the
 package.
+
+Std.Data.Iterators without lemma files (27 small modules, 2,285 lines),
+4 workers x 2 domains, --recycle 8, two alternating rounds: 5.01 / 3.69 s
+against 8.63 / 8.51 s with a runner per module (--fresh), about -50%.
+compare_modules: 0 different (361 declarations, 380 IR) in both rounds.
