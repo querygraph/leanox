@@ -134,9 +134,14 @@ let resolve name = match name with
       | [a;b;i;j;n] ->
           let a = to_string a and b = to_string b in
           let i = to_int i and j = to_int j and n = to_int n in
-          if n > String.length a - i || n > String.length b - j then
+          if i < 0 || j < 0 || n < 0 || n > String.length a - i || n > String.length b - j then
             fail "%s: range outside the string" name;
-          let c = compare (String.sub a i n) (String.sub b j n) in
+          (* Byte by byte where they lie, as unsigned bytes. *)
+          let rec cmp k =
+            if k = n then 0 else
+            let x = Char.code (String.unsafe_get a (i+k)) and y = Char.code (String.unsafe_get b (j+k)) in
+            if x <> y then compare x y else cmp (k+1) in
+          let c = cmp 0 in
           Some (match name with
             | "String.Slice.Pattern.Internal.memcmpStr" -> of_bool (c = 0)
             | "String.Slice.Pattern.Internal.memcmpStrLt" -> of_bool (c < 0)
