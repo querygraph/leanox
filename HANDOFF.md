@@ -55,7 +55,10 @@ Bool's tag) and bd8d2d4 (an unlimited step budget is not charged), each
 about -0.5% to -2.7% cycles; heartbeat charges measured free.
 6b51f4d names closure functions by interned symbol (-2.7% cycles on
 Array.Lemmas). f5d4950 adds LEANOX_AOT_PROFILE=1, a shadow-stack profile
-by Lean function; FASTER.md has the subsystem table. Morrobay: no
+by Lean function; FASTER.md has the subsystem table. e829596 keeps the
+IR link between runs (lib/ir_link.ml, in the cache directory): start-up
+2.5 s to 0.85 s, HashMap.Basic -12% cycles. Runner baseline for A/Bs:
+a build of e829596. Morrobay: no
 performance measurements until the Talmud job and the other jobs there
 finish (user, 2026-12-19); the Mathlib correctness run continues.
 At 5,068 same, it has 2 FAILED with "Too many open files in system"

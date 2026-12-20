@@ -6080,3 +6080,12 @@ every declaration's name into an OCaml string for the index
 allocate, about 0.35 s. Call-site counts on List.Lemmas also showed
 47M generic `Ir_eval.call_site` calls, 25M of them closed constants,
 a bound of about 1–3% for a direct path, not pursued.
+
+Kept: the link cache (e829596, lib/ir_link.ml). Link 1.2 s to 0.4 s,
+start-up to the first elaboration 2.5 s to 0.85 s and 893 MB to 554 MB;
+instructions -2.0% / -14.8% / -1.8%, cycles -0.9% / -12.3% / -0.6%
+(Array.Lemmas / HashMap.Basic / Balancing). A trivial `import Lean`
+file still takes about 2.7 s (stock 0.25 s): initializing 2,484 modules
+(0.4 s), mapping the imports' .olean files, and importing extension
+state, where the LCNF specialization cache compares equal keys from
+different modules in full (`Ir_expr_compare.equal_node`, about 0.3 s).
