@@ -6474,3 +6474,8 @@ build_many.py on the development Mac, 4 workers x 2 domains, --recycle
 declarations, 331,142 IR declarations).
 The same 1,301 modules with a runner per module (--fresh), same
 workers and nice: 984.77 s against 690.12 s (-30%; one run each).
+Restart interval, same 402 Std modules, one run each: --recycle 2
+224.34 s, 8 197.46 s, 32 292.30 s (slower than a runner per module,
+267.53 s). The retained imports cost time as well as memory: a runner
+slows as its heap grows. 8 stays the default; fixing the leak is worth
+more than tuning it.
