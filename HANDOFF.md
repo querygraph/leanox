@@ -57,8 +57,13 @@ about -0.5% to -2.7% cycles; heartbeat charges measured free.
 Array.Lemmas). f5d4950 adds LEANOX_AOT_PROFILE=1, a shadow-stack profile
 by Lean function; FASTER.md has the subsystem table. e829596 keeps the
 IR link between runs (lib/ir_link.ml, in the cache directory): start-up
-2.5 s to 0.85 s, HashMap.Basic -12% cycles. Runner baseline for A/Bs:
-a build of e829596. Morrobay: no
+2.5 s to 0.85 s, HashMap.Basic -12% cycles. e37e10d compares
+compacted expressions in place (import Lean: -9% instructions;
+test/ir_expr_equal_test.ml). Start-up against stock is now 1.3 s vs
+0.22 s with no import and 3.1 s vs 1.3 s with `import Lean`; measure
+stock with the 4.37.0 binary by path (outside the repository `lean` is
+elan's default and fails at once). Runner baseline for A/Bs: a build of
+e37e10d. Morrobay: no
 performance measurements until the Talmud job and the other jobs there
 finish (user, 2026-12-19); the Mathlib correctness run continues.
 At 5,068 same, it has 2 FAILED with "Too many open files in system"
