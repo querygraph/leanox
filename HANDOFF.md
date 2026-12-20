@@ -2,21 +2,17 @@
 
 ## Resume here · 2026-12-20 (after 4979304)
 
-**Live: Mathlib v4.37.0 extension on Morrobay at d00ccdc.** The
-626d4ee run finished: 9,211 modules, 9,088 `same`, 2 failed with
-typeclass heartbeat timeouts (StructureSheaf, which current code fixes,
-and Mathlib.RingTheory.Unramified.LocalStructure at line 301), 121 not
-built behind them; IR differences only in the known three
-(ImportGraph.Imports.Pretty fixed by f86b2a5, Echelon.Cert and the
-Finset proof, both from reference-count sharing). $N/leanox now holds
-d00ccdc (rsync), built and run by one nohup chain (PID 83136):
-build log $N/build-ext.log, then `$N/fullmathlib2.py` extends $N/full
-into $N/full2, log $N/full2.log, 16 workers, ending with "exit N".
-The finished run had recorded only a 418-module dependency-closed
-prefix, so this reuses those and rebuilds the rest (about 12 h): a full
-check of the day's changes against stock.
-$N/full-26619e2, leanox-hb and leanox-prof are deleted; $N/leanox-cur
-(a half-rebuilt copy), repro437 and repro-imp can go after this run.
+**Mathlib v4.37.0 on Morrobay (d00ccdc), finished 2026-12-20:** 8,731
+of 8,793 modules matched stock's compiler output (32,793 s on 16
+processes); 2 FAILED with ENFILE (RingTheory.Flat.Equalizer,
+AlgebraicGeometry.EllipticCurve.Weierstrass), both clean on a niced
+rerun ($N/rerun), and 60 not built behind them; the 2 IR differences
+are the known Finset.uIcc proof and Echelon.Cert (reference-count
+sharing). The kernel audit checked 511,259 declarations through 4,314
+completed modules, 0 errors. **Live:** $N/fullmathlib3.py extends
+$N/full2 into $N/full3 for those 62 modules (log $N/full3.log, niced,
+16 workers, ending "exit N"). $N/leanox-cur, repro437 and repro-imp can
+be deleted once it ends.
 
 **Since 0e37a49 (local):** 990bc9c keeps compacted views and errors
 out of line in tag and field reads (3-13% fewer cycles, runner text
