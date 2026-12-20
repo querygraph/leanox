@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+**2026-12-20: one cause found.** Runtime.markPersistent and
+Runtime.forget add their value to Ir_primitive.roots for the process
+lifetime; Lean's front end marks each imported environment and the
+snapshot tree that way. `--compile-many` now runs each module in
+Ir_primitive.with_lifetime, which drops the roots the module added when
+it returns (those from initialization stay). InferType six times:
+357 -> 483 MB live instead of 369 -> 728 MB. Still open: an empty
+module importing Lean grows 43 MB a run with roots empty between
+modules; also ruled out Ir_value.leaves (7 entries) and Ir_env.by_tree
+made weak (no change, reverted). --recycle stays.
+
 **2026-12-20 open: a long-lived runner keeps each module's imports.**
 `--compile-many` live heap after a full major GC grows per module: the
 same InferType six times 369 -> 728 MB; an empty module importing Std

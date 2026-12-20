@@ -33,6 +33,15 @@ let rec retain v =
   let old = Atomic.get roots in
   if not (Atomic.compare_and_set roots old (v :: old)) then retain v
 
+(* A process that runs several of Lean's main programs in turn (ir_main
+   --compile-many) ends each one's "process lifetime" when it returns:
+   the roots it added are dropped, those from before it are kept. Lean's
+   front end marks every imported environment and its snapshot tree
+   persistent, so without this a runner would keep every module's. *)
+let with_lifetime f =
+  let before = Atomic.get roots in
+  Fun.protect f ~finally:(fun () -> Atomic.set roots before)
+
 let named name =
   let[@inline] nat1 f = unary (fun a -> of_z (f (to_z a))) in
   let[@inline] nat2 f = binary (fun a b -> of_z (f (to_z a) (to_z b))) in
