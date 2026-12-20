@@ -8,6 +8,11 @@ let () =
         Printf.printf "%s cidx %d objs %d usize %d ssize %d: %s\n" l.name l.cidx l.size l.usize l.ssize
           (String.concat " " (Array.to_list (Array.map Ctor_layout.show_field l.fields))))
         (Ctor_layout.read path)
+  | [_;"--fields";path] ->
+      List.iter (fun (ctor,(names,(l:Ctor_layout.t))) ->
+        Printf.printf "%s:%s\n" ctor (String.concat "" (List.mapi (fun i n ->
+          Printf.sprintf " %s=%s" n (Ctor_layout.show_field l.fields.(i))) names)))
+        (Ctor_layout.named path)
   | [_;"--entries";path] ->
       List.iter (fun (name,n) -> Printf.printf "%s %d\n" name n) (Ir.entries path)
   | _::path::names ->

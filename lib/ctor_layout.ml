@@ -64,3 +64,19 @@ let show_field = function
   | Usize i -> Printf.sprintf "usize@%d" i
   | Scalar (n,off) -> Printf.sprintf "scalar#%d@%d" n off
   | Spilled (d,i) -> Printf.sprintf "obj@%d.%d" d i
+
+(* The constructors of a module with their field names: the binder names
+   of each constructor's type after its parameters, in field order, which
+   is the order of [fields]. *)
+let named path =
+  let src = Olean_decode.read path in
+  let decoder = Olean_decode.create src 0 1 in
+  let layouts = read path in
+  List.filter_map (fun (ctor,l) ->
+    Iarray.find_map (fun (key,ptr,_) ->
+      if key <> ctor then None else
+      let d = (Olean_decode.constant decoder key (Olean_decode.header src ptr)).decl in
+      match d.kind with
+      | Env.Constructor {params;fields;_} when List.length d.labels = params + fields ->
+          Some (ctor,(List.filteri (fun i _ -> i >= params) d.labels,l))
+      | _ -> None) src.constants) layouts
