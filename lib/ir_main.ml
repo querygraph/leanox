@@ -43,8 +43,11 @@ let invoke ~fuel program fn args =
 type entry =
   | Main of string * string list
   | Compile of string * string * string list
-  (* Lines of SOURCE OUTPUT [-Dname=value ...], compiled in turn after one
-     link and one initialization; the status is the first nonzero one. *)
+  (* Lines of SOURCE OUTPUT [-Dname=value ...] from a file, or from stdin
+     for "-", compiled in turn as they arrive after one link and one
+     initialization. After each, "leanox-done STATUS SOURCE" goes to
+     stderr, so a driver can schedule dependents. The status is the
+     first nonzero one. *)
   | Compile_many of string
 type request =
   | Entry of entry
@@ -69,15 +72,19 @@ let run_entry ~fuel program entry =
     let status = match entry with
       | Compile (source,output,options) -> Ir_compile.compile m source output options
       | Compile_many file ->
-          let jobs = In_channel.with_open_text file In_channel.input_lines
-            |> List.filter_map (fun l -> match List.filter ((<>) "") (String.split_on_char ' ' l) with
-              | src::out::opts -> Some (src,out,List.map (fun s -> String.sub s 2 (String.length s - 2)) opts)
-              | _ -> None) in
+          let ic = if file = "-" then stdin else open_in file in
           Atomic.set Ir_os.exit_returns true;
-          List.fold_left (fun status (src,out,opts) ->
-            let s = try Ir_compile.compile m src out opts
-              with Ir_os.Exit_requested c -> Ir_value.of_int c in
-            if Ir_value.to_int status <> 0 then status else s) (Ir_value.of_int 0) jobs
+          let rec loop status = match In_channel.input_line ic with
+            | None -> status
+            | Some l -> match List.filter ((<>) "") (String.split_on_char ' ' l) with
+              | src::out::opts ->
+                  let opts = List.map (fun s -> String.sub s 2 (String.length s - 2)) opts in
+                  let s = try Ir_value.to_int (Ir_compile.compile m src out opts)
+                    with Ir_os.Exit_requested c -> c in
+                  Printf.eprintf "leanox-done %d %s\n%!" s src;
+                  loop (if status <> 0 then status else s)
+              | _ -> loop status in
+          Ir_value.of_int (loop 0)
       | Main (name,args) ->
           let d = match Ir_eval.compiled_decl program name with
             | Some d -> d | None -> failwith ("unknown entry " ^ name) in

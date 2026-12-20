@@ -6422,3 +6422,16 @@ against stock 4.37: 0 different in 20 modules (1,430 declarations,
 (async elaboration order at 8 domains), so byte equality is not the
 test. Modules run in turn: module-level parallelism in one process, and
 a build driver using it, are next.
+
+tools/build_many.py drives long-lived runners (`--compile-many -`,
+reading modules from stdin and reporting `leanox-done STATUS SOURCE` on
+stderr) over a module DAG. Std's HashMap, DHashMap and HashSet modules
+without lemmas or DecidableEquiv (20 modules, outputs in a symlink
+overlay of stock Std), 2 workers x 4 domains: 15.05 / 16.73 / 14.90 s
+against 18.70 / 19.41 s with a fresh runner per module (--fresh): about
+-15%, less than the 38% of an independent sequence because the chain
+through Internal.WF dominates and fresh start-ups overlap other work.
+compare_modules: 0 different (1,793 declarations, 2,360 IR).
+Lean resolves a package from the first search-path entry holding its
+directory, so a partial output tree must overlay the rest of the
+package.

@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Build Lean modules with a few long-lived LeanOx runners.
+
+Usage: build_many.py [--fresh] RUNNER LIBDIR ROOT OUT WORKERS DOMAINS SOURCE...
+
+Each worker is one `RUNNER --compile-many -` process, linked and
+initialized once (start-up is about half of a small module's compile).
+A module is sent to an idle worker when its imports among SOURCES are
+built. Sources are paths under ROOT; outputs go to OUT in module layout,
+which precedes LIBDIR on LEAN_PATH so later modules import them.
+--fresh starts a new runner for every module instead, for comparison.
+Prints per-module status and the wall time; exits nonzero on a failure.
+"""
+import os, re, subprocess, sys, threading, time, queue
+
+args = sys.argv[1:]
+fresh = args[:1] == ["--fresh"]
+if fresh:
+    args = args[1:]
+runner, libdir, root, out, workers, domains = args[:6]
+workers, domains = int(workers), int(domains)
+sources = args[6:]
+
+def module(src):
+    return src[:-len(".lean")].replace("/", ".")
+
+header = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)")
+mods = {module(s): s for s in sources}
+deps = {}
+for m, s in mods.items():
+    ds = set()
+    with open(os.path.join(root, s)) as f:
+        text = f.read()
+    # The header: module, prelude and imports, after comments (nesting /- -/).
+    i, depth, line_start = 0, 0, True
+    clean = []
+    while i < len(text):
+        if text.startswith("/-", i):
+            depth += 1; i += 2
+        elif depth and text.startswith("-/", i):
+            depth -= 1; i += 2
+        elif depth:
+            i += 1
+        elif text.startswith("--", i):
+            i = text.find("\n", i) if text.find("\n", i) >= 0 else len(text)
+        else:
+            clean.append(text[i]); i += 1
+    for line in "".join(clean).splitlines():
+        line = line.strip()
+        if line in ("module", "prelude") or not line:
+            continue
+        hit = header.match(line)
+        if not hit:
+            break
+        if hit.group(1) in mods:
+            ds.add(hit.group(1))
+    deps[m] = ds
+
+env = dict(os.environ, LEAN_PATH=out + ":" + libdir, LEANOX_MAX_DOMAINS=str(domains))
+done, failed, sent = set(), [], set()
+events = queue.Queue()
+
+def start():
+    p = subprocess.Popen([runner, "-j", str(domains), "-I", libdir, "--fuel",
+                          "4611686018427387903", "--compile-many", "-"],
+                         cwd=root, env=env, stdin=subprocess.PIPE,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    def watch():
+        for line in p.stderr:
+            if line.startswith("leanox-done "):
+                _, status, src = line.rstrip("\n").split(" ", 2)
+                events.put((p, module(src), int(status)))
+            else:
+                sys.stderr.write(line)
+        events.put((p, None, None))
+    threading.Thread(target=watch, daemon=True).start()
+    return p
+
+def send(p, m):
+    if fresh:
+        p = start()
+    o = os.path.join(out, mods[m][:-len(".lean")] + ".olean")
+    os.makedirs(os.path.dirname(o), exist_ok=True)
+    p.stdin.write(f"{mods[m]} {o}\n")
+    p.stdin.flush()
+    if fresh:
+        p.stdin.close()
+    sent.add(m)
+
+t0 = time.time()
+idle = [None if fresh else start() for _ in range(workers)]
+busy = 0
+while len(done) + len(failed) < len(mods):
+    ready = [m for m in mods if m not in sent and deps[m] <= done]
+    while idle and ready:
+        send(idle.pop(), ready.pop(0))
+        busy += 1
+    if busy == 0:
+        failed += [m for m in mods if m not in sent]  # blocked by a failure
+        break
+    p, m, status = events.get()
+    if m is None:
+        if fresh and p.stdin.closed:
+            continue  # a fresh runner ends after its one module
+        sys.exit("a runner exited unexpectedly")
+    busy -= 1
+    (done.add(m) if status == 0 else failed.append(m))
+    print(f"{'ok' if status == 0 else 'FAILED'} {m} {time.time() - t0:.2f}s", flush=True)
+    idle.append(None if fresh else p)
+for p in idle:
+    if p is not None:
+        p.stdin.close()
+        p.wait()
+print(f"{len(done)} built, {len(failed)} failed, {time.time() - t0:.2f}s wall")
+sys.exit(1 if failed else 0)
