@@ -677,8 +677,12 @@ pay it once).
 **Start-up and one-process builds (2026-12-20).** Start-up is 45% of
 compile time for typical Lean modules (0.7-0.9 s each at 8 domains).
 `aot_run --compile-many` links once and compiles modules in turn: 20
-modules 37.5 -> 23.3 s, matching stock. Next: a dependency-ordered
-driver over it, then parallel modules sharing one frozen program.
+modules 37.5 -> 23.3 s, matching stock. tools/build_many.py drives a
+few such runners over a module DAG: 27 Std.Data.Iterators modules
+8.6 -> 3.7-5.0 s, 20 HashMap modules -15%, all matching stock. A
+runner still keeps about each module's imports (HANDOFF, open), so the
+driver recycles runners after 8 modules. Next: that leak, then
+parallel modules sharing one frozen program.
 
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles
 over eleven modules (FASTER.md, 2026-12-20) put no compiled function
