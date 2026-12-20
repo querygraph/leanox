@@ -107,6 +107,10 @@ external of_obj : Obj.t -> value = "%identity"
 val with_scalars : int -> value array -> Bytes.t -> value
 val same : value -> value -> bool
 val view : value -> value
+(* Frozen images (Ir_image): values carrying the slots of the image host
+   kinds, which image host blocks copy. *)
+val image_array_proto : Obj.t
+val image_nat_proto : Obj.t
 val is_ctor : value -> bool
 val tag : value -> int
 val nfields : value -> int

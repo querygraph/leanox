@@ -47,6 +47,12 @@ type Lean_obj.host +=
      evaluator reads its tag, fields and scalars from the bytes; runtime
      functions see it through [view]. *)
   | Packed of { region : region; at : int }
+  (* Objects of a frozen image (FROZEN-IMAGES.md, lib/image_stubs.c),
+     outside the collected heap: an array, its payload [identity;
+     elements]; a big natural, its sign byte and magnitude. Read like a
+     compacted array or number: decoded by [view] and [leaf]. *)
+  | Image_array of Obj.t
+  | Image_nat of string
   (* Never a value: what [host] answers for one that is not a host value. *)
   | Not_host
 
@@ -93,7 +99,7 @@ let kind v = match L.kind v with
     | BigInt _ -> "integer" | Float _ -> "float" | Array _ -> "array" | Bytes _ -> "byte array"
     | Text _ -> "string"
     | Closure _ -> "closure" | Cell _ -> "reference" | Thunk _ -> "thunk"
-    | Foreign _ -> "host object" | Packed _ -> "compacted object"
+    | Foreign _ -> "host object" | Packed _ | Image_array _ | Image_nat _ -> "compacted object"
     | _ -> "host value"
 
 (* Numbers: Nat, machine words, characters and constructors without
@@ -420,7 +426,10 @@ let obj tag fields = with_scalars tag fields Bytes.empty
    constructor has claimed. *)
 let known_address v = match L.kind v with
   | Ctor -> L.id v
-  | Host -> (match host v with Packed {region;at} -> Region.address region at | _ -> 0)
+  | Host -> (match host v with
+      | Packed {region;at} -> Region.address region at
+      | Image_array p -> (Obj.obj (Obj.field p 0) : int)
+      | _ -> 0)
   | _ -> 0
 
 (* The same object: physically, or one compacted object read twice or
@@ -463,8 +472,23 @@ let unpack r at t =
   (* A view would copy a reference and lose its updates. *)
   | t -> fail "unsupported compacted object kind %d at 0x%x" t (Region.logical r at)
 
+let image_view = function
+  | Image_array p ->
+      let n = Obj.size p - 1 in
+      of_varray (Varray.frozen ~id:(Obj.obj (Obj.field p 0)) n (fun i -> Obj.obj (Obj.field p (i+1))))
+  | Image_nat s ->
+      let m = Z.of_bits (String.sub s 1 (String.length s - 1)) in
+      bignum (if s.[0] = '\001' then Z.neg m else m)
+  | _ -> assert false
+
+(* Values whose first field is each image host kind's constructor slot,
+   for the translator to copy (image_stubs.c). *)
+let image_array_proto = Obj.repr (Image_array (Obj.repr 0))
+let image_nat_proto = Obj.repr (Image_nat "")
+
 let view v = match host v with
   | Packed {region;at} -> unpack region at (Region.tag region at)
+  | Image_array _ | Image_nat _ as h -> image_view h
   | _ -> v
 
 (* Constructors read alike whether built here or compacted. A scalar is
@@ -514,6 +538,7 @@ let[@inline never] block_leaf v = match host_block v with
   | Packed {region;at} ->
       let t = Region.tag region at in
       if t <= Region.max_ctor then v else unpack region at t
+  | Image_array _ | Image_nat _ as h -> image_view h
   | _ -> v
 let[@inline] leaf v = if L.is_int v then v else block_leaf v
 let field_of v i = leaf (field v i)
@@ -668,7 +693,7 @@ let list_of what v =
     if is_num v then List.rev acc
     else if is_obj v && L.ctor_index v = 1 && L.objects v = 2 then loop (L.field v 0::acc) (L.field v 1)
     else match host v with
-      | Packed _ -> loop acc (view v)
+      | Packed _ | Image_array _ | Image_nat _ -> loop acc (view v)
       | _ -> fail "%s: expected a list, found a %s" what (kind v) in
   loop [] v
 let to_list xs = List.fold_right (fun x rest -> obj 1 [|x;rest|]) xs unit
@@ -707,6 +732,7 @@ let rec classify v = match L.kind v with
     | Thunk _ -> Suspension
     | Foreign f -> Opaque f
     | Packed _ -> if is_ctor v then Constructor else classify (view v)
+    | Image_array _ | Image_nat _ -> classify (view v)
     | _ -> fail "not a Lean value: an unknown host value"
 
 (* ptrAddrUnsafe. Lean compares addresses to decide that two values are
@@ -770,6 +796,8 @@ let rec address v =
     (* Its snapshot lives as long as it does. *)
     | Text t -> address (of_string (Byte_vector.to_string t))
     | Packed {region;at} -> Region.address region at
+    | Image_array p -> Obj.obj (Obj.field p 0)
+    | Image_nat _ -> address (view v)
     | _ -> fail "ptrAddrUnsafe of a %s" (kind v)
 
 (* address a = address b, without giving either an identity: a heap
@@ -860,6 +888,7 @@ let share_common v =
     | Ctor -> once v (fun () -> ctor v)
     | Host -> match host v with
       | Packed _ when is_ctor v -> once v (fun () -> ctor v)
+      | Image_array _ | Image_nat _ -> visit (view v)
       | Array a -> once v (fun () ->
           let parts = Array.map visit (Varray.to_array a) in
           canonical (Arr (Array.map snd parts)) (fun () -> of_array (Array.map fst parts)))
@@ -917,18 +946,21 @@ module Fast = struct
   let[@inline] array_size op a = match host a with
     | Array x -> of_int x.Varray.length
     | Packed {region;at} when packed_array region at -> of_int (packed_length region at)
+    | Image_array p -> of_int (Obj.size p - 1)
     | _ -> op a
   let[@inline] array_get op a i = match host a with
     | Array x when L.is_int i && n i >= 0 && n i < x.Varray.length -> Varray.get x (n i)
     | Packed {region;at} when L.is_int i && packed_array region at && n i >= 0
                               && n i < packed_length region at ->
         Region.child region (at+24+8*n i)
+    | Image_array p when L.is_int i && n i >= 0 && n i < Obj.size p - 1 -> Obj.obj (Obj.field p (n i + 1))
     | _ -> op a i
   let[@inline] array_get_or op d a i = match host a with
     | Array x when L.is_int i && n i >= 0 && n i < x.Varray.length -> Varray.get x (n i)
     | Packed {region;at} when L.is_int i && packed_array region at && n i >= 0
                               && n i < packed_length region at ->
         Region.child region (at+24+8*n i)
+    | Image_array p when L.is_int i && n i >= 0 && n i < Obj.size p - 1 -> Obj.obj (Obj.field p (n i + 1))
     | _ -> op d a i
 
   type t =

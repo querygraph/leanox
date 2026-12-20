@@ -6564,3 +6564,23 @@ would not pay for its walk. They stay.
 The Lean package at 8 x 1, the best split for both on Std: stock
 137.08 s, LeanOx 470.91 s (3.4x, against 3.9x at 4 x 2); 0 different
 from stock (102,274 declarations).
+
+## 2026-12-20 · Frozen images, first prototype (LEANOX_IMAGES, off by default)
+
+lib/image_stubs.c translates each compacted region, once, into OxCaml
+values outside the collected heap (FROZEN-IMAGES.md); Ir_region reads
+roots from the image when every dependency is an image. `import Lean`:
+1,288 regions translated, 3 refused, 1.05 s on one thread.
+
+- Correct: InferType 0 different (168 declarations, 415 IR); Std's
+  402 modules 0 different (28,755 declarations, 37,696 IR).
+- Per module, translation excluded (InferType repeated in one runner,
+  -j1, three interleaved rounds): 2.33-2.43 s without images,
+  2.05-2.14 s with them, 12-14% faster.
+- Whole Std build, 8 x 1, two interleaved rounds: 144.21 / 148.99 s
+  without, 141.31 / 138.94 s with (2-7%). Each runner pays about a
+  second of translation, and most Std modules are small.
+
+Next: translate regions in parallel (independent once their
+dependencies are done), then measure again; the disk cache only if
+translation still shows.

@@ -14,6 +14,9 @@ open Ir_value
    retain the immutable mapping and its dependencies. *)
 type entry = { loaded : region * value; mutable readers : int }
 let regions : (string,entry) Hashtbl.t = Hashtbl.create 64
+(* Regions translated to frozen images, by path: kept for the process,
+   since images are never freed. *)
+let images : (string,int) Hashtbl.t = Hashtbl.create 64
 let lock = Mutex.create ()
 
 let acquire path =
@@ -41,7 +44,15 @@ let read path deps =
               | Some e -> fst e.loaded
               | None -> fail "%s: dependency region %s is not loaded" path d in
             let region = Region.create part (List.map dependency deps) in
-            let loaded = region,Region.pointer region (Int64.of_int part.root) in
+            let image = if not Ir_image.enabled then None else
+              match List.map (Hashtbl.find_opt images) deps with
+              | ks when List.for_all Option.is_some ks -> Ir_image.translate region (List.map Option.get ks)
+              | _ -> None in
+            Option.iter (Hashtbl.replace images path) image;
+            let root = match image with
+              | Some k -> Ir_image.root k region
+              | None -> Region.pointer region (Int64.of_int part.root) in
+            let loaded = region,root in
             Hashtbl.add regions path {loaded;readers=1};
             loaded)
 
