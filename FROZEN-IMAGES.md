@@ -27,8 +27,8 @@ FASTER. It does not close the 4-5x gap to stock by itself.
   image of it in OxCaml layout into memory the collector never moves or
   frees: constructors as `Lean_obj` constructors (tag = Lean index + 1,
   object fields, scalar words, identity word), strings as OxCaml
-  strings, big naturals as Zarith blocks, arrays as frozen `Varray`
-  payloads inside `Array` host blocks. Pointers are relocated to image
+  strings, big naturals as Zarith blocks, arrays as an immutable image
+  array host kind (see below; not `Varray`). Pointers are relocated to image
   addresses; Lean's boxed scalars (`n<<1|1`) already are OxCaml ints.
 - **Out-of-heap headers.** Every image block gets the `NOT_MARKABLE`
   colour, which OCaml 5 (and this OxCaml, `shared_heap.h`) treats as
@@ -44,8 +44,8 @@ FASTER. It does not close the 4-5x gap to stock by itself.
   compare-and-set today; an image constructor's is its address, written
   at translation, so `ptrAddr` stays stable and unique.
 - **Never mutated.** Lean's in-place updates must treat an image value
-  as shared: `Varray` ownership marks image arrays as not owned, so a
-  write copies, as it already does for views. Writing into an image
+  as shared: an image array's first update copies it into a heap
+  `Varray`, as it already does for views. Writing into an image
   block would also be unsound for the collector (no write barrier
   applies), so this is a hard invariant, checked in debug builds.
 - **Lifetime.** Images live as long as the process. A long-lived runner
@@ -109,6 +109,22 @@ compaction: every sum correct, identities and tags intact. So the
 runtime accepts such blocks as values; the open risks are the
 translator's own invariants (no image-to-heap pointer, no writes), not
 the collector.
+
+## Arrays cannot be frozen Varrays
+
+A frozen `Varray` is written after it is made: its first update
+replaces the cell's state with a heap buffer (`c.state <- Root (buf,0)`,
+Varray.buffer), readers take its lock by compare-and-set, and its `id`
+is claimed in place. In an image those writes would store heap pointers
+where the collector never looks, the one unsound case. An image array
+is therefore a host value of its own, immutable: an out-of-heap block
+of elements read directly, whose first update copies into a fresh heap
+`Varray` without writing to the image, as compacted arrays do today
+(`packed_array`). Every array operation (Ir_value's array externs, the
+generator's `Fast.array_*`, equality, hashing, Varray conversions)
+gains that case in place of the `Packed` one, so the prototype changes
+the array paths as well as the reads. It is a multi-day change, mostly
+in Ir_value, Varray's callers and the generator's fast paths.
 
 ## Plan, each step measured before the next
 
