@@ -6317,3 +6317,8 @@ Bounded, not built: `EST.Out` result boxes are 34-36% of compiled
 code's fresh constructors (42M of 126M on Balancing, 34M of 92M on
 List.Lemmas) but about 2% of minor words, so an unboxed result
 convention would save little.
+
+Also bounded: heartbeat counting (`incr m.beats` per fresh constructor,
+a store OCaml 5 precedes with `dmb ishld` on arm64). A scratch runner
+counting nothing: cycles -0.5% / +0.3% (Balancing / List.Lemmas), so
+the barrier is not a cost and the counter stays as it is.
