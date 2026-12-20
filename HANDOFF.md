@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 c98d367: frozen images prototype (LEANOX_IMAGES, off).**
+Std and the Lean package match stock with images on. Per module
+12-14% faster after translation; Std 8x1 2-7%; Lean package 8x1 473.8
+-> 447.5 s (-5.6%). Translation 1.05 s per runner. Morrobay still busy.
+Decision for the user: make images the default (cost ~470 MB private
+memory per runner), keep them flagged, or drop them. No run live.
+
 **2026-12-20: Lean package at 8x1: stock 137 s, LeanOx 471 s (3.4x),
 matching.** FROZEN-IMAGES.md (c7d1639) drafts imported objects as
 out-of-heap OxCaml values; prototype awaits the user's decision (risk:

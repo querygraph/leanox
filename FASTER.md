@@ -6581,6 +6581,13 @@ roots from the image when every dependency is an image. `import Lean`:
   without, 141.31 / 138.94 s with (2-7%). Each runner pays about a
   second of translation, and most Std modules are small.
 
-Next: translate regions in parallel (independent once their
-dependencies are done), then measure again; the disk cache only if
-translation still shows.
+- The Lean package, 1,301 modules, 8 x 1, one run each: 473.77 s
+  without, 447.52 s with images (-5.6%; 470.91 s without earlier); 0
+  different from stock (102,274 declarations, 331,142 IR).
+
+Translation is not why the whole-build gain is below the per-module
+one: at 8 x 1 about 16 runner starts cost about 16 s of CPU out of
+about 1,100 core-seconds on Std. Whole libraries spend less of their
+time reading imported objects than InferType does. So images give
+about 5% on library builds as they stand; the remaining cost of
+imported reads, now plain loads, is no longer the lever.
