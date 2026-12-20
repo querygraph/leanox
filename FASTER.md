@@ -6342,3 +6342,26 @@ Also not code size: the jump-step change shrank the runner's text 11.5%
 unreachable point called one out-of-line function instead of building a
 format inline: text -2.8% (35.97 MB), cycles +1.2% / +0.7% / -0.5%
 (Balancing / List.Lemmas / Elab.App, three rounds). Reverted.
+
+## 2026-12-20 · Bound on a new value representation
+
+What a redesign (a field read of one load, in-place updates where a
+value is unique) could remove, from the single-domain native profiles
+(self time; List.Lemmas / Elab.App / Balancing at 8 domains):
+
+| Part | Share |
+|---|---:|
+| Value runtime, all (Ir_value, Lean_obj, Ctor_shapes, Compact, Varray) | 15.8% / 23.8% / 17.9% |
+| of which compacted-view reads (block_leaf, layout, object_at, unpack, packed_*) | ~5% / ~9% / ~5% |
+| of which identities (address, known_address, address tables) | ~3% / ~4% / ~4% |
+| of which arrays (Varray) | ~1.5% / ~2.5% / ~1.8% |
+| In-place reuse (no reset/reuse pairs in the IR; 2026-12-20 entry) | at most 1-2% |
+
+So even removing half of the value runtime and all reuse allocations
+would save about 10-15% of time, not the several-fold gap to stock
+(cycles 6.1x). That gap is the sum of generated code (25-34% of our
+time, itself about twice stock's whole run), the collector (14-24%),
+the value runtime and the OxCaml runtime (9-15%): the cost of running
+Lean's IR over generic OxCaml values, spread everywhere. Neither 1:1
+ports keeping Lean's layout (about 5-10% for the Meta core) nor this
+redesign changes the single-thread picture by itself.
