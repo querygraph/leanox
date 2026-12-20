@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+**2026-12-20 08:10 resume point.** Verified: 59a01c9 (all local,
+nothing pushed). Images (LEANOX_IMAGES, off by default) correct on
+ARM (Std at 8x1, 4x2, 1x8; Lean package 8x1) and x86_64 (Morrobay,
+Std 4x1); Lean package 8x1 -5.6%, +0.44 GB a runner. Morrobay: branch
+copied by bundle to ~/src/leanox-bench (commit 7dfce99, runner built
+there); its own ~/src/leanox untouched. Waiting for Morrobay's VM and
+Lean jobs to finish (load ~13 at 08:09) before the timed comparison:
+from ~/src/leanox-bench, tools/build_many.py with an absolute runner
+path, --stock vs LeanOx vs LEANOX_IMAGES=1, 16x1 and 8x2, on Std
+(/tmp/leanox-bench/std_srcs.txt, overlay.sh) and the Lean package.
+Live: a local watcher (task bmq3vdhbz) polls Morrobay every 5 min for
+up to ~9 h. Open decision for the user: images default, flagged or
+removed.
+
 **2026-12-20 c98d367: frozen images prototype (LEANOX_IMAGES, off).**
 Std and the Lean package match stock with images on. Per module
 12-14% faster after translation; Std 8x1 2-7%; Lean package 8x1 473.8
