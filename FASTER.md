@@ -6400,3 +6400,11 @@ The selection check now runs on all the run's domains (modules decode
 under their own locks). Link on eight domains 0.43 -> 0.20 s; empty
 module compile, six alternating runs, 0.89 / 0.89 -> 0.73 / 0.73 s
 (min / median). One domain is unchanged.
+
+Bound for one process compiling many modules: 20 Lean library modules
+(every 97th under Init, Std, Lean), 8 domains, each compiled in full
+and as an empty module with the same header. Wall 37.48 s in all, of
+which start-up 16.79 s (45%); a typical module takes 1-3 s with
+0.7-0.9 s of start-up. Linking once and compiling modules in turn in
+one process would remove most of that 45% for libraries of small
+modules (less for Mathlib's larger ones).
