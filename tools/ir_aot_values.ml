@@ -288,7 +288,7 @@ let emit (p:Ir_eval.program) selection dir =
           | ps -> String.concat " " (List.map (fun (q:Ir.param) ->
               if is_unboxed q.x then Printf.sprintf "(%s : int64_u)" (var q.x) else var q.x) ps) in
         Printf.sprintf "let j_%d %s =%s  %s in%s%s" j ps nl (body (ind+2) v) nl (body ind k)
-    | Jump (j,ys) -> Printf.sprintf "Ir_eval.step m; j_%d %s" j
+    | Jump (j,ys) -> Printf.sprintf "j_%d %s" j
         (match Hashtbl.find_opt join_params j, Iarray.to_list ys with
          | _,[] -> "()"
          | Some ps,ys -> String.concat " " (List.mapi (fun i y ->
@@ -324,8 +324,10 @@ let emit (p:Ir_eval.program) selection dir =
         if is_unboxed q.x then Printf.sprintf "(%s : int64_u)" (var q.x) else var q.x) ps) in
   let definition (d:Ir.decl) =
     choose_unboxed d;
-    (* One step per call and per jump, so every loop iteration is
-       charged and a budget still ends any unbounded computation. The
+    (* One step per call. Lean IR loops only through calls: a join
+       point's body cannot jump to itself (Lean's IR checker, and here
+       each join point is a plain `let`), so jumps only go forward and
+       charging entries alone still ends any unbounded computation. The
        interpreter charges each instruction; compiled code need not
        match its counts, which only bound the work. *)
     let word = word_result d.id in

@@ -87,7 +87,7 @@ let register p name run = Hashtbl.replace p.compiled name run
 
 (* An unlimited budget (max_int, as proof checking runs pass) is never
    charged: a read and a branch instead of a store, which on arm64 also
-   carries a barrier, at every call and jump. *)
+   carries a barrier, at every compiled call or interpreted instruction. *)
 let[@inline always] step m =
   if m.fuel <> max_int then begin
     if m.fuel <= 0 then fail "IR step budget exhausted";

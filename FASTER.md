@@ -6289,3 +6289,31 @@ the expressions it rebuilds, about 19%), kernel term interning (about
 13%, long-lived by design) and Varray buffers (about 8%). A minor heap
 of 2M words at 8 domains: cycles 99.6–101.3G against 100.0–100.8G over
 three interleaved rounds, memory +3%; no change, as at one domain.
+
+## 2026-12-20 · Compiled code charges steps on calls only
+
+Lean IR loops only through calls: a join point's body is checked
+without the join point in scope (IR Checker, `jdecl`), and each
+generated join point is a plain OxCaml `let`, so jumps only go forward.
+The step at every jump (2026-12-18 entry) therefore bounds nothing that
+the step at function entry does not; compiled code now charges entries
+only, and a budget still ends any unbounded computation. Suites and
+oracle pass (test/aot/check.py's call counts are unchanged).
+tools/ab-front.sh on one domain against 519ece5, three rounds:
+
+| Module | Instructions | Cycles |
+|---|---:|---:|
+| DTreeMap.Internal.Balancing | -1.0% | -2.9% |
+| List.Lemmas | -1.0% | -3.6% |
+| Lean.Elab.App | -0.5% | -1.8% |
+| HashMap.Basic (5 rounds, both orders) | -0.5% | -2.7% |
+
+Cycles fall more than instructions: the check kept the machine live
+across branches and lengthened every case arm. Dropping the entry
+charge as well would save 4.0% / 5.5% cycles (Balancing / List.Lemmas),
+but the per-call budget is a tested feature (`--fuel`), so it stays.
+
+Bounded, not built: `EST.Out` result boxes are 34-36% of compiled
+code's fresh constructors (42M of 126M on Balancing, 34M of 92M on
+List.Lemmas) but about 2% of minor words, so an unboxed result
+convention would save little.

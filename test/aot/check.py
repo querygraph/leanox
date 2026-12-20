@@ -1,7 +1,8 @@
 """Compiled calls must stay within the fuel budget and match the linked IR.
 
 The interpreter charges a step per instruction; compiled code charges one per
-call and per jump, so it spends fewer, and both stop when the budget ends."""
+call (Lean IR loops only through calls), so it spends fewer, and both stop when
+the budget ends."""
 import re
 from pathlib import Path
 from subprocess import check_output, run

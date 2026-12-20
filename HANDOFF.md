@@ -18,6 +18,16 @@ futures, fixed with `running.values()`), not ENFILE; only 3 errors in
 rest.log were "Too many open files". $N/full3, $N/leanox-cur, repro437
 and repro-imp are deleted.
 
+**Native ports approved (2026-12-19, GOAL.md).** Generated-code
+overhead a port would avoid is measured first: steps at jumps dropped
+(this commit, -1.8% to -3.6% cycles). Next bound: the barrier OCaml 5
+puts before each heartbeat store (`incr m.beats`, ~126M per Balancing
+run). Build trap: a plain `dune build` (no LEANOX_AOT=1) deletes the
+runner's files while dune's database keeps them as built, and the next
+LEANOX_AOT=1 build fails with "Unbound module Aot_values"; build
+everything with LEANOX_AOT=1, or move _build/.db aside once to recover.
+Runner baseline for A/Bs: a build of 519ece5 ($K/aothead3.exe).
+
 **Since 0e37a49 (local):** 990bc9c keeps compacted views and errors
 out of line in tag and field reads (3-13% fewer cycles, runner text
 35.5 MB); 86bc582 calls Expr.data, Expr.mkAppData and mixHash with
