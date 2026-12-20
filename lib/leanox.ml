@@ -79,6 +79,7 @@ module Byte_vector = Byte_vector
 module Varray = Varray
 module Ctor_shapes = Ctor_shapes
 module Ir_word_extern = Ir_word_extern
+module Ctor_layout = Ctor_layout
 module Lean_obj = Lean_obj
 module Ints = Ints
 module Memo_cache = Memo_cache
