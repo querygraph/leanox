@@ -6561,3 +6561,6 @@ kept), three interleaved one-domain runs against 8d8dac8: InferType
 instructions -2.6%, cycles -0.6%; Balancing -2.0%, -0.7%. The checks
 are cheap compared with the reads themselves; load-time validation
 would not pay for its walk. They stay.
+The Lean package at 8 x 1, the best split for both on Std: stock
+137.08 s, LeanOx 470.91 s (3.4x, against 3.9x at 4 x 2); 0 different
+from stock (102,274 declarations).
