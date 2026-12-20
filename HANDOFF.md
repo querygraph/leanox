@@ -9,10 +9,18 @@ AlgebraicGeometry.EllipticCurve.Weierstrass), both clean on a niced
 rerun ($N/rerun), and 60 not built behind them; the 2 IR differences
 are the known Finset.uIcc proof and Echelon.Cert (reference-count
 sharing). The kernel audit checked 511,259 declarations through 4,314
-completed modules, 0 errors. **Live:** $N/fullmathlib3.py extends
-$N/full2 into $N/full3 for those 62 modules (log $N/full3.log, niced,
-16 workers, ending "exit N"). $N/leanox-cur, repro437 and repro-imp can
-be deleted once it ends.
+completed modules, 0 errors. The 60 unbuilt modules are still
+open: an extension ($N/fullmathlib3.py into $N/full3) rebuilds the
+~4,400 unrecorded descendants of the known Finset difference, and it
+and a targeted build ($N/rest.py, building only modules missing from
+$N/full2 in dependency order, log $N/rest.log) both failed with ENFILE
+("Too many open files in system"; Lean reports it as "object file ...
+does not exist"). The system table is 491,520 files and a co-tenant
+Virtualization.framework VM holds about 218,000. The rerun outputs of
+the two ENFILE modules are now in $N/full2/ours. Rerun `PYTHONPATH=test
+python3 -B $N/rest.py $N 4` from $N/leanox when Morrobay is quieter,
+then compare those modules with tools/compare_modules.exe (and --ir).
+$N/full3, $N/leanox-cur, repro437 and repro-imp can be deleted.
 
 **Since 0e37a49 (local):** 990bc9c keeps compacted views and errors
 out of line in tag and field reads (3-13% fewer cycles, runner text
