@@ -30,6 +30,15 @@ ruled out so far are listed above. Next: compare Obj.reachable_words
 of each initialized constant and of every DLS value before and after
 a run with the roots scoped, and check Ir_env's Lookup_cache values
 created for an environment (line 201) and whatever holds them.
+Done since: Lookup caches are per ImportedConsts (ConstTrie.lean:303),
+not shared. With roots scoped, Obj.reachable_words of (machine,
+kernel cache, Ir_region.regions, Ir_env.by_tree, roots) grows 333 ->
+346 MB over four runs while live grows 347 -> 477 MB: about 39 MB a
+run is held outside them. Also flat or empty: the worker domain's
+machines, current task and streams; the main domain's streams;
+Ir_blocking and Ir_prof. Remaining roots not measured: other modules'
+top-level values (including generated units), domain stacks and C
+roots. Stopped here; --recycle bounds it.
 
 **2026-12-20 open: a long-lived runner keeps each module's imports.**
 `--compile-many` live heap after a full major GC grows per module: the
