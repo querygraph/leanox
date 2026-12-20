@@ -686,7 +686,8 @@ runner frees each module's imports and kernel caches (b46dcf4,
 8d8dac8); its live heap stays near 400-500 MB, and the driver restarts
 runners every 32 modules (about 4% faster than never). Against stock
 Lean over the same DAG (build_many --stock), Std's 402 modules take
-178 s to stock's 37 s (4.8x) on the Mac at 4 x 2. Next: that leak, then
+178 s to stock's 37 s (4.8x) and the Lean package's 1,301 take 655 s
+to stock's 168 s (3.9x), on the Mac at 4 x 2. Next: that leak, then
 parallel modules sharing one frozen program.
 
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles

@@ -6518,3 +6518,6 @@ process-global references and never elaborates two modules in one
 process upstream (the server runs a process per file). Worker
 processes already fill the cores, and mapped .olean pages are shared
 between them by the OS.
+The Lean package, 1,301 modules, same setup, one run each: stock
+168.24 s, LeanOx 654.63 s (3.9x); LeanOx's outputs 0 different from
+stock (102,274 declarations).
