@@ -6599,3 +6599,6 @@ imported reads, now plain loads, is no longer the lever.
   earlier), both 0 different from stock (28,755 declarations, 37,696
   IR). Images stay behind LEANOX_IMAGES until the many-core
   comparison on Morrobay decides them.
+- x86_64 (Morrobay, niced, busy machine, correctness only): Std with
+  images, 4 x 1, 402 built, 0 different from stock (28,755
+  declarations, 37,696 IR). Images hold on both architectures.
