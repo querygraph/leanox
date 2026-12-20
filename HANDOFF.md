@@ -20,9 +20,14 @@ and repro-imp are deleted.
 
 **Native ports approved (2026-12-19, GOAL.md).** Generated-code
 overhead a port would avoid is measured first: steps at jumps dropped
-(this commit, -1.8% to -3.6% cycles). Next bound: the barrier OCaml 5
-puts before each heartbeat store (`incr m.beats`, ~126M per Balancing
-run). Build trap: a plain `dune build` (no LEANOX_AOT=1) deletes the
+(this commit, -1.8% to -3.6% cycles). Bounded since, no win (FASTER.md):
+heartbeat counting, direct Expr extern calls, smaller code (out-of-line
+missing-branch failures). The per-operation instructions left are not
+where cycles go; the user was told (2026-12-19) that the remaining large
+lever is the value representation itself (field reads of one load,
+in-place updates where unique), a runtime redesign awaiting their
+decision, and that 1:1 ports keeping Lean's layout are bounded at
+roughly 5-10% for the whole Meta core. Build trap: a plain `dune build` (no LEANOX_AOT=1) deletes the
 runner's files while dune's database keeps them as built, and the next
 LEANOX_AOT=1 build fails with "Unbound module Aot_values"; build
 everything with LEANOX_AOT=1, or move _build/.db aside once to recover.
