@@ -6142,3 +6142,11 @@ excluded) is about 0.5 GB and spread out: the unmarshalled link cache
 terms (Decode.Make.expr, about 6%), Varray buffers (about 6%). The rest
 of the resident heap is the collector's slack at its default space
 overhead, which was measured before and kept for its memory cost.
+
+Kept: memcmpStr comparing in place (a4a4f5a), cycles -2.1% / -0.3% /
+-1.1%. Not kept: passing an extern's argument list through when every
+argument is kept and none is compacted (Ir_eval's strip), cycles +1.5%
+/ +0.1% / +1.9% (List.Lemmas / Array.Lemmas / HashMap.Basic): the extra
+walk costs what the saved list cells did. The baseline's List.Lemmas
+instructions differed by 5% between two sessions of runs (163.9G,
+155.9G), so compare only within one session.
