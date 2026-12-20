@@ -6335,3 +6335,10 @@ against 1864a7c, three rounds, one domain: instructions -2.7% / -1.4%
 Elab.App). Reverted: as with strip's pass-through and leaf arguments
 (2026-12-20 entries), the call protocol's instructions are not where
 the cycles go.
+
+Also not code size: the jump-step change shrank the runner's text 11.5%
+(41.8 to 37.0 MB), so a smaller runner was tested alone. Every case's
+`fail "%s: missing IR branch"` arm (38,476 of them) and every
+unreachable point called one out-of-line function instead of building a
+format inline: text -2.8% (35.97 MB), cycles +1.2% / +0.7% / -0.5%
+(Balancing / List.Lemmas / Elab.App, three rounds). Reverted.
