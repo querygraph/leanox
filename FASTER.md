@@ -6594,3 +6594,8 @@ imported reads, now plain loads, is no longer the lever.
 - Memory, InferType, one domain, two runs each: peak RSS 0.97 GB
   without, 1.61 GB with images; footprint 0.57 GB without, 1.01 GB with
   (+0.44 GB private memory a runner, the size the census predicted).
+- Several domains reading images: Std with images at 4 x 2 165.84 s
+  (178.16 s without, earlier) and 1 x 8 531.72 s (545.62 s without,
+  earlier), both 0 different from stock (28,755 declarations, 37,696
+  IR). Images stay behind LEANOX_IMAGES until the many-core
+  comparison on Morrobay decides them.
