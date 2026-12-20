@@ -64,7 +64,7 @@ let capture ~selected program bodies =
    For a partial selection, retain all edges from every present body,
    including calls to missing definitions. A stale caller cannot hide
    an edge because its entire body must match before registration. *)
-let installer (program:Ir_eval.program) requirements =
+let installer ~jobs (program:Ir_eval.program) requirements =
   let absent = function
     | name,Selected owner,_ ->
         not (linked program owner name)
@@ -83,7 +83,14 @@ let installer (program:Ir_eval.program) requirements =
               (Ir_eval.compiled_decl program name)
           end) requirements;
     Hashtbl.mem live in
-  Array.iter (fun (name,scope,expected) ->
-    if required name && encode program scope name <> expected then
-      mismatch name) requirements;
+  (* Most of a runner's start-up: each entry decodes its declaration.
+     Modules decode under their own locks, so the entries are checked
+     on all the run's domains. *)
+  let n = Array.length requirements in
+  let same = Parallel.init ~jobs ~grain:64 n (fun i ->
+    let name,scope,expected = requirements.(i) in
+    not (required name) || encode program scope name = expected) in
+  for i = 0 to n - 1 do
+    if not (Iarray.get same i) then (let name,_,_ = requirements.(i) in mismatch name)
+  done;
   fun name run -> if required name then Ir_eval.register program name run

@@ -381,8 +381,8 @@ let emit (p:Ir_eval.program) selection dir =
     part "required" i ("let entries = [|\n" :: lines @ ["  |]\n"])) (chunks requirements) in
   let installs = List.mapi (fun i lines ->
     part "install" i ("let install install =\n" :: lines @ ["  ()\n"])) (chunks installers) in
-  write dir "aot_root.ml" (header ^ "let register p =\n" ^
-    Printf.sprintf "  let install = Ir_selection.installer p (Array.concat [%s]) in\n"
+  write dir "aot_root.ml" (header ^ "let register ~jobs p =\n" ^
+    Printf.sprintf "  let install = Ir_selection.installer ~jobs p (Array.concat [%s]) in\n"
       (String.concat "; " (List.map (fun m -> m ^ ".entries") required)) ^
     String.concat "" (List.map (fun m -> Printf.sprintf "  %s.install install;\n" m) installs) ^
     (if profile then "  Ir_prof.start ();\n" else "") ^

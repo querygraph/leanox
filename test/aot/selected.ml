@@ -1,5 +1,5 @@
-let prepare program =
-  Aot_root.register program;
+let prepare ~jobs program =
+  Aot_root.register ~jobs program;
   let registered = Hashtbl.mem program.Leanox.Ir_eval.compiled in
   let check owner names =
     let linked = Hashtbl.mem program.modules owner in

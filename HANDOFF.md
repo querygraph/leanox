@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-20 checkpoint: parallel selection check.** Runner start-up
+dominates small modules (empty module 2.6G cycles vs stock 0.17G). The
+compiled-IR selection check now runs on all domains: empty compile at
+8 domains 0.89 -> 0.73 s. Suites and oracle pass. First native port
+(instantiateBetaRevRange) correct but no cycle win, reverted; the port
+machinery stays (50da1a7). Next: Lean initialization (0.25-0.36 s; minor
+GCs stop all domains), measured on an idle machine. Nothing pushed.
+
 ## Resume here · 2026-12-20 (after 4979304)
 
 **Mathlib v4.37.0 on Morrobay (d00ccdc) is complete:** all 8,793

@@ -77,7 +77,7 @@ let run_entry ~fuel program entry =
 (* With --calls, each line of the file is one call. Calls run on separate
    domains over the shared program and print in input order. A failed
    call prints its error and the others continue. *)
-let main ?(prepare=ignore) () =
+let main ?(prepare=fun ~jobs:_ _ -> ()) () =
   Alloc_profile.start ();
   let dirs = ref [] and jobs = ref Parallel.capacity and fuel = ref 100_000_000 in
   let rest = ref [] and calls = ref None and inits = ref [] in
@@ -116,7 +116,7 @@ let main ?(prepare=ignore) () =
   let program =
     try Ir_eval.link_dirs ~roots ~plugins:!plugins ~jobs:!jobs (List.rev !dirs)
     with Failure msg -> prerr_endline msg; exit 1 in
-  (try prepare program with Failure msg -> prerr_endline msg; exit 1);
+  (try prepare ~jobs:!jobs program with Failure msg -> prerr_endline msg; exit 1);
   let linked = Unix.gettimeofday () in
   let init_program () =
     (* The modules of the called functions, with their imports, are

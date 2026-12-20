@@ -6380,3 +6380,23 @@ bound-variable heads, so both decide results): 0 differences over
 times, cycles +0.3% / +0.4%; List.Lemmas cycles +0.5% / +1.3%.
 Reverted. Like direct extern calls and every instruction-only cut
 today, a port over Lean's values removes instructions, not cycles.
+
+## 2026-12-20 · Where cycles go, and the runner's start-up
+
+CPU Counters (xctrace, CPU Bottlenecks) on HashMap.Basic, one domain:
+LeanOx useful 38%, processing 19%, delivery 27%, discarded 16%; stock
+Lean 4.37 useful 30%, processing 10%, delivery 43%, discarded 18%. We
+retire 8x stock's instructions (16.2G vs 2.0G) at better IPC, which is
+why removing cheap instructions moved no cycles today.
+
+An empty module with HashMap.Basic's imports costs 2.6G cycles against
+stock's 0.17G: about 46% of our HashMap.Basic run, paid by every
+per-module process. With a warm link cache, eight domains: closure and
+index 0.13 s, the selection check 0.29 s (14,515 entries, each decoding
+its declaration and marshalling it for comparison, on one domain), Lean
+initialization 0.36 s (0.25 s on one domain).
+
+The selection check now runs on all the run's domains (modules decode
+under their own locks). Link on eight domains 0.43 -> 0.20 s; empty
+module compile, six alternating runs, 0.89 / 0.89 -> 0.73 / 0.73 s
+(min / median). One domain is unchanged.
