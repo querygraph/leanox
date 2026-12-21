@@ -31,7 +31,7 @@ let env_width = 6
    it is known. Reading a value's reduct or type touches the line that
    holds the value. *)
 let val_width = 8
-let body_steps = 4096
+let body_steps = 64
 let core_memo = 4 and whnf_memo = 5 and type_memo = 6 and unfold_memo = 7
 
 let ( .%() ) = Ints.get and ( .%()<- ) = Ints.set
@@ -988,8 +988,10 @@ and eval_at w t env first stop sub =
    would be evaluated as the tree it unfolds to, exponentially larger
    (a Mathlib proof took 11 s for 14,604 values). After body_steps
    applications, the rest of the body goes through eval and its memo,
-   which gives the same values and keeps the sharing; a body that small
-   costs nothing extra. *)
+   which gives the same values and keeps the sharing. Across Mathlib a
+   smaller budget shares more (instructions 4096: 1109B, 256: 995B, 64:
+   948B, 16: 920B) at about the same time from 256 down; ordinary
+   modules are unchanged at 64 (FASTER, 2026-12-20). *)
 and eval_body w t env first stop sub =
   let saved = get_steps w in
   set_steps w body_steps;

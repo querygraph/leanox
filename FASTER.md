@@ -7143,3 +7143,19 @@ a smaller case of the same re-evaluation, whether under the 4096-step
 budget across many bodies or from the lossy open-term memo losing
 entries. Next: count, on that declaration, misses by path (eval_at
 steps, eval memo collisions).
+
+Step budget swept on all of Mathlib (8 workers, two rounds each, load
+6-23, noisy) and on Trigonometric.Basic at one worker:
+
+| Budget | Mathlib instructions | Mathlib user | Trig kernel, instructions |
+| ---: | ---: | ---: | ---: |
+| 4096 | 1108-1110B | 135-147 s | 18.89 s, 180.1B |
+| 1024 | 1048B | 132-133 s | |
+| 256 | 994-995B | 130-139 s | 18.92 s, 179.3B |
+| 64 | 948-949B | 133-135 s | 18.07 s, 178.8B |
+| 16 | 920B | 134.6 s | |
+
+Below 256 the instructions keep falling but the time does not: the
+memo path does less work in more cycles. 64 is kept. The slowest
+declaration after the first fix (0.62 s at 4096) is 0.14 s with every
+body through the memo.
