@@ -6639,3 +6639,35 @@ program and translates the images, gains (4.01-4.66 s against
 3.68-3.89 s), once per runner. Peak RSS 1.8 against 2.0 GB. In a warm
 runner marking is not on the critical path, so freezing the program
 would not speed library builds. Not pursued.
+
+## 2026-12-20 · Where the time goes with images on
+
+Time Profiler on the 30 Lean.Meta modules, one domain, images on
+(before 03d027e), self time by layer: runtime and collector 35%,
+AOT-compiled Lean code 33%, value layer 14% (7% of it called from AOT
+code), IR evaluator 7%, kernel 3%. Every single item is 1-2.8%.
+
+- Collector about 15% (marking 5.7, minor 5.7 with promotion, sweep
+  1.4). Settings are exhausted (minor heap and space overhead earlier;
+  freezing the program bounded above at no gain).
+- Name comparison about 7% inclusive (quickCmpImpl 3.9, name_eq 3.1).
+  Its pointer test (ptrAddrUnsafe on both names) costs about 1.2%
+  (address, known_address, unclaimed): too small alone.
+- The environment lookup cache (Ir_env.cached) 1.4% inclusive.
+
+Allocation profile, same modules, images on (rate 1e-4): 6.47e9 words
+allocated, 6.8% promoted, 6190 minor and 29 major collections.
+Varray.store and edit are 13% of allocation and 18% of promotion
+(each update allocates a new version record, cell and Root and a Diff
+for the old version, about 14 words, where Lean's runtime updates an
+unshared array with none); the evaluator's strip 5%. Unix.map_file
+shows 18% of promotion and 49% of what lives, but that is the mapped
+files' size charged to the custom blocks, once per runner, not heap.
+
+Conclusion: nothing left at the value or collector level is worth a
+structural change by itself; the 3.4x gap to stock is spread. The
+remaining structural levers are (a) array updates without a version
+record when the array is unshared, which needs uniqueness information
+the runtime does not have, and (b) one process compiling several
+modules on its domains over one set of shared images, which saves
+0.44 GB and 1 s of translation per runner but not per-module time.
