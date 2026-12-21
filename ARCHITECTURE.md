@@ -86,6 +86,15 @@ memo. Unresolved names survive for diagnostics. The alternate
 The [equivalence test](test/export_store_test.ml) compares the frozen
 words, side tables, reconstructed declarations and diagnostics.
 
+**One pass.** An export file is read straight into the store: each
+term is written as the reader resolves it, in file order, where every
+child precedes its parent, so no graph is kept and no second walk runs.
+Constant and projection names are patched once all declarations are
+known, then each term's latest line. A term that cannot be written
+before a declaration reaches it (an out-of-range operand) hands the
+file back to the graph reader below, so an invalid term no declaration
+reaches still never fails a file. `LEANOX_DIRECT=0` forces the graph.
+
 **Frozen terms.** [Store_pack](lib/store_pack.ml) visits the terms
 reachable from declarations, children first. It writes them directly
 into the store's reserved arrays. A temporary array maps each positive

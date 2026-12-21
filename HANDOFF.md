@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (one-pass reader).** Export files are read
+straight into the store (Export_store.one_pass; graph reader kept as
+the fallback for unwritable terms and for the syntax test;
+LEANOX_DIRECT=0 forces it). Mathlib export: load 17.0 -> 12.0 s, total
+31.5 -> 26.0 s, footprint 9.5 -> 5.4 GB; Lean export load 2.02 -> 1.52 s.
+Identical output under both readers on all 318 exports in the repo
+(incl. _ref/arena). Suites pass. Next: make the remaining sequential
+resolution in Reader.decode parallel (parse alone is 2.0 s on 8
+domains), then kernel ideas from slean (Apache 2.0: code may be
+borrowed with attribution; user 2026-12-21). No run live.
+
 **2026-12-20 resume point (Mathlib export).** ~/src/lean/exports/
 Mathlib.ndjson (6.5 GB). On it: LeanOx 30.1 s / 8.9 GB, slean 12.0 s /
 3.1 GB, gruszka 12.1 s / 2.8 GB. LeanOx reader 16.1 s vs slean 1.07 s;

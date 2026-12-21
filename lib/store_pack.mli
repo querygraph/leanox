@@ -3,3 +3,31 @@ val of_env : Env.t -> Store.t
 (* Child links have stable, unique ids within a single acyclic graph.
    [last_id] sizes a dense prefix. Other ids remain valid. *)
 val of_graph : last_id:int -> node:(int -> int Term.shape) -> int Env.declaration iarray -> Store.t
+
+(* The tables a store is written into, for a reader that writes terms
+   itself, in an order where every child precedes its parent. *)
+type builder = {
+  params : (string,int) Hashtbl.t; param_names : string Dynarray.t;
+  levels : Store.buffer; level_ids : (int * int * int,int) Hashtbl.t;
+  lists : int array Dynarray.t; list_ids : (int list,int) Hashtbl.t;
+  nats : Z.t Dynarray.t; strs : string Dynarray.t;
+  nodes : Ints.t; latest : Ints.t; mutable terms : int;
+}
+val builder : unit -> builder
+val level : builder -> Level.t -> int
+val level_list : builder -> Level.t list -> int
+val nat : builder -> Z.t -> int
+val str : builder -> string -> int
+
+(* Write a term at the next id, with its latest line; return the id. *)
+val write : builder -> int -> int -> int -> int -> int -> int -> int
+
+(* Constants by name; fails on a repeated name. *)
+val constants : 'e Env.declaration iarray -> (string,int) Hashtbl.t
+
+(* The line of a constant, and those of Nat and String, for latest lines. *)
+val lines : (string,int) Hashtbl.t -> 'e Env.declaration iarray -> (int -> int) * int * int
+
+(* The store, every declaration's terms written: [term] gives the id
+   of one of its terms. *)
+val finish : builder -> (string,int) Hashtbl.t -> term:('e -> int) -> 'e Env.declaration iarray -> Store.t

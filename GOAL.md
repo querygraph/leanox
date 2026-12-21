@@ -67,7 +67,9 @@ same input (FASTER, 2026-12-20): LeanOx 3.83 s, slean 1.30 s, gruszka
 slean's kernel is 1.3-1.6x faster than LeanOx's, and LeanOx's NDJSON
 reader is 12x slower. All of Mathlib as an export: LeanOx 30.1 s,
 slean 12.0 s, gruszka 12.1 s (LeanOx reads 16.1 s, checks 13.7 s; slean
-1.1 s and 10.9 s). Next: the reader, then the kernel on equal input.
+1.1 s and 10.9 s). The one-pass reader (2026-12-21) brought the Mathlib export to 26.0 s
+(load 12.0 s) and 5.4 GB. Next: a parallel resolution step in the
+reader, then the kernel on equal input.
 
 ## Strategy for the front end (decided 2026-12-14)
 

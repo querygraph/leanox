@@ -7362,3 +7362,18 @@ JSON on Mathlib 6.9M to 1.07M; parse-only bound on 8 domains 3.02 s to
 walk are single-threaded; it is kept for whichever reader design
 follows, where parsing is on the critical path. Suites rc=0, including
 export_store_test's word-for-word comparison with the Env.t path.
+
+One-pass export reader (2026-12-21): Reader.decode's callbacks write
+each term into the store in file order (Export_store.one_pass), with
+constant names and latest lines patched afterwards; Store_pack split
+into a builder, `finish` and the depth-first walk the graph reader and
+.olean-free Env path still use. At 8 workers, one run each:
+  Lean export:    load 2.02 -> 1.52 s, kernel 1.20-1.40 vs 1.28-1.40 s
+                  (noise; 36-43 load average), footprint 1369 -> 975 MB,
+                  instructions 124B -> 119B
+  Mathlib export: load 17.0 -> 12.0 s, kernel 14.5 -> 14.0 s, total
+                  31.5 -> 26.0 s, footprint 9.5 -> 5.4 GB, peak heap
+                  4371 -> 1134 MB
+Same output with both readers on all 318 exports in the repository,
+exit codes included. What remains of the load is the coordinator's
+sequential resolution; parsing alone is 2.0 s on eight domains.

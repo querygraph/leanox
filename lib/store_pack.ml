@@ -33,15 +33,78 @@ module Node = Store_node
 type empty = |
 let reject msg : Node.t = match (failwith msg : empty) with _ -> .
 
-(* Specialize the recursive walk to each input so an integer link
-   needs no indirect calls and a Term.t reuses its cached header. *)
-let[@inline always] pack ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarray) =
-  let open Term in
-  let count = Iarray.length ds in
-  let ids = Hashtbl.create (2 * count) in
+(* The tables a store is written into, whichever reader fills them:
+   universe parameters, levels and level lists interned, literals in
+   order, and terms written at the next id. *)
+type builder = {
+  params : (string,int) Hashtbl.t; param_names : string Dynarray.t;
+  levels : buffer; level_ids : (int * int * int,int) Hashtbl.t;
+  lists : int array Dynarray.t; list_ids : (int list,int) Hashtbl.t;
+  nats : Z.t Dynarray.t; strs : string Dynarray.t;
+  nodes : Ints.t; latest : Ints.t; mutable terms : int;
+}
+
+let param_id b s = match Hashtbl.find_opt b.params s with
+  | Some i -> i
+  | None ->
+      let i = Dynarray.length b.param_names in
+      Hashtbl.add b.params s i; Dynarray.add_last b.param_names s; i
+
+let level_node b k x y = match Hashtbl.find_opt b.level_ids (k,x,y) with
+  | Some i -> i
+  | None ->
+      let i = b.levels.len / 3 in
+      push3 b.levels k x y;
+      Hashtbl.add b.level_ids (k,x,y) i; i
+
+let rec level b = function
+  | Level.Zero -> 0
+  | Succ x -> level_node b succ (level b x) 0
+  | Max (x,y) -> let x = level b x in level_node b max x (level b y)
+  | Imax (x,y) -> let x = level b x in level_node b imax x (level b y)
+  | Param p -> level_node b param (param_id b p) 0
+
+let level_list b us =
+  let key = List.map (level b) us in
+  match Hashtbl.find_opt b.list_ids key with
+  | Some i -> i
+  | None ->
+      let i = Dynarray.length b.lists in
+      Dynarray.add_last b.lists (Array.of_list key); Hashtbl.add b.list_ids key i; i
+
+let builder () =
+  let b = { params = Hashtbl.create 64; param_names = Dynarray.create ();
+            levels = buffer (); level_ids = Hashtbl.create 256;
+            lists = Dynarray.create (); list_ids = Hashtbl.create 256;
+            nats = Dynarray.create (); strs = Dynarray.create ();
+            nodes = Ints.reserve (width * max_terms); latest = Ints.reserve max_terms; terms = 0 } in
+  ignore (level_node b zero 0 0);
+  ignore (level_list b []);
+  b
+
+let nat b n = Dynarray.add_last b.nats n; Dynarray.length b.nats - 1
+let str b s = Dynarray.add_last b.strs s; Dynarray.length b.strs - 1
+
+(* Write a term at the next id and return the id. *)
+let[@inline] write b h x y z support line =
+  let i = b.terms in
+  if i >= max_terms then failwith "Store: too many terms";
+  b.terms <- i + 1;
+  write_term b.nodes b.latest i h x y z support line;
+  i
+
+(* Constants by name, rejecting a repeated one. *)
+let constants (ds : 'e Env.declaration iarray) =
+  let ids = Hashtbl.create (2 * Iarray.length ds) in
   Iarray.iteri (fun i (d : 'e Env.declaration) ->
     if Hashtbl.mem ids d.name then failwith ("duplicate declaration " ^ d.name);
     Hashtbl.add ids d.name i) ds;
+  ids
+
+(* The declarations, their terms already written: [term] gives the id
+   of a declaration's term. *)
+let[@inline always] finish b ids ~term (ds : 'e Env.declaration iarray) =
+  let count = Iarray.length ds in
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
   let parent name =
     let i = constant name in
@@ -49,72 +112,10 @@ let[@inline always] pack ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarr
     match (Iarray.get ds i).kind with
     | Env.Constructor k -> constant k.parent
     | _ -> -1 in
-  let params = Hashtbl.create 64 and param_names = Dynarray.create () in
-  let param_id s = match Hashtbl.find_opt params s with
-    | Some i -> i
-    | None ->
-        let i = Dynarray.length param_names in
-        Hashtbl.add params s i; Dynarray.add_last param_names s; i in
-  let levels = buffer () and level_ids = Hashtbl.create 256 in
-  let level_node k a b = match Hashtbl.find_opt level_ids (k,a,b) with
-    | Some i -> i
-    | None ->
-        let i = levels.len / 3 in
-        push3 levels k a b;
-        Hashtbl.add level_ids (k,a,b) i; i in
-  ignore (level_node zero 0 0);
-  let rec level = function
-    | Level.Zero -> 0
-    | Succ a -> level_node succ (level a) 0
-    | Max (a,b) -> let a = level a in level_node max a (level b)
-    | Imax (a,b) -> let a = level a in level_node imax a (level b)
-    | Param p -> level_node param (param_id p) 0 in
-  let lists = Dynarray.create () and list_ids = Hashtbl.create 256 in
-  let level_list us =
-    let key = List.map level us in
-    match Hashtbl.find_opt list_ids key with
-    | Some i -> i
-    | None ->
-        let i = Dynarray.length lists in
-        Dynarray.add_last lists (Array.of_list key); Hashtbl.add list_ids key i; i in
-  ignore (level_list []);
-  let nats = Dynarray.create () and strs = Dynarray.create () in
-  let nodes = Ints.reserve (width * max_terms) and latest = Ints.reserve max_terms in
-  let line i =
-    if i < 0 then 0x3FFFFFFF else Stdlib.min (Iarray.get ds i).line 0x3FFFFFFF in
-  let nat_line = line (constant "Nat") and str_line = line (constant "String") in
-  let late k a b c = latest_line latest ~line ~nat_line ~str_line k a b c in
-  let word = op_at nodes and terms = ref 0 in
-  let seen = Relocation.create last_id in
-  let rec term e =
-    let key = id e in
-    let old = Relocation.find seen key in
-    if old >= 0 then old else begin
-      let n = match node e with
-        | Bound i -> Node.bound i
-        | Sort u -> Node.sort (level u)
-        | Const (s,us) -> Node.const (constant s) (level_list us)
-        | App (f,x) -> let f = term f in Node.app word f (term x)
-        | Lam (d,b) -> let d = term d in Node.binder word lam d (term b)
-        | Pi (d,b) -> let d = term d in Node.binder word pi d (term b)
-        | Let (ty,v,b,_) ->
-            let ty = term ty in let v = term v in Node.let_ word ty v (term b)
-        | Nat n -> Dynarray.add_last nats n; Node.nat (Dynarray.length nats - 1)
-        | Str s -> Dynarray.add_last strs s; Node.str (Dynarray.length strs - 1)
-        | Proj (s,i,x) -> Node.proj word (constant s) i (term x)
-        | Local _ -> reject "local constant in a declaration" in
-      let i = !terms in
-      if i >= max_terms then failwith "Store: too many terms";
-      incr terms;
-      let h = n.#kind lor flags e n.#flags in
-      let last = late n.#kind n.#x n.#y n.#z in
-      write_term nodes latest i h n.#x n.#y n.#z n.#support last;
-      Relocation.add seen key i; i
-    end in
   let scopes = Hashtbl.create 64 and proofs = Dynarray.create () in
   let decls = Array.init count (fun i ->
     let d : 'e Env.declaration = Iarray.get ds i in
-    let params = Array.of_list (List.map param_id d.params) in
+    let params = Array.of_list (List.map (param_id b) d.params) in
     let scope = match Hashtbl.find_opt scopes params with
       | Some s -> s
       | None -> let s = Hashtbl.length scopes + 1 in Hashtbl.add scopes params s; s in
@@ -144,15 +145,56 @@ let[@inline always] pack ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarr
           Quot (match d.name with
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind; line = d.line; safety = safe }) in
-  let terms = !terms in
+  let terms = b.terms and nodes = b.nodes in
   let cases = cases_of nodes decls in
-  { nodes; terms; latest; levels = Array.init levels.len (fun i -> levels.data.%(i));
-    lists = Dynarray.to_array lists; nats = Dynarray.to_array nats; strs = Dynarray.to_array strs;
-    params = Dynarray.to_array param_names; decls; order = Array.init count Fun.id; ids;
+  { nodes; terms; latest = b.latest; levels = Array.init b.levels.len (fun i -> b.levels.data.%(i));
+    lists = Dynarray.to_array b.lists; nats = Dynarray.to_array b.nats; strs = Dynarray.to_array b.strs;
+    params = Dynarray.to_array b.param_names; decls; order = Array.init count Fun.id; ids;
     ops = operations decls; cases; matchers = matchers_of nodes decls cases; known = known constant;
     proofs = Dynarray.to_array proofs; chunks = chunks terms;
     decode = (fun _ _ _ -> invalid_arg "Store.decode: every proof is a term");
     checked = ignore }
+
+(* The lines a term's latest line is taken from. *)
+let lines ids (ds : 'e Env.declaration iarray) =
+  let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
+  let line i =
+    if i < 0 then 0x3FFFFFFF else Stdlib.min (Iarray.get ds i).line 0x3FFFFFFF in
+  line,line (constant "Nat"),line (constant "String")
+
+(* Specialize the recursive walk to each input so an integer link
+   needs no indirect calls and a Term.t reuses its cached header. *)
+let[@inline always] pack ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarray) =
+  let open Term in
+  let ids = constants ds in
+  let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
+  let b = builder () in
+  let line,nat_line,str_line = lines ids ds in
+  let late k x y z = latest_line b.latest ~line ~nat_line ~str_line k x y z in
+  let word = op_at b.nodes in
+  let seen = Relocation.create last_id in
+  let rec term e =
+    let key = id e in
+    let old = Relocation.find seen key in
+    if old >= 0 then old else begin
+      let n = match node e with
+        | Bound i -> Node.bound i
+        | Sort u -> Node.sort (level b u)
+        | Const (s,us) -> Node.const (constant s) (level_list b us)
+        | App (f,x) -> let f = term f in Node.app word f (term x)
+        | Lam (d,x) -> let d = term d in Node.binder word lam d (term x)
+        | Pi (d,x) -> let d = term d in Node.binder word pi d (term x)
+        | Let (ty,v,x,_) ->
+            let ty = term ty in let v = term v in Node.let_ word ty v (term x)
+        | Nat n -> Node.nat (nat b n)
+        | Str s -> Node.str (str b s)
+        | Proj (s,i,x) -> Node.proj word (constant s) i (term x)
+        | Local _ -> reject "local constant in a declaration" in
+      let h = n.#kind lor flags e n.#flags in
+      let i = write b h n.#x n.#y n.#z n.#support (late n.#kind n.#x n.#y n.#z) in
+      Relocation.add seen key i; i
+    end in
+  finish b ids ~term ds
 
 let of_env (env : Env.t) =
   let flags e _ = (if e.Term.poly then 16 else 0) lor (e.loose lsl range_shift) in

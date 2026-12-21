@@ -3,7 +3,7 @@
 open Leanox
 
 let compare_file jobs path =
-  let env = Export.file ~jobs path and input = Export_store.file ~jobs path in
+  let env = Export.file ~jobs path and input = Export_store.file ~direct:false ~jobs path in
   let a = Store.of_env env and b = Export_store.store input in
   let words n a b =
     for i = 0 to n-1 do
@@ -24,7 +24,17 @@ let compare_file jobs path =
     assert (Term.same d.ty e.ty && Env.same_kind d.kind e.kind)) env.decls;
   let fuel = 500000 in
   let ordinary = Kernel.run ~jobs ~fuel env |> Iarray.map (Option.map snd) in
-  assert (ordinary = Kernel.run_graph ~jobs ~fuel input)
+  assert (ordinary = Kernel.run_graph ~jobs ~fuel input);
+  (* The one-pass reader writes every term in file order: the same
+     declarations, the same verdicts. *)
+  let direct = Export_store.file ~direct:true ~jobs path in
+  let c = Export_store.store direct in
+  (* Universe parameters are numbered as the reader meets them: compare
+     their names. *)
+  let named (s : Store.t) = Array.map (fun (d : Store.decl) ->
+    d.name,Array.map (fun p -> s.params.(p)) d.params,d.line) s.decls in
+  assert (named c = named a);
+  assert (ordinary = Kernel.run_graph ~jobs ~fuel direct)
 
 let temporary write f =
   let path = Filename.temp_file "export" ".ndjson" in
