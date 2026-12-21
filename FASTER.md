@@ -7266,3 +7266,9 @@ the kernel: with every term in memory, slean's kernel is about 1.3-1.6x
 faster than LeanOx's on this closure, and LeanOx's NDJSON reader is
 12x slower than slean's. Next: the kernel on the export input (why it
 is slower here than from .olean: 1.87 vs 1.47 s), then the reader.
+
+Exports read from files now go through the store path (run_store, as
+.olean files do) instead of check_export: on the Lean export at 8
+workers the kernel took 1.65 s that way and 1.24 s through the store
+(150.0B to 135.0B instructions), against slean's 1.15 s. Suites rc=0.
+The reader is next: 2.05 s to slean's 0.17 s.

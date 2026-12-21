@@ -191,12 +191,12 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
     Schedule.run ~jobs ~plan:(Schedule.for_store store) ~is_block ~name
       (Array.length store.order) check)
 
+(* An export read from a file is checked as an .olean file is: through
+   the flat store, with its schedule. The per-declaration export path
+   took 1.65 s of kernel to 1.24 s here on the Lean closure (FASTER,
+   2026-12-20). *)
 let run_graph ?counts ~jobs ~fuel input =
-  let store = Export_store.store input in
-  if Sys.getenv_opt "LEANOX_STORE" <> None then run_store ?counts ~jobs ~fuel store
-  else
-    let views = Array.init (min jobs Parallel.capacity) (fun _ -> lazy (Export_store.syntax input)) in
-    check_export ?counts ~jobs ~fuel ~syntax:(fun slot -> Lazy.force views.(slot)) store
+  run_store ?counts ~jobs ~fuel (Export_store.store input)
 
 (* LEANOX_STORE=1 checks an export the way an .olean file is checked:
    every kind of declaration through the flat store. *)
