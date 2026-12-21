@@ -7089,3 +7089,14 @@ _private.Mathlib.Condensed.Light.Sequence.0.InternalProjectivityProof.aux,
 takes 11.4 s of 145 s summed kernel time, and the next 1.7 s. On the
 closure of Mathlib.Condensed.Light.Sequence: LeanOx 434B instructions,
 17.3 s; slean 224B, 8.8 s. Next: why that declaration is slow here.
+The declaration (Mathlib/Condensed/Light/Sequence.lean:259) is a tactic
+proof whose kernel cost is definitional unfolding through categorical
+pullbacks: `have hσ ... : (π' (σ' x s)).1 = s := rfl` and its twin,
+with π' a `pullback.snd` and σ' a `pullback.lift` in LightProfinite.
+The profile on its module's closure has the kernel's usual shape
+(eval_at 14%, intern_join 14%, eval 8%), so it is not one slow routine
+but much more evaluation: likely evaluating far into instances where
+Lean's lazy delta, unfolding the greater definitional height first,
+meets equal heads early. Next: count unfoldings and evaluations for
+this declaration alone, and compare the order in which defeq unfolds
+here with Lean's lazy_delta_reduction on the same goal.

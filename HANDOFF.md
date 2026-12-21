@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (instruction gap located).** Three rounds on
+Mathlib: LeanOx 1.10-1.12x faster than slean, 1.93x its instructions.
+On ordinary closures the instructions are equal; the gap is particular
+declarations: InternalProjectivityProof.aux in
+Mathlib.Condensed.Light.Sequence takes 11.4 s (rfl through pullbacks).
+Repro: LEANOX_SLOWEST=3 main.exe check -I ... -j 8
+Mathlib/Condensed/Light/Sequence.olean (434B instr vs slean 224B).
+Next: per-declaration counts and defeq unfolding order. No run live.
+
 **2026-12-20 resume point (reserved segment buffers).** Peak footprint
 on Mathlib 4.35-4.54 GB -> 3.21 GB, wall unchanged; slean 2.5 GB.
 LEANOX_STATS now prints the peak heap and term arrays. Remaining memory
