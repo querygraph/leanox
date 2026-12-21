@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (41be630, all local, nothing pushed).**
+With images on, the profile is flat (FASTER, "Where the time goes with
+images on"): collector about 15%, name comparison 7% (its pointer test
+already compiles to same_address in the runner; tools/aot/gen is an
+older benchmark tree), Varray updates 13% of allocation. No single
+item over 3%. The AOT selection is saturated (earlier note). Open
+choice for the user: unshared-array updates without version records,
+or one process compiling several modules over shared images. No run
+live. Profiles: scratchpad tp_img.{trace,xml}, allocprof_img30.txt.
+
 **2026-12-20 resume point (a862b36, all local, nothing pushed).**
 Images on by default (47016c4); 03d027e inlines leaf for non-host
 blocks and resolves image pointers by a dense index (a one-module
