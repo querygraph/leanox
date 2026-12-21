@@ -6706,3 +6706,21 @@ cycles -0.2% / +3.3%; InferType +0.2% / -0.2%, cycles +1.0% / -1.8%.
 Noise. Undone. A hand port over Lean's values does not beat the
 generated code for a function of this size; the plan's case for ports
 (GOAL.md) rests on whole subsystems, and this does not test that.
+
+## 2026-12-20 · Scaling inside one module matches stock
+
+One module, wall time, two rounds each, 1 and 8 threads (stock
+`lean -j`, LeanOx `-j` with LEANOX_MAX_DOMAINS), images on (03d027e).
+The Mac was loaded (load average 9-30), so single runs vary.
+
+| Module | Stock j1 | Stock j8 | Speedup | LeanOx j1 | LeanOx j8 | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lean.Elab.App | 5.15 / 4.62 | 3.47 / 3.57 | 1.4x | 16.74 / 17.67 | 12.82 / 13.24 | 1.3x |
+| DTreeMap Balancing | 6.09 / 6.08 | 3.53 / 3.58 | 1.7x | 24.25 / 23.90 | 13.34 / 14.57 | 1.7x |
+
+LeanOx gains from threads inside a module as much as stock does; the
+module itself limits both (its elaboration is mostly sequential). The
+gap is per thread: 3.4-4.0x at one thread, 3.7-3.9x at eight. Winning
+on many threads therefore needs the per-thread cost down or more
+parallel work than Lean's own task structure exposes (whole-build
+parallelism, which build_many already uses).

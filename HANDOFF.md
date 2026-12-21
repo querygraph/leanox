@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (after 159293c).** Measured since: unshared
+arrays bounded at ~3% (not built); the first hand port again with
+images, noise (undone); scaling inside one module matches stock (1.3-1.7x
+from 1 to 8 threads on both), so the gap is per thread, 3.4-4x. The
+Morrobay comparison is not run (user stopped polling). No run live.
+
 **2026-12-20: unshared arrays bounded at about 3%, not built** (FASTER,
 same date). In-place updates break the front end (it reads older
 versions, 3-4% of updates); a sound scheme would need reference counts.
