@@ -7552,3 +7552,15 @@ eight workers (three runs each, interleaved with the build before).
 Larger blocks alone (64 KB) gave 0.3-0.6 s by deferring fewer seals;
 with the seals moved, 16-128 KB blocks are within noise, so the sizes
 stay.
+
+Installed Mathlib against slean after its 1.7 (2026-12-21). `make
+bench-references MODULE=Mathlib JOBS=8 ROUNDS=3` over the Mathlib
+cache and its packages, LeanOx 1183991, slean 1f374073a, load 14-27:
+
+| Checker | Wall min/median | Footprint MB | Instructions | Result |
+| --- | ---: | ---: | ---: | --- |
+| LeanOx | 17.30 / 17.49 s | 3156 | 947.5B | 833,255 declarations, 0 errors |
+| slean-kcheck | 25.95 / 26.22 s | 2444 | 787.0B | 815,215 accepted |
+
+1.50x by minimum (1.41x on 2026-12-20). slean's .slean packs are a
+separate, prepacked input and were not timed here.

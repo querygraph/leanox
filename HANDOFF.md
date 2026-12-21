@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (installed Mathlib against slean 1.7+).**
+make bench-references MODULE=Mathlib JOBS=8 ROUNDS=3 OLEAN_PATH=(the
+mathlib cache's build/lib/lean and packages/*/.lake/build/lib/lean),
+LeanOx 1183991, slean 1f374073a, load 14-27: LeanOx 17.30/17.49 s,
+slean 25.95/26.22 s (min/median), footprint 3.2 vs 2.4 GB, 947B vs
+787B instructions. GOAL has the standing summary. Next: coordinator's
+names and declarations, then many cores. No run live.
+
 **2026-12-21 resume point (seals off the coordinator).** A batch's
 leftover seals run on one domain beside the next batch's decoding
 (Record_stream.pipeline ~aside, Export_store.seal_rest). Mathlib export

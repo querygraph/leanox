@@ -70,9 +70,21 @@ slean 12.0 s, gruszka 12.1 s (LeanOx reads 16.1 s, checks 13.7 s; slean
 1.1 s and 10.9 s). The one-pass reader (2026-12-21) brought the Mathlib export to 26.0 s
 (load 12.0 s) and 5.4 GB; with workers writing and sealing terms in
 place and the coordinator overlapped, to about 20.6 s (load 6.6-7.0 s;
-slean 12.0 s, its kernel 10.9 s against LeanOx's 13.7-14.0 s). Next:
-the reader's remaining coordinator work (consume 3.6 s, latest lines),
-then the kernel on equal input.
+slean 12.0 s, its kernel 10.9 s against LeanOx's 13.7-14.0 s). With a
+batch's leftover seals beside the next batch (2026-12-21): 18.1 s
+(load 5.75 s, kernel 12.3 s). Installed Mathlib again at 8 workers,
+three rounds, slean at 1f374073a (after its 1.7): LeanOx 17.3 s to
+slean's 26.0 s by minimum (1.50x), 3.2 GB to 2.4 GB, 947B to 787B
+instructions.
+
+Where it stands (FASTER, 2026-12-21). On installed .olean files, with
+stock Lean as the front end, LeanOx is the fastest checker measured.
+On exports the bounds say about 15-16 s is reachable against slean's
+12.0 s: the reader's floor is about 3.5 s (parse 2.0 s) and the kernel
+gap (1.2x at eight workers, 1.4x at one) has no single cause: the two
+kernels make the same evaluations at the same cost per call. Next: the
+coordinator's remaining reader work (names, declarations, file reads;
+2.9 of the read's 4.2 s), then a run on more than eight cores.
 
 ## Strategy for the front end (decided 2026-12-14)
 
