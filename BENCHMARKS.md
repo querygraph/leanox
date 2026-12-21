@@ -1,5 +1,45 @@
 # Leanox benchmarks
 
+## Checking Mathlib
+
+LeanOx checks every declaration of Mathlib's import closure from the
+installed `.olean` files: 833,255 declarations, no errors. The reference
+is [slean](https://github.com/vjeux/slean) at revision 1f374073a with
+`--cold-proofs`; LeanOx runs with its store cache off. Both read the
+same files. Measured 2026-12-21 with Lean 4.37.0.
+
+On a 10-core arm64 Mac at eight workers (`make bench-references
+MODULE=Mathlib JOBS=8 ROUNDS=3`, minimum and median):
+
+| Checker | Minimum | Median | Peak memory |
+| --- | ---: | ---: | ---: |
+| LeanOx | 17.30 s | 17.49 s | 3.2 GB |
+| slean | 25.95 s | 26.22 s | 2.4 GB |
+
+On an 18-core, 36-thread x86 Mac that another build was also using
+(one round, so treat these as approximate):
+
+| Workers | LeanOx load | LeanOx kernel | LeanOx total | slean decode | slean check | slean total |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 10.8 s | 33.7 s | 44.5 s | 7.3 s | 46.8 s | 56.3 s |
+| 8 | 8.5 s | 19.8 s | 28.3 s | 7.5 s | 26.0 s | 35.8 s |
+| 16 | 7.8 s | 12.0 s | 19.8 s | 7.7 s | 15.8 s | 26.0 s |
+| 24 | 8.2 s | 10.4 s | 18.5 s | 7.7 s | 13.3 s | 23.4 s |
+| 36 | 10.5 s | 9.6 s | 20.1 s | 7.6 s | 12.2 s | 24.1 s |
+
+The kernel keeps gaining to 36 workers. Neither checker's load does, so
+the load is close to half of LeanOx's run from 24 workers.
+
+From a prepared input on the arm64 Mac at eight workers, LeanOx with
+its store cache warm takes 12.0 s and slean from a package pack takes
+14.3 to 14.7 s. From one NDJSON export of Mathlib (6.5 GB), slean is
+ahead: 9.7 to 10.0 s against 17.8 to 18.3 s, of which LeanOx spends
+5.75 s reading the file.
+
+Standard Lean's `leanchecker --fresh Lean` replays the `Lean` closure in
+76.0 s on one thread of the arm64 Mac. LeanOx checks the same closure in
+13.9 s with one worker and about 2.3 s with eight.
+
 ## Stateful loops
 
 `make bench-loops JOBS=8` compiles [Loops.stride](examples/Loops.lean) with oracle checking on the 10-core arm64 Mac. The [benchmark](tools/bench_loops.py) checks 256 independent calls with exclusive upper bounds from 120,000 through 120,255. Each loop sums natural numbers starting at 2 with stride 3. The expected result is `k * (3*k + 1) / 2` for `k = floor(n/3)`.

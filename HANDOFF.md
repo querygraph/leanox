@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (plan steps 1 and 2 done; load diagnosed).**
+Step 2: `make install` and `lake env leanox check Mathlib`; README has
+the usage and BENCHMARKS a "Checking Mathlib" section. The many-worker
+.olean load is OS-bound: open and assemble spend 10x their own CPU in
+the system on memory-map locks (FASTER, last entry; LEANOX_STATS now
+prints CPU per phase). Capping their domains gains little and was
+dropped. Next choices: (a) step 3, the untagged-integer prototype of
+one hot kernel function; (b) decode's imbalance at 24 workers (3.0 s
+for 40 CPU-s); (c) terms without a second copy, at most 1.3 s of 18.5
+at 24 workers. The Morrobay tree (~/.cache/leanox-ZLz3dWw9/
+scale-rDscl5uk/leanox) has this commit's lib/ and bin/ by rsync.
+Working tree clean. No run live.
+
 **2026-12-21 resume point (agreed plan, step 1 done).** The user
 confirmed: the kernel is the product, judged on .olean files. Plan in
 order: (1) clean many-core run: done, FASTER has the table (Morrobay,

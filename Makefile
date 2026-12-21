@@ -7,6 +7,13 @@ MODULE ?= Init
 build:
 	$(DUNE) build --profile release
 
+# The checker as `leanox` on the path, so `lake env leanox check MODULE` works.
+PREFIX ?= $(HOME)/.local
+.PHONY: install
+install: build
+	install -d $(PREFIX)/bin
+	install -m 755 _build/default/bin/main.exe $(PREFIX)/bin/leanox
+
 test:
 	$(DUNE) runtest --profile release
 

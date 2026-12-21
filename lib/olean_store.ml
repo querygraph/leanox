@@ -13,8 +13,15 @@ open Segment
 
 let phases () =
   if Sys.getenv_opt "LEANOX_STATS" = None then fun _ -> () else
-  let last = ref (Unix.gettimeofday ()) in
-  fun what -> let now = Unix.gettimeofday () in Printf.eprintf "  %-10s %.3fs\n%!" what (now -. !last); last := now
+  (* Wall time, then the process's own and the system's CPU time: a
+     phase whose system time rivals its own is waiting on the OS. *)
+  let cpu () = let t = Unix.times () in t.tms_utime, t.tms_stime in
+  let last = ref (Unix.gettimeofday ()) and used = ref (cpu ()) in
+  fun what ->
+    let now = Unix.gettimeofday () and (u,s) = cpu () in
+    let (u0,s0) = !used in
+    Printf.eprintf "  %-10s %.3fs  cpu %.2f + %.2f system\n%!" what (now -. !last) (u -. u0) (s -. s0);
+    last := now; used := (u,s)
 
 (* Lay the segments end to end. Reference translation is local to
    each segment, so all the copies run independently. *)

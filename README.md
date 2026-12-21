@@ -441,7 +441,17 @@ _build/gcd 504 156
 
 Both GCD calls return `12`. The [source example](examples/Binary.lean) uses the same 262 imported declarations. Repeat `--prelude-root` to select more names. Without explicit roots, `check`, `export` and `--prelude` follow the default `leanexport` selection across the entire import graph. `eval` and `compile` select the named functions and their dependencies. Counts and `--no-axioms` apply to the selected closure.
 
-Keep any `.olean.server` and `.olean.private` files beside the corresponding `.olean`. Leanox searches `-I` directories in order, the entry directory, `LEAN_PATH` and the nearest ancestor containing `Init.olean`. For a custom binary outside the toolchain, pass `-I "$LIB"` along with its package roots. The decoder targets the pinned 64-bit little-endian format. It uses the full private view for kernel checking. Native elaboration also reads exported aliases, protected names, pattern tags, classes, ordered structure fields and parents, class output positions, global instance priorities and instance synthesis order. Compilation uses imported inline attributes. The interpreter backend also reads imported calling conventions. It skips imported executable bodies. See [binary import](ARCHITECTURE.md#binary-import) for details.
+To check a Lake project as `leanchecker` does, name the module and let Lake supply the search path:
+
+```sh
+make install PREFIX="$HOME/.local"
+cd ~/src/mathlib4
+lake env leanox check -j 8 Mathlib
+```
+
+`check` and `export` take a module name wherever they take a file. A run prints the number of declarations checked, the errors and the axioms used, and exits with an error if any declaration fails. See [checking Mathlib](BENCHMARKS.md#checking-mathlib) for timings beside slean and `leanchecker`.
+
+Keep any `.olean.server` and `.olean.private` files beside the corresponding `.olean`. Leanox searches `-I` directories in order, `LEAN_PATH`, the library under `LEAN_SYSROOT`, the entry directory and the nearest ancestor containing `Init.olean`. For a custom binary outside the toolchain, pass `-I "$LIB"` along with its package roots. The decoder targets the pinned 64-bit little-endian format. It uses the full private view for kernel checking. Native elaboration also reads exported aliases, protected names, pattern tags, classes, ordered structure fields and parents, class output positions, global instance priorities and instance synthesis order. Compilation uses imported inline attributes. The interpreter backend also reads imported calling conventions. It skips imported executable bodies. See [binary import](ARCHITECTURE.md#binary-import) for details.
 
 ### Local source projects
 

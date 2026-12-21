@@ -7706,3 +7706,30 @@ so `lake env leanox check Mathlib` checks a project as leanchecker
 does. The file's own directory now comes after those in the search
 path: for a nested module (Mathlib.Data.Nat.Basic) it held another
 Init. Suites pass.
+
+The .olean load at many workers waits on the OS (2026-12-21).
+LEANOX_STATS now prints each load phase's CPU time, the process's own
+and the system's. Installed Mathlib, cache off, 18 cores / 36 threads:
+
+| Workers | open | decode | assemble |
+| ---: | --- | --- | --- |
+| 8 | 1.54 s, 1.6 + 7.5 system | 4.13 s, 26.1 + 4.2 | 0.69 s, 0.9 + 2.9 |
+| 24 | 1.46 s, 2.0 + 22.6 | 3.04 s, 39.8 + 11.9 | 1.61 s, 1.4 + 13.5 |
+| 36 | 1.55 s, 2.3 + 24.0 | 3.55 s, 42.7 + 19.8 | 1.94 s, 1.9 + 18.7 |
+
+Open and assemble do 1-2 s of work of their own and spend the rest in
+the system: open maps 27.7K files, assemble first touches the store's
+~2 GB in one mapping and unmaps the segments, and every domain added
+contends for the same memory-map locks. The run faults about 10 GB
+(2.6M 4K pages here, 656K 16K pages on the arm64 Mac, where open is
+0.9 + 5.5 system at eight workers). A serial script that opens, maps
+and touches every page of all 35.7K files takes 1.9 s with 1.5 s of
+system time, so the contention costs several times the work.
+Fewer domains for these two phases does not buy much (the rest at 24):
+open 3.42 / 2.12 / 1.59 / 1.73 / 1.56 / 1.55 s and assemble 1.31 /
+1.04 / 0.88 / 1.06 / 0.95 / 1.41 s at 1 / 2 / 4 / 8 / 12 / 24. Not
+kept. What would: no second copy of the terms (decode a module where
+it will stay, or move a segment's pages into the store instead of
+copying them), worth at most assemble's 1.3 s of 18.5 at 24 workers
+and 0.2 s of 17.3 at eight on the arm64 Mac; and decode, which has
+40 s of CPU at 24 workers and takes 3.0 s where 1.7 would be even.
