@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (after deb0fb4).** Lean's profiler, stock vs
+LeanOx with Elab.async=false on both: every category 3-4.5x stock except
+simp (9.7x on Balancing); import's excess is one-time image translation.
+Simp's excess is collector work (45% runtime on Balancing): promotion
+through Ir_expr.replace's cache (20%) and kernel interning (12%), each
+under the bar alone. Morrobay comparison not run (user stopped polling).
+No run live.
+
 **2026-12-20 resume point.** Lean package at 8x1, interleaved on a
 loaded Mac: stock 153/155 s, LeanOx 522/488 s (3.1-3.4x), 0 different
 (FASTER). GOAL updated. The Morrobay 16-worker comparison is the one

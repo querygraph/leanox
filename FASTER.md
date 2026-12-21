@@ -6808,3 +6808,17 @@ terms, not a slow simp algorithm: a hand port of simp would keep the
 same terms alive. Shrinking that is the lever (which simp caches hold
 what, and for how long), measured with the live-major ranking in
 LEANOX_ALLOC_PROFILE on Balancing next.
+
+Balancing's allocation profile (one domain, `Elab.async=false`, rate
+1e-4): 3.13e9 words, 10.9% promoted, 26 major collections. Promotion,
+setting aside the mapped files Memprof charges at full size (13%):
+Ir_expr.replace's cache 20% (table entries 8.0%, its (address, depth)
+keys 6.1%, rebuilt applications 3.7%, for_each's seen table 2.2%), the
+kernel's term interning 12% (Term.allocate through intern, rewrite,
+rebind and apps), Varray 7.5%. What stays live at the end is imports
+and the linked program (decoded kernel imports, Ir_decl bodies, the
+link cache), not simp's terms. So simp's collector load is promotion
+through the traversal cache and kernel interning, each bounded below
+the bar on its own (the cache was already tried smaller with no win;
+minor collection is about 11% of time, so removing a fifth of what it
+copies is about 2%). No single change here clears 5%.
