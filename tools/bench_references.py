@@ -58,6 +58,8 @@ def main():
     parser.add_argument('--slean-target', type=Path)
     parser.add_argument('--gruszka', type=Path, default=refs / 'gruszka')
     parser.add_argument('--packed', action='store_true', help='also time Gruszka after susz pack')
+    parser.add_argument('--path', type=Path, action='append', default=[],
+                        help='a further .olean directory, searched before the toolchain (repeatable)')
     args = parser.parse_args()
     export = args.input.endswith('.ndjson')
     if args.jobs < 1 or args.rounds < 1:
@@ -65,15 +67,20 @@ def main():
     if args.packed and not export:
         parser.error('--packed requires an NDJSON export')
     lib = Path(out(['lean', '--print-libdir']))
-    source = Path(args.input) if export else lib / (args.input.replace('.', '/') + '.olean')
+    # A module is looked up as Lean does: the given directories, then the toolchain's.
+    dirs = [*args.path, lib]
+    relative = args.input.replace('.', '/') + '.olean'
+    source = Path(args.input) if export else next(
+        (d / relative for d in dirs if (d / relative).is_file()), lib / relative)
     if not source.is_file():
         parser.error(f'missing input {source}')
     print('LeanOx', revision(ROOT), source, flush=True)
     jobs = str(args.jobs)
     slean = build(args.slean, 'slean-kernel', 'slean-kcheck', args.slean_target)
-    inputs = [source] if export else ['--olean', f'--roots={args.input}', lib, '--cold-proofs']
+    inputs = [source] if export else ['--olean', f'--roots={args.input}', *dirs, '--cold-proofs']
+    includes = [arg for d in args.path for arg in ('-I', d)]
     cases = [
-        ('LeanOx', [LEANOX, 'check', '-j', jobs, source], r'^\d+ declarations, 0 errors'),
+        ('LeanOx', [LEANOX, 'check', *includes, '-j', jobs, source], r'^\d+ declarations, 0 errors'),
         ('slean', [slean, 'check', *inputs, '-j', jobs], r'accepted \d+ declarations'),
     ]
     with TemporaryDirectory() as tmp:

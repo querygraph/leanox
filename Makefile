@@ -43,7 +43,7 @@ bench-references:
 	$(DUNE) build --profile release bin/main.exe
 	python3 -B tools/bench_references.py "$(MODULE)" -j $(JOBS) --rounds $(ROUNDS) \
 	  --slean "$(SLEAN)" --gruszka "$(GRUSZKA)" $(if $(SLEAN_TARGET),--slean-target "$(SLEAN_TARGET)") \
-	  $(if $(filter 1,$(PACKED)),--packed)
+	  $(if $(filter 1,$(PACKED)),--packed) $(foreach d,$(OLEAN_PATH),--path "$(d)")
 
 .PHONY: slean-kernel
 slean-kernel:
