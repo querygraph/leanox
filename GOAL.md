@@ -52,12 +52,14 @@ measured with `make bench-references` against slean's and gruszka's
 checkers on the same inputs (an installed module or an NDJSON export),
 from `Lean` up to Mathlib. First measurement (2026-12-20): on the
 `Lean` closure at 8 workers LeanOx takes 2.58 s to slean-kcheck's
-3.46 s (1.34x faster) in 34% less memory; declaration counts differ
+3.46 s (1.34x faster); declaration counts differ
 (224,592 vs 216,012) because LeanOx counts constructors and
 recursors separately (FASTER). At one worker: 13.94 s to 18.33 s
-(1.31x) in half the memory; both scale about 5.4x to eight workers. All of
-Mathlib at 8 workers: 27.1 s to slean's 31.7 s (1.17x) in 4.5 GB to
-9.7 GB, but with twice slean's instructions; closing that is next.
+(1.31x); both scale about 5.4x to eight workers. All of
+Mathlib at 8 workers: 27.1 s to slean's 31.7-34.7 s (1.17-1.28x), but
+with twice slean's instructions, and by footprint 1.8x slean's memory
+(4.5 GB to 2.5 GB; the resident sets compared earlier counted mapped
+files). Next: the instruction gap, then the heap.
 
 ## Strategy for the front end (decided 2026-12-14)
 

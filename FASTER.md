@@ -7020,3 +7020,22 @@ unchanged at about 4.3-4.5 GB. A rerun against slean at load 100-150
 63.9 s). So the "half slean's memory" figure on macOS holds by
 footprint, not by resident set: compare footprints on macOS from now
 on, or measure memory on Linux, where the pages are still dropped.
+
+## 2026-12-20 · Correction: by footprint, slean uses less memory
+
+With the footprint column (a198304), all of Mathlib at 8 workers, one
+round, load 40-85:
+
+| Checker | Wall | Peak footprint | Peak resident | Instructions |
+| --- | ---: | ---: | ---: | ---: |
+| LeanOx | 27.12 s | 4497 MB | 10885 MB | 1510.8B |
+| slean-kcheck | 34.66 s | 2548 MB | 9674 MB | 782.3B |
+
+Init at 8 workers: footprint LeanOx 575 MB, slean 389 MB. The earlier
+"34% / 53% less memory than slean" compared resident sets, which count
+the mapped .olean pages: slean keeps its files' pages resident and
+LeanOx then dropped them, so the resident figures favoured LeanOx while
+its own heap is larger. By footprint, the private memory each process
+uses, LeanOx takes about 1.5x slean's on Init and 1.8x on Mathlib. The
+time lead stands (1.17x and here 1.28x on Mathlib, 1.3x on the Lean
+closure, all on a loaded Mac); the memory claim does not.
