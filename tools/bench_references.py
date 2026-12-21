@@ -35,15 +35,18 @@ def measure(cases, jobs, rounds):
             seconds, rss, output = timed_output(cmd, env)
             verdict = re.search(pattern, output, re.MULTILINE)
             instructions = re.search(r'(\d+)\s+instructions retired', output)
-            if not verdict or not instructions or 'leanox: store cache' in output:
+            # macOS's footprint leaves out clean file pages, which the
+            # resident set counts and the system reclaims under pressure.
+            footprint = re.search(r'(\d+)\s+peak memory footprint', output)
+            if not verdict or not instructions or not footprint or 'leanox: store cache' in output:
                 raise SystemExit(f'Unexpected result from {label}\n{output[-2000:]}')
             if verdicts.setdefault(label, verdict[0]) != verdict[0]:
                 raise SystemExit(f'Inconsistent verdict from {label}')
             if i:
-                results[label].append((seconds, rss / 1e6, int(instructions[1]) / 1e9))
+                results[label].append((seconds, int(footprint[1]) / 1e6, rss / 1e6, int(instructions[1]) / 1e9))
         if i:
             cases = cases[1:] + cases[:1]
-    print(f'Workers {jobs}, rounds {rounds}, minimum/median wall s, peak MB, instructions B')
+    print(f'Workers {jobs}, rounds {rounds}, minimum/median wall s, peak footprint MB, peak resident MB, instructions B')
     for label, rows in results.items():
         print(label, *(f'{min(xs):.3f}/{median(xs):.3f}' for xs in zip(*rows)), verdicts[label])
 
