@@ -7133,3 +7133,13 @@ workers, load 11-50 (minimum/median):
 
 LeanOx 1.34x faster by minimum and median (from 1.10-1.12x), 1.43x
 slean's instructions (from 1.93x), 1.27x its footprint.
+
+After the step budget, LEANOX_SLOWEST=15 on Mathlib is flat: the 15
+slowest take 2.47 s of the summed kernel time (2%); the former second,
+Rep.instMonoidalCategory._proof_14 (1.7 s), had the same cause and is
+gone. The slowest now, colimitLimitToLimitColimit_surjective (0.72 s),
+still makes 26.2M evaluations, 8.5M of them misses, for 59,974 values:
+a smaller case of the same re-evaluation, whether under the 4096-step
+budget across many bodies or from the lossy open-term memo losing
+entries. Next: count, on that declaration, misses by path (eval_at
+steps, eval memo collisions).
