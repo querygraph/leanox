@@ -7226,3 +7226,14 @@ by (header, canonical operands) on 32-bit ids, each module's terms
 resolved after the modules it imports. Bound it first: the kernel time
 won from shared cache keys (run Mathlib with a store interned by the
 counting build, kept as a one-off) against the extra load time.
+
+Bound for interning across modules, kernel side (one-off build that
+rewrote every operand, level and level list to its first copy after
+assembly; duplicates stay as unreferenced nodes; reverted). All of
+Mathlib, 8 workers, two rounds, load 6-22: kernel 13.26 / 13.16 s
+without, 13.71 / 13.63 s with; evaluation misses 450.9M vs 457.1M,
+inference misses 68.0M vs 70.5M. No kernel win: the kernel's values are
+hash-consed already, so two copies of a term meet as one value. So
+interning would be for memory only, about 310 MB of term arrays at
+the cost of a parallel shared table at assembly (the sequential
+rewrite took 20 s). Worth it only if load stays within a few percent.

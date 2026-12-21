@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (interning bounded).** Sharing store terms
+across modules gives no kernel speed (13.7 vs 13.2 s kernel on Mathlib);
+it is a memory-only change, about 310 MB, needing a parallel shared
+table at assembly. Open to the user: that, and/or Gc.compact after load
+(-0.4 GB, +0.7 s). No run live.
+
 **2026-12-20 resume point (memory lead).** 28.1% of Mathlib's 46M store
 terms repeat an earlier module's (levels canonicalized): the distinct
 33.1M match slean's 34.5M interned ids. Interning across modules: about
