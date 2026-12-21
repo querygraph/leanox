@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (kernel is the cost on both inputs).**
+Installed Mathlib at eight workers: load 4.8 s cold, 0.65 s with the
+store cache warm (total 12.0 s); kernel 11.4-11.8 s either way. The
+closed-term cache indexed by (term, substitution) saved 2% of
+instructions and no time: dropped. Kernel levers with a bound left:
+lazy universe levels (at most ~9%). Open with the user: which input
+the milestone is judged on; a many-core run. Working tree clean. No
+run live.
+
 **2026-12-21 resume point (export against rebuilt slean).** Mathlib
 export at eight workers: slean 1f374073a 9.7-10.0 s (read 0.9, check
 8.8-9.0), LeanOx 17.8-18.3 s (load 5.75, kernel 12.1-12.5); -j 10 the

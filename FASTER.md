@@ -7573,3 +7573,18 @@ LeanOx 17.31 and 18.60. The 12.0 s quoted for slean before was an
 older build. Record's number parser as a while loop: parse-only on the
 Lean export at one domain 1.58 -> 1.54 s (three interleaved rounds),
 dropped; 275K of its 14.2M records go through the JSON parser.
+
+Installed Mathlib by phase, and the store cache (2026-12-21, eight
+workers, LEANOX_STATS). Cache off, as bench-references runs it: load
+4.80 s (open 1.13, names 0.48, decode 2.03, assemble 0.26, choose
+0.22, order 0.15, decls 0.26), kernel 11.83 s, total 16.6 s. With the
+store cache warm: load 0.65 s, kernel 11.36 s, total 12.0 s (the run
+that writes the cache: load 14.6 s, of which write 4.7 s). The kernel
+is 71% of the cold run and 95% of the warm one.
+
+The closed-term cache indexed by term and substitution (2026-12-21,
+dropped). Constants and sorts miss it 132M and 60M times on Mathlib
+(slean 56M and 7M); mixing the substitution into the index took 2% of
+the instructions (1051B -> 1030B on the Mathlib export, 106.0B ->
+105.1B on Lean at one thread) and nothing measurable of the time or
+the cycles in three paired rounds each.
