@@ -6932,3 +6932,24 @@ four application values it builds already exist. Next: find which
 beta reductions repeat (definitions unfolded again under the same
 arguments, recursor rules) and whether a memo keyed by the body and
 the argument values pays more than it costs.
+
+Which beta reductions repeat, and where the rebuilt applications come
+from (counting builds, same module, one worker, reverted):
+- A memo of whole beta reductions keyed by the function value and its
+  argument values would hit 23% of 7.6M reductions, but only 2.1M of
+  the 64M interning calls (3.3%) happen inside them. Not the lever.
+- By call site: applications built in eval_at, inside a body under
+  beta, 44.6M calls of which 77% find an existing value; in eval's
+  application branch (on a miss of its memo) 19.1M, 73%; elsewhere
+  0.3M. So the rebuilt values are subterms of bodies evaluated again
+  under different beta keys: parts that do not depend on the argument
+  that changed. eval_at reads its variables from stack slots with no
+  environment, so its results cannot enter the evaluation memo, which
+  is keyed by environment.
+The lever is to let eval_at's application subterms reach a memo: for
+example by keying on the slots a subterm actually reads (its loose
+variables below the slot count), or by giving a body's argument
+values an environment id when the body is large, so its subterms hit
+the existing open-term cache. Bound: up to the 76% of interning that
+repeats, about 12% of the checker's time on Mathlib, less the memo's
+own cost.

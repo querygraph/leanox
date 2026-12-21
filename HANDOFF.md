@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point.** Kernel lever located (FASTER, "Where the
+kernel's time goes on Mathlib"): 77% of eval_at's 44.6M application
+builds on Trigonometric.Basic already exist; a whole-beta memo would
+reach only 3.3%. Next: a memo for eval_at's application subterms keyed
+by the slots each reads, bounded at about 12% of the checker on Mathlib.
+No run live; lib/nbe.ml is the committed version.
+
 **2026-12-20 resume point.** Kernel profile on Mathlib (FASTER, same
 date): intern_join 15.9% and eval_at 15.7% self; 76% of 64M interning
 calls on Trigonometric.Basic find an existing value, from beta
