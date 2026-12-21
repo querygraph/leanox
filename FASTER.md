@@ -6881,3 +6881,10 @@ recursor per inductive that is about 8,800 constants, matching the
 8,580 difference. Same work, counted differently. Single runs with
 both checkers' own timing: LeanOx total 3.23 s (load 1.18, kernel
 2.05), slean 3.67 s (open and decode 1.31, check 2.36).
+
+At one worker (same command, JOBS=1, load 10-18): LeanOx 13.94/14.01 s,
+872 MB, 108.3B instructions; slean-kcheck 18.33/18.71 s, 1646 MB,
+102.8B. LeanOx is 1.31x faster per thread in about half the memory;
+from 1 to 8 workers LeanOx scales 5.4x and slean 5.3x. So the lead is
+per thread (fewer cycles per instruction: 5% more instructions in 24%
+less time), kept on eight.
