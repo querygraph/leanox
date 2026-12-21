@@ -7638,3 +7638,12 @@ workers on either input: at 24 workers it is over half of the Lean
 closure's time. The serial parts are the export reader's coordinator
 (consume and file reads) and, for .olean files, decode's and the
 phases after it.
+
+Stock Lean's checker (2026-12-21, local Mac, load ~10 with a copy
+running). `leanchecker --fresh Lean` (Lean 4.37.0: the Lean closure
+replayed from an empty environment, one thread): 76.0 s wall, 66.8 s
+user, 538B instructions, 1.6 GB resident. LeanOx on the same closure
+(GOAL, 2026-12-20): 13.94 s at one worker, 2.26 s at eight. So about
+5x stock per thread and about 30x at eight workers on checking.
+Elaboration is the other way: Lean's front end on the LeanOx runtime
+takes 3.1-3.7x stock's time.
