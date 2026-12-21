@@ -7310,3 +7310,17 @@ Split: LeanOx loads in 16.10 s and checks in 13.74 s; slean reads in
 is 1.26x faster on Mathlib (1.08x on Lean at 1.24 vs 1.15 s); the
 reader is 15x slower, and its graph (peak heap 4.0 GB) plus the store's
 2.6 GB of term arrays make the footprint. The reader is the first gap.
+
+The Mathlib export's load, 8 jobs: decode 7.92 s, Store_pack.of_graph
+7.99 s (16.5 s wall, 43.5 s CPU). The second walk is a sequential DFS
+over 110M terms at about 70 ns each, and it exists for two invariants
+that test/export_store_test.ml enforces: the store read from an export
+is word for word the store frozen from the same Env.t (DFS order from
+declaration roots), and an unreachable term, even one with an invalid
+operand (a bvar index of 2^32), never fails a valid file. Writing store
+nodes in file order, in parallel, as slean does, gives up both: the
+order becomes the file's, and an invalid unreachable term must be
+recorded and rejected only when a declaration reaches it. Two ways on:
+keep the invariants and cut both phases (parse on more cores, a
+tighter walk: perhaps 16 s to 7-8 s), or relax them for one parallel
+pass (perhaps 1-2 s, as slean). A choice for the user.
