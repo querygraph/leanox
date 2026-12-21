@@ -7324,3 +7324,14 @@ recorded and rejected only when a declaration reaches it. Two ways on:
 keep the invariants and cut both phases (parse on more cores, a
 tighter walk: perhaps 16 s to 7-8 s), or relax them for one parallel
 pass (perhaps 1-2 s, as slean). A choice for the user.
+
+Per declaration on the Mathlib export (slean --slowest, LEANOX_SLOWEST;
+slean prints whole milliseconds): summed, LeanOx 110.8 s and slean's
+visible 48.7 s, with 709k declarations under slean's 0.5 ms. The 25
+largest excesses add only 1.8 s; declarations slean takes 0.5-10 ms
+cost LeanOx 50.1 s to slean's 45.0 s, and over 10 ms 5.5 s to 3.7 s.
+LeanOx's times for the sub-millisecond ones: median 24 us, 90th
+percentile 205 us; under 10 us: 203k declarations, 0.9 s. So no outlier
+and no fixed per-declaration cost: the kernel's 1.26x on equal input is
+spread over ordinary work, the general per-thread efficiency of the
+evaluator (intern_join, eval_at, eval), not a pattern to remove.
