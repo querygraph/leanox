@@ -14,10 +14,10 @@ def revision(repo):
     return out(['git', '-C', repo, 'rev-parse', '--short', 'HEAD'])
 
 
-def build(repo, binary, target=None):
+def build(repo, package, binary, target=None):
     target = (target or repo / 'target').resolve()
     head = revision(repo)
-    run(['cargo', 'build', '--release', '--locked', '--target-dir', target, '-p', binary, '--bin', binary],
+    run(['cargo', 'build', '--release', '--locked', '--target-dir', target, '-p', package, '--bin', binary],
         cwd=repo, check=True)
     if revision(repo) != head:
         raise SystemExit(f'{repo} changed during the build')
@@ -70,7 +70,7 @@ def main():
         parser.error(f'missing input {source}')
     print('LeanOx', revision(ROOT), source, flush=True)
     jobs = str(args.jobs)
-    slean = build(args.slean, 'slean-kcheck', args.slean_target)
+    slean = build(args.slean, 'slean-kernel', 'slean-kcheck', args.slean_target)
     inputs = [source] if export else ['--olean', f'--roots={args.input}', lib, '--cold-proofs']
     cases = [
         ('LeanOx', [LEANOX, 'check', '-j', jobs, source], r'^\d+ declarations, 0 errors'),
@@ -78,7 +78,7 @@ def main():
     ]
     with TemporaryDirectory() as tmp:
         if export:
-            gruszka = build(args.gruszka, 'gruszka')
+            gruszka = build(args.gruszka, 'gruszka', 'gruszka')
             cases.append(('Gruszka', [gruszka, source, jobs], r'^accepted$'))
             if args.packed:
                 packed = Path(tmp) / 'input.susz'

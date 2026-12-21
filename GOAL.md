@@ -31,7 +31,28 @@ changes, update it in the same commit.
 
 `AGENTS.md` has the working practices (measurement, checkpoints).
 
-## Strategy (decided 2026-12-14)
+## The kernel is the product (decided 2026-12-20)
+
+LeanOx's own kernel, the independent checker of Lean's declarations, is
+the product, and speed work goes there. Running Lean's front end on the
+LeanOx runtime stays as it is: correct (all of Mathlib matches stock),
+the proof of interoperation, and no longer the target of speed work.
+
+Why (FASTER.md, 2026-12-20): the front end on LeanOx runs at 3.1-3.7x
+stock, the gap spread over the whole runtime with no lever over 3%;
+reference counts would bring it to about 2-2.5x and passing slean
+(1.7-2.4x faster than stock, 1.7.0) would also need a new code
+generator, rebuilding both runtime and compiler. The kernel is LeanOx's
+own code, its best ratio (2-3x stock per thread before tuning), and its
+work parallelizes across declarations over the frozen shared store,
+where elaboration is mostly sequential.
+
+Milestone: the fastest checker of Lean's libraries on many threads,
+measured with `make bench-references` against slean's and gruszka's
+checkers on the same inputs (an installed module or an NDJSON export),
+from `Lean` up to Mathlib.
+
+## Strategy for the front end (decided 2026-12-14)
 
 LeanOx runs **Lean's own compiled front end** (parser, elaborator,
 tactics, compiler, all as the IR in Lean's `.ir` files) on the LeanOx
@@ -697,9 +718,7 @@ modules sharing one frozen program are bounded near 2% of time (FASTER,
 2026-12-20) and not pursued for speed. Morrobay is skipped (user,
 2026-12-20); estimates in FASTER put LeanOx at 3.3-3.7x stock on
 the Mac, and slean 1.7.0 reports 1.7-2.4x faster than stock, so LeanOx
-is about 6-8x behind slean. The strategy (reference counts in the
-runtime, the kernel as the product, or a changed goal) is open with
-the user.
+is about 6-8x behind slean. The kernel is now the product (above).
 
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles
 over eleven modules (FASTER.md, 2026-12-20) put no compiled function
