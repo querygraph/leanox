@@ -7122,3 +7122,14 @@ two rounds, load 18-66:
 
 A third of the instruction gap to slean (778B) was this one pattern.
 Suites rc=0.
+
+Three rounds against slean (9c1d23c11) at 0784ef7, all of Mathlib, 8
+workers, load 11-50 (minimum/median):
+
+| Checker | Wall | Peak footprint | Instructions |
+| --- | ---: | ---: | ---: |
+| LeanOx | 20.56 / 20.65 s | 3210 / 3254 MB | 1107.7B |
+| slean-kcheck | 27.50 / 27.76 s | 2520 / 2521 MB | 776.7B |
+
+LeanOx 1.34x faster by minimum and median (from 1.10-1.12x), 1.43x
+slean's instructions (from 1.93x), 1.27x its footprint.

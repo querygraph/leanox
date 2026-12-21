@@ -56,9 +56,9 @@ from `Lean` up to Mathlib. First measurement (2026-12-20): on the
 (224,592 vs 216,012) because LeanOx counts constructors and
 recursors separately (FASTER). At one worker: 13.94 s to 18.33 s
 (1.31x); both scale about 5.4x to eight workers. All of
-Mathlib at 8 workers, three rounds: 27.9 s to slean's 31.2 s by median
-(1.12x; 1.10x by minimum), but
-with twice slean's instructions, and by footprint 1.3x slean's memory
+Mathlib at 8 workers, three rounds: 20.65 s to slean's 27.76 s by
+median (1.34x), with 1.43x slean's instructions (from 1.93x before
+eval_at kept a proof's sharing), and by footprint 1.3x slean's memory
 (3.2 GB to 2.5 GB, from 4.5 GB before the load stopped doubling its
 buffers; the resident sets compared earlier counted mapped files). Next: the instruction gap, then the heap.
 

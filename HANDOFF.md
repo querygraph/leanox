@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (0784ef7).** eval_at step budget: Mathlib
+1510B -> 1109B instructions. Against slean, 3 rounds: 20.65 vs 27.76 s
+(1.34x), 1.43x its instructions, 1.27x its footprint. Next: rerun
+LEANOX_SLOWEST=40 on Mathlib and take the next outliers the same way
+(LEANOX_ONLY=name LEANOX_STATS=1, compare evaluations to values). No
+run live.
+
 **2026-12-20 resume point (instruction gap located).** Three rounds on
 Mathlib: LeanOx 1.10-1.12x faster than slean, 1.93x its instructions.
 On ordinary closures the instructions are equal; the gap is particular
