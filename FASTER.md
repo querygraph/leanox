@@ -7647,3 +7647,13 @@ user, 538B instructions, 1.6 GB resident. LeanOx on the same closure
 5x stock per thread and about 30x at eight workers on checking.
 Elaboration is the other way: Lean's front end on the LeanOx runtime
 takes 3.1-3.7x stock's time.
+
+Installed Mathlib on Morrobay (2026-12-21, cache off, one round, the
+machine at load 13-110 from another build: only the pairs compare).
+Total seconds, LeanOx / slean (--cold-proofs): 79.4 / 80.9 at 8
+workers, 42.5 / 75.6 at 16, 49.9 / 67.2 at 24, 39.6 / 49.7 at 36.
+LeanOx's load 19.6, 9.3, 17.2, 16.3 s (decode 12.8, 3.7, 6.2, 5.2) and
+kernel 59.8, 33.1, 32.7, 23.2 s; slean's decode 12.6-16.0 s at every
+count and check 58.9, 53.6, 37.6, 28.8 s. Too loaded to read the
+phases; to repeat when the machine is quiet. The .olean files are in
+~/src/lean/mathlib-oleans there.

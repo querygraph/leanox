@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (stock Lean; Mathlib on Morrobay).** Stock
+leanchecker --fresh Lean: 76.0 s on one thread; LeanOx 13.9 s at one
+worker, ~2.3 s at eight. Installed Mathlib on Morrobay under load
+13-110: LeanOx ahead of slean at 16-36 workers (42.5/75.6, 49.9/67.2,
+39.6/49.7 s), tied at 8; phases unreadable at that load, repeat when
+quiet (oleans in ~/src/lean/mathlib-oleans, builds in
+~/.cache/leanox-ZLz3dWw9/scale-rDscl5uk). Open with the user: keep the
+kernel as the product or reopen the front end, given that checking is
+a small part of Lean's work. Next engineering step either way: the
+loads' serial parts (FASTER, many cores). No run live.
+
 **2026-12-21 resume point (many cores: the load is the limit).**
 Morrobay (18 cores/36 threads, shared, approximate; FASTER has the
 tables): the kernel scales (Lean export 12.7 -> 1.23 s at 24 workers,
