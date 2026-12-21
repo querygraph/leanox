@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+**2026-12-20: unshared arrays bounded at about 3%, not built** (FASTER,
+same date). In-place updates break the front end (it reads older
+versions, 3-4% of updates); a sound scheme would need reference counts.
+Remaining structural option: one process compiling several modules over
+shared images (memory, not per-module time). No run live.
+
 **2026-12-20 resume point (41be630, all local, nothing pushed).**
 With images on, the profile is flat (FASTER, "Where the time goes with
 images on"): collector about 15%, name comparison 7% (its pointer test

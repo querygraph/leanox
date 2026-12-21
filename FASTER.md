@@ -6671,3 +6671,27 @@ record when the array is unshared, which needs uniqueness information
 the runtime does not have, and (b) one process compiling several
 modules on its domains over one set of shared images, which saves
 0.44 GB and 1 s of translation per runner but not per-module time.
+
+## 2026-12-20 · Unshared array updates: bounded at about 3%, not built
+
+Varray records every update as a new version (version record, cell,
+Root) plus a Diff for the old one, about 14 words, so that an older
+version stays readable without reference counts. A measurement-only
+build that wrote in place and recorded nothing failed at once on
+InferType, Balancing and Elab.App ("expected a constructor, found a
+scalar"): the front end does read older versions (saved states it
+restores). A counting build, one domain:
+
+| Module | Stores | Full copies | Older versions read |
+| --- | ---: | ---: | ---: |
+| Lean.Meta.InferType | 4.42M | 0.44M | 0.14M (3.2%) |
+| Std...Balancing | 27.5M | 2.15M | 1.08M (3.9%) |
+| Lean.Elab.App | 29.5M | 2.89M | 0.99M (3.4%) |
+
+So about 96% of updates are to versions never read again, but the
+runtime cannot tell which at the update: that is Lean's reference
+count, which LeanOx does not keep. The most any such scheme could save
+is Varray's share: 13% of allocation and 18% of promotion with the
+collector at about 15% of time, plus about 2% in Varray itself,
+roughly 3% in all, under the bar for a change of this size (a sound
+uniqueness analysis or reference counts on arrays). Not built.
