@@ -6953,3 +6953,16 @@ values an environment id when the body is large, so its subterms hit
 the existing open-term cache. Bound: up to the 76% of interning that
 repeats, about 12% of the checker's time on Mathlib, less the memo's
 own cost.
+
+First attempts at that lever, same module, one worker, two rounds on a
+loaded Mac, reverted: routing every application in eval_at through
+`bind` (which already keys on the slots a term reads) and eval's
+memo: instructions -1.2%, kernel time +10% to +15% (19.6/19.9 s to
+21.6/22.8 s). Only spines of four or more: instructions -2%, time
+within noise (base 21.9/18.8 s, change 20.3/19.3 s). The environment
+intern and the lossy cache cost about what the rebuilt applications
+do, so neither comes near the 12% bound. Capturing it needs a cheaper
+key than a full environment (the subterm and the few slot values it
+reads, probed without building anything) or fewer rebuilt subterms in
+the first place (evaluating a body's argument-independent parts once,
+when the closure is made).
