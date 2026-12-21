@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (no unmaps beside parallel work).** Two
+loader changes, one cause: an unmap stops other domains' page faults.
+Assemble: one run of modules a domain, segments released after.
+Decode: proofless modules' files unmapped after, on one domain.
+Installed Mathlib on Morrobay: 26.1 / 17.2 / 16.5 / 15.5 s at 8 / 16 /
+24 / 36 workers (slean 35.8 / 26.0 / 23.4 / 24.1), load 6.1-6.3 s.
+Mathlib and Lean 0 errors, suites rc=0. Left in the load: open (~1.5
+s, system-bound, 27.7K maps), names 0.8 s serial on x86. Waiting on
+the user: a Linux host, a checker release. Working tree clean. No run
+live.
+
 **2026-12-21 resume point (assemble fixed at many workers).**
 Olean_store.assemble gives each domain one run of neighbouring modules
 and releases the segments on one domain afterwards: 1.49 -> 0.32 s at

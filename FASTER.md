@@ -7801,3 +7801,18 @@ before -> after: 8: 0.70 -> 0.31 s, 16: 0.99 -> 0.27, 24: 1.49 ->
 18.6 / 18.2 / 16.3 s at 8 / 16 / 24 / 36 workers (28.3 / 19.8 / 18.5
 / 20.1 before), load 6.9-7.1 s from 16 up. Mathlib 833,255
 declarations, 0 errors at each; suites pass.
+
+Decode: proofless modules unmapped after, on one domain (2026-12-21).
+The same cause as in assemble. Each decoding domain unmapped the files
+of a module with no proof as it finished it, and an unmap stops the
+other domains' first touches of their files. Unmapping them once every
+module is decoded, on one domain: decode at 24 workers 2.60-2.78 s
+(10.3 s system) -> 2.04-2.17 s (5.7 s), three interleaved rounds.
+Decode by workers on the x86 machine, before -> after: 8: 4.1 -> 3.5
+s, 16: 2.86 -> 2.27, 24: 3.04 -> 2.1, 36: 3.55 -> 2.07; on the arm64
+Mac at eight 2.52-2.59 -> 2.44-2.50 s. Memory unchanged (peak 3.31 ->
+3.32 GB, resident 9.7 GB). Whole run, installed Mathlib, x86, one
+round, load 5-17, with the assemble change: 26.1 / 17.2 / 16.5 / 15.5
+s at 8 / 16 / 24 / 36 workers (28.3 / 19.8 / 18.5 / 20.1 this
+morning; slean 35.8 / 26.0 / 23.4 / 24.1), load 6.1-6.3 s from 16 up
+(7.8-10.5). Mathlib and Lean 0 errors; suites pass.

@@ -132,6 +132,10 @@ let load ~jobs ~dirs ?(opened=ignore) ?(proofs=Olean_walk.On_demand) path =
   let segments = Parallel.init ~jobs ~grain:1 count (fun i ->
     Olean_walk.decode ~layout:proofs pool names i (Iarray.get sources i)) in
   pool.free <- [];
+  (* A module with no proof is read by no one again. Unmapped here, on
+     one domain: an unmap beside the decoding stops every domain's
+     first touches of the files. *)
+  Iarray.iter (fun s -> if Array.length s.proofs = 0 then release s.img) segments;
   phase "decode";
   let layout = assemble ~jobs segments in
   let { node_base; nodes; levels; lists; nats; strs; _ } = layout in

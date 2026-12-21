@@ -104,8 +104,9 @@ the usage and the numbers. Measured and closed on 2026-12-21 (FASTER):
 the .olean load past eight workers is bound by the OS's page faults
 (open and assemble spend ten times their own CPU in the system), and
 an evaluator over untagged integers would win under 1%.
-Assembly now cuts its work into one run of modules a domain: 16.3 s
-at 36 workers on that machine (20.1 before).
+The load no longer unmaps beside its parallel work (assembly in runs
+of modules, releases on one domain): 16.5 s at 24 workers and 15.5 s
+at 36 on that machine (18.5 and 20.1 before; slean 23.4 and 24.1).
 Lazy universe levels were read again and closed: part of 9%, at the
 cost of one id for one meaning.
 Next: a measurement on Linux, where the load's faults behave

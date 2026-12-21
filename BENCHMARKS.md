@@ -28,7 +28,9 @@ On an 18-core, 36-thread x86 Mac that another build was also using
 | 36 | 10.5 s | 9.6 s | 20.1 s | 7.6 s | 12.2 s | 24.1 s |
 
 The kernel keeps gaining to 36 workers. Neither checker's load does, so
-the load is close to half of LeanOx's run from 24 workers.
+the load is close to half of LeanOx's run from 24 workers. A later
+change to the load brought LeanOx's totals to 26.1, 17.2, 16.5 and
+15.5 s at 8, 16, 24 and 36 workers.
 
 From a prepared input on the arm64 Mac at eight workers, LeanOx with
 its store cache warm takes 12.0 s and slean from a package pack takes
