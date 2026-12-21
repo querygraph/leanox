@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point.** Morrobay skipped (user); the local rerun
+was stopped (no overlay script after the cleanup; 205 Std modules fail
+on both sides without it). Estimates in FASTER: 3.3-3.7x stock; slean
+1.7.0 reports 1.7-2.4x faster than stock. Open with the user: strategy
+(reference-counted runtime, kernel as the product, or changed goal).
+No run live.
+
 **2026-12-20: disk cleanup (user's request).** Deleted every
 `_build` tree but `default` and `install` (old bootstrap-*, bench,
 mathlib436, probe and resume trees), `~/Library/Caches/leanox` (store

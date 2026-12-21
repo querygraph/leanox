@@ -6822,3 +6822,16 @@ through the traversal cache and kernel interning, each bounded below
 the bar on its own (the cache was already tried smaller with no win;
 minor collection is about 11% of time, so removing a fifth of what it
 copies is about 2%). No single change here clears 5%.
+
+## 2026-12-20 · Many workers on the Mac: estimates, not a new run
+
+Morrobay is skipped (user, 2026-12-20) and the local rerun was stopped:
+without the overlay of stock outputs (deleted with the scratchpad), a
+module importing an excluded lemma file fails, on both sides alike.
+Estimates from the measured runs instead, images on: Lean package at
+8 x 1 about 3.3x stock (448 s idle; 3.1-3.4x loaded); at 4 x 2 about
+3.7x (3.9x measured before images, images about -5%); Std about 4x.
+Scaling inside a module matches stock's, so more cores keep the ratio:
+the gap is per-thread cost. For comparison, slean 1.7.0 (tagged for
+4.33-4.37) reports 1.74-2.37x faster than stock on its README's
+benchmarks, so LeanOx is about 6-8x behind slean.

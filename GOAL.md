@@ -694,8 +694,12 @@ stock; 3.1-3.4x in interleaved runs on a loaded Mac, 2026-12-20).
 Scaling inside a module matches stock's (1.3-1.7x from 1 to 8 threads
 for both), so the remaining gap is per thread. The leak is fixed; parallel
 modules sharing one frozen program are bounded near 2% of time (FASTER,
-2026-12-20) and not pursued for speed. Remaining open: the many-core
-comparison on Morrobay (16 x 1 and 8 x 2, ~/src/leanox-bench, built).
+2026-12-20) and not pursued for speed. Morrobay is skipped (user,
+2026-12-20); estimates in FASTER put LeanOx at 3.3-3.7x stock on
+the Mac, and slean 1.7.0 reports 1.7-2.4x faster than stock, so LeanOx
+is about 6-8x behind slean. The strategy (reference counts in the
+runtime, the kernel as the product, or a changed goal) is open with
+the user.
 
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles
 over eleven modules (FASTER.md, 2026-12-20) put no compiled function
