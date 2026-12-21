@@ -6625,3 +6625,17 @@ and the translator's binary searches (`find`, `resolve`) 2.4%.
   package run at 03d027e (507.49 s, stock 145.03 s, 0 different) was
   taken with the Mac's load average at 48-64 from other work and is
   not comparable with the earlier 447.52 s.
+
+## 2026-12-20 · Freezing the loaded program: no case
+
+The collector's marking (5.7% of the 30-module profile) mostly walks
+the loaded program, which never changes after linking; freezing it out
+of the heap like the images would remove that walk. Bound first: one
+runner compiling InferType three times, -j1, three interleaved rounds,
+OCAMLRUNPARAM o=80 (default) against o=1000 (major collection nearly
+off). Second and third modules: 2.15-2.33 s against 2.16-2.38 s (one
+3.61 s outlier), no difference. Only the first module, which loads the
+program and translates the images, gains (4.01-4.66 s against
+3.68-3.89 s), once per runner. Peak RSS 1.8 against 2.0 GB. In a warm
+runner marking is not on the critical path, so freezing the program
+would not speed library builds. Not pursued.
