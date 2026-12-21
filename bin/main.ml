@@ -195,6 +195,13 @@ let main () =
         g.minor_collections g.major_collections (g.minor_words /. 1e6) (g.promoted_words /. 1e6);
       Printf.eprintf "  store terms %d, arena term ids claimed %d\n"
         store.terms (Atomic.get store.chunks.next - store.terms);
+      (* Where the footprint goes: the OCaml heap at its peak, and the
+         term arrays up to the highest id handed out (5 words of nodes
+         and one of latest, 4 bytes each). *)
+      let ids = Atomic.get store.chunks.next in
+      Printf.eprintf "  peak heap %.0f MB, terms up to id %d: %.0f MB\n"
+        (float (g.top_heap_words * (Sys.word_size / 8)) /. 1e6)
+        ids (float (ids * (Store.width + 1) * 4) /. 1e6);
       Kernel.report_counts counts
     end;
     if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected

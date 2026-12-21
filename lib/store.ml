@@ -164,6 +164,12 @@ let zero = 0 and succ = 1 and max = 2 and imax = 3 and param = 4
 
 let ( .%() ) = Ints.get and ( .%()<- ) = Ints.set
 let buffer ?(capacity=1024) () = { data = Ints.make (Stdlib.max 16 capacity) 0; len = 0 }
+(* A buffer in reserved address space, for one whose bound is known but
+   loose: a page takes memory only once written, and it grows past the
+   bound like any other. *)
+let reserved capacity = { data = Ints.reserve (Stdlib.max 16 capacity); len = 0 }
+(* Give a buffer's array back now, leaving the buffer empty. *)
+let release b = let data = b.data in b.data <- Ints.make 0 0; b.len <- 0; Ints.free data
 let room b n = if b.len + n > Ints.length b.data then b.data <- Ints.grow b.data n 0
 let push b x = room b 1; b.data.%(b.len) <- x; b.len <- b.len + 1
 let push3 b x y z =

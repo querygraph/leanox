@@ -11,6 +11,10 @@ let make n fill : t =
 external reserve_ : int -> t = "leanox_reserve"
 external unreserve : t -> unit = "leanox_unreserve"
 let reserve n = let a = reserve_ n in Gc.finalise unreserve a; a
+(* Give an array from [make] or [reserve] back at once; only for an
+   array no one else holds, since its reads are unchecked. *)
+external free_made : t -> unit = "leanox_free" [@@noalloc]
+let free a = free_made a; unreserve a
 let[@inline] length (a : t) = Bigarray.Array1.dim a
 let[@inline] get (a : t) i = Int32.to_int (Bigarray.Array1.unsafe_get a i)
 let[@inline] set (a : t) i v = Bigarray.Array1.unsafe_set a i (Int32.of_int v)

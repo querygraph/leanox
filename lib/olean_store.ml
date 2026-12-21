@@ -14,7 +14,7 @@ open Segment
 let phases () =
   if Sys.getenv_opt "LEANOX_STATS" = None then fun _ -> () else
   let last = ref (Unix.gettimeofday ()) in
-  fun what -> let now = Unix.gettimeofday () in Printf.eprintf "  %-10s %.3fs\n" what (now -. !last); last := now
+  fun what -> let now = Unix.gettimeofday () in Printf.eprintf "  %-10s %.3fs\n%!" what (now -. !last); last := now
 
 (* Lay the segments end to end. Reference translation is local to
    each segment, so all the copies run independently. *)
@@ -47,6 +47,10 @@ let assemble ~jobs segments =
       Ints.set nodes q h; Ints.set nodes (q+1) a; Ints.set nodes (q+2) b;
       Ints.set nodes (q+3) c; Ints.set nodes (q+4) src.S.%(p+4)
     done;
+    (* Nothing reads a segment's terms once they are in the store: give
+       their pages back now, so the store and every segment are never
+       whole at once. *)
+    S.release s.nodes;
     for i = 1 to s.levels.len / 3 - 1 do
       let p = 3 * i and q = 3 * (lb + i) in
       let k = s.levels.data.S.%(p) in

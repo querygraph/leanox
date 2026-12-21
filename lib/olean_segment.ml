@@ -130,7 +130,9 @@ let decoder pool names (src : source) =
     local_params = Hashtbl.create 8;
     level_ids = Hashtbl.create 64; list_ids = Hashtbl.create 64;
     (* Most expressions occur in only one proof and stay in the file. *)
-    seg_nodes = S.buffer ~capacity:(Array.fold_left (fun n p -> n + size p.data / 48) 0 parts) ();
+    (* A term node comes from an expression object of at least 24
+       bytes, so a quarter of the bytes in ints bounds the nodes. *)
+    seg_nodes = S.reserved (Array.fold_left (fun n p -> n + size p.data / 4) 0 parts);
     seg_levels = S.buffer (); seg_lists = Dynarray.create ();
     seg_nats = Dynarray.create (); seg_strs = Dynarray.create (); seg_proofs = Dynarray.create ();
     shared_terms = Dynarray.create () } in

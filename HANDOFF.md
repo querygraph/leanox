@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (reserved segment buffers).** Peak footprint
+on Mathlib 4.35-4.54 GB -> 3.21 GB, wall unchanged; slean 2.5 GB.
+LEANOX_STATS now prints the peak heap and term arrays. Remaining memory
+levers: free heap after load (compaction, 0.4 GB for 3% time, not
+kept), the store's 1.13 GB of term arrays. Instruction gap (2x slean)
+still open. Suites rc=0. No run live.
+
 **2026-12-20 correction (a198304).** By footprint slean uses less memory
 than LeanOx (Mathlib 2.5 vs 4.5 GB, Init 389 vs 575 MB); the earlier
 "less memory" figures compared resident sets. Time lead stands

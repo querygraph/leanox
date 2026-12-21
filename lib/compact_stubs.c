@@ -5,6 +5,7 @@
 #define CAML_INTERNALS
 #include <sys/mman.h>
 #include <unistd.h>
+#include <stdlib.h>
 #include <caml/mlvalues.h>
 #include <caml/bigarray.h>
 #include <caml/fail.h>
@@ -76,6 +77,22 @@ value leanox_unreserve(value v)
     size_t bytes = (size_t) b->dim[0] * 4;
     b->dim[0] = 0;
     munmap(b->data, bytes);
+  }
+  return Val_unit;
+}
+
+/* Free an array that Ints.make allocated, now rather than when the
+   collector finalizes it: its bytes are outside the heap, so they do not
+   hasten a collection. The array is left empty with no data, so the
+   finalizer frees nothing; the caller holds the only reference. */
+value leanox_free(value v)
+{
+  struct caml_ba_array *b = Caml_ba_array_val(v);
+  if ((b->flags & CAML_BA_MANAGED_MASK) == CAML_BA_MANAGED && b->proxy == NULL) {
+    void *data = b->data;
+    b->data = NULL;
+    b->dim[0] = 0;
+    free(data);
   }
   return Val_unit;
 }

@@ -7039,3 +7039,29 @@ its own heap is larger. By footprint, the private memory each process
 uses, LeanOx takes about 1.5x slean's on Init and 1.8x on Mathlib. The
 time lead stands (1.17x and here 1.28x on Mathlib, 1.3x on the Lean
 closure, all on a loaded Mac); the memory claim does not.
+
+## 2026-12-20 · Load: reserve segment node buffers; peak footprint -28%
+
+Footprint sampled over time on all of Mathlib (8 workers) peaked at the
+end of loading, 4.1-4.5 GB, then fell to about 2.9 GB once collections
+ran: most of the peak was dead integer arrays. Of 3.5 GB of Ints made
+on Mathlib, 1.77 GB were copies made by doubling: each segment's node
+buffer was sized at a guess (bytes/48 ints) that ran short, so it
+doubled, and every old copy waited for the collector to finalize it.
+Segment node buffers are now reserved at a bound (an expression object
+is at least 24 bytes, so bytes/4 ints), take pages only as written,
+and are unmapped as soon as assembly has copied them; growth past the
+bound still works. Two rounds, load about 20:
+
+| | Wall | Peak footprint |
+| --- | ---: | ---: |
+| before | 26.51 / 26.54 s | 4541 / 4351 MB |
+| reserved buffers | 25.62 / 26.59 s | 3206 / 3212 MB |
+| + Gc.compact after load (not kept) | 27.17 / 27.53 s | 2814 / 2808 MB |
+
+Compaction would return another 0.4 GB of free heap for about 0.7 s
+of load (3% of wall), so it is left out. Freeing the walk's stamps,
+term sets and memo pool explicitly changed nothing measurable (macOS's
+small allocator keeps freed pages) and was dropped. Still against
+slean's 2.5 GB: the store's arrays (1.13 GB), the heap (0.9 GB at the
+end of loading, 0.3 GB of it live) and the workers' tables.
