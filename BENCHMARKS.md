@@ -17,20 +17,19 @@ MODULE=Mathlib JOBS=8 ROUNDS=3`, minimum and median):
 | slean | 25.95 s | 26.22 s | 2.4 GB |
 
 On an 18-core, 36-thread x86 Mac that another build was also using
-(one round, so treat these as approximate):
+(three interleaved rounds, minimum and median of the whole run; the
+load on the machine was 9 to 27):
 
-| Workers | LeanOx load | LeanOx kernel | LeanOx total | slean decode | slean check | slean total |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4 | 10.8 s | 33.7 s | 44.5 s | 7.3 s | 46.8 s | 56.3 s |
-| 8 | 8.5 s | 19.8 s | 28.3 s | 7.5 s | 26.0 s | 35.8 s |
-| 16 | 7.8 s | 12.0 s | 19.8 s | 7.7 s | 15.8 s | 26.0 s |
-| 24 | 8.2 s | 10.4 s | 18.5 s | 7.7 s | 13.3 s | 23.4 s |
-| 36 | 10.5 s | 9.6 s | 20.1 s | 7.6 s | 12.2 s | 24.1 s |
+| Workers | LeanOx minimum | LeanOx median | slean minimum | slean median |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 25.1 s | 29.1 s | 34.4 s | 37.9 s |
+| 16 | 16.8 s | 18.2 s | 23.9 s | 25.0 s |
+| 24 | 15.4 s | 16.4 s | 21.6 s | 22.5 s |
+| 36 | 14.3 s | 15.0 s | 19.9 s | 20.0 s |
 
-The kernel keeps gaining to 36 workers. Neither checker's load does, so
-the load is close to half of LeanOx's run from 24 workers. A later
-change to the load brought LeanOx's totals to 26.1, 17.2, 16.5 and
-15.5 s at 8, 16, 24 and 36 workers.
+Both keep gaining to 36 workers. LeanOx's load takes 5.9 to 8.0 s and
+slean's decode 6.8 to 8.3 s at every count; the rest is the kernel,
+8.4 s for LeanOx and 10.9 s for slean at 36 workers.
 
 From a prepared input on the arm64 Mac at eight workers, LeanOx with
 its store cache warm takes 12.0 s and slean from a package pack takes

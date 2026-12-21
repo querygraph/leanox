@@ -107,6 +107,9 @@ an evaluator over untagged integers would win under 1%.
 The load no longer unmaps beside its parallel work (assembly in runs
 of modules, releases on one domain): 16.5 s at 24 workers and 15.5 s
 at 36 on that machine (18.5 and 20.1 before; slean 23.4 and 24.1).
+Three interleaved rounds there in the evening, medians: 29.1 / 18.2
+/ 16.4 / 15.0 s at 8 / 16 / 24 / 36 workers to slean's 37.9 / 25.0 /
+22.5 / 20.0 (1.30-1.37x).
 Lazy universe levels were read again and closed: part of 9%, at the
 cost of one id for one meaning.
 Next: a measurement on Linux, where the load's faults behave

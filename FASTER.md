@@ -7827,3 +7827,18 @@ a parallel pass naming the constants: open on the x86 machine 1.51-
 0.80-1.15 -> 0.90-1.19 s. Reverted. Open's system time is the opening
 and mapping of 27.7K files themselves, which more domains do not
 speed up (1.55 s from four domains on).
+
+Installed Mathlib on the x86 machine, both checkers interleaved
+(2026-12-21 evening, three rounds, load 9-27, LeanOx 3fd630a's loader,
+slean 1f374073a --cold-proofs). Whole run, minimum / median:
+
+| Workers | LeanOx | slean | Median ratio |
+| ---: | ---: | ---: | ---: |
+| 8 | 25.1 / 29.1 s | 34.4 / 37.9 s | 1.30 |
+| 16 | 16.8 / 18.2 s | 23.9 / 25.0 s | 1.37 |
+| 24 | 15.4 / 16.4 s | 21.6 / 22.5 s | 1.37 |
+| 36 | 14.3 / 15.0 s | 19.9 / 20.0 s | 1.33 |
+
+Best kernel at 8 / 16 / 24 / 36: LeanOx 18.1 / 10.8 / 9.5 / 8.4 s,
+slean's check 25.0 / 14.5 / 12.3 / 10.9 s. LeanOx's load 5.9-8.0 s,
+slean's decode 6.8-8.3 s. LeanOx no longer turns back at 36 workers.

@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (evening comparison recorded).** Installed
+Mathlib on Morrobay, three interleaved rounds, medians LeanOx / slean:
+29.1 / 37.9 s at 8 workers, 18.2 / 25.0 at 16, 16.4 / 22.5 at 24, 15.0
+/ 20.0 at 36 (BENCHMARKS and FASTER). Open stays OS-bound (mapping
+before reading tried and reverted). Nothing bounded is left to try
+alone; waiting on the user for a Linux host and a checker release.
+Working tree clean. No run live.
+
 **2026-12-21 resume point (no unmaps beside parallel work).** Two
 loader changes, one cause: an unmap stops other domains' page faults.
 Assemble: one run of modules a domain, segments released after.
