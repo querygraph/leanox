@@ -7207,3 +7207,22 @@ slean reaches 34.5M expression ids for the same input is not explained
 by sharing across modules (4.2%) or by proofs. What is left is the
 representation: 20 bytes a term plus 4 of `latest` (1.13 GB), and the
 free heap after loading.
+
+Correction to the count above: with universe levels and level lists
+canonicalized too (they are module-local, so most constants never
+matched before), 12.94M of the 46.04M store terms (28.1%) equal a term
+of an earlier module, and 222k of 259k levels repeat. The distinct
+terms, 33.1M, match slean's 34.5M expression ids: slean interns its
+store across modules, LeanOx keeps each module's copy. Interning
+across modules would save about 12.9M x 24 bytes = 310 MB of term
+arrays, and could raise the kernel's cache hits, which are keyed by
+term id (two modules' copies of a type are two keys today).
+
+The cost is the design question: assembly copies segments in parallel
+with module-local translation and no shared table. The counting build's
+sequential OCaml Hashtbl took about 20 s for 46M terms. Interning has to
+stay parallel: modules in import order, a shared lock-free table keyed
+by (header, canonical operands) on 32-bit ids, each module's terms
+resolved after the modules it imports. Bound it first: the kernel time
+won from shared cache keys (run Mathlib with a store interned by the
+counting build, kept as a one-off) against the extra load time.

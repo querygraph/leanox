@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (memory lead).** 28.1% of Mathlib's 46M store
+terms repeat an earlier module's (levels canonicalized): the distinct
+33.1M match slean's 34.5M interned ids. Interning across modules: about
+310 MB and possibly more kernel cache hits; needs a parallel shared
+table at assembly. Bound the kernel win before building (FASTER).
+Open question to the user: adopt Gc.compact after load (-0.4 GB, +0.7 s)?
+No run live.
+
 **2026-12-20 resume point (speed settled).** Per declaration LeanOx's
 kernel is not behind slean's (FASTER); the two 2-3x outliers are 0.3%
 of kernel time and are left. Open: memory, 3.2 vs 2.5 GB peak footprint
