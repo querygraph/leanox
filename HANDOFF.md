@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (speed settled).** Per declaration LeanOx's
+kernel is not behind slean's (FASTER); the two 2-3x outliers are 0.3%
+of kernel time and are left. Open: memory, 3.2 vs 2.5 GB peak footprint
+on Mathlib. Levers measured: Gc.compact after load (-0.4 GB, +0.7 s),
+store term arrays 1.13 GB (46M terms vs slean's 34.5M expression ids:
+see why LeanOx keeps more terms). No run live.
+
 **2026-12-20 resume point (c6c68a0).** eval_at step budget 64. Mathlib
 against slean, 3 rounds: 19.52/22.68 s vs 27.54/28.49 s, 947B vs 777B
 instructions (1.22x), footprint 3.2 vs 2.5 GB. Remaining: the last 1.22x

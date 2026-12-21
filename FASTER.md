@@ -7183,3 +7183,10 @@ reference counts), and its time per declaration is lower. Instructions
 stay a useful signal for blowups like the eval_at one, not a target.
 Next for speed: the two 2-3x declarations above; for memory, the
 1.26x footprint.
+The two that are 2-3x slower than slean, checked alone at budget 64:
+colimitLimitToLimitColimit_surjective 0.32 s (7.1M evaluations, 2.2M
+misses, 60k values; 0.14 s with every body through the memo, which
+costs ordinary modules 10-15%), and goCache_Inv_of_Inv._mutual 0.27 s
+(2.3M evaluations for 223k values, no blowup). Together about 0.3% of
+the 107 s of kernel time: left as they are. The kernel's speed against
+slean is settled for now; the open gap is memory (1.26x footprint).
