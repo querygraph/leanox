@@ -95,6 +95,16 @@ before a declaration reaches it (an out-of-range operand) hands the
 file back to the graph reader below, so an invalid term no declaration
 reaches still never fails a file. `LEANOX_DIRECT=0` forces the graph.
 
+The pass has three parts that run together
+([Record_stream.pipeline](lib/record_stream.ml)). Workers parse a
+batch of blocks and write each expression at its id, deriving a
+composite's header (sealing it) when its children are already sealed.
+The coordinator consumes the batch before in file order: names,
+levels, constants and declarations, and a check that each term a
+worker wrote is the one the records define. One domain seals what that
+earlier batch's workers had to leave, in order. By the time a batch
+starts, everything two batches back is sealed.
+
 **Frozen terms.** [Store_pack](lib/store_pack.ml) visits the terms
 reachable from declarations, children first. It writes them directly
 into the store's reserved arrays. A temporary array maps each positive

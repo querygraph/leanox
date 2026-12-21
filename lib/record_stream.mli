@@ -15,6 +15,8 @@ val iter : jobs:int -> t -> (int -> Record.t -> unit) -> unit
     [state], and consume the states on the caller's domain in source
     order. While a batch is consumed, workers decode the next batch
     into the other set of states. [joined] sees each decoded batch, in
-    order, before the next batch starts. *)
-val pipeline : ?joined:('s iarray -> unit) -> jobs:int -> t -> state:(unit -> 's) -> decode:(Record.block -> 's -> 's)
+    order, before the next batch starts. [aside] runs once on some
+    domain beside the decoding of each batch, and so beside the
+    consuming of the batch before it. *)
+val pipeline : ?joined:('s iarray -> unit) -> ?aside:(unit -> unit) -> jobs:int -> t -> state:(unit -> 's) -> decode:(Record.block -> 's -> 's)
   -> consume:('s -> unit) -> unit

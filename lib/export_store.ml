@@ -326,9 +326,23 @@ let one_pass ~jobs fill =
     find = (fun i ->
       if i >= 0 && i < !defined then i + 1
       else failwith (Printf.sprintf "undefined expression id %d" i)) } in
+  (* What a batch's workers could not seal is sealed in order beside
+     the decoding of the next batch, by one domain: off the coordinator,
+     which meanwhile consumes that same batch. The two may meet at a
+     term: sealing rewrites its children as they are and its header
+     with the same kind, and consuming reads only those. The workers of
+     the next batch read sealed terms only, and by the batch after,
+     this one is all sealed. *)
+  let unsealed = ref [: :] in
+  let seal_rest () = timed t_seal @@ fun () ->
+    Iarray.iter (fun s ->
+      if s.regular then Dynarray.iter (seal word nodes latest) s.deferred;
+      Dynarray.clear s.deferred) !unsealed;
+    unsealed := [: :] in
   (* Right after a batch, before the next: everything before it is
      sealed, and its workers' flags say which of its own terms are. *)
   let joined batch =
+    unsealed := batch;
     let below = horizon.above in
     let count = Iarray.fold_left (fun n s -> n + s.exprs) 0 batch in
     let recent = Bytes.make count '\000' in
@@ -350,10 +364,6 @@ let one_pass ~jobs fill =
   let consume emit s = timed t_consume @@ fun () ->
     if not s.regular || (s.exprs > 0 && s.first <> !defined) || s.need >= Names.length names then
       raise Unwritable;
-    (* What the block's worker could not seal, in order, while the next
-       batch is decoded. *)
-    timed t_seal (fun () -> Dynarray.iter (seal word nodes latest) s.deferred);
-    Dynarray.clear s.deferred;
     let base = !defined and start = !line in
     Dynarray.iter (fun (i,before,r) ->
       defined := base + before;
@@ -373,8 +383,9 @@ let one_pass ~jobs fill =
     defined := base + s.exprs;
     line := start + s.records in
   let iter emit =
-    Record_stream.pipeline ~joined ~jobs fill ~state:placed
-      ~decode:(place nodes latest ~horizon) ~consume:(consume emit) in
+    Record_stream.pipeline ~joined ~aside:seal_rest ~jobs fill ~state:placed
+      ~decode:(place nodes latest ~horizon) ~consume:(consume emit);
+    seal_rest () in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
   let ds = try Reader.decode ~names:(Names.table names) ~levels:level_table ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()

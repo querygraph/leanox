@@ -7543,3 +7543,12 @@ declarations, fixers per chunk, a builder for cached data): its
 advantage is CPU per record, about 4x, more than the staging. Parse
 only is 2.0 s on eight domains (Record.digits and Record.next are 75%
 of it; the JSON fallback 7%).
+
+Leftover seals beside the next batch (2026-12-21). One domain seals
+what a batch's workers could not, while the next batch is decoded and
+the coordinator consumes: the coordinator's consume 3.5 -> 2.0 s, the
+read ~4.9 -> ~4.2 s, the Mathlib export's load ~6.5 -> ~5.75 s at
+eight workers (three runs each, interleaved with the build before).
+Larger blocks alone (64 KB) gave 0.3-0.6 s by deferring fewer seals;
+with the seals moved, 16-128 KB blocks are within noise, so the sizes
+stay.

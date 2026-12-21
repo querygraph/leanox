@@ -53,8 +53,10 @@ let decode (buf : Record.block) (scratch,records) =
    batch; then it helps decode. [decode] runs on a worker and owns its
    block's state; [consume] runs on the coordinator. [joined] sees each
    batch on the coordinator as soon as it is decoded, before the next
-   starts. *)
-let pipeline ?(joined=ignore) ~jobs fill ~state ~decode ~consume =
+   starts. [aside] runs once beside the decoding of each batch, on
+   whichever domain takes the batch's first block, so beside the
+   consuming of the batch before as well. *)
+let pipeline ?(joined=ignore) ?(aside=ignore) ~jobs fill ~state ~decode ~consume =
   let size = 64 in
   let buffers () = Array.init size (fun _ -> lazy (Bytes.create (2 * block_size))) in
   let input = [| buffers (); buffers () |]
@@ -76,7 +78,9 @@ let pipeline ?(joined=ignore) ~jobs fill ~state ~decode ~consume =
         let ahead = ref (-1) in
         let prepare () = flush (); ahead := read (1 - set) in
         let pool k work = dispatch k ~main:(fun () -> prepare (); work ()) work in
-        let block k = decode blocks.(set).(k) (Lazy.force active.(k)) in
+        let block k =
+          if k = 0 then aside ();
+          decode blocks.(set).(k) (Lazy.force active.(k)) in
         let results = Parallel.init ~pool ~jobs ~grain:1 n block in
         (* A single worker runs inline, without submitting to the pool. *)
         if !ahead < 0 then prepare ();

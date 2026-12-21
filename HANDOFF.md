@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (seals off the coordinator).** A batch's
+leftover seals run on one domain beside the next batch's decoding
+(Record_stream.pipeline ~aside, Export_store.seal_rest). Mathlib export
+at eight workers: consume 3.5 -> 2.0 s, read ~4.9 -> ~4.2 s, load ~6.5
+-> ~5.75 s, total 18.1 s (kernel 12.3). Identical output under both
+readers on all 318 repo exports; Mathlib and Lean 0 errors; suites
+pass. Block and batch sizes 16-128 KB x 16-64 are within noise now.
+Coordinator still busy ~2.9 of the 4.2 s (file reads 0.95, names 0.7,
+JSON records and declarations 0.85, constants 0.45). Next: declaration
+and name records off the JSON path or off the coordinator, then parse
+cost. No run live.
+
 **2026-12-21 resume point (reader bound).** The export read is ~29
 CPU seconds against slean's ~7.6: the coordinator is busy 4.65 of the
 5.0 s and decode is 24 CPU seconds (FASTER). Balancing the stages is
