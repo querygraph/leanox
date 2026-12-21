@@ -6767,3 +6767,28 @@ end keeps process-wide mutable state (IO.Ref globals) and LeanOx has
 its own (the kernel cache generation, the exit flag), and stock Lean
 never runs two files in one process. Not pursued for speed; reconsider
 only if memory per worker becomes the limit on a many-core host.
+
+## 2026-12-20 · Lean's profiler, stock against LeanOx: simp is the outlier
+
+Lean's own `profiler` option on both sides, one thread, both with
+`Elab.async=false` so that every category is timed inline (with async
+on, stock reports proof work as "blocked" and LeanOx's suspended
+actions keep their clocks running while the worker runs other jobs,
+so neither side's categories are comparable). Runner 03d027e.
+
+| Category | App stock | App LeanOx | Balancing stock | Balancing LeanOx | InferType stock | InferType LeanOx |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| simp | - | - | 1.15 s | 11.20 s (9.7x) | - | - |
+| tactic execution | 0.03 | 0.13 | 2.34 | 10.20 (4.4x) | - | - |
+| type checking (kernel) | 0.07 | 0.14 (2.1x) | 1.48 | 4.41 (3.0x) | - | - |
+| compilation (LCNF base) | 1.74 | 5.87 (3.4x) | 0.05 | 0.15 | 0.16 | 0.56 (3.5x) |
+| import | 0.16 | 1.00 (6.1x) | 0.03 | 0.18 | 0.07 | 0.58 (7.7x) |
+| every other category | | 3.0-4.5x | | 2.8-5.9x | | 2.8-4.9x |
+
+Everything runs at 3-4.5x stock but two categories. Import's excess
+is the one-time image translation: three InferType compiles in one
+runner pay 580, 74 and 74 ms (stock 70 ms), so in a build it is at
+parity. Simp is the real outlier: 9.7x stock on Balancing, 36% of
+LeanOx's time there, against about 3.5x for the rest. LeanOx's own
+kernel is 2-3x stock. The next structural target is therefore simp
+(the approved port order already lists it after the Meta core).
