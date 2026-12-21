@@ -6976,3 +6976,18 @@ are not the narrow ones. Three ways of caching eval_at's applications
 have now failed. Before a fourth, measure which rebuilt applications
 they are (their range, spine length and how far their reads reach)
 rather than guess.
+
+Histogram of eval_at's application builds by the term's loose range
+(same module, counting build, reverted): range 1: 4.5M calls, 86%
+existing; 2: 6.9M, 75%; 3-4: 27.6M, 72%; 5-8: 7.6M, 75%; 9+: 2.4M,
+85%; reaching past the slots into the environment: 13.1M, 81%. Ranges
+1-2 hold 11.4M calls with 79% existing, yet the table keyed by term
+and reads for exactly those changed nothing. So the hits are mostly
+not the same term evaluated again under the same reads but different
+terms reducing to equal applications: hash-consing deduplicating as it
+should. No cache keyed by the term can remove them; the cost to attack
+is the lookup itself, about 40 ns, which on a hit touches the hash
+table, the value record and the spine pool, three scattered reads.
+Next: keep a short spine (one or two arguments, most of them at 2.7 on
+average) inside the value record, so a hit on one is two reads, and
+measure what that saves.
