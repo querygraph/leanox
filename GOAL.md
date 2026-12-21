@@ -692,8 +692,10 @@ split for both, 471 s to 137 s (3.4x). Frozen images, on by default
 (FROZEN-IMAGES.md), take the Lean package to 448 s at 8 x 1 (3.3x
 stock; 3.1-3.4x in interleaved runs on a loaded Mac, 2026-12-20).
 Scaling inside a module matches stock's (1.3-1.7x from 1 to 8 threads
-for both), so the remaining gap is per thread. Next: that leak, then
-parallel modules sharing one frozen program.
+for both), so the remaining gap is per thread. The leak is fixed; parallel
+modules sharing one frozen program are bounded near 2% of time (FASTER,
+2026-12-20) and not pursued for speed. Remaining open: the many-core
+comparison on Morrobay (16 x 1 and 8 x 2, ~/src/leanox-bench, built).
 
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles
 over eleven modules (FASTER.md, 2026-12-20) put no compiled function

@@ -6751,3 +6751,19 @@ at the end of each run), so absolute times are high for both:
 All 1,301 modules match stock (102,274 declarations). The earlier
 idle-machine figures were stock 137 s, LeanOx 471 s without images
 and 448 s with them (3.3x).
+
+## 2026-12-20 · One process for many modules: bounded near 2% of time
+
+GOAL.md listed "parallel modules sharing one frozen program" next. What
+it could save in time is what each runner pays once: link and selection
+check (about 0.2-0.5 s), Lean initialization (0.25 s on one domain) and
+image translation (about 1 s for `import Lean`), about 1.5-2 s a start.
+build_many restarts a runner every 32 modules, so the Lean package
+starts about 41 runners: 60-80 s of work over 8 workers, 8-10 s of the
+488 s wall (about 2%). Per-module time does not change (scaling inside
+a module already matches stock's). It would save about 0.44 GB of
+image memory per worker beyond the first. Against that, Lean's front
+end keeps process-wide mutable state (IO.Ref globals) and LeanOx has
+its own (the kernel cache generation, the exit flag), and stock Lean
+never runs two files in one process. Not pursued for speed; reconsider
+only if memory per worker becomes the limit on a many-core host.
