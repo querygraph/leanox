@@ -6871,3 +6871,13 @@ instructions (better parallel use). The declaration counts differ
 (LeanOx counts 8,580 more: what each counts as a declaration, to be
 reconciled before any claim). Two rounds on a busy machine: an
 estimate. This is where the product now competes.
+
+Counts, reconciled as an estimate: LeanOx reports 224,592 declarations
+of which 3,200 are inductives or quotients; slean-kcheck checks 216,012
+records (246 repeated constants skipped). LeanOx counts every constant,
+constructors and recursors included, while slean's record for an
+inductive block covers them; at about 1.7 constructors and one
+recursor per inductive that is about 8,800 constants, matching the
+8,580 difference. Same work, counted differently. Single runs with
+both checkers' own timing: LeanOx total 3.23 s (load 1.18, kernel
+2.05), slean 3.67 s (open and decode 1.31, check 2.36).
