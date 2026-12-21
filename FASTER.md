@@ -6991,3 +6991,22 @@ table, the value record and the spine pool, three scattered reads.
 Next: keep a short spine (one or two arguments, most of them at 2.7 on
 average) inside the value record, so a hit on one is two reads, and
 measure what that saves.
+
+## 2026-12-20 · macOS: stop reopening every part to give its pages back
+
+The Mathlib kernel profile put 3.5% of time in `open`: Compact.map
+opens each part once, and leanox_drop opened it again on macOS to map
+it over itself, the only way there to drop a private file mapping's
+pages. An open costs about 80 us on this Mac (26,373 Mathlib parts:
+2.09 s on one thread, 0.99 s wall on eight). All of Mathlib at 8
+workers, two rounds each, load 18 to 55:
+
+| | Wall | System | Peak footprint |
+| --- | ---: | ---: | ---: |
+| reopen (before) | 40.32 / 33.68 s | 18.20 / 10.88 s | 4.35 / 4.51 GB |
+| leave the pages | 34.71 / 31.44 s | 7.46 / 7.20 s | 4.29 / 4.35 GB |
+
+The pages are clean file pages, which macOS leaves out of the footprint
+and reclaims under pressure, so the reopen bought nothing there.
+leanox_drop now leaves them on macOS (Linux keeps MADV_DONTNEED, no
+open) and no longer takes the path. Suites rc=0.

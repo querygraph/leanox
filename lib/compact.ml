@@ -63,8 +63,8 @@ let release (img : image) = List.iter (fun p -> unmap p.data) img
    that reads it again later and seldom: mapped pages that were read
    count in the resident size until the system needs them. Pages that
    cannot be given back stay. *)
-external drop_pages : data -> string -> bool = "leanox_drop" [@@noalloc]
-let drop (img : image) = List.iter (fun p -> ignore (drop_pages p.data p.path)) img
+external drop_pages : data -> bool = "leanox_drop" [@@noalloc]
+let drop (img : image) = List.iter (fun p -> ignore (drop_pages p.data)) img
 
 let word data offset =
   let x = i64 data offset in

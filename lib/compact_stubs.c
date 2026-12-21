@@ -5,7 +5,6 @@
 #define CAML_INTERNALS
 #include <sys/mman.h>
 #include <unistd.h>
-#include <fcntl.h>
 #include <caml/mlvalues.h>
 #include <caml/bigarray.h>
 #include <caml/fail.h>
@@ -29,11 +28,15 @@ value leanox_unmap(value v)
    they are read again from the file when next touched. Every page of a
    part is read-only and as in the file, so a domain reading it meanwhile
    only faults the page back in. Linux drops the pages of a private file
-   mapping on MADV_DONTNEED; macOS keeps them resident (MADV_DONTNEED and
-   MADV_FREE leave the resident size as it is), so there the file is
-   mapped again over the same addresses, which replaces the mapping and
-   its pages at once. False when the pages could not be given back. */
-value leanox_drop(value v, value path)
+   mapping on MADV_DONTNEED. macOS keeps them resident whatever the
+   advice, but they are clean file pages: its memory footprint does not
+   count them and it reclaims them under pressure. Mapping the file again
+   over them, the only way to drop them there, opened every part a second
+   time, and an open costs about 80 us on macOS: on all of Mathlib that
+   was 7-11 s of system time for no change in peak footprint (FASTER,
+   2026-12-20). So macOS leaves them. False when no pages were given
+   back. */
+value leanox_drop(value v)
 {
   struct caml_ba_array *b = Caml_ba_array_val(v);
   if ((b->flags & CAML_BA_MANAGED_MASK) != CAML_BA_MAPPED_FILE || b->proxy != NULL
@@ -41,13 +44,8 @@ value leanox_drop(value v, value path)
   uintnat page = sysconf(_SC_PAGESIZE);
   if ((uintnat) b->data % page != 0) return Val_false;
 #ifdef __APPLE__
-  int fd = open(String_val(path), O_RDONLY | O_CLOEXEC);
-  if (fd < 0) return Val_false;
-  void *p = mmap(b->data, b->dim[0], PROT_READ, MAP_PRIVATE | MAP_FIXED, fd, 0);
-  close(fd);
-  return Val_bool(p == b->data);
+  return Val_false;
 #else
-  (void) path;
   return Val_bool(madvise(b->data, b->dim[0], MADV_DONTNEED) == 0);
 #endif
 }
