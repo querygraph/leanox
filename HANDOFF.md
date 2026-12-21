@@ -1,5 +1,10 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (after the three eval_at attempts).** Three
+caches for eval_at's rebuilt applications gave no win (FASTER). Next:
+histogram the rebuilt applications (range, spine length, reads) before
+designing a fourth. lib/nbe.ml is the committed version; no run live.
+
 **2026-12-20 resume point.** Kernel lever located (FASTER, "Where the
 kernel's time goes on Mathlib"): 77% of eval_at's 44.6M application
 builds on Trigonometric.Basic already exist; a whole-beta memo would

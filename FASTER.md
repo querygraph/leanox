@@ -6966,3 +6966,13 @@ key than a full environment (the subterm and the few slot values it
 reads, probed without building anything) or fewer rebuilt subterms in
 the first place (evaluating a body's argument-independent parts once,
 when the closure is made).
+
+Third attempt, reverted: a direct-mapped table (65,536 entries, stamped
+with the session) keyed by an application, its substitution and the
+values of the at most two innermost slots it reads, probed in eval_at
+before evaluating the spine. Instructions 183.2B vs 182.6B and 181.7B
+vs 185.0B (two rounds, load 18): no effect, so the rebuilt subterms
+are not the narrow ones. Three ways of caching eval_at's applications
+have now failed. Before a fourth, measure which rebuilt applications
+they are (their range, spine length and how far their reads reach)
+rather than guess.
