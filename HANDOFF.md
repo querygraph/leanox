@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (assemble fixed at many workers).**
+Olean_store.assemble gives each domain one run of neighbouring modules
+and releases the segments on one domain afterwards: 1.49 -> 0.32 s at
+24 workers and 1.88 -> 0.63 s at 36 on Morrobay, 0.27 -> 0.17 s on the
+arm64 Mac, +70 MB peak. Mathlib 0 errors at 1 and 8 load domains
+locally and 8-36 on Morrobay; Lean 0 errors; suites rc=0. FASTER has
+the path there (a C test showed one mapping is not the problem; small
+interleaved pieces and parallel unmaps are). Still OS-bound: open
+(~1.5 s, 27.7K maps) and decode's blocked time. The entry below lists
+what is closed. Working tree clean. No run live.
+
 **2026-12-21 resume point (agreed three-step plan finished).** (1)
 Morrobay many-core table: LeanOx ahead of slean at 4-36 workers. (2)
 `make install`, `lake env leanox check Mathlib`, README and BENCHMARKS.

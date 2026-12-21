@@ -7774,3 +7774,30 @@ substitution) no longer has one id for one meaning, and every equality
 that is an id comparison today would have to substitute first. The
 gain is a part of 9% on Mathlib and of 2% on Lean. Closed without a
 prototype.
+
+Assemble at many workers: runs of modules, one release (2026-12-21).
+What made assemble slower with every domain was not the store being
+one mapping: a C test first touching 2 GB takes 0.20 s with 24 threads
+in one mapping (3.9 s system) and 0.30 s with a mapping each. It was
+how the work was cut. One module at a time, 24 domains first touch
+~80 KB pieces side by side; and each unmapped its segment as it went,
+which stops every other domain's faults. Installed Mathlib, 24 load
+domains, 18 cores / 36 threads, assemble's wall and system time:
+
+| Cut | Wall | System |
+| --- | ---: | ---: |
+| a module at a time (before) | 1.28-1.43 s | 13.9 s |
+| runs of 64 / 256 modules | 0.91-1.10 / 0.65-0.85 s | 8.2 / 5.0 s |
+| runs by terms, 8 / 4 / 2 / 1 a domain | 1.14-1.20 / 0.81-0.83 / 0.69-0.74 / 0.64-0.70 s | 11.0 / 6.4 / 5.6 / 5.5 s |
+| one run a domain, segments released after | 0.32-0.50 s | 1.2 s |
+
+Releasing after, alone, did nothing (1.19-1.37 s). Kept: one run of
+neighbouring modules a domain, equal in terms, and the release on one
+domain afterwards (0.14 s). Holding the segments until then adds 70 MB
+to the peak on the arm64 Mac (3.25 -> 3.32 GB). Assemble by workers,
+before -> after: 8: 0.70 -> 0.31 s, 16: 0.99 -> 0.27, 24: 1.49 ->
+0.32, 36: 1.88 -> 0.63; on the arm64 Mac at eight 0.27-0.47 -> 0.16-
+0.19 s. Whole run on the x86 machine, one round, load 6-16: 28.4 /
+18.6 / 18.2 / 16.3 s at 8 / 16 / 24 / 36 workers (28.3 / 19.8 / 18.5
+/ 20.1 before), load 6.9-7.1 s from 16 up. Mathlib 833,255
+declarations, 0 errors at each; suites pass.

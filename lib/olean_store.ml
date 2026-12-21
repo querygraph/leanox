@@ -24,7 +24,10 @@ let phases () =
     last := now; used := (u,s)
 
 (* Lay the segments end to end. Reference translation is local to
-   each segment, so all the copies run independently. *)
+   each segment, so all the copies run independently. Each domain
+   copies one run of neighbouring modules, the runs holding about as
+   many terms each: the store is one mapping, and domains that first
+   touch small neighbouring pieces of it wait on each other in the OS. *)
 let assemble ~jobs segments =
   let count = Iarray.length segments in
   let bases f =
@@ -41,7 +44,16 @@ let assemble ~jobs segments =
   let levels = Array.make (3 * level_base.(count)) 0 in
   let lists = Array.make list_base.(count) [||] in
   let nats = Array.make nat_base.(count) Z.zero and strs = Array.make str_base.(count) "" in
-  ignore (Parallel.init ~jobs ~grain:1 count (fun m ->
+  let share = max 1 (node_base.(count) / jobs) in
+  let runs = Dynarray.create () and start = ref 0 in
+  for m = 1 to count do
+    if m = count || node_base.(m) - node_base.(!start) >= share then begin
+      Dynarray.add_last runs (!start,m); start := m
+    end
+  done;
+  ignore (Parallel.init ~jobs ~grain:1 (Dynarray.length runs) (fun r ->
+    let first,stop = Dynarray.get runs r in
+    for m = first to stop - 1 do
     let s = Iarray.get segments m in
     let tb = node_base.(m) and lb = level_base.(m) and ub = list_base.(m) in
     let lvl x = if x = 0 then 0 else lb + x and lst x = if x = 0 then 0 else ub + x in
@@ -54,10 +66,6 @@ let assemble ~jobs segments =
       Ints.set nodes q h; Ints.set nodes (q+1) a; Ints.set nodes (q+2) b;
       Ints.set nodes (q+3) c; Ints.set nodes (q+4) src.S.%(p+4)
     done;
-    (* Nothing reads a segment's terms once they are in the store: give
-       their pages back now, so the store and every segment are never
-       whole at once. *)
-    S.release s.nodes;
     for i = 1 to s.levels.len / 3 - 1 do
       let p = 3 * i and q = 3 * (lb + i) in
       let k = s.levels.data.S.%(p) in
@@ -67,7 +75,13 @@ let assemble ~jobs segments =
     done;
     Dynarray.iteri (fun i xs -> if i > 0 then lists.(ub + i) <- Array.map lvl xs) s.lists;
     Dynarray.iteri (fun i n -> nats.(nat_base.(m) + i) <- n) s.nats;
-    Dynarray.iteri (fun i x -> strs.(str_base.(m) + i) <- x) s.strs));
+    Dynarray.iteri (fun i x -> strs.(str_base.(m) + i) <- x) s.strs
+    done));
+  (* Nothing reads a segment's terms once they are in the store. Their
+     pages go back here, on one domain: unmapping beside the copies
+     stops every domain's first touches, and holding the segments until
+     now adds about 2% to the peak on Mathlib. *)
+  Iarray.iter (fun s -> S.release s.nodes) segments;
   { node_base; proof_base; nodes; levels; lists; nats; strs }
 
 let visibility ~jobs ~ids ~lines ~node_base nodes =

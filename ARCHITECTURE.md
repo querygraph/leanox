@@ -210,6 +210,10 @@ their existing allocation bound.
 **Loading.** [Olean_store.load](lib/olean_store.ml) numbers constant
 names, gives each module to one domain and lays the resulting segments
 end to end in parallel. The loader never builds a heap graph of terms.
+Each domain lays one run of neighbouring modules, the runs equal in
+terms, and the segments' pages are given back on one domain afterwards:
+the store is one mapping, and first touches of small neighbouring
+pieces from many domains, or an unmap beside them, wait in the OS.
 [Olean_order](lib/olean_order.ml) resolves duplicates by Lean's
 `subsumesInfo` rule, groups blocks and puts dependencies first. Where
 two realized theorems subsume each other, the first wins so that its
