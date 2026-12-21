@@ -7295,3 +7295,18 @@ declarations. No Graph, no second walk. Bound: the sequential pass is
 13M x a few reads, under 0.1 s; parsing on 8 workers at the current
 400 ns a line of CPU would still be 0.7 s, so the parser's fast path
 (no Yojson for names, levels and literals) is part of it.
+
+All of Mathlib as a lean4export export (6.5 GB, 114.9M lines, 109.8M
+expressions), 8 workers, one round, load 16-23:
+
+| Checker | Wall | Peak footprint | Instructions |
+| --- | ---: | ---: | ---: |
+| LeanOx | 30.11 s | 8946 MB | 1214.8B |
+| slean-kcheck | 11.97 s | 3059 MB | 395.4B |
+| gruszka | 12.12 s | 2823 MB | 426.5B |
+
+Split: LeanOx loads in 16.10 s and checks in 13.74 s; slean reads in
+1.07 s and checks in 10.92 s. With every proof in memory, slean's kernel
+is 1.26x faster on Mathlib (1.08x on Lean at 1.24 vs 1.15 s); the
+reader is 15x slower, and its graph (peak heap 4.0 GB) plus the store's
+2.6 GB of term arrays make the footprint. The reader is the first gap.

@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (Mathlib export).** ~/src/lean/exports/
+Mathlib.ndjson (6.5 GB). On it: LeanOx 30.1 s / 8.9 GB, slean 12.0 s /
+3.1 GB, gruszka 12.1 s / 2.8 GB. LeanOx reader 16.1 s vs slean 1.07 s;
+kernel 13.7 vs 10.9 s. Next: reader writes store nodes directly (no
+Graph, no of_graph), then the parallel parse. Push after each
+checkpoint (user, 2026-12-20). No run live.
+
 **2026-12-20 resume point (export reader).** 47a2e76: exports from
 files go through the store path (kernel 1.24 s vs slean 1.15 s on the
 Lean export). Reader is the gap: 2.03 s vs slean 0.17 s; design for a
