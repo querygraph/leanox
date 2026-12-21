@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (.olean load's serial floor).** Open and
+decode are parallel work; serial are names, choose, order and parts of
+assemble and decls, ~1.2 s cold on Mathlib and none with the store
+cache warm. The name table is now sized up front (names 0.58 -> 0.39
+s). Morrobay still saturated by another build at 12:33; a clean
+many-core run waits for it. Open with the user: kernel as the product
+or the front end again. Working tree clean. No run live.
+
 **2026-12-21 resume point (stock Lean; Mathlib on Morrobay).** Stock
 leanchecker --fresh Lean: 76.0 s on one thread; LeanOx 13.9 s at one
 worker, ~2.3 s at eight. Installed Mathlib on Morrobay under load

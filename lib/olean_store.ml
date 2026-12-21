@@ -95,7 +95,9 @@ let load ~jobs ~dirs ?(opened=ignore) ?(proofs=Olean_walk.On_demand) path =
   let sources = graph.sources in
   phase "open";
   let count = Iarray.length sources in
-  let ids = Hashtbl.create 262144 and declared = Dynarray.create () in
+  (* Sized for every constant, so the table never grows while it fills. *)
+  let constants = Iarray.fold_left (fun n (src : source) -> n + Iarray.length src.constants) 0 sources in
+  let ids = Hashtbl.create constants and declared = Dynarray.create () in
   Iarray.iter (fun (src : source) ->
     Iarray.iter (fun (key,_,_) ->
       if not (Hashtbl.mem ids key) then begin

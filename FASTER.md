@@ -7669,3 +7669,10 @@ parallel work. Serial: names (one table of every constant's name),
 choose, order and parts of assemble and decls, about 1.2 s, 7% of the
 cold run at eight workers and none of the warm one (load 0.65 s from
 the store cache).
+
+The constant-name table sized up front (2026-12-21). Olean_store.load
+made the table of every constant's name with room for 262,144 and let
+it grow through Mathlib's 833K; sized from the sources' constant
+counts, the serial names phase goes 0.62 / 0.54 / 0.57 s -> 0.40 /
+0.41 / 0.36 s (three interleaved rounds, eight workers, load 17-80).
+Installed Mathlib checks with 0 errors; suites pass.
