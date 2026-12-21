@@ -7076,3 +7076,16 @@ workers, load 30-65 (minimum/median):
 
 LeanOx is 1.10x faster by minimum and 1.12x by median, with 1.27x
 slean's footprint and 1.93x its instructions.
+
+## 2026-12-20 · The instruction gap is a few declarations, not the kernel's common case
+
+At one and at eight workers, on the closure of
+Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic (373k
+declarations), LeanOx and slean execute the same instructions (187.7B
+vs 185.4B at -j 1; 191.3B vs 188.3B at -j 8), with LeanOx faster (19.0
+vs 33.7 s; 4.45 vs 6.81 s). So the 2x on all of Mathlib is in
+particular declarations. LEANOX_SLOWEST=40 on Mathlib: one declaration,
+_private.Mathlib.Condensed.Light.Sequence.0.InternalProjectivityProof.aux,
+takes 11.4 s of 145 s summed kernel time, and the next 1.7 s. On the
+closure of Mathlib.Condensed.Light.Sequence: LeanOx 434B instructions,
+17.3 s; slean 224B, 8.8 s. Next: why that declaration is slow here.
