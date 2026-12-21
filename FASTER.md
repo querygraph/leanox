@@ -7342,3 +7342,14 @@ Record kinds in 2M lines of the Mathlib export: the fast path takes
 the rest under 0.2%. Moving names and constants to the fast path is
 worth perhaps a tenth of parsing; the coordinator's sequential
 resolution and the second walk are the structural costs.
+
+Parse-only bound (tools/bench_parse.exe: each domain parses its own
+newline-aligned byte ranges with the reader's Record.next, building
+nothing). Lean export: 3.13 s on one domain, 0.45 s on eight (6.9x);
+Mathlib export: 3.02 s on eight, 6.9M of 114.9M records through JSON.
+Against the reader's 16.1 s on Mathlib (decode 7.9 s, walk 8.0 s): the
+parsing itself is 3 s of it in parallel, so the rest, about 13 s, is
+the single-threaded resolution and the second walk. A one-pass reader
+would sit near 3 s plus its sequential pass unless the parser also gets
+faster (slean reads the whole export in 1.07 s): names and constants on
+the fast path, and fewer bytes touched per record.

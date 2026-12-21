@@ -74,3 +74,8 @@
  (name bench_export)
  (modules bench_export)
  (libraries leanox unix))
+
+(executable
+ (name bench_parse)
+ (modules bench_parse)
+ (libraries leanox unix))
