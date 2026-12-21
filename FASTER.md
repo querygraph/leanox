@@ -7190,3 +7190,13 @@ costs ordinary modules 10-15%), and goCache_Inv_of_Inv._mutual 0.27 s
 (2.3M evaluations for 223k values, no blowup). Together about 0.3% of
 the 107 s of kernel time: left as they are. The kernel's speed against
 slean is settled for now; the open gap is memory (1.26x footprint).
+
+Terms repeated across modules (counting build after assembly, reverted):
+canonicalizing all 46.0M store terms of Mathlib bottom-up, 1.92M (4.2%)
+equal an earlier term (a lower bound: levels were left module-local).
+About 46 MB: sharing across modules is not why LeanOx keeps 46M terms
+to slean's 34.5M expression ids. The difference is more likely what
+each loads eagerly (LeanOx's store holds every term a proof shares with
+the module's other declarations; slean's --cold-proofs count may
+exclude them). Memory levers left: free heap after loading (Gc.compact,
+-0.4 GB for 0.7 s), the term arrays themselves (20 bytes a term).
