@@ -7065,3 +7065,14 @@ term sets and memo pool explicitly changed nothing measurable (macOS's
 small allocator keeps freed pages) and was dropped. Still against
 slean's 2.5 GB: the store's arrays (1.13 GB), the heap (0.9 GB at the
 end of loading, 0.3 GB of it live) and the workers' tables.
+
+Three rounds against slean (9c1d23c11) at 44cac01, all of Mathlib, 8
+workers, load 30-65 (minimum/median):
+
+| Checker | Wall | Peak footprint | Peak resident | Instructions |
+| --- | ---: | ---: | ---: | ---: |
+| LeanOx | 27.18 / 27.94 s | 3156 / 3237 MB | 9747 / 9824 MB | 1503.8B |
+| slean-kcheck | 29.82 / 31.20 s | 2535 / 2540 MB | 9568 / 9688 MB | 777.7B |
+
+LeanOx is 1.10x faster by minimum and 1.12x by median, with 1.27x
+slean's footprint and 1.93x its instructions.
