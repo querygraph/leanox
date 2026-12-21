@@ -1,4 +1,4 @@
-(* Frozen images (FROZEN-IMAGES.md): with LEANOX_IMAGES set, a
+(* Frozen images (FROZEN-IMAGES.md), on unless LEANOX_IMAGES=0: a
    compacted region whose dependencies are images is translated once
    into OxCaml values outside the collected heap (image_stubs.c), and
    its root is read from the image instead of in place. A region that
@@ -11,7 +11,7 @@ external translate_stub :
   = "leanox_image_translate"
 external value_stub : int -> int -> value = "leanox_image_value"
 
-let enabled = Ir_environment.get "LEANOX_IMAGES" <> None
+let enabled = Ir_environment.get "LEANOX_IMAGES" <> Some "0"
 
 
 (* The image index of a translated region, or None. *)

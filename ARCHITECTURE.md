@@ -1739,6 +1739,24 @@ into the parts it depends on. Reading every part of `Init`, `Std` and
 0.16 s on eight, with memory equal to the files; decoding everything
 eagerly took 28 s and 9.4 GB.
 
+By default a region is then translated once into a frozen image
+([Ir_image](lib/ir_image.ml), [image_stubs.c](lib/image_stubs.c),
+[FROZEN-IMAGES.md](FROZEN-IMAGES.md)): its objects become ordinary
+OxCaml values outside the collected heap, with the `NOT_MARKABLE`
+colour, so the collector never marks, scans, moves or frees them, and
+a field read is one load with no `Packed` view. Constructors take
+`Lean_obj`'s layout with the identity their views would claim, strings
+are OxCaml strings, and arrays and big naturals are `Image_array` and
+`Image_nat` host blocks that `view` and `leaf` decode as they decode
+compacted ones. The invariant: an image points only to image blocks,
+immediates and static constructor slots, and nothing writes to it.
+A region is translated only when its dependencies are images; one the
+translator refuses (a scalar array, a thunk, a constructor of more
+than 254 fields) is read in place, and so are its dependents.
+`LEANOX_IMAGES=0` reads every region in place. Translating `import
+Lean` takes about 1 s on one domain and 0.44 GB of private memory;
+the Lean package builds about 5% faster with images.
+
 `CompactedRegion.save` (the same module) writes a value's object graph
 with `Compact_write`, the writer LeanOx's own `.olean` output uses, at the
 address Lean derives from the key's hash, walking the graph once and

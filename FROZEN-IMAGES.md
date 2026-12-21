@@ -1,6 +1,8 @@
-# Frozen images: imported objects as ordinary values (draft)
+# Frozen images: imported objects as ordinary values
 
-Status: design draft, nothing built. Decision pending with the user.
+Status: built (c98d367) and on by default since the user's decision on
+2026-12-20; `LEANOX_IMAGES=0` reads regions in place. Measurements in
+FASTER.md (2026-12-20, frozen images).
 
 ## Why
 

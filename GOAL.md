@@ -688,7 +688,8 @@ runners every 32 modules (about 4% faster than never). Against stock
 Lean over the same DAG (build_many --stock), Std's 402 modules take
 178 s to stock's 37 s (4.8x) and the Lean package's 1,301 take 655 s
 to stock's 168 s (3.9x), on the Mac at 4 x 2; at 8 x 1, the best
-split for both, 471 s to 137 s (3.4x). Next: that leak, then
+split for both, 471 s to 137 s (3.4x). Frozen images, on by default
+(FROZEN-IMAGES.md), take the Lean package to 448 s at 8 x 1. Next: that leak, then
 parallel modules sharing one frozen program.
 
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles

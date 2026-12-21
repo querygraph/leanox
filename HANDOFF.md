@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+**2026-12-20: frozen images on by default (user's decision).**
+`LEANOX_IMAGES=0` reads regions in place. Suites rc=0 with images on
+(996 lines). Morrobay polling stopped at the user's request; the timed
+16-worker comparison is not run (~/src/leanox-bench is built there).
+No run live.
+
 **2026-12-20 08:10 resume point.** Verified: 59a01c9 (all local,
 nothing pushed). Images (LEANOX_IMAGES, off by default) correct on
 ARM (Std at 8x1, 4x2, 1x8; Lean package 8x1) and x86_64 (Morrobay,
