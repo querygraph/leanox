@@ -73,59 +73,252 @@ let load ~jobs fill =
   let graph = Graph.create () in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
-  let ds = Reader.decode ~jobs ~layout:One_based ~make:(Graph.make graph)
-    ~abstraction:(Graph.abstraction graph) ~declare fill in
+  let ds = Reader.decode ~iter:(Record_stream.iter ~jobs fill) ~layout:One_based
+    ~make:(Graph.make graph) ~abstraction:(Graph.abstraction graph) ~declare () in
   let decls = Iarray.of_list ds in
   let store = Store_pack.of_graph ~last_id:graph.length ~node:(Graph.node graph) decls in
   {store; graph; decls}
 
-(* One pass: the reader writes each term into the store as it resolves
-   it, in file order, where every child precedes its parent, so no
-   graph is kept and no second walk orders the terms. Constant and
-   projection names are fixed up once every declaration is known, and
-   each term's latest line after that. A term that cannot be written
-   (an out-of-range operand, which the graph keeps unless a declaration
-   reaches it) gives the file back to [load], which keeps the graph and
-   freezes only what declarations reach (FASTER, 2026-12-21). *)
+(* One pass: a regular export numbers its expressions 0, 1, 2, ... in
+   file order, every child before its parent, so expression [ie] is
+   store term [ie] and nothing maps one to the other.
+
+   Workers write every expression where it belongs: a leaf's header
+   (which depends only on its kind and, for a constant, on whether it
+   has universe levels) and a composite's children. A worker also seals
+   a composite, deriving its header from its children's, when those are
+   sealed: in its own block, or in an earlier batch. As soon as a batch
+   is decoded, the coordinator seals the rest in ascending order, before
+   the next batch starts. While the next batch is decoded, it gives the
+   records the workers passed on (names, levels, constants, literals,
+   declarations) to [Reader.decode], which validates every record as the
+   graph reader would; the coordinator then writes leaf payloads (level,
+   level list and literal ids), which sealing never reads, and checks
+   each expression the workers wrote against the one [Reader.decode]
+   makes. Constant and projection names are fixed up once every
+   declaration is known, then each term's latest line.
+
+   Anything irregular (sparse, repeated or forward ids, an alias, an
+   undefined name, a worker's term that disagrees) and any failure give
+   the file back to [load], so its verdict and diagnostics are the graph
+   reader's (FASTER, 2026-12-21). *)
 exception Unwritable
 
+(* One block, decoded on a worker. *)
+type placed = {
+  scratch : Buffer.t;
+  passed : (int * int * Record.t) Dynarray.t;  (* line in block, expressions before, record *)
+  deferred : int Dynarray.t;   (* composites left for the coordinator to seal *)
+  mutable sealed : Bytes.t;    (* per expression of the block: sealed by the worker *)
+  mutable records : int;
+  mutable first : int;         (* the block's first expression id, or -1 *)
+  mutable exprs : int;
+  mutable need : int;          (* the largest binder name not defined earlier in the block *)
+  mutable regular : bool;
+}
+
+let placed () = { scratch = Buffer.create 256; passed = Dynarray.create ();
+                  deferred = Dynarray.create (); sealed = Bytes.create 1024; records = 0;
+                  first = -1; exprs = 0; need = 0; regular = true }
+
+let json_int key xs = match List.assoc_opt key xs with Some (`Int i) -> i | _ -> -1
+let json_id key = function
+  | Record.Json (`Assoc xs) -> json_int key xs
+  | _ -> -1
+
+(* Derive term [i]'s header from its children, which are sealed. A
+   leaf's header is final when written. *)
+let seal word nodes latest i =
+  let p = Store.width * i in
+  let k = Ints.get nodes p and x = Ints.get nodes (p+1)
+  and y = Ints.get nodes (p+2) and z = Ints.get nodes (p+3) in
+  let write (n : Store_node.t) =
+    Store.write_term nodes latest i (n.#kind lor n.#flags) n.#x n.#y n.#z n.#support 0 in
+  if k = Store.app then write (Store_node.app word x y)
+  else if k = Store.lam || k = Store.pi then write (Store_node.binder word k x y)
+  else if k = Store.let_ then write (Store_node.let_ word x y z)
+  else if k = Store.proj then write (Store_node.proj word x y z)
+
+let leaf_header (n : Store_node.t) = n.#kind lor n.#flags
+
+let place nodes latest ~ready (buf : Record.block) s =
+  s.records <- 0; s.first <- -1; s.exprs <- 0; s.need <- 0; s.regular <- true;
+  let word = Store.op_at nodes and ready = !ready and names = ref 0 in
+  let expression id =
+    if s.first < 0 then s.first <- id;
+    if id <> s.first + s.exprs || id >= Store.max_terms then s.regular <- false;
+    if s.exprs = Bytes.length s.sealed then
+      s.sealed <- Bytes.extend s.sealed 0 (Bytes.length s.sealed);
+    s.exprs <- s.exprs + 1 in
+  let mark id done_ = Bytes.unsafe_set s.sealed (s.exprs - 1) (if done_ then '\001' else '\000');
+    ignore id in
+  let is_sealed c =
+    c < ready || (c >= s.first && Bytes.get s.sealed (c - s.first) = '\001') in
+  let leaf id h x =
+    expression id;
+    if s.regular then Store.write_term nodes latest id h x 0 0
+        (if h land 15 = Store.bound then Store.bound_support x else 0) 0;
+    mark id true in
+  let composite id k x y z children =
+    expression id;
+    if List.exists (fun c -> c < 0 || c >= id) children then s.regular <- false;
+    if s.regular then begin
+      let p = Store.width * id in
+      Ints.set nodes p k; Ints.set nodes (p+1) x; Ints.set nodes (p+2) y; Ints.set nodes (p+3) z;
+      if List.for_all is_sealed children then (seal word nodes latest id; mark id true)
+      else (Dynarray.add_last s.deferred id; mark id false)
+    end else mark id false in
+  let pass r = Dynarray.add_last s.passed (s.records, s.exprs, r) in
+  let json xs =
+    let id = json_int "ie" xs in
+    if id >= 0 then begin
+      let get v key = match v with `Assoc ys -> json_int key ys | _ -> -1 in
+      match List.find_opt (fun (key,_) -> key <> "ie") xs with
+      | Some ("bvar", `Int i) -> leaf id (leaf_header (Store_node.bound i)) i
+      | Some ("sort", _) -> leaf id (leaf_header (Store_node.sort 0)) 0
+      | Some ("natVal", _) -> leaf id (leaf_header (Store_node.nat 0)) 0
+      | Some ("strVal", _) -> leaf id (leaf_header (Store_node.str 0)) 0
+      | Some ("const", `Assoc ys) ->
+          let us = match List.assoc_opt "us" ys with Some (`List []) -> 0 | _ -> 1 in
+          leaf id (leaf_header (Store_node.const (-1) us)) (-1)
+      | Some ("app", v) -> let f = get v "fn" and a = get v "arg" in
+          composite id Store.app f a 0 [f; a]
+      | Some (("lam" | "forallE") as k, v) ->
+          let ty = get v "type" and body = get v "body" in
+          composite id (if k = "lam" then Store.lam else Store.pi) ty body 0 [ty; body]
+      | Some ("letE", v) ->
+          let ty = get v "type" and value = get v "value" and body = get v "body" in
+          composite id Store.let_ ty value body [ty; value; body]
+      | Some ("proj", v) -> let x = get v "struct" in
+          composite id Store.proj (-1) (get v "idx") x [x]
+      | _ -> expression id; s.regular <- false; mark id false
+    end;
+    names := max !names (json_int "in" xs) in
+  let rec loop i =
+    if i < buf.length then begin
+      let #(r,next) = Record.next buf ~scratch:s.scratch i in
+      (match r with
+       | Application (id,f,x) -> composite id Store.app f x 0 [f; x]
+       | Binder {id; kind; name; ty; body} ->
+           if name > !names then s.need <- max s.need name;
+           composite id (match kind with Lambda -> Store.lam | Forall _ -> Store.pi) ty body 0 [ty; body]
+       | Name_string {id; _} | Name_number {id; _} -> names := max !names id; pass r
+       | Constant {id; levels; _} ->
+           pass r;
+           leaf id (leaf_header (Store_node.const (-1) (if levels = [] then 0 else 1))) (-1)
+       | Json (`Assoc xs) -> pass r; json xs
+       | Json _ | Invalid _ -> pass r);
+      s.records <- s.records + 1;
+      loop next
+    end in
+  loop 0;
+  Buffer.reset s.scratch;
+  s
+
+(* Seconds spent in [f], added to [total]. *)
+let timed total f =
+  let t = Unix.gettimeofday () in
+  Fun.protect ~finally:(fun () -> total := !total +. Unix.gettimeofday () -. t) f
+
 let one_pass ~jobs fill =
+  let t0 = Unix.gettimeofday () and t_seal = ref 0. and t_consume = ref 0. in
   let b = Store_pack.builder () in
-  let word = Store.op_at b.nodes in
+  let nodes = b.nodes and latest = b.latest in
+  let word = Store.op_at nodes in
+  let defined = ref 0 and names = ref 1 and line = ref 0 and ready = ref 0 in
   let fixups = Dynarray.create () in
-  let put (n : Store_node.t) =
-    Store_pack.write b (n.#kind lor n.#flags) n.#x n.#y n.#z n.#support 0 + 1 in
   let named name i = Dynarray.add_last fixups (i - 1,name); i in
+  (* The term [Reader.decode] defines must be the one a worker wrote. *)
+  let at () = let i = !defined in if i >= Store.max_terms then raise Unwritable; Store.width * i in
+  let agree p k = if Ints.get nodes p land 15 <> k then raise Unwritable in
+  let leaf (n : Store_node.t) =
+    let p = at () in
+    if Ints.get nodes p <> leaf_header n then raise Unwritable;
+    Ints.set nodes (p+1) n.#x; Ints.set nodes (p+2) n.#y;
+    !defined + 1 in
+  let composite k x y z =
+    let p = at () in
+    agree p k;
+    if Ints.get nodes (p+1) <> x || Ints.get nodes (p+2) <> y || Ints.get nodes (p+3) <> z
+    then raise Unwritable;
+    !defined + 1 in
   let make shape = try match (shape : int Term.shape) with
-    | App (f,x) -> put (Store_node.app word (f-1) (x-1))
-    | Bound i -> put (Store_node.bound i)
-    | Sort u -> put (Store_node.sort (Store_pack.level b u))
-    | Const (name,us) -> named name (put (Store_node.const (-1) (Store_pack.level_list b us)))
-    | Let (ty,v,body,_) -> put (Store_node.let_ word (ty-1) (v-1) (body-1))
-    | Nat n -> put (Store_node.nat (Store_pack.nat b n))
-    | Str s -> put (Store_node.str (Store_pack.str b s))
-    | Proj (name,i,x) -> named name (put (Store_node.proj word (-1) i (x-1)))
+    | App (f,x) ->
+        let p = at () in agree p Store.app;
+        if Ints.get nodes (p+1) <> f-1 || Ints.get nodes (p+2) <> x-1 then raise Unwritable;
+        !defined + 1
+    | Bound i -> leaf (Store_node.bound i)
+    | Sort u -> leaf (Store_node.sort (Store_pack.level b u))
+    | Const (name,us) -> named name (leaf (Store_node.const (-1) (Store_pack.level_list b us)))
+    | Let (ty,v,body,_) -> composite Store.let_ (ty-1) (v-1) (body-1)
+    | Nat n -> leaf (Store_node.nat (Store_pack.nat b n))
+    | Str s -> leaf (Store_node.str (Store_pack.str b s))
+    | Proj (name,i,x) ->
+        let p = at () in agree p Store.proj;
+        if Ints.get nodes (p+2) <> Store.projection_index i || Ints.get nodes (p+3) <> x-1
+        then raise Unwritable;
+        named name (!defined + 1)
     | Lam _ | Pi _ | Local _ -> raise Unwritable
     with Failure _ -> raise Unwritable in
   let abstraction kind ty body =
-    let k = match kind with Record.Lambda -> Store.lam | Forall _ -> Store.pi in
-    put (Store_node.binder word k (ty-1) (body-1)) in
+    let p = at () in
+    agree p (match kind with Record.Lambda -> Store.lam | Forall _ -> Store.pi);
+    if Ints.get nodes (p+1) <> ty-1 || Ints.get nodes (p+2) <> body-1 then raise Unwritable;
+    !defined + 1 in
+  let exprs : int Export_ids.t = {
+    add = (fun i v -> if i <> !defined || v <> i + 1 then raise Unwritable; incr defined);
+    find = (fun i ->
+      if i >= 0 && i < !defined then i + 1
+      else failwith (Printf.sprintf "undefined expression id %d" i)) } in
+  (* Right after a batch: seal what its workers left, in order. *)
+  let joined batch = timed t_seal @@ fun () ->
+    Iarray.iter (fun s ->
+      if s.regular then Dynarray.iter (seal word nodes latest) s.deferred;
+      Dynarray.clear s.deferred;
+      ready := !ready + s.exprs) batch in
+  let consume emit s = timed t_consume @@ fun () ->
+    if not s.regular || (s.exprs > 0 && s.first <> !defined) || s.need >= !names then
+      raise Unwritable;
+    let base = !defined and start = !line in
+    Dynarray.iter (fun (i,before,r) ->
+      defined := base + before;
+      let n = match r with
+        | Record.Name_string {id; _} | Name_number {id; _} -> id
+        | r -> json_id "in" r in
+      if n >= 0 then begin if n <> !names then raise Unwritable; incr names end;
+      emit (start + i + 1) r) s.passed;
+    Dynarray.clear s.passed;
+    (* Every expression of the block was given to [exprs.add]: the
+       workers' through the counter, the rest by [Reader.decode]. *)
+    defined := base + s.exprs;
+    line := start + s.records in
+  let iter emit =
+    Record_stream.pipeline ~joined ~jobs fill ~state:placed
+      ~decode:(place nodes latest ~ready) ~consume:(consume emit) in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
-  let ds = Reader.decode ~jobs ~layout:One_based ~make ~abstraction ~declare fill in
+  let ds = try Reader.decode ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()
+    with Failure _ | Invalid_argument _ -> raise Unwritable in
+  let t_read = Unix.gettimeofday () in
+  b.terms <- !defined;
   let decls = Iarray.of_list ds in
   let ids = Store_pack.constants decls in
   Dynarray.iter (fun (i,name) ->
-    Ints.set b.nodes (Store.width * i + 1)
+    Ints.set nodes (Store.width * i + 1)
       (Option.value ~default:(-1) (Hashtbl.find_opt ids name))) fixups;
+  let t_fix = Unix.gettimeofday () in
   let line,nat_line,str_line = Store_pack.lines ids decls in
   for i = 0 to b.terms - 1 do
     let p = Store.width * i in
-    let at k = Ints.get b.nodes (p + k) in
-    Ints.set b.latest i
-      (Store.latest_line b.latest ~line ~nat_line ~str_line (at 0 land 15) (at 1) (at 2) (at 3))
+    let at k = Ints.get nodes (p + k) in
+    Ints.set latest i
+      (Store.latest_line latest ~line ~nat_line ~str_line (at 0 land 15) (at 1) (at 2) (at 3))
   done;
+  let t_latest = Unix.gettimeofday () in
   let store = Store_pack.finish b ids ~term:(fun e -> e - 1) decls in
+  if Sys.getenv_opt "LEANOX_STATS" <> None then
+    Printf.eprintf "one pass: read %.2f fixups %.2f latest %.2f finish %.2f deferred-seal %.2f consume %.2f\n%!"
+      (t_read -. t0) (t_fix -. t_read) (t_latest -. t_fix) (Unix.gettimeofday () -. t_latest) !t_seal !t_consume;
   {store; graph = Graph.create (); decls}
 
 let read ~jobs ic = load ~jobs (Record_stream.channel ic)

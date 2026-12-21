@@ -4,12 +4,16 @@ val of_env : Env.t -> Store.t
    [last_id] sizes a dense prefix. Other ids remain valid. *)
 val of_graph : last_id:int -> node:(int -> int Term.shape) -> int Env.declaration iarray -> Store.t
 
+module Triples : Hashtbl.S with type key = int * int * int
+module Int_lists : Hashtbl.S with type key = int list
+module Strings : Hashtbl.S with type key = string
+
 (* The tables a store is written into, for a reader that writes terms
    itself, in an order where every child precedes its parent. *)
 type builder = {
-  params : (string,int) Hashtbl.t; param_names : string Dynarray.t;
-  levels : Store.buffer; level_ids : (int * int * int,int) Hashtbl.t;
-  lists : int array Dynarray.t; list_ids : (int list,int) Hashtbl.t;
+  params : int Strings.t; param_names : string Dynarray.t;
+  levels : Store.buffer; level_ids : int Triples.t;
+  lists : int array Dynarray.t; list_ids : int Int_lists.t;
   nats : Z.t Dynarray.t; strs : string Dynarray.t;
   nodes : Ints.t; latest : Ints.t; mutable terms : int;
 }

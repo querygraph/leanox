@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (parallel one pass).** Workers write and
+seal expressions in place (Export_store.place/one_pass); coordinator
+validates the ~10% passed records via Reader.decode and checks the
+workers' terms. Mathlib export load 12.0 -> ~9.1 s (machine load
+20-140). LEANOX_STATS prints one-pass phases: consume 2.9 s and
+deferred seal 1.3 s on the coordinator, latest lines 1.1 s after.
+Next: move name building off the coordinator, overlap deferred
+sealing, parallel latest lines. No run live.
+
 **2026-12-21 resume point (one-pass reader).** Export files are read
 straight into the store (Export_store.one_pass; graph reader kept as
 the fallback for unwritable terms and for the syntax test;

@@ -21,11 +21,15 @@ let at line f =
   | Failure s | Yojson.Json_error s | Invalid_argument s -> fail "line %d: %s" line s
 
 (* Decode and validate in file order. The target chooses how to
-   represent expression links and whether to retain binder metadata. *)
-let[@inline always] decode ~jobs ~layout ~make ~abstraction ~declare fill =
+   represent expression links and whether to retain binder metadata.
+   [iter] delivers the records numbered by line; [exprs] may replace
+   the expression table, for a reader that places expressions itself. *)
+let[@inline always] decode ?exprs ~iter ~layout ~make ~abstraction ~declare () =
   let names = Export_ids.create Values "name"
   and levels = Export_ids.create Values "level"
-  and exprs = Export_ids.create layout "expression" in
+  and exprs = match exprs with
+    | Some table -> table
+    | None -> Export_ids.create layout "expression" in
   let name x = names.find (int x) and level x = levels.find (int x)
   and expr x = exprs.find (int x) in
   names.add 0 ""; levels.add 0 Level.Zero;
@@ -154,7 +158,7 @@ let[@inline always] decode ~jobs ~layout ~make ~abstraction ~declare fill =
          | _ -> fail "unknown declaration %s" k)
     | _ -> fail "ambiguous record"
   in
-  Record_stream.iter ~jobs fill (fun line r ->
+  iter (fun line r ->
     at line (fun () -> match r with
       | Record.Json x -> consume line x
       | Invalid s -> fail "%s" s
@@ -191,7 +195,7 @@ let load ~jobs fill =
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind; binders=binders ty;
       domains=(Env.calling hidden ty).arguments; body_binders=Env.body_binders binders kind } in
-  let ds = decode ~jobs ~layout:Values ~make:(make a) ~abstraction ~declare fill in
+  let ds = decode ~iter:(Record_stream.iter ~jobs fill) ~layout:Values ~make:(make a) ~abstraction ~declare () in
   Env.of_list ~last_id:a.next ds
 
 let read ~jobs ic = load ~jobs (Record_stream.channel ic)

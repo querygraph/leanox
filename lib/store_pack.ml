@@ -33,29 +33,53 @@ module Node = Store_node
 type empty = |
 let reject msg : Node.t = match (failwith msg : empty) with _ -> .
 
+(* Interning tables keyed by plain integers, hashed and compared as
+   such rather than by the polymorphic primitives. *)
+let[@inline] mix h x = (h * 0x2545F491 + x) land max_int
+
+module Triples = Hashtbl.Make (struct
+  type t = int * int * int
+  let equal (a,b,c) (x,y,z) = a = x && b = y && c = z
+  let hash (a,b,c) = mix (mix (mix 7 a) b) c
+end)
+
+module Int_lists = Hashtbl.Make (struct
+  type t = int list
+  let equal = List.equal Int.equal
+  let hash = List.fold_left mix 7
+end)
+
+module Int_arrays = Hashtbl.Make (struct
+  type t = int array
+  let equal a b = Array.length a = Array.length b && Array.for_all2 Int.equal a b
+  let hash = Array.fold_left mix 7
+end)
+
+module Strings = Hashtbl.Make (String)
+
 (* The tables a store is written into, whichever reader fills them:
    universe parameters, levels and level lists interned, literals in
    order, and terms written at the next id. *)
 type builder = {
-  params : (string,int) Hashtbl.t; param_names : string Dynarray.t;
-  levels : buffer; level_ids : (int * int * int,int) Hashtbl.t;
-  lists : int array Dynarray.t; list_ids : (int list,int) Hashtbl.t;
+  params : int Strings.t; param_names : string Dynarray.t;
+  levels : buffer; level_ids : int Triples.t;
+  lists : int array Dynarray.t; list_ids : int Int_lists.t;
   nats : Z.t Dynarray.t; strs : string Dynarray.t;
   nodes : Ints.t; latest : Ints.t; mutable terms : int;
 }
 
-let param_id b s = match Hashtbl.find_opt b.params s with
+let param_id b s = match Strings.find_opt b.params s with
   | Some i -> i
   | None ->
       let i = Dynarray.length b.param_names in
-      Hashtbl.add b.params s i; Dynarray.add_last b.param_names s; i
+      Strings.add b.params s i; Dynarray.add_last b.param_names s; i
 
-let level_node b k x y = match Hashtbl.find_opt b.level_ids (k,x,y) with
+let level_node b k x y = match Triples.find_opt b.level_ids (k,x,y) with
   | Some i -> i
   | None ->
       let i = b.levels.len / 3 in
       push3 b.levels k x y;
-      Hashtbl.add b.level_ids (k,x,y) i; i
+      Triples.add b.level_ids (k,x,y) i; i
 
 let rec level b = function
   | Level.Zero -> 0
@@ -66,16 +90,16 @@ let rec level b = function
 
 let level_list b us =
   let key = List.map (level b) us in
-  match Hashtbl.find_opt b.list_ids key with
+  match Int_lists.find_opt b.list_ids key with
   | Some i -> i
   | None ->
       let i = Dynarray.length b.lists in
-      Dynarray.add_last b.lists (Array.of_list key); Hashtbl.add b.list_ids key i; i
+      Dynarray.add_last b.lists (Array.of_list key); Int_lists.add b.list_ids key i; i
 
 let builder () =
-  let b = { params = Hashtbl.create 64; param_names = Dynarray.create ();
-            levels = buffer (); level_ids = Hashtbl.create 256;
-            lists = Dynarray.create (); list_ids = Hashtbl.create 256;
+  let b = { params = Strings.create 64; param_names = Dynarray.create ();
+            levels = buffer (); level_ids = Triples.create 256;
+            lists = Dynarray.create (); list_ids = Int_lists.create 256;
             nats = Dynarray.create (); strs = Dynarray.create ();
             nodes = Ints.reserve (width * max_terms); latest = Ints.reserve max_terms; terms = 0 } in
   ignore (level_node b zero 0 0);
@@ -112,13 +136,13 @@ let[@inline always] finish b ids ~term (ds : 'e Env.declaration iarray) =
     match (Iarray.get ds i).kind with
     | Env.Constructor k -> constant k.parent
     | _ -> -1 in
-  let scopes = Hashtbl.create 64 and proofs = Dynarray.create () in
+  let scopes = Int_arrays.create 64 and proofs = Dynarray.create () in
   let decls = Array.init count (fun i ->
     let d : 'e Env.declaration = Iarray.get ds i in
     let params = Array.of_list (List.map (param_id b) d.params) in
-    let scope = match Hashtbl.find_opt scopes params with
+    let scope = match Int_arrays.find_opt scopes params with
       | Some s -> s
-      | None -> let s = Hashtbl.length scopes + 1 in Hashtbl.add scopes params s; s in
+      | None -> let s = Int_arrays.length scopes + 1 in Int_arrays.add scopes params s; s in
     let ty = term d.ty in
     let kind = match d.kind with
       | Env.Axiom -> Axiom

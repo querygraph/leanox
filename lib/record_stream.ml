@@ -47,13 +47,15 @@ let decode (buf : Record.block) (scratch,records) =
   Buffer.reset scratch;
   records
 
-(* Alternate two sets of output buffers. While workers fill one, the
-   coordinator consumes the other in file order and releases its
-   records. Swap only after both have finished. *)
-let iter ~jobs fill emit =
+(* Alternate two sets of per-block states. While workers decode one
+   batch of blocks into one set, the coordinator consumes the other in
+   file order. Swap only after both have finished. [decode] runs on a
+   worker and owns its block's state; [consume] runs on the coordinator.
+   [joined] sees each batch on the coordinator as soon as it is decoded,
+   before the next batch starts. *)
+let pipeline ?(joined=ignore) ~jobs fill ~state ~decode ~consume =
   let buffers = Array.init 64 (fun _ -> lazy (Bytes.create (2 * block_size))) in
-  let batch () = Array.init (Array.length buffers) (fun _ ->
-    lazy (Buffer.create 256, Dynarray.create ())) in
+  let batch () = Array.init (Array.length buffers) (fun _ -> lazy (state ())) in
   let blocks = Array.make (Array.length buffers) Record.{data=Bytes.empty; length=0} in
   let rec read i =
     if i = Array.length blocks then i else
@@ -62,23 +64,27 @@ let iter ~jobs fill emit =
     if b.length = 0 then i else read (i+1)
   in
   Parallel.with_workers (fun dispatch ->
-    let pending = ref [: :] and line = ref 0 in
-    let flush () =
-      Iarray.iter (fun records ->
-        Dynarray.iter (fun r -> incr line; emit !line r) records;
-        Dynarray.clear records) !pending;
-      pending := [: :]
-    in
+    let pending = ref [: :] in
+    let flush () = Iarray.iter consume !pending; pending := [: :] in
     let pool n work = dispatch n ~main:(fun () -> flush (); work ()) work in
     let rec loop active spare =
       let n = read 0 in
       if n = 0 then flush () else begin
         let block k = decode blocks.(k) (Lazy.force active.(k)) in
-        let records = Parallel.init ~pool ~jobs ~grain:1 n block in
+        let results = Parallel.init ~pool ~jobs ~grain:1 n block in
         (* A single worker runs inline, without submitting to the pool. *)
         flush ();
-        pending := records;
+        joined results;
+        pending := results;
         loop spare active
       end
     in
     loop (batch ()) (batch ()))
+
+(* Every record, numbered by line, in file order. *)
+let iter ~jobs fill emit =
+  let line = ref 0 in
+  pipeline ~jobs fill ~state:(fun () -> Buffer.create 256, Dynarray.create ())
+    ~decode ~consume:(fun records ->
+      Dynarray.iter (fun r -> incr line; emit !line r) records;
+      Dynarray.clear records)

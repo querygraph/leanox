@@ -7377,3 +7377,21 @@ into a builder, `finish` and the depth-first walk the graph reader and
 Same output with both readers on all 318 exports in the repository,
 exit codes included. What remains of the load is the coordinator's
 sequential resolution; parsing alone is 2.0 s on eight domains.
+
+Parallel one pass (2026-12-21). Expression ie is store term ie in a
+regular export, so workers write every expression where it belongs
+(leaf headers, composite children) and seal the composites whose
+children are sealed (own block or an earlier batch); the coordinator
+seals the rest of each batch right after it joins, then, overlapped
+with the next batch, validates the passed records (names, levels,
+constants, declarations: ~10%) through Reader.decode, writes leaf
+payloads and checks every worker-written term against Reader.decode's.
+274 of the 318 repository exports take this path, the rest fall back to
+the graph reader; output identical on all 318. Mathlib export, 8
+workers, load average 20-140 (approximate): load 12.0 -> 9.0-9.3 s.
+LEANOX_STATS phases: read 7.0 (of it consume 2.9, deferred seal 1.3),
+fixups 0.45, latest lines 1.1, finish 0.45. Load time is the same with
+4 load workers: the coordinator is the critical path. Next: names and
+the rest of consume off the coordinator, deferred sealing overlapped,
+and the latest-line pass. Specialized (non-polymorphic) interning
+tables changed nothing measurable, kept for clarity of key types.
