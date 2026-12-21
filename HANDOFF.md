@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (agreed three-step plan finished).** (1)
+Morrobay many-core table: LeanOx ahead of slean at 4-36 workers. (2)
+`make install`, `lake env leanox check Mathlib`, README and BENCHMARKS.
+(3) Untagged integers bounded on intern_join's hashing loop: under 1%
+of the kernel, not worth building; nothing changed in the kernel. Also
+closed: the .olean load past eight workers is page-fault bound (open,
+assemble, and decode's 17 blocked worker-seconds); capping domains and
+larger minor heaps gain nothing. Open candidates, none started: a
+Linux measurement (no Linux host known), lazy universe levels (<= 9%
+of the kernel), a checker release (the user's call). Scratch
+micro-benchmark: /private/tmp/claude-501/s/465792776742/scratchpad/
+untag/bench.ml. Working tree clean. No run live.
+
 **2026-12-21 resume point (plan steps 1 and 2 done; load diagnosed).**
 Step 2: `make install` and `lake env leanox check Mathlib`; README has
 the usage and BENCHMARKS a "Checking Mathlib" section. The many-worker

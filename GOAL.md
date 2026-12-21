@@ -99,9 +99,14 @@ kernel 1.27-1.39x faster there; its load (7.8-10.8 s) is 44% of the run
 at 24 workers. Stock leanchecker replays the Lean closure in 76 s on
 one thread; LeanOx takes 13.9 s on one and about 2.3 s on eight.
 `lake env leanox check Mathlib` checks a project by module name.
-Next: the checker as a drop-in for leanchecker with these numbers
-published, the .olean load at many workers (assemble and decode), and
-a prototype of a hot kernel function over untagged integers.
+`make install` puts `leanox` on the path; README and BENCHMARKS carry
+the usage and the numbers. Measured and closed on 2026-12-21 (FASTER):
+the .olean load past eight workers is bound by the OS's page faults
+(open and assemble spend ten times their own CPU in the system), and
+an evaluator over untagged integers would win under 1%.
+Next: a measurement on Linux, where the load's faults behave
+differently; lazy universe levels (at most 9% of the kernel); a
+release of the checker.
 
 ## Strategy for the front end (decided 2026-12-14)
 

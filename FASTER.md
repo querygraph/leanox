@@ -7744,3 +7744,21 @@ Not the minor collector: OCAMLRUNPARAM s=1M / 4M / 16M gives decode
 time is the page faults again, 1.4M of them on the mapped files alone.
 So the load past eight workers is bound by the OS's handling of 10 GB
 of first touches, on this OS; left there.
+
+Untagged integers bounded on the hottest kernel function (2026-12-21).
+At one worker on the Lean export the kernel's self time is intern_join
+17%, infer 13%, eval_at 12%, eval 11%. intern_join's hashing loop
+compiles to about 21 instructions an element on arm64: 2 are the tag
+(shift, or), 8 rebuild two 64-bit constants every iteration, 3 poll
+for a safepoint, 1 reloads the array's data pointer. A stand-alone copy
+of the loop over the same kind of array, best of five, ns an element
+for runs of 3 / 8 / 32: tagged as in the kernel 1.80 / 1.36 / 1.48,
+the multiplier held in a register 1.66 / 1.29 / 1.55, the hash as
+int64_u 1.66 / 1.07 / 1.08. So untagged arithmetic wins 8% on the
+short runs spines have and 21-27% on long ones, in a loop that is a
+part of 17% of the kernel beside the table probes that miss the cache:
+under 1% of the kernel from this function, and the evaluator proper
+has fewer such loops. That agrees with the counts (twice slean's
+instructions for 1.39x its cycles: the extra instructions are cheap).
+An evaluator over untagged integers is not worth building. Not kept;
+nothing was changed in the kernel.
