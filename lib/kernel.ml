@@ -149,7 +149,15 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
   let t0 = Unix.gettimeofday () in
   let required = Primitive.required (Lazy.force bridges.(0)).env in
   if Sys.getenv_opt "LEANOX_STATS" <> None then Printf.eprintf "  %-10s %.3fs\n" "primitives" (Unix.gettimeofday () -. t0);
-  let only = Sys.getenv_opt "LEANOX_ONLY" in
+  (* LEANOX_ONLY=name checks one declaration; @file, those named one per line. *)
+  let only = match Sys.getenv_opt "LEANOX_ONLY" with
+    | None -> None
+    | Some s when String.length s > 1 && s.[0] = '@' ->
+        let names = Hashtbl.create 1024 in
+        In_channel.with_open_text (String.sub s 1 (String.length s - 1)) (fun ic ->
+          In_channel.input_lines ic |> List.iter (fun n -> Hashtbl.replace names n ()));
+        Some names
+    | Some name -> let names = Hashtbl.create 1 in Hashtbl.replace names name (); Some names in
   let check slot i =
     let c = store.order.(i) in
     let bridge () = Lazy.force bridges.(slot) in
@@ -158,7 +166,7 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
       | None -> fail "unusable declaration %s" store.decls.(c).name in
     let nbe check c = evaluate_decl evaluators.(slot) ~fuel check c in
     let d = store.decls.(c) in
-    if only <> None && only <> Some d.name then None else
+    if (match only with Some names -> not (Hashtbl.mem names d.name) | None -> false) then None else
     diagnostic (fun () ->
       match d.kind with
        | Store.Axiom | Defn _ | Thm _ | Opaque _ ->

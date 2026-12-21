@@ -7481,3 +7481,15 @@ most about that: 1.40x -> ~1.28x at one thread. The rest of Mathlib's
 gap is spread over ordinary evaluation, interning and inference. Not
 started: the bound is below the cost of redesigning how values carry
 levels until a second cause is found to go with it.
+
+The same work, more instructions per step (2026-12-21). slean built
+with its nbe-stats feature (SLEAN_LOG=nbe-stats), Mathlib export, eight
+workers, against LeanOx's counters: evaluations 992M / 1356M (LeanOx
+also counts front-cache hits), evaluation misses 452M / 466M,
+inferences 193M / 199M, unfoldings 32.2M / 20.3M, new values 235M /
+163M, sessions 12,862 / 2,400. At one thread on Mathlib LeanOx's kernel
+runs 719B instructions in 242B cycles (IPC 2.97), slean's ~370B in
+~174B (IPC ~2.1); on the Lean export 61.7B against ~45B. Per declaration
+at one thread the gap is broad: 1.26x on slean's 1 ms-plus declarations,
+1.61x on the rest. So the algorithm does the same work; LeanOx spends
+more instructions per step, and more so on Mathlib.
