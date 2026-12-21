@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point.** Kernel profile on Mathlib (FASTER, same
+date): intern_join 15.9% and eval_at 15.7% self; 76% of 64M interning
+calls on Trigonometric.Basic find an existing value, from beta
+reduction in eval_at (uncached). Next: which beta reductions repeat,
+and a memo keyed by body and argument values. No run live; lib/nbe.ml
+restored after the counting builds.
+
 **2026-12-20 resume point.** Kernel vs slean: Lean closure 1.34x (8
 workers) and 1.31x (1 worker) faster; all of Mathlib at 8 workers 27.1
 vs 31.7 s, 4.5 vs 9.7 GB, but 1528B vs 779B instructions (FASTER).

@@ -6908,3 +6908,27 @@ less: on Mathlib the instruction gap is the lever, and closing it is
 where the kernel's speed work goes next (a profile of where LeanOx's
 extra instructions go on Mathlib, against the Lean closure where the
 two are even). One round on a loaded machine: an estimate.
+
+## 2026-12-20 · Where the kernel's time goes on Mathlib
+
+Time Profiler on `check` of all of Mathlib at 8 workers (9a310b8),
+self time: Nbe.intern_join 15.9%, Nbe.eval_at 15.7%, Nbe.eval 8.1%,
+opening files (`__open`) 4.1%, Nbe.infer 3.7%, reading proofs
+(Olean_proofs.expr 3.2%, Olean_walk.expr 2.2%, Olean_expr.where 1.7%,
+Olean_segment.expr 1.3%), the rest of Nbe each under 3%; the collector
+only about 1%. Unlike the front end, the time is in two functions.
+
+intern_join hash-conses application values. Counted on
+Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic at one worker
+(17.2 s kernel): 64.0M calls, 171M new arguments hashed, only 4.5M old
+ones re-hashed (so no quadratic spine building; longest spine 112),
+and 48.5M (76%) find an existing value. About 40 ns a call, a cache
+miss or two in the value table. Evaluation is already memoized (closed
+terms exactly, open terms through a lossy cache), so the repeats come
+from eval_at, beta reduction that reads its arguments from stack slots
+and has no cache: the same bodies applied to the same arguments build
+the same applications again. That is the kernel's first lever: three in
+four application values it builds already exist. Next: find which
+beta reductions repeat (definitions unfolded again under the same
+arguments, recursor rules) and whether a memo keyed by the body and
+the argument values pays more than it costs.
