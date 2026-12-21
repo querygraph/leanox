@@ -31,6 +31,7 @@ let env_width = 6
    it is known. Reading a value's reduct or type touches the line that
    holds the value. *)
 let val_width = 8
+let body_steps = 4096
 let core_memo = 4 and whnf_memo = 5 and type_memo = 6 and unfold_memo = 7
 
 let ( .%() ) = Ints.get and ( .%()<- ) = Ints.set
@@ -112,6 +113,10 @@ let[@inline] get_nspine w = Ints.get w.regs 4
 let[@inline] set_nspine w v = Ints.set w.regs 4 v
 let[@inline] get_nslots w = Ints.get w.regs 5
 let[@inline] set_nslots w v = Ints.set w.regs 5 v
+(* Application steps eval_at may still take in the current body before
+   it hands the rest to the evaluation memo (eval_body). *)
+let[@inline] get_steps w = Ints.get w.regs 19
+let[@inline] set_steps w v = Ints.set w.regs 19 v
 let[@inline] get_nenvs w = Ints.get w.regs 6
 let[@inline] set_nenvs w v = Ints.set w.regs 6 v
 
@@ -938,7 +943,7 @@ and apply_from w f first stop =
     let sub = vc w f in
     let body = ref (node w (va w f) 2) and i = ref (first + 1) in
     while !i < stop && node w !body 0 land 15 = S.lam do body := node w !body 2; incr i done;
-    apply_from w (eval_at w !body (vb w f) first !i sub) !i stop
+    apply_from w (eval_body w !body (vb w f) first !i sub) !i stop
   end
 
 (* A term in [env] extended by the values in stack slots first to
@@ -956,8 +961,10 @@ and eval_at w t env first stop sub =
     if i < n then w.stack.%(stop - 1 - i) else lookup w env (i - n)
   end
   else if h lsr S.range_shift = 0 then eval w t 0 sub
+  else if k = S.app && get_steps w <= 0 then eval w t (bind w env t first stop) sub
   else if k = S.app then begin
     count w evals; count w eval_misses;
+    set_steps w (get_steps w - 1);
     let n = node w t 3 in
     let base = reserve w n in
     let u = ref t in
@@ -975,6 +982,19 @@ and eval_at w t env first stop sub =
   end
   else if k = S.proj then proj w (node w t 1) (node w t 2) (eval_at w (node w t 3) env first stop sub)
   else eval w t (bind w env t first stop) sub
+
+(* eval_at from outside: a body under beta, a matcher's alternative, a
+   Pi chain. eval_at keeps no memo, so a body whose subterms are shared
+   would be evaluated as the tree it unfolds to, exponentially larger
+   (a Mathlib proof took 11 s for 14,604 values). After body_steps
+   applications, the rest of the body goes through eval and its memo,
+   which gives the same values and keeps the sharing; a body that small
+   costs nothing extra. *)
+and eval_body w t env first stop sub =
+  let saved = get_steps w in
+  set_steps w body_steps;
+  let r = eval_at w t env first stop sub in
+  set_steps w saved; r
 
 (* Apply a function to the arguments of an application. *)
 let apply_spine w f v =
@@ -1169,7 +1189,7 @@ and matcher w v n (m : S.matcher) =
           let base = spread w v in
           let stop = get_sp w in
           let sub = sub_of w n (vb w (head w v)) in
-          let at t = eval_at w t 0 base (base + m.arity) sub in
+          let at t = eval_body w t 0 base (base + m.arity) sub in
           let major = r.params + 1 + r.indices in
           let fire i field =
             let nf = r.rules.(i).S.fields and extra = Array.length m.args - c.arity
@@ -1865,15 +1885,15 @@ and check_args w ty env i stop =
    terms in slots i to stop-1. Its domains and codomain are evaluated by
    eval_at, so no environment is made an argument. *)
 and check_chain w t tenv sub env vals top i stop =
-  if i = stop then eval_at w t tenv vals top sub
+  if i = stop then eval_body w t tenv vals top sub
   else if node w t 0 land 15 = S.pi then begin
     let x = w.stack.%(i) in
-    if not (check_arg w x env (eval_at w (node w t 1) tenv vals top sub)) then
+    if not (check_arg w x env (eval_body w (node w t 1) tenv vals top sub)) then
       fail "type mismatch in an application";
     let body = node w t 2 in
     w.stack.%(top) <- (if node w body 4 land 1 <> 0 then eval w x env 0 else dummy w);
     check_chain w body tenv sub env vals (top + 1) (i+1) stop
-  end else check_args w (eval_at w t tenv vals top sub) env i stop
+  end else check_args w (eval_body w t tenv vals top sub) env i stop
 
 and validate w l =
   if l <> 0 then begin

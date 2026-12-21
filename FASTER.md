@@ -7100,3 +7100,25 @@ Lean's lazy delta, unfolding the greater definitional height first,
 meets equal heads early. Next: count unfoldings and evaluations for
 this declaration alone, and compare the order in which defeq unfolds
 here with Lean's lazy_delta_reduction on the same goal.
+
+## 2026-12-20 · eval_at: a step budget per body keeps a proof's sharing; Mathlib -27% instructions
+
+Checked alone (LEANOX_ONLY), InternalProjectivityProof.aux made 515M
+evaluations for 14,604 values and 1,900 unfoldings: eval_at, which
+evaluates a body under beta from stack slots with no memo, walked a
+proof term whose subterms are shared as the tree it unfolds to. Each
+body evaluated from outside eval_at (beta, a matcher's alternative, a
+Pi chain) now gets 4096 application steps; past them the rest of the
+body goes through eval over bind's environment and the evaluation
+memo, the same values with the sharing kept. The declaration: 11.77 s
+to 0.09 s (1024 steps: 0.06 s, but +1-1.6% instructions on an ordinary
+module; 4096: +1.1% / -0.1%, time equal). All of Mathlib, 8 workers,
+two rounds, load 18-66:
+
+| | Wall | Kernel | User | Instructions | Peak footprint |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| before | 28.48 / 24.29 s | 18.70 / 18.70 s | 159.1 / 158.7 s | 1519.6B / 1502.2B | 3233 / 3276 MB |
+| step budget | 20.80 / 20.63 s | 15.07 / 15.14 s | 135.5 / 135.1 s | 1110.5B / 1108.1B | 3354 / 3267 MB |
+
+A third of the instruction gap to slean (778B) was this one pattern.
+Suites rc=0.
