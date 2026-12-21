@@ -6620,3 +6620,8 @@ and the translator's binary searches (`find`, `resolve`) 2.4%.
   before them; with both changes it is 10.56G (12.53G with the leaf
   change alone, three interleaved runs). Output unchanged (InferType 0
   different), suites rc=0.
+- Std at 8 x 1, interleaved, images on in both: c98d367's runner
+  151.92 / 156.71 s, 03d027e's 144.72 / 150.31 s (about -4%). A Lean
+  package run at 03d027e (507.49 s, stock 145.03 s, 0 different) was
+  taken with the Mac's load average at 48-64 from other work and is
+  not comparable with the earlier 447.52 s.
