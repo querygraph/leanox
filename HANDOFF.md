@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (export against rebuilt slean).** Mathlib
+export at eight workers: slean 1f374073a 9.7-10.0 s (read 0.9, check
+8.8-9.0), LeanOx 17.8-18.3 s (load 5.75, kernel 12.1-12.5); -j 10 the
+same for both. Installed Mathlib: LeanOx 17.3 s, slean 26.0 s. Tried
+and dropped: Record.number as a loop (parse-only 1.58 -> 1.54 s on the
+Lean export). Reader pieces left are each under 0.5 s. Open: which
+input the milestone is judged on; a many-core run. Working tree clean.
+No run live.
+
 **2026-12-21 resume point (installed Mathlib against slean 1.7+).**
 make bench-references MODULE=Mathlib JOBS=8 ROUNDS=3 OLEAN_PATH=(the
 mathlib cache's build/lib/lean and packages/*/.lake/build/lib/lean),

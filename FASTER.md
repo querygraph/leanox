@@ -7564,3 +7564,12 @@ cache and its packages, LeanOx 1183991, slean 1f374073a, load 14-27:
 
 1.50x by minimum (1.41x on 2026-12-20). slean's .slean packs are a
 separate, prepacked input and were not timed here.
+
+The export against slean rebuilt at 1f374073a (2026-12-21, load 9-90).
+Mathlib export, two rounds each: at 8 workers slean 9.71 and 10.00 s
+(read 0.90-0.94, check 8.79-9.03), LeanOx 18.30 and 17.82 s (load 5.79
+and 5.74, kernel 12.51 and 12.08); at 10 workers slean 9.77 and 10.58,
+LeanOx 17.31 and 18.60. The 12.0 s quoted for slean before was an
+older build. Record's number parser as a while loop: parse-only on the
+Lean export at one domain 1.58 -> 1.54 s (three interleaved rounds),
+dropped; 275K of its 14.2M records go through the JSON parser.

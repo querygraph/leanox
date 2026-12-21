@@ -79,12 +79,17 @@ instructions.
 
 Where it stands (FASTER, 2026-12-21). On installed .olean files, with
 stock Lean as the front end, LeanOx is the fastest checker measured.
-On exports the bounds say about 15-16 s is reachable against slean's
-12.0 s: the reader's floor is about 3.5 s (parse 2.0 s) and the kernel
-gap (1.2x at eight workers, 1.4x at one) has no single cause: the two
-kernels make the same evaluations at the same cost per call. Next: the
-coordinator's remaining reader work (names, declarations, file reads;
-2.9 of the read's 4.2 s), then a run on more than eight cores.
+On the Mathlib export slean at 1f374073a takes 9.7-10.0 s (read 0.9 s,
+check 8.8-9.0 s) to LeanOx's 17.8-18.3 s (load 5.75 s, kernel
+12.1-12.5 s), 1.85x; ten workers change neither. The bounds say about
+15-16 s is reachable: the reader's floor is about 3.5 s (parse 2.0 s)
+and the kernel gap (1.37x at eight workers, 1.4x at one) has no single
+cause: the two kernels make the same evaluations at the same cost per
+call. What is left in the reader is in pieces under 0.5 s each
+(coordinator: file reads 0.95, declarations 0.85, names 0.7, constants
+0.45 s; a loop for Record's numbers gave 2.5% of the parse). Next: a
+run on more than eight cores, and a decision on which input the
+milestone is judged on.
 
 ## Strategy for the front end (decided 2026-12-14)
 
