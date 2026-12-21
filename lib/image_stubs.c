@@ -85,6 +85,10 @@ static long find(image *im, intptr_t ptr) {
   return -2;
 }
 
+/* While a region is translated, its objects by offset / 8 (index + 1,
+   0 between objects), so a pointer into it is one read. Freed after. */
+static uint32_t *dense;
+
 /* The value a Lean pointer word becomes; 0 (not a valid value here)
    when it cannot be translated. */
 static value resolve(image *self, image **deps, long ndeps, uint64_t w) {
@@ -93,7 +97,14 @@ static value resolve(image *self, image **deps, long ndeps, uint64_t w) {
     if (n > (uint64_t)Max_long) return 0;
     return Val_long((long)n);
   }
-  long i = find(self, (intptr_t)w);
+  long i;
+  long at = (intptr_t)w - self->base;
+  if (dense && at >= self->first && at < self->limit) {
+    if (at & 7) return 0;
+    uint32_t k = dense[at >> 3];
+    return k ? self->vals[k - 1] : 0;
+  }
+  i = find(self, (intptr_t)w);
   if (i >= 0) return self->vals[i];
   if (i == -2) return 0;
   for (long k = 0; k < ndeps; k++) {
@@ -149,6 +160,9 @@ value leanox_image_translate(value args) {
   image *self = &images[nimages];
   *self = (image){ base, first, limit, count, offs, vals, ndeps, depk };
   for (long k = 0; k < ndeps; k++) deps[k] = &images[depk[k]];
+  dense = calloc((limit >> 3) + 1, sizeof *dense);
+  if (!dense) caml_raise_out_of_memory();
+  for (long j = 0; j < count; j++) dense[offs[j] >> 3] = (uint32_t)(j + 1);
   /* Pass 2b: emit. */
   i = 0; at = 0;
   for (long o = first; o < limit; i++) {
@@ -199,8 +213,10 @@ value leanox_image_translate(value args) {
     }
     at += w; o += s;
   }
+  free(dense); dense = NULL;
   return Val_long(nimages++);
 refuse:
+  free(dense); dense = NULL;
   free(offs); free(vals); free(mem); free(depk);
   return Val_long(-1);
 }

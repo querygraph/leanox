@@ -540,7 +540,9 @@ let[@inline never] block_leaf v = match host_block v with
       if t <= Region.max_ctor then v else unpack region at t
   | Image_array _ | Image_nat _ as h -> image_view h
   | _ -> v
-let[@inline] leaf v = if L.is_int v then v else block_leaf v
+(* Only a host block (tag 0) can be a compacted or image leaf; a
+   constructor, string or number is returned after one header read. *)
+let[@inline] leaf v = if L.is_int v || L.block_tag v <> 0 then v else block_leaf v
 let field_of v i = leaf (field v i)
 let fields v =
   if is_obj v then Array.init (L.objects v) (L.field v)

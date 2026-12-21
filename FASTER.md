@@ -6602,3 +6602,21 @@ imported reads, now plain loads, is no longer the lever.
 - x86_64 (Morrobay, niced, busy machine, correctness only): Std with
   images, 4 x 1, 402 built, 0 different from stock (28,755
   declarations, 37,696 IR). Images hold on both architectures.
+
+## 2026-12-20 · After images: leaf inline, translation by dense index
+
+Profile of the 30 Lean.Meta modules with images on: block_leaf 2.8%
+of self time (every non-immediate field read through `leaf` called it,
+though only a host block, tag 0, can be compacted or an image leaf),
+and the translator's binary searches (`find`, `resolve`) 2.4%.
+
+- `leaf` returns any block whose tag is not 0 after one header read.
+  Three interleaved one-domain runs: InferType instructions -1.4%,
+  cycles -0.7%; Balancing -2.5%, -1.1%.
+- Translation resolves a pointer into the region being translated
+  through a dense index by offset (freed afterwards), not a binary
+  search. A one-module compile pays the whole translation, so images
+  had made InferType's single compile 13.0G cycles against about 10.0G
+  before them; with both changes it is 10.56G (12.53G with the leaf
+  change alone, three interleaved runs). Output unchanged (InferType 0
+  different), suites rc=0.
