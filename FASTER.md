@@ -6695,3 +6695,14 @@ is Varray's share: 13% of allocation and 18% of promotion with the
 collector at about 15% of time, plus about 2% in Varray itself,
 roughly 3% in all, under the bar for a change of this size (a sound
 uniqueness analysis or reference counts on arrays). Not built.
+
+## 2026-12-20 · The first port again, with images: still no win
+
+The reverted instantiateBetaRevRange port (d92a023 reverted, reapplied
+uncommitted on 66f1f14), since images removed the compacted reads that
+seemed to swamp it. Against the same tree without it, two runs of three
+interleaved one-domain rounds: Balancing instructions -0.3% / 0.0%,
+cycles -0.2% / +3.3%; InferType +0.2% / -0.2%, cycles +1.0% / -1.8%.
+Noise. Undone. A hand port over Lean's values does not beat the
+generated code for a function of this size; the plan's case for ports
+(GOAL.md) rests on whole subsystems, and this does not test that.
