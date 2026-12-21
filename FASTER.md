@@ -7588,3 +7588,15 @@ dropped). Constants and sorts miss it 132M and 60M times on Mathlib
 the instructions (1051B -> 1030B on the Mathlib export, 106.0B ->
 105.1B on Lean at one thread) and nothing measurable of the time or
 the cycles in three paired rounds each.
+
+Prepacked inputs (2026-12-21, eight workers, three interleaved rounds,
+load 7-10). slean's package pack of the toolchain (v4.37.1 lib/lean),
+Mathlib and its packages (`cargo xtask pack-convert DIR TREE` for each
+.olean tree, then `cargo xtask pack-package TREE OUT`: 11,893 modules,
+3.6 GB, 84 s to merge), checked with `slean-kcheck --olean --pack=OUT
+-j 8 --stats`: 14.3-14.7 s (decoded and ordered 4.6-5.0 s, checked
+9.6-9.7 s; 844,909 declarations, about 30K more than Mathlib's closure
+since the pack holds every toolchain module). LeanOx on installed
+Mathlib with its store cache warm: 12.0 s (load 0.65 s, kernel 11.4 s;
+833,255 declarations). LeanOx's packed load is 7x faster; slean's
+kernel is 1.18x faster.
