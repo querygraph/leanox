@@ -7657,3 +7657,15 @@ kernel 59.8, 33.1, 32.7, 23.2 s; slean's decode 12.6-16.0 s at every
 count and check 58.9, 53.6, 37.6, 28.8 s. Too loaded to read the
 phases; to repeat when the machine is quiet. The .olean files are in
 ~/src/lean/mathlib-oleans there.
+
+The .olean load's serial floor (2026-12-21, local Mac, Mathlib, cache
+off, LEANOX_ONLY=none, load 17-43). By phase at 4 / 8 / 10 workers:
+open 1.16 / 1.02 / 1.23, names 0.58 / 0.58 / 0.62, decode 4.30 / 2.53
+/ 2.35, assemble 0.23 / 0.25 / 0.30, choose 0.15 / 0.25 / 0.25, order
+0.19 / 0.17 / 0.18, latest 0.14 / 0.08 / 0.07, decls 0.54 / 0.30 /
+0.29; load 7.5 / 5.4 / 5.5 s. Open is a shared work queue over the
+files (Module_files.discover) and decode is per module: both are
+parallel work. Serial: names (one table of every constant's name),
+choose, order and parts of assemble and decls, about 1.2 s, 7% of the
+cold run at eight workers and none of the warm one (load 0.65 s from
+the store cache).
