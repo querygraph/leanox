@@ -162,7 +162,17 @@ let[@inline always] decode ~jobs ~layout ~make ~abstraction ~declare fill =
           ignore (names.find name);
           let ty = exprs.find ty and body = exprs.find body in
           exprs.add id (abstraction kind ty body)
-      | Application (id,fn,arg) -> exprs.add id (make (App (exprs.find fn,exprs.find arg)))));
+      | Application (id,fn,arg) -> exprs.add id (make (App (exprs.find fn,exprs.find arg)))
+      (* As consume does for the same records read as JSON. *)
+      | Name_string {id; prefix; part} ->
+          let pre = names.find prefix and part = Env.name_part part in
+          names.add id (if pre = "" then part else pre ^ "." ^ part)
+      | Name_number {id; prefix; index} ->
+          let pre = names.find prefix and part = string_of_int index in
+          names.add id (if pre = "" then part else pre ^ "." ^ part)
+      | Constant {id; name; levels = us} ->
+          let name = names.find name in
+          exprs.add id (make (Const (name,List.map levels.find us)))));
   if !decls = [] then fail "no declarations";
   List.rev !decls
 

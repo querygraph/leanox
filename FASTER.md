@@ -7353,3 +7353,12 @@ the single-threaded resolution and the second walk. A one-pass reader
 would sit near 3 s plus its sequential pass unless the parser also gets
 faster (slean reads the whole export in 1.07 s): names and constants on
 the fast path, and fewer bytes touched per record.
+
+Names and constants on the record fast path (plain strings only; an
+escape or control character still goes through JSON): records through
+JSON on Mathlib 6.9M to 1.07M; parse-only bound on 8 domains 3.02 s to
+2.03 s (Lean 0.45 to 0.30 s). The full Mathlib load is unchanged
+(16.0-16.6 s), as the bound predicts while resolution and the second
+walk are single-threaded; it is kept for whichever reader design
+follows, where parsing is on the critical path. Suites rc=0, including
+export_store_test's word-for-word comparison with the Env.t path.

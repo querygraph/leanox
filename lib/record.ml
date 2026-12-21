@@ -6,6 +6,9 @@ type abstraction = Lambda | Forall of Env.binder
 type t =
   | Application of int * int * int
   | Binder of { id : int; kind : abstraction; name : int; ty : int; body : int }
+  | Name_string of { id : int; prefix : int; part : string }
+  | Name_number of { id : int; prefix : int; index : int }
+  | Constant of { id : int; name : int; levels : int list }
   | Json of Yojson.Basic.t
   | Invalid of string
 
@@ -60,6 +63,30 @@ let binder s i =
   let #(ty,k) = number s (after s k {|,"type":|}) in
   #(info,body,name,ty,k)
 
+(* A JSON string with no escape and no control character: its bytes are
+   its value. Anything else goes through the general parser. *)
+let plain_string s start =
+  let rec stop j =
+    if j >= s.length then raise_notrace Fallback;
+    match Bytes.get s.data j with
+    | '"' -> j
+    | '\\' | '\000'..'\031' -> raise_notrace Fallback
+    | _ -> stop (j+1) in
+  let j = stop start in
+  #(Bytes.sub_string s.data start (j-start), j+1)
+
+(* A level list [a,b,...] of plain numbers. *)
+let levels s start =
+  let start = after s start "[" in
+  if start < s.length && Bytes.get s.data start = ']' then #([],start+1) else
+  let rec more acc i =
+    let #(l,j) = number s i in
+    if j >= s.length || (Bytes.get s.data j <> ',' && Bytes.get s.data j <> ']')
+    then raise_notrace Fallback;
+    if Bytes.get s.data j = ',' then more (l :: acc) (j+1)
+    else #(List.rev (l :: acc),j+1) in
+  more [] start
+
 let json buf line =
   Buffer.clear buf;
   try Json (Yojson.Basic.from_string ~buf line) with Yojson.Json_error s -> Invalid s
@@ -91,10 +118,27 @@ let next s ~scratch start =
         let #(info,body,name,ty,i) = binder s (after s start {|{"forallE":|}) in
         let #(id,j) = number s (after s i {|},"ie":|}) in
         finish s j "}" (Binder {id; kind=Forall info; name; ty; body})
-    | 'i' ->
+    | 'i' when start + 3 < s.length && Bytes.get s.data (start+3) = 'e' ->
         let #(id,i) = number s (after s start {|{"ie":|}) in
         let #(_,body,name,ty,j) = binder s (after s i {|,"lam":|}) in
         finish s j "}}" (Binder {id; kind=Lambda; name; ty; body})
+    | 'i' ->
+        let #(id,i) = number s (after s start {|{"in":|}) in
+        if i + 3 >= s.length then raise_notrace Fallback;
+        if Bytes.get s.data (i+2) = 's' then begin
+          let #(prefix,j) = number s (after s i {|,"str":{"pre":|}) in
+          let #(part,k) = plain_string s (after s j {|,"str":"|}) in
+          finish s k "}}" (Name_string {id; prefix; part})
+        end else begin
+          let #(index,j) = number s (after s i {|,"num":{"i":|}) in
+          let #(prefix,k) = number s (after s j {|,"pre":|}) in
+          finish s k "}}" (Name_number {id; prefix; index})
+        end
+    | 'c' ->
+        let #(name,i) = number s (after s start {|{"const":{"name":|}) in
+        let #(levels,j) = levels s (after s i {|,"us":|}) in
+        let #(id,k) = number s (after s j {|},"ie":|}) in
+        finish s k "}" (Constant {id; name; levels})
     | _ -> fallback s scratch start
   with Fallback -> fallback s scratch start
 
