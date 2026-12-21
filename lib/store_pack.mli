@@ -20,6 +20,8 @@ type builder = {
 val builder : unit -> builder
 val level : builder -> Level.t -> int
 val level_list : builder -> Level.t list -> int
+(* A list of levels already interned. *)
+val level_list_of_ids : builder -> int list -> int
 val nat : builder -> Z.t -> int
 val str : builder -> string -> int
 

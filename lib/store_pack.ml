@@ -88,13 +88,14 @@ let rec level b = function
   | Imax (x,y) -> let x = level b x in level_node b imax x (level b y)
   | Param p -> level_node b param (param_id b p) 0
 
-let level_list b us =
-  let key = List.map (level b) us in
+let level_list_of_ids b key =
   match Int_lists.find_opt b.list_ids key with
   | Some i -> i
   | None ->
       let i = Dynarray.length b.lists in
       Dynarray.add_last b.lists (Array.of_list key); Int_lists.add b.list_ids key i; i
+
+let level_list b us = level_list_of_ids b (List.map (level b) us)
 
 let builder () =
   let b = { params = Strings.create 64; param_names = Dynarray.create ();

@@ -215,6 +215,40 @@ let place nodes latest ~ready (buf : Record.block) s =
   Buffer.reset s.scratch;
   s
 
+(* A regular export's names, a prefix and a part each, spelled only
+   when asked for: most are only ever prefixes of others. *)
+module Names = struct
+  type part = Text of string | Number of int
+  type t = { prefixes : int Dynarray.t; parts : part Dynarray.t;
+             spelled : string option Dynarray.t }
+
+  let create () = { prefixes = Dynarray.create (); parts = Dynarray.create ();
+                    spelled = Dynarray.create () }
+  let length t = Dynarray.length t.prefixes
+
+  let add t prefix part spelled =
+    Dynarray.add_last t.prefixes prefix; Dynarray.add_last t.parts part;
+    Dynarray.add_last t.spelled spelled
+
+  (* As Reader.decode spells a name record. *)
+  let rec spell t i = match Dynarray.get t.spelled i with
+    | Some s -> s
+    | None ->
+        let pre = spell t (Dynarray.get t.prefixes i) in
+        let part = match Dynarray.get t.parts i with
+          | Text s -> Env.name_part s
+          | Number n -> string_of_int n in
+        let s = if pre = "" then part else pre ^ "." ^ part in
+        Dynarray.set t.spelled i (Some s); s
+
+  (* The table [Reader.decode] sees: ids must come densely, in order. *)
+  let table t : string Export_ids.t = {
+    add = (fun i s -> if i <> length t then raise Unwritable; add t (-1) (Text "") (Some s));
+    find = (fun i ->
+      if i >= 0 && i < length t then spell t i
+      else failwith (Printf.sprintf "undefined name id %d" i)) }
+end
+
 (* Seconds spent in [f], added to [total]. *)
 let timed total f =
   let t = Unix.gettimeofday () in
@@ -225,9 +259,21 @@ let one_pass ~jobs fill =
   let b = Store_pack.builder () in
   let nodes = b.nodes and latest = b.latest in
   let word = Store.op_at nodes in
-  let defined = ref 0 and names = ref 1 and line = ref 0 and ready = ref 0 in
-  let fixups = Dynarray.create () in
-  let named name i = Dynarray.add_last fixups (i - 1,name); i in
+  let defined = ref 0 and line = ref 0 and ready = ref 0 in
+  let names = Names.create () in
+  (* Levels as [Reader.decode] defines them, each interned once. *)
+  let levels = Dynarray.create () and level_ids = Dynarray.create () in
+  let level_table : Level.t Export_ids.t = {
+    add = (fun i l ->
+      if i <> Dynarray.length levels then raise Unwritable;
+      Dynarray.add_last levels l; Dynarray.add_last level_ids (Store_pack.level b l));
+    find = (fun i ->
+      if i >= 0 && i < Dynarray.length levels then Dynarray.get levels i
+      else failwith (Printf.sprintf "undefined level id %d" i)) } in
+  (* Constants and projections name their declaration: by name id, or
+     spelled where [Reader.decode] made the term. *)
+  let by_id = Dynarray.create () and by_name = Dynarray.create () in
+  let named name i = Dynarray.add_last by_name (i - 1,name); i in
   (* The term [Reader.decode] defines must be the one a worker wrote. *)
   let at () = let i = !defined in if i >= Store.max_terms then raise Unwritable; Store.width * i in
   let agree p k = if Ints.get nodes p land 15 <> k then raise Unwritable in
@@ -249,7 +295,7 @@ let one_pass ~jobs fill =
         !defined + 1
     | Bound i -> leaf (Store_node.bound i)
     | Sort u -> leaf (Store_node.sort (Store_pack.level b u))
-    | Const (name,us) -> named name (leaf (Store_node.const (-1) (Store_pack.level_list b us)))
+    | Const _ -> raise Unwritable  (* the coordinator places every constant *)
     | Let (ty,v,body,_) -> composite Store.let_ (ty-1) (v-1) (body-1)
     | Nat n -> leaf (Store_node.nat (Store_pack.nat b n))
     | Str s -> leaf (Store_node.str (Store_pack.str b s))
@@ -276,17 +322,33 @@ let one_pass ~jobs fill =
       if s.regular then Dynarray.iter (seal word nodes latest) s.deferred;
       Dynarray.clear s.deferred;
       ready := !ready + s.exprs) batch in
+  (* Names and constants, checked as [Reader.decode] checks them. *)
+  let name id prefix part =
+    if id <> Names.length names || prefix < 0 || prefix >= id then raise Unwritable;
+    Names.add names prefix part None in
+  let constant id name us =
+    if id <> !defined || name < 0 || name >= Names.length names
+       || List.exists (fun u -> u < 0 || u >= Dynarray.length levels) us then raise Unwritable;
+    let us = Store_pack.level_list_of_ids b (List.map (Dynarray.get level_ids) us) in
+    ignore (leaf (Store_node.const (-1) us));
+    exprs.add id (id + 1);
+    Dynarray.add_last by_id (id,name) in
   let consume emit s = timed t_consume @@ fun () ->
-    if not s.regular || (s.exprs > 0 && s.first <> !defined) || s.need >= !names then
+    if not s.regular || (s.exprs > 0 && s.first <> !defined) || s.need >= Names.length names then
       raise Unwritable;
     let base = !defined and start = !line in
     Dynarray.iter (fun (i,before,r) ->
       defined := base + before;
-      let n = match r with
-        | Record.Name_string {id; _} | Name_number {id; _} -> id
-        | r -> json_id "in" r in
-      if n >= 0 then begin if n <> !names then raise Unwritable; incr names end;
-      emit (start + i + 1) r) s.passed;
+      match r with
+      | Record.Name_string {id; prefix; part} -> name id prefix (Names.Text part)
+      | Name_number {id; prefix; index} -> name id prefix (Names.Number index)
+      | Constant {id; name; levels} -> constant id name levels
+      | Json (`Assoc [("const",`Assoc c); ("ie",`Int id)]) ->
+          (match List.assoc_opt "name" c, List.assoc_opt "us" c with
+           | Some (`Int name), Some (`List us) ->
+               constant id name (List.map (function `Int u -> u | _ -> raise Unwritable) us)
+           | _ -> raise Unwritable)
+      | r -> emit (start + i + 1) r) s.passed;
     Dynarray.clear s.passed;
     (* Every expression of the block was given to [exprs.add]: the
        workers' through the counter, the rest by [Reader.decode]. *)
@@ -297,15 +359,19 @@ let one_pass ~jobs fill =
       ~decode:(place nodes latest ~ready) ~consume:(consume emit) in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
-  let ds = try Reader.decode ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()
+  let ds = try Reader.decode ~names:(Names.table names) ~levels:level_table ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()
     with Failure _ | Invalid_argument _ -> raise Unwritable in
   let t_read = Unix.gettimeofday () in
   b.terms <- !defined;
   let decls = Iarray.of_list ds in
   let ids = Store_pack.constants decls in
-  Dynarray.iter (fun (i,name) ->
-    Ints.set nodes (Store.width * i + 1)
-      (Option.value ~default:(-1) (Hashtbl.find_opt ids name))) fixups;
+  let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
+  let fix i c = Ints.set nodes (Store.width * i + 1) c in
+  let resolved = Array.make (Names.length names) (-2) in
+  Dynarray.iter (fun (i,n) ->
+    if resolved.(n) = -2 then resolved.(n) <- constant (Names.spell names n);
+    fix i resolved.(n)) by_id;
+  Dynarray.iter (fun (i,name) -> fix i (constant name)) by_name;
   let t_fix = Unix.gettimeofday () in
   let line,nat_line,str_line = Store_pack.lines ids decls in
   for i = 0 to b.terms - 1 do

@@ -22,14 +22,14 @@ let at line f =
 
 (* Decode and validate in file order. The target chooses how to
    represent expression links and whether to retain binder metadata.
-   [iter] delivers the records numbered by line; [exprs] may replace
-   the expression table, for a reader that places expressions itself. *)
-let[@inline always] decode ?exprs ~iter ~layout ~make ~abstraction ~declare () =
-  let names = Export_ids.create Values "name"
-  and levels = Export_ids.create Values "level"
-  and exprs = match exprs with
+   [iter] delivers the records numbered by line; [names], [levels] and
+   [exprs] may replace the tables, for a reader that keeps them itself. *)
+let[@inline always] decode ?names ?levels ?exprs ~iter ~layout ~make ~abstraction ~declare () =
+  let table given layout label = match given with
     | Some table -> table
-    | None -> Export_ids.create layout "expression" in
+    | None -> Export_ids.create layout label in
+  let names = table names Values "name" and levels = table levels Values "level"
+  and exprs = table exprs layout "expression" in
   let name x = names.find (int x) and level x = levels.find (int x)
   and expr x = exprs.find (int x) in
   names.add 0 ""; levels.add 0 Level.Zero;
