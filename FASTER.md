@@ -7471,3 +7471,13 @@ substituted into every constant and sort. The structural remedy is to
 evaluate a polymorphic body once with its levels symbolic and apply the
 substitution where levels are compared, a redesign of how values carry
 universe levels.
+Bound for lazy levels: evaluating a polymorphic body makes about one
+value (a closure): 4.19M of Mathlib's 163M values (2.6%), 61K of
+Lean's 14.9M. The levels' cost is where the profile puts it, in
+substituting the levels of constants and sorts as closures are applied
+(sub_level, sub_list, sub_of, mk_const, mk_sort: 9% of Mathlib's
+kernel samples, 2% of Lean's). Substituting levels lazily could win at
+most about that: 1.40x -> ~1.28x at one thread. The rest of Mathlib's
+gap is spread over ordinary evaluation, interning and inference. Not
+started: the bound is below the cost of redesigning how values carry
+levels until a second cause is found to go with it.

@@ -4,8 +4,9 @@
 (Lean export 1.04-1.08x slean at 1-8 threads); on Mathlib LeanOx is
 1.40x at one thread (90.7 vs 64.8 s). Mathlib-specific cost: universe
 substitution and constant interning (9% vs 2%) and eval_at. Larger
-front/level caches did nothing. Next: trace why closed constants under
-substitutions are re-evaluated (FASTER, "Kernel on equal input").
+front/level caches and larger sessions did nothing useful; level
+substitution is at most ~9% (bound in FASTER). No single structural
+cause found yet for the rest; decision pending with the user.
 No run live.
 
 **2026-12-21 resume point (overlapped reader).** Record_stream.pipeline
