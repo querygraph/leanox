@@ -7428,3 +7428,20 @@ identical on all 318 repository exports; suites pass.
 Latest lines beside finish (independent: finish reads neither latest
 nor what the pass writes): 1.55 -> 1.27-1.30 s; Mathlib export load
 6.6-7.0 s, total 20.6-21.0 s.
+
+Kernel on equal input (2026-12-21). Lean export, kernel time by
+threads, LeanOx / slean: 1: 7.16/6.88 s, 2: 3.78/3.50, 4: 2.05/1.89,
+8: 1.22/1.13, a steady 1.04-1.08x: the kernels scale alike. At one
+thread LeanOx's kernel takes 19.1B cycles (61.7B instructions) against
+slean's ~17.8B. Mathlib export at one thread: 90.7 s against 64.8 s,
+1.40x (1.24x at eight). So Mathlib makes LeanOx's kernel do more per
+check, not scale worse. Profiles at one thread, Mathlib against Lean:
+universe substitution and constants (sub_level, sub_list, sub_of,
+mk_const, mk_sort) 9% against 2%, eval_at 15% against 10%,
+intern_join 19% against 16.5%. intern_join on the Lean export: 28.1M
+calls, 70% found, 1.13 probes each, ~53 ns a call: memory latency on
+the value table, values and spines, not probing. Larger front cache
+(2^17) and level memo (2^16): instructions -0.2%, time no better;
+dropped. Next: why Mathlib's constants are evaluated under a
+substitution so often (one level-list substitution and one intern per
+closed constant met outside the front cache).
