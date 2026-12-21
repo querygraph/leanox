@@ -3,7 +3,7 @@ open Leanox
 exception Rejected
 
 let usage =
-  "leanox check [options] FILE.(ndjson|olean) [DECL ...]\n\
+  "leanox check [options] (FILE.(ndjson|olean) | MODULE) [DECL ...]\n\
    leanox verify [options] FILE.lean [DECL ...]\n\
    leanox build [options] [--ir DECL ...] -o DIR FILE.lean\n\
    leanox native [options] FILE.lean\n\
@@ -206,7 +206,19 @@ let main () =
     end;
     if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
   in
-  match List.rev !files with
+  (* check and export also take a module by name, as leanchecker does:
+     an argument that is no file and has no path is looked up in -I,
+     LEAN_PATH and LEAN_SYSROOT. *)
+  let named file =
+    if file = "-" || (Sys.file_exists file && not (Sys.is_directory file)) || String.contains file '/'
+       || List.exists (Filename.check_suffix file) [".olean"; ".ndjson"; ".lean"] then file
+    else match Olean.module_file includes file with
+      | Some path -> path
+      | None -> failwith (Printf.sprintf "no file or module %s (set -I DIR, LEAN_PATH or LEAN_SYSROOT)" file) in
+  let inputs = match List.rev !files with
+    | ("check" | "export" as command) :: file :: rest -> command :: named file :: rest
+    | inputs -> inputs in
+  match inputs with
   | ["build";file] ->
       let output = match !output with
         | Some path when path <> "" -> path | _ -> failwith "build requires -o DIR" in

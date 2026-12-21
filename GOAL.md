@@ -93,7 +93,15 @@ exports as the like-for-like kernel comparison (2026-12-21). Prepacked:
 LeanOx's warm store cache 12.0 s to slean's package pack 14.3-14.7 s.
 On Morrobay's 18 cores the kernel scales (Lean export 12.7 -> 1.23 s at
 24 workers) and the load does not past eight workers, on either input.
-Next: make the loads scale with the cores.
+Installed Mathlib on Morrobay (FASTER, 2026-12-21): LeanOx ahead of
+slean at every count from 4 to 36 workers, 18.5 s to 23.4 s at 24, its
+kernel 1.27-1.39x faster there; its load (7.8-10.8 s) is 44% of the run
+at 24 workers. Stock leanchecker replays the Lean closure in 76 s on
+one thread; LeanOx takes 13.9 s on one and about 2.3 s on eight.
+`lake env leanox check Mathlib` checks a project by module name.
+Next: the checker as a drop-in for leanchecker with these numbers
+published, the .olean load at many workers (assemble and decode), and
+a prototype of a hot kernel function over untagged integers.
 
 ## Strategy for the front end (decided 2026-12-14)
 

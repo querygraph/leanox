@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (agreed plan, step 1 done).** The user
+confirmed: the kernel is the product, judged on .olean files. Plan in
+order: (1) clean many-core run: done, FASTER has the table (Morrobay,
+installed Mathlib: LeanOx ahead of slean at 4-36 workers, 18.5 vs 23.4
+s at 24; kernel faster than slean's there; load 7.8-10.8 s does not
+scale: assemble grows with workers, decode turns back at 36); (2) the
+checker as a drop-in for leanchecker: `leanox check MODULE` under
+`lake env` now works (LEAN_PATH, LEAN_SYSROOT); still to do: README
+with the numbers, an install target; (3) a prototype of one hot kernel
+function over untagged integers. Also open: the .olean load at many
+workers (assemble, decode). Working tree clean. No run live.
+
 **2026-12-21 resume point (.olean load's serial floor).** Open and
 decode are parallel work; serial are names, choose, order and parts of
 assemble and decls, ~1.2 s cold on Mathlib and none with the store

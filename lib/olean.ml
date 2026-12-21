@@ -10,20 +10,33 @@ let module_header path = at path (fun () ->
   let root = Compact.module_root image main in
   Compact.bool root 0,imports_of {ctx=image;table=Term.Ids.create 32;on_name=(fun _ _ -> ())} root)
 
+(* Where Lean itself looks: LEAN_PATH, then the toolchain's library
+   under LEAN_SYSROOT. `lake env` sets both. *)
+let environment_dirs () =
+  let path = match Sys.getenv_opt "LEAN_PATH" with
+    | None -> []
+    | Some p -> List.filter ((<>) "") (String.split_on_char ':' p) in
+  match Sys.getenv_opt "LEAN_SYSROOT" with
+  | Some root when root <> "" -> path @ [Filename.concat root "lib/lean"]
+  | _ -> path
+
 let search_dirs dir includes =
   let rec ancestors dir =
     if Sys.file_exists (Filename.concat dir "Init.olean") then [dir] else
     let parent = Filename.dirname dir in
     if parent = dir then [] else ancestors parent in
-  let env = match Sys.getenv_opt "LEAN_PATH" with
-    | None -> []
-    | Some p -> List.filter ((<>) "") (String.split_on_char ':' p) in
-  includes @ (dir::env) @ ancestors dir
+  (* The file's own directory is a guess at its root, so what the
+     caller and the environment name come first: a nested module's
+     directory may hold another Init. *)
+  includes @ environment_dirs () @ (dir :: ancestors dir)
 
 let search_path path includes = search_dirs (Filename.dirname path) includes
 
 let locate_module dirs name =
   Option.map Unix.realpath (Module_files.locate dirs name ".olean")
+
+(* A module named as Lean names it, found as an import would be. *)
+let module_file includes name = locate_module (includes @ environment_dirs ()) name
 
 let resolve dirs name =
   match locate_module dirs name with

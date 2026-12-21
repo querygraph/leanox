@@ -7676,3 +7676,33 @@ it grow through Mathlib's 833K; sized from the sources' constant
 counts, the serial names phase goes 0.62 / 0.54 / 0.57 s -> 0.40 /
 0.41 / 0.36 s (three interleaved rounds, eight workers, load 17-80).
 Installed Mathlib checks with 0 errors; suites pass.
+
+Installed Mathlib on Morrobay, quieter (2026-12-21, 18 cores / 36
+threads, cache off, one round, load 4-20 as another build came back;
+LeanOx 00934b5-, slean 1f374073a with --cold-proofs).
+
+| Workers | LeanOx load | LeanOx kernel | LeanOx total | slean decode | slean check | slean total |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 10.84 | 33.67 | 44.50 | 7.33 | 46.75 | 56.26 |
+| 8 | 8.50 | 19.78 | 28.28 | 7.46 | 25.97 | 35.83 |
+| 16 | 7.82 | 11.99 | 19.81 | 7.69 | 15.77 | 25.98 |
+| 24 | 8.15 | 10.36 | 18.51 | 7.73 | 13.27 | 23.43 |
+| 36 | 10.49 | 9.57 | 20.06 | 7.64 | 12.19 | 24.07 |
+
+LeanOx is ahead at every count (1.20-1.31x) and its kernel is faster
+than slean's at every count on this machine (1.27-1.39x). Neither
+load scales: slean's decode is 7.3-7.7 s throughout, LeanOx's 7.8-10.8
+s, 44% of its run at 24 workers and 52% at 36. LeanOx's load by phase
+at 4 / 8 / 16 / 24 / 36 workers: open 1.30 / 1.45 / 1.62 / 1.44 /
+1.57, names 0.71 / 0.76 / 0.81 / 0.80 / 0.80, decode 6.47 / 4.09 /
+2.86 / 2.76 / 4.38, assemble 0.58 / 0.70 / 0.99 / 1.49 / 1.88, choose
+0.27-0.34, order 0.27-0.44, decls 0.78 / 0.49 / 0.45 / 0.49 / 0.40.
+Assemble gets slower with every worker added and decode turns back at
+36: these, with open and names, are what holds the total at 18.5 s.
+
+A module by name (2026-12-21). `leanox check MODULE` and `export
+MODULE` look the module up in -I, LEAN_PATH and LEAN_SYSROOT/lib/lean,
+so `lake env leanox check Mathlib` checks a project as leanchecker
+does. The file's own directory now comes after those in the search
+path: for a nested module (Mathlib.Data.Nat.Basic) it held another
+Init. Suites pass.
