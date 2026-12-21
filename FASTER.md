@@ -7456,3 +7456,18 @@ front cache costs a level substitution and an intern. Since larger
 caches did not help, the remedy is fewer such evaluations (an
 instantiated body per declaration and level list, or levels substituted
 lazily), a kernel design change.
+Polymorphic bodies (unfoldings under a substitution): Lean export 1.19M
+found in the memo, 59K evaluated; Mathlib 10.9M found, 4.19M
+evaluated, and the distinct (session, declaration, substitution) among
+those are 4.22M: nothing is evaluated twice within a session. Across
+sessions it is: larger sessions, A/B twice on the Mathlib export at
+eight workers: 2^17 values (2,400 sessions) 13.2/13.1 s kernel, 1070B
+instructions, 5.0-5.2 GB; 2^19 (530) 14.4/14.6 s, 1041B, 5.5 GB; 2^21
+(117) 15.3/14.9 s, 1032B, 6.6 GB. Fewer instructions, more time: the
+larger tables leave the cache. The session size stays. So Mathlib's
+extra kernel cost is the instantiation itself: each new (declaration,
+levels) in a session evaluates the whole body again with the levels
+substituted into every constant and sort. The structural remedy is to
+evaluate a polymorphic body once with its levels symbolic and apply the
+substitution where levels are compared, a redesign of how values carry
+universe levels.
