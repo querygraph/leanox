@@ -78,7 +78,8 @@ def main():
     jobs = str(args.jobs)
     slean = build(args.slean, 'slean-kernel', 'slean-kcheck', args.slean_target)
     inputs = [source] if export else ['--olean', f'--roots={args.input}', *dirs, '--cold-proofs']
-    includes = [arg for d in args.path for arg in ('-I', d)]
+    # LeanOx searches only the given -I directories when there are any, so the toolchain's goes last.
+    includes = [arg for d in dirs for arg in ('-I', d)] if args.path else []
     cases = [
         ('LeanOx', [LEANOX, 'check', *includes, '-j', jobs, source], r'^\d+ declarations, 0 errors'),
         ('slean', [slean, 'check', *inputs, '-j', jobs], r'accepted \d+ declarations'),

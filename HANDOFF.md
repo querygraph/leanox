@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point.** Kernel vs slean: Lean closure 1.34x (8
+workers) and 1.31x (1 worker) faster; all of Mathlib at 8 workers 27.1
+vs 31.7 s, 4.5 vs 9.7 GB, but 1528B vs 779B instructions (FASTER).
+Mathlib's cache is in ~/src/lean/mathlib/.lake (7.5 GB, v4.37.0);
+OLEAN_PATH = its build/lib/lean and packages/*/.lake/build/lib/lean.
+Next: profile LeanOx's checker on Mathlib for the 2x instructions. No
+run live.
+
 **2026-12-20: the kernel is the product (user's decision, 3b13378).**
 First kernel comparison: Lean closure at 8 workers, LeanOx 2.58 s vs
 slean-kcheck 3.46 s, 1235 vs 1876 MB (FASTER). Next: reconcile the

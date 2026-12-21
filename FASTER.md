@@ -6888,3 +6888,23 @@ At one worker (same command, JOBS=1, load 10-18): LeanOx 13.94/14.01 s,
 from 1 to 8 workers LeanOx scales 5.4x and slean 5.3x. So the lead is
 per thread (fewer cycles per instruction: 5% more instructions in 24%
 less time), kept on eight.
+
+## 2026-12-20 · Kernel against slean on all of Mathlib
+
+`make bench-references MODULE=Mathlib JOBS=8 ROUNDS=1 OLEAN_PATH=...`
+over Mathlib's prebuilt cache (lake exe cache get, 9,217 files, Lean
+v4.37.0) and its packages, LeanOx 4d0628a (plus the toolchain -I fix),
+slean 9c1d23c11, Mac load 19-21:
+
+| Checker | Wall | Peak MB | Instructions | Result |
+| --- | ---: | ---: | ---: | --- |
+| LeanOx | 27.12 s | 4525 | 1527.8B | 833,255 declarations, 0 errors |
+| slean-kcheck | 31.65 s | 9683 | 778.7B | 815,215 accepted |
+
+LeanOx checks all of Mathlib 1.17x faster than slean in 53% less
+memory, but with twice slean's instructions (on Lean's closure it was
+1.1x). The lead comes from parallel use and memory, not from doing
+less: on Mathlib the instruction gap is the lever, and closing it is
+where the kernel's speed work goes next (a profile of where LeanOx's
+extra instructions go on Mathlib, against the Lean closure where the
+two are even). One round on a loaded machine: an estimate.
