@@ -689,7 +689,10 @@ Lean over the same DAG (build_many --stock), Std's 402 modules take
 178 s to stock's 37 s (4.8x) and the Lean package's 1,301 take 655 s
 to stock's 168 s (3.9x), on the Mac at 4 x 2; at 8 x 1, the best
 split for both, 471 s to 137 s (3.4x). Frozen images, on by default
-(FROZEN-IMAGES.md), take the Lean package to 448 s at 8 x 1. Next: that leak, then
+(FROZEN-IMAGES.md), take the Lean package to 448 s at 8 x 1 (3.3x
+stock; 3.1-3.4x in interleaved runs on a loaded Mac, 2026-12-20).
+Scaling inside a module matches stock's (1.3-1.7x from 1 to 8 threads
+for both), so the remaining gap is per thread. Next: that leak, then
 parallel modules sharing one frozen program.
 
 **Native ports of whole subsystems (approved 2026-12-19).** Profiles

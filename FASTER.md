@@ -6736,3 +6736,18 @@ Estimate from the allocation profile: constructors are most of the
 collector at about 15% of time that bounds the saving near 2%, before
 the cost of claiming identities elsewhere (a side table keyed by a
 moving object). Under the bar; not measured further.
+
+## 2026-12-20 · Lean package at 8 x 1 with images on by default
+
+Interleaved, two rounds, build_many over the 1,301 modules, runner at
+03d027e (images on). The Mac carried other work (load averages 16-68
+at the end of each run), so absolute times are high for both:
+
+| Round | Stock | LeanOx | Ratio |
+| --- | ---: | ---: | ---: |
+| 1 | 153.33 s | 521.94 s (load 68) | 3.4x |
+| 2 | 155.38 s | 488.19 s (load 20) | 3.1x |
+
+All 1,301 modules match stock (102,274 declarations). The earlier
+idle-machine figures were stock 137 s, LeanOx 471 s without images
+and 448 s with them (3.3x).

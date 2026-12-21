@@ -1,5 +1,10 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point.** Lean package at 8x1, interleaved on a
+loaded Mac: stock 153/155 s, LeanOx 522/488 s (3.1-3.4x), 0 different
+(FASTER). GOAL updated. The Morrobay 16-worker comparison is the one
+open measurement; the user stopped polling there. No run live.
+
 **2026-12-20 resume point (after 159293c).** Measured since: unshared
 arrays bounded at ~3% (not built); the first hand port again with
 images, noise (undone); scaling inside one module matches stock (1.3-1.7x
