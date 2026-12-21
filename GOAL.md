@@ -87,9 +87,13 @@ and the kernel gap (1.37x at eight workers, 1.4x at one) has no single
 cause: the two kernels make the same evaluations at the same cost per
 call. What is left in the reader is in pieces under 0.5 s each
 (coordinator: file reads 0.95, declarations 0.85, names 0.7, constants
-0.45 s; a loop for Record's numbers gave 2.5% of the parse). Next: a
-run on more than eight cores, and a decision on which input the
-milestone is judged on.
+0.45 s; a loop for Record's numbers gave 2.5% of the parse). The
+milestone is judged on installed .olean files, the native input, with
+exports as the like-for-like kernel comparison (2026-12-21). Prepacked:
+LeanOx's warm store cache 12.0 s to slean's package pack 14.3-14.7 s.
+On Morrobay's 18 cores the kernel scales (Lean export 12.7 -> 1.23 s at
+24 workers) and the load does not past eight workers, on either input.
+Next: make the loads scale with the cores.
 
 ## Strategy for the front end (decided 2026-12-14)
 

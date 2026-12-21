@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (many cores: the load is the limit).**
+Morrobay (18 cores/36 threads, shared, approximate; FASTER has the
+tables): the kernel scales (Lean export 12.7 -> 1.23 s at 24 workers,
+slean 15.7 -> 1.16) and the load does not past 8 workers (export 1.5-1.7
+s, .olean 1.65-2.1 s; Mathlib export read 7-8 s at 8-16 workers and
+9-12 s at 36, consume ~4 s). Prepacked Mathlib locally: LeanOx warm
+cache 12.0 s, slean's package pack 14.3-14.7 s. Staged on Morrobay:
+~/.cache/leanox-ZLz3dWw9/scale-rDscl5uk (leanox, slean, both built with
+rustup and the 5.4.0+ox switch), exports in ~/src/lean/exports. The
+slean pack is in the session scratchpad (pack/mathlib-all.slean, 3.6
+GB). Next: make the loads scale: the export coordinator's consume and
+file reads off the serial path (slean's stages: fixers per chunk), and
+.olean decode at 16+ workers. No run live.
+
 **2026-12-21 resume point (kernel is the cost on both inputs).**
 Installed Mathlib at eight workers: load 4.8 s cold, 0.65 s with the
 store cache warm (total 12.0 s); kernel 11.4-11.8 s either way. The

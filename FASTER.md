@@ -7600,3 +7600,41 @@ since the pack holds every toolchain module). LeanOx on installed
 Mathlib with its store cache warm: 12.0 s (load 0.65 s, kernel 11.4 s;
 833,255 declarations). LeanOx's packed load is 7x faster; slean's
 kernel is 1.18x faster.
+
+Many cores on Morrobay (2026-12-21; x86_64, 18 cores, 36 threads,
+shared with another build, load 7-84, so approximate). LeanOx dc09da1+
+and slean 1f374073a built there from the staged trees.
+
+Lean export, LeanOx load / kernel against slean read / check, seconds:
+
+| Workers | LeanOx load | LeanOx kernel | slean read | slean check |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 5.61 | 12.72 | 0.98 | 15.72 |
+| 2 | 3.28 | 7.04 | 0.54 | 6.27 |
+| 4 | 1.87 | 3.18 | 0.33 | 3.32 |
+| 8 | 1.55 | 2.01 | 0.23 | 1.84 |
+| 16 | 1.53 | 1.35 | 0.30 | 1.39 |
+| 24 | 1.66 | 1.23 | 0.29 | 1.16 |
+| 36 | 1.73 | 1.23 | 0.37 | 1.14 |
+
+Installed Lean closure (cache off), total seconds, LeanOx / slean:
+30.7 / 24.5 at 1 worker, 3.91 / 4.99 at 8, 3.13 / 3.76 at 16, 3.01 /
+3.60 at 24, 3.25 / 3.27 at 36. LeanOx's load is 1.64-1.73 s from 8
+workers on (2.06 at 36) while its kernel goes 2.27 -> 1.18 s; by phase
+at 8 and 24 workers: open 0.30 / 0.28, names 0.13 / 0.14, decode 0.65
+/ 0.66, assemble 0.12 / 0.23, choose 0.17 / 0.10, order 0.12 / 0.10.
+
+Mathlib export, load alone (LEANOX_ONLY=none), two rounds: read 11.9
+and 11.5 s at 4 workers, 7.7 and 8.0 at 8, 7.1 and 7.0 at 16, 9.2 and
+12.0 at 36; the coordinator's consume 3.9-4.4 s up to 16 workers and
+5.4-7.1 at 36; fixups 0.7-1.1, latest lines and finish 1.8-3.5. With
+the kernel (one round, load 16-84, erratic): LeanOx kernel 30.6, 18.0,
+25.2, 17.1 s and slean check 21.7, 19.2, 21.4, 11.6 s at 8, 16, 24, 36
+workers; slean reads in 1.4-2.2 s.
+
+So the kernel scales with the cores and is at slean's level or better
+per thread on this machine, and the load does not scale past eight
+workers on either input: at 24 workers it is over half of the Lean
+closure's time. The serial parts are the export reader's coordinator
+(consume and file reads) and, for .olean files, decode's and the
+phases after it.
