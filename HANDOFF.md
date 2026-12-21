@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (a862b36, all local, nothing pushed).**
+Images on by default (47016c4); 03d027e inlines leaf for non-host
+blocks and resolves image pointers by a dense index (a one-module
+InferType compile back to 10.56G cycles; Std 8x1 about -4%
+interleaved). Bounded and set aside: freezing the loaded program
+(marking is off the critical path in a warm runner). The 30-module
+profile's remaining items are each 1-2% (name comparison, evaluator
+call protocol, Varray stores, Ir_env lookups) or already tried
+(FASTER). Morrobay polling stopped by the user; ~/src/leanox-bench
+there is at 7dfce99 (before images were default). No run live.
+
 **2026-12-20: frozen images on by default (user's decision).**
 `LEANOX_IMAGES=0` reads regions in place. Suites rc=0 with images on
 (996 lines). Morrobay polling stopped at the user's request; the timed
