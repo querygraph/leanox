@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20: the kernel is the product (user's decision, 3b13378).**
+First kernel comparison: Lean closure at 8 workers, LeanOx 2.58 s vs
+slean-kcheck 3.46 s, 1235 vs 1876 MB (FASTER). Next: reconcile the
+declaration counts (224,592 vs 216,012), then the same comparison on a
+Mathlib export with gruszka, and at 1 worker to see per-thread speed.
+No run live.
+
 **2026-12-20 resume point.** Morrobay skipped (user); the local rerun
 was stopped (no overlay script after the cleanup; 205 Std modules fail
 on both sides without it). Estimates in FASTER: 3.3-3.7x stock; slean

@@ -6854,3 +6854,20 @@ instructions at better IPC). So reference counts are necessary but
 not sufficient to pass slean; matching it would also need generated
 code close to Lean's C, a different code generator rather than a
 runtime change.
+
+## 2026-12-20 · Kernel against slean: LeanOx ahead on Lean at 8 workers
+
+`make bench-references MODULE=Lean JOBS=8 ROUNDS=2` (Mac, load 9 at
+the start, 21 at the end), LeanOx 3b13378, slean 9c1d23c11 (main):
+
+| Checker | Wall min/median | Peak MB min/median | Instructions | Result |
+| --- | ---: | ---: | ---: | --- |
+| LeanOx | 2.580 / 2.690 s | 1235 / 1246 | 115.1B | 224,592 declarations, 0 errors |
+| slean-kcheck | 3.460 / 3.475 s | 1876 / 1877 | 104.8B | 216,012 accepted |
+
+LeanOx's kernel checks the whole `import Lean` closure 1.34x faster
+than slean's at 8 workers, in 34% less memory, with 10% more
+instructions (better parallel use). The declaration counts differ
+(LeanOx counts 8,580 more: what each counts as a declaration, to be
+reconciled before any claim). Two rounds on a busy machine: an
+estimate. This is where the product now competes.
