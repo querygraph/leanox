@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (c6c68a0).** eval_at step budget 64. Mathlib
+against slean, 3 rounds: 19.52/22.68 s vs 27.54/28.49 s, 947B vs 777B
+instructions (1.22x), footprint 3.2 vs 2.5 GB. Remaining: the last 1.22x
+of instructions (find per-declaration ratios to slean: needs an NDJSON
+export for slean's --slowest, or LEANOX_ONLY counts on suspects), and
+memory (store term arrays 1.13 GB, free heap after load). No run live.
+
 **2026-12-20 resume point (0784ef7).** eval_at step budget: Mathlib
 1510B -> 1109B instructions. Against slean, 3 rounds: 20.65 vs 27.76 s
 (1.34x), 1.43x its instructions, 1.27x its footprint. Next: rerun

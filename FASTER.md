@@ -7159,3 +7159,10 @@ Below 256 the instructions keep falling but the time does not: the
 memo path does less work in more cycles. 64 is kept. The slowest
 declaration after the first fix (0.62 s at 4096) is 0.14 s with every
 body through the memo.
+
+Three rounds against slean (9c1d23c11) at c6c68a0, all of Mathlib, 8
+workers, load 35-67 (minimum/median): LeanOx 19.52 / 22.68 s, 3181 /
+3210 MB footprint, 947.2B instructions; slean 27.54 / 28.49 s, 2527 /
+2541 MB, 776.6B. LeanOx 1.41x faster by minimum, 1.26x by median (the
+machine was busier than in the 0784ef7 rounds), 1.22x slean's
+instructions, 1.26x its footprint.
