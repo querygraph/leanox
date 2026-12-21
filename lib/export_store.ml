@@ -391,18 +391,24 @@ let one_pass ~jobs fill =
     fix i resolved.(n)) by_id;
   Dynarray.iter (fun (i,name) -> fix i (constant name)) by_name;
   let t_fix = Unix.gettimeofday () in
-  let line,nat_line,str_line = Store_pack.lines ids decls in
-  for i = 0 to b.terms - 1 do
-    let p = Store.width * i in
-    let at k = Ints.get nodes (p + k) in
-    Ints.set latest i
-      (Store.latest_line latest ~line ~nat_line ~str_line (at 0 land 15) (at 1) (at 2) (at 3))
-  done;
-  let t_latest = Unix.gettimeofday () in
-  let store = Store_pack.finish b ids ~term:(fun e -> e - 1) decls in
+  (* Latest lines, in ascending order, beside [finish], which reads
+     neither them nor anything they write. *)
+  let latest_lines () =
+    let line,nat_line,str_line = Store_pack.lines ids decls in
+    for i = 0 to b.terms - 1 do
+      let p = Store.width * i in
+      let at k = Ints.get nodes (p + k) in
+      Ints.set latest i
+        (Store.latest_line latest ~line ~nat_line ~str_line (at 0 land 15) (at 1) (at 2) (at 3))
+    done in
+  let store = ref None in
+  ignore (Parallel.init ~jobs:(Stdlib.min jobs 2) ~grain:1 2 (fun k ->
+    if k = 0 then latest_lines ()
+    else store := Some (Store_pack.finish b ids ~term:(fun e -> e - 1) decls)));
+  let store = Option.get !store in
   if Sys.getenv_opt "LEANOX_STATS" <> None then
-    Printf.eprintf "one pass: read %.2f fixups %.2f latest %.2f finish %.2f deferred-seal %.2f consume %.2f\n%!"
-      (t_read -. t0) (t_fix -. t_read) (t_latest -. t_fix) (Unix.gettimeofday () -. t_latest) !t_seal !t_consume;
+    Printf.eprintf "one pass: read %.2f fixups %.2f latest lines and finish %.2f (seals %.2f, consume %.2f)\n%!"
+      (t_read -. t0) (t_fix -. t_read) (Unix.gettimeofday () -. t_fix) !t_seal !t_consume;
   {store; graph = Graph.create (); decls}
 
 let read ~jobs ic = load ~jobs (Record_stream.channel ic)

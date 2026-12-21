@@ -7425,3 +7425,6 @@ which check their bounds first anyway: parse-only bound 2.0 -> 1.8 s.
 Mathlib export, 8 workers: read 7.0 -> 5.1-5.25 s, load 8.9 -> 7.1 s,
 total 20.8 s (slean 12.0). Lean export load 1.11-1.15 s. Output
 identical on all 318 repository exports; suites pass.
+Latest lines beside finish (independent: finish reads neither latest
+nor what the pass writes): 1.55 -> 1.27-1.30 s; Mathlib export load
+6.6-7.0 s, total 20.6-21.0 s.
