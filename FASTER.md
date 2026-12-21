@@ -7200,3 +7200,10 @@ each loads eagerly (LeanOx's store holds every term a proof shares with
 the module's other declarations; slean's --cold-proofs count may
 exclude them). Memory levers left: free heap after loading (Gc.compact,
 -0.4 GB for 0.7 s), the term arrays themselves (20 bytes a term).
+Terms reachable from declaration types and definition bodies alone
+(counting build, reverted): 45.79M of 46.04M (99.5%). Proof-only terms
+already stay in the files, so loading less up front saves nothing; how
+slean reaches 34.5M expression ids for the same input is not explained
+by sharing across modules (4.2%) or by proofs. What is left is the
+representation: 20 bytes a term plus 4 of `latest` (1.13 GB), and the
+free heap after loading.
