@@ -7166,3 +7166,20 @@ workers, load 35-67 (minimum/median): LeanOx 19.52 / 22.68 s, 3181 /
 2541 MB, 776.6B. LeanOx 1.41x faster by minimum, 1.26x by median (the
 machine was busier than in the 0784ef7 rounds), 1.22x slean's
 instructions, 1.26x its footprint.
+
+## 2026-12-20 · Per declaration, LeanOx's kernel is not behind slean's
+
+slean --stats on all of Mathlib (8 threads) lists its ten slowest
+declarations; LEANOX_SLOWEST on the same run times every declaration.
+For slean's ten: LeanOx is faster on six (e.g. 0.047 vs 0.086 s, 0.068
+vs 0.095 s), within 10% on two, and 2-3x slower on two
+(colimitLimitToLimitColimit_surjective 0.291 vs 0.107 s;
+bitblast.goCache_Inv_of_Inv._mutual 0.252 vs 0.132 s). LeanOx's kernel
+time summed over declarations is 106.8 s; slean checks in 22.42 s on 8
+threads, up to 179 s of thread time. So the remaining 1.22x of
+instructions is not a 1.22x of time: LeanOx's kernel retires more
+instructions per declaration at a higher rate (ints in flat arrays, no
+reference counts), and its time per declaration is lower. Instructions
+stay a useful signal for blowups like the eval_at one, not a target.
+Next for speed: the two 2-3x declarations above; for memory, the
+1.26x footprint.
