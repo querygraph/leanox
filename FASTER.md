@@ -7445,3 +7445,14 @@ the value table, values and spines, not probing. Larger front cache
 dropped. Next: why Mathlib's constants are evaluated under a
 substitution so often (one level-list substitution and one intern per
 closed constant met outside the front cache).
+Counts at eight workers, Lean export / Mathlib export: evaluations
+116M / 1356M (11.7x; slean's time grows 9.4x), evaluation misses 31M /
+466M, inferences 27M / 199M, unfoldings 3.0M / 20.3M, constants
+evaluated under a substitution 2.3M / 67M (30x), sorts 3.7M / 43M,
+level-list substitution misses 0.48M / 23M (48x), level misses
+0.75M / 30M. Mathlib unfolds universe-polymorphic definitions far more
+per declaration, and every constant of such a body met outside the
+front cache costs a level substitution and an intern. Since larger
+caches did not help, the remedy is fewer such evaluations (an
+instantiated body per declaration and level list, or levels substituted
+lazily), a kernel design change.
