@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (kernel counts are not the gap).** Counted
+evaluations by term kind against slean's evals_by_kind (FASTER): the
+extra calls are eval_at's memo-less bodies, and trading them for
+environments (body_steps 0) matches slean's counts with no gain in
+time. A beta-redex memo is bounded at ~5%. The kernel gap on Mathlib
+(about 1.2x at eight workers, 1.4x at one) has no known single cause.
+Next: bound a demand-driven export reader (load is 6.7 s of the 20 s,
+slean reads in about 1 s by indexing lines and decoding in workers).
+Working tree clean. No run live.
+
 **2026-12-21 resume point (kernel, per-call parity).** Four knobs
 tried and reverted with no gain (spine hash prefix, smaller sessions,
 larger memos, unboxed worker arrays; FASTER). slean with nbe-stats

@@ -7513,3 +7513,18 @@ calls is the 1.40x in time, if the two counters count alike: to check
 first, by term kind as slean's evals_by_kind does.
 Outliers at one thread (VectorBundle.prod 41x, a getD_flatten proof
 28x) sum to about 1 s of the 27 s gap.
+
+The extra evaluation calls are a trade, not the gap (2026-12-21,
+temporary counters by term kind, reverted). Mathlib at eight workers,
+LeanOx / slean: application calls 629M / 496M and misses 465M / 311M,
+constants 534M / 352M and 132M / 56M, sorts 94M / 43M and 60M / 7M,
+lambdas 56M / 48M, pis 38M / 37M. 339M of LeanOx's application misses
+are eval_at's, which keeps no memo (17 per unfolding on Mathlib, 7.5
+on Lean). With body_steps 0 every body goes through bind and the
+memo: application misses 270M, below slean's, environments 46M ->
+124M (slean 141M), kernel 12.3 s against 11.8 s; body_steps 8 gives
+11.9 s and 512 gives 12.7 s. So with slean's counts LeanOx is no
+faster: the gap is not in how many evaluations are made. A memo on
+the whole beta redex would not pay either: about 36M betas, about 20%
+of them an exact repeat of closure and arguments in the session, so
+at most ~5% of the work for a probe on every beta.
