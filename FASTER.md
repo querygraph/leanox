@@ -7237,3 +7237,9 @@ hash-consed already, so two copies of a term meet as one value. So
 interning would be for memory only, about 310 MB of term arrays at
 the cost of a parallel shared table at assembly (the sequential
 rewrite took 20 s). Worth it only if load stays within a few percent.
+
+The Lean closure against slean at 1407d8f (step budget 64), 8 workers,
+three rounds, load 7-15: LeanOx 2.26 / 2.29 s, footprint 946 / 955 MB,
+107.1B instructions; slean 3.14 / 3.16 s, 693 / 702 MB, 103.8B. LeanOx
+1.39x faster (from 1.34x at 2.58 s before today's changes), 1.03x
+slean's instructions, 1.36x its footprint.

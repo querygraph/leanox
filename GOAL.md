@@ -60,7 +60,8 @@ Mathlib at 8 workers, three rounds: 19.5 s to slean's 27.5 s by
 minimum (1.41x; 1.26-1.34x by median), with 1.22x slean's instructions
 (from 1.93x before eval_at kept a proof's sharing), and by footprint 1.3x slean's memory
 (3.2 GB to 2.5 GB, from 4.5 GB before the load stopped doubling its
-buffers; the resident sets compared earlier counted mapped files). Next: the instruction gap, then the heap.
+buffers; the resident sets compared earlier counted mapped files). On the `Lean` closure at 1407d8f: 2.26 s to slean's 3.14 s (1.39x).
+Next: gruszka (needs a lean4export export), then the heap.
 
 ## Strategy for the front end (decided 2026-12-14)
 
