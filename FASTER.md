@@ -7762,3 +7762,15 @@ has fewer such loops. That agrees with the counts (twice slean's
 instructions for 1.39x its cycles: the extra instructions are cheap).
 An evaluator over untagged integers is not worth building. Not kept;
 nothing was changed in the kernel.
+
+Lazy universe levels, read again (2026-12-21): not worth building.
+The 9% of Mathlib's kernel samples counted for levels is five
+functions, and two of them stay under any design: mk_const and mk_sort
+intern the value. sub_level and sub_list are already one memo probe
+keyed by (level or list, substitution) after the first use in a
+session, so what a lazy design removes is that probe, and it pays for
+it with the kernel's main invariant: a constant carried as (levels,
+substitution) no longer has one id for one meaning, and every equality
+that is an id comparison today would have to substitute first. The
+gain is a part of 9% on Mathlib and of 2% on Lean. Closed without a
+prototype.

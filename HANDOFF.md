@@ -7,9 +7,9 @@ Morrobay many-core table: LeanOx ahead of slean at 4-36 workers. (2)
 of the kernel, not worth building; nothing changed in the kernel. Also
 closed: the .olean load past eight workers is page-fault bound (open,
 assemble, and decode's 17 blocked worker-seconds); capping domains and
-larger minor heaps gain nothing. Open candidates, none started: a
-Linux measurement (no Linux host known), lazy universe levels (<= 9%
-of the kernel), a checker release (the user's call). Scratch
+larger minor heaps gain nothing. Lazy universe levels closed on
+reading (FASTER, last entry). Left, both waiting on the user: a Linux
+measurement (no Linux host known) and a checker release. Scratch
 micro-benchmark: /private/tmp/claude-501/s/465792776742/scratchpad/
 untag/bench.ml. Working tree clean. No run live.
 
