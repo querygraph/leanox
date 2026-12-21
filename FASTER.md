@@ -7335,3 +7335,10 @@ percentile 205 us; under 10 us: 203k declarations, 0.9 s. So no outlier
 and no fixed per-declaration cost: the kernel's 1.26x on equal input is
 spread over ordinary work, the general per-thread efficiency of the
 evaluator (intern_join, eval_at, eval), not a pattern to remove.
+
+Record kinds in 2M lines of the Mathlib export: the fast path takes
+90.3% (app 75.3%, lam 8.5%, forallE 6.5%); Yojson takes names (str
+3.4%, num 2.5%), const 2.7%, declarations (thm 0.65%, def 0.25%) and
+the rest under 0.2%. Moving names and constants to the fast path is
+worth perhaps a tenth of parsing; the coordinator's sequential
+resolution and the second walk are the structural costs.
