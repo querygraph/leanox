@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (overlapped reader).** Record_stream.pipeline
+fills the next batch while workers decode; leftover seals run in
+consume, overlapped (horizon in Export_store). Mathlib export load
+~7.1 s (read 5.2, latest lines 1.1, fixups 0.4, finish 0.45), total
+20.8 s vs slean 12.0. Coordinator consume (incl. seals) 3.6 s is the
+read's critical path with decode at ~24 s CPU. Next: parser CPU, the
+serial latest-line pass, fixups. Positioned pread source tried and
+dropped (patch in scratchpad). No run live.
+
 **2026-12-21 resume point (parallel one pass).** Workers write and
 seal expressions in place (Export_store.place/one_pass); coordinator
 validates the ~10% passed records via Reader.decode and checks the

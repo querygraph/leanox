@@ -29,7 +29,7 @@ exception Fallback
    numbers go through JSON and the reader's ordinary range check. *)
 let rec digits s start i acc =
   if i >= s.length || i - start > 16 then raise_notrace Fallback;
-  match Bytes.get s.data i with
+  match Bytes.unsafe_get s.data i with
   | '0'..'9' as c -> digits s start (i+1) (acc * 10 + Char.code c - 48)
   | _ ->
       if i = start || (i > start+1 && Bytes.get s.data start = '0') then raise_notrace Fallback;
@@ -41,7 +41,7 @@ let after s pos pattern =
   let n = String.length pattern in
   if pos + n > s.length then raise_notrace Fallback;
   for i = 0 to n-1 do
-    if Bytes.get s.data (pos+i) <> pattern.[i] then raise_notrace Fallback
+    if Bytes.unsafe_get s.data (pos+i) <> String.unsafe_get pattern i then raise_notrace Fallback
   done;
   pos + n
 

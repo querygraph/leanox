@@ -7395,3 +7395,33 @@ fixups 0.45, latest lines 1.1, finish 0.45. Load time is the same with
 the rest of consume off the coordinator, deferred sealing overlapped,
 and the latest-line pass. Specialized (non-polymorphic) interning
 tables changed nothing measurable, kept for clarity of key types.
+
+Positioned reads (2026-12-21, dropped): workers reading their own
+blocks with pread, cutting them at record starts themselves, instead of
+the coordinator filling 16 KB blocks from a channel. Interleaved, 3
+rounds on the Mathlib export: channel 16 KB 7.05/7.04/7.89 s read;
+positioned 16/64/256 KB blocks all 6.9-7.2 s. No gain, so the channel
+stays (patch kept out of tree). Mapping the file and letting the
+coordinator find line ends was far worse (16.5 s): it faults every page
+in on one thread. Load time against workers: 2: 14.3 s, 4: 9.1 s,
+8: 7.0 s, 12: 7.0 s, about 3.9 s serial plus 21 s of parallel work
+(parsing is 16 s of it; the rest is workers' sealing, which reads
+children's headers from far away). The serial part is consume (2.2 s)
+and the deferred seal (1.3 s); after reading, latest lines (1.1 s),
+fixups (0.4 s) and finish (0.5 s) are serial too. A larger minor heap
+changes nothing.
+
+Overlapping the coordinator (2026-12-21). Timing each part of the
+pipeline on the Mathlib export: fill 1.2 s and the post-join seal 1.3 s
+ran between batches with every worker idle; the workers' decoding is
+23.6 s of CPU (parsing about 14 s of it). Now the coordinator fills the
+next batch's buffers (a second set) while workers decode, and seals each
+block's leftovers inside consume, overlapped with the next batch: a
+worker takes as sealed everything below the previous batch and the
+previous batch's terms its workers sealed (a frozen copy of their
+flags), and never reads the others. Batch size (64 to 4096 blocks)
+made no difference. Unchecked byte reads in the parser's two hot loops,
+which check their bounds first anyway: parse-only bound 2.0 -> 1.8 s.
+Mathlib export, 8 workers: read 7.0 -> 5.1-5.25 s, load 8.9 -> 7.1 s,
+total 20.8 s (slean 12.0). Lean export load 1.11-1.15 s. Output
+identical on all 318 repository exports; suites pass.

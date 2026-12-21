@@ -141,9 +141,16 @@ let seal word nodes latest i =
 
 let leaf_header (n : Store_node.t) = n.#kind lor n.#flags
 
-let place nodes latest ~ready (buf : Record.block) s =
+(* What a worker may take as sealed: every term below [below], and the
+   terms of the batch before its own that their workers sealed, flagged
+   in [recent] from [below] on. The coordinator seals the rest of that
+   batch meanwhile; a worker never reads those. *)
+type horizon = { mutable below : int; mutable recent : Bytes.t; mutable above : int }
+
+let place nodes latest ~horizon (buf : Record.block) s =
   s.records <- 0; s.first <- -1; s.exprs <- 0; s.need <- 0; s.regular <- true;
-  let word = Store.op_at nodes and ready = !ready and names = ref 0 in
+  let word = Store.op_at nodes and names = ref 0 in
+  let below = horizon.below and recent = horizon.recent and above = horizon.above in
   let expression id =
     if s.first < 0 then s.first <- id;
     if id <> s.first + s.exprs || id >= Store.max_terms then s.regular <- false;
@@ -153,7 +160,9 @@ let place nodes latest ~ready (buf : Record.block) s =
   let mark id done_ = Bytes.unsafe_set s.sealed (s.exprs - 1) (if done_ then '\001' else '\000');
     ignore id in
   let is_sealed c =
-    c < ready || (c >= s.first && Bytes.get s.sealed (c - s.first) = '\001') in
+    c < below
+    || (c < above && Bytes.get recent (c - below) = '\001')
+    || (c >= s.first && Bytes.get s.sealed (c - s.first) = '\001') in
   let leaf id h x =
     expression id;
     if s.regular then Store.write_term nodes latest id h x 0 0
@@ -259,7 +268,8 @@ let one_pass ~jobs fill =
   let b = Store_pack.builder () in
   let nodes = b.nodes and latest = b.latest in
   let word = Store.op_at nodes in
-  let defined = ref 0 and line = ref 0 and ready = ref 0 in
+  let defined = ref 0 and line = ref 0 in
+  let horizon = { below = 0; recent = Bytes.empty; above = 0 } in
   let names = Names.create () in
   (* Levels as [Reader.decode] defines them, each interned once. *)
   let levels = Dynarray.create () and level_ids = Dynarray.create () in
@@ -316,12 +326,16 @@ let one_pass ~jobs fill =
     find = (fun i ->
       if i >= 0 && i < !defined then i + 1
       else failwith (Printf.sprintf "undefined expression id %d" i)) } in
-  (* Right after a batch: seal what its workers left, in order. *)
-  let joined batch = timed t_seal @@ fun () ->
-    Iarray.iter (fun s ->
-      if s.regular then Dynarray.iter (seal word nodes latest) s.deferred;
-      Dynarray.clear s.deferred;
-      ready := !ready + s.exprs) batch in
+  (* Right after a batch, before the next: everything before it is
+     sealed, and its workers' flags say which of its own terms are. *)
+  let joined batch =
+    let below = horizon.above in
+    let count = Iarray.fold_left (fun n s -> n + s.exprs) 0 batch in
+    let recent = Bytes.make count '\000' in
+    ignore (Iarray.fold_left (fun at s ->
+      if s.regular && at + s.exprs <= count then Bytes.blit s.sealed 0 recent at s.exprs;
+      at + s.exprs) 0 batch);
+    horizon.below <- below; horizon.recent <- recent; horizon.above <- below + count in
   (* Names and constants, checked as [Reader.decode] checks them. *)
   let name id prefix part =
     if id <> Names.length names || prefix < 0 || prefix >= id then raise Unwritable;
@@ -336,6 +350,10 @@ let one_pass ~jobs fill =
   let consume emit s = timed t_consume @@ fun () ->
     if not s.regular || (s.exprs > 0 && s.first <> !defined) || s.need >= Names.length names then
       raise Unwritable;
+    (* What the block's worker could not seal, in order, while the next
+       batch is decoded. *)
+    timed t_seal (fun () -> Dynarray.iter (seal word nodes latest) s.deferred);
+    Dynarray.clear s.deferred;
     let base = !defined and start = !line in
     Dynarray.iter (fun (i,before,r) ->
       defined := base + before;
@@ -356,7 +374,7 @@ let one_pass ~jobs fill =
     line := start + s.records in
   let iter emit =
     Record_stream.pipeline ~joined ~jobs fill ~state:placed
-      ~decode:(place nodes latest ~ready) ~consume:(consume emit) in
+      ~decode:(place nodes latest ~horizon) ~consume:(consume emit) in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
   let ds = try Reader.decode ~names:(Names.table names) ~levels:level_table ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()

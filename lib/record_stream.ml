@@ -47,39 +47,44 @@ let decode (buf : Record.block) (scratch,records) =
   Buffer.reset scratch;
   records
 
-(* Alternate two sets of per-block states. While workers decode one
-   batch of blocks into one set, the coordinator consumes the other in
-   file order. Swap only after both have finished. [decode] runs on a
-   worker and owns its block's state; [consume] runs on the coordinator.
-   [joined] sees each batch on the coordinator as soon as it is decoded,
-   before the next batch starts. *)
+(* Two sets of input buffers and two of per-block states alternate.
+   While workers decode one batch, the coordinator consumes the batch
+   before it, in file order, and fills the other buffers with the next
+   batch; then it helps decode. [decode] runs on a worker and owns its
+   block's state; [consume] runs on the coordinator. [joined] sees each
+   batch on the coordinator as soon as it is decoded, before the next
+   starts. *)
 let pipeline ?(joined=ignore) ~jobs fill ~state ~decode ~consume =
-  let buffers = Array.init 64 (fun _ -> lazy (Bytes.create (2 * block_size))) in
-  let batch () = Array.init (Array.length buffers) (fun _ -> lazy (state ())) in
-  let blocks = Array.make (Array.length buffers) Record.{data=Bytes.empty; length=0} in
-  let rec read i =
-    if i = Array.length blocks then i else
-    let b = fill (Lazy.force buffers.(i)) in
-    blocks.(i) <- b;
-    if b.length = 0 then i else read (i+1)
-  in
+  let size = 64 in
+  let buffers () = Array.init size (fun _ -> lazy (Bytes.create (2 * block_size))) in
+  let input = [| buffers (); buffers () |]
+  and blocks = Array.init 2 (fun _ -> Array.make size Record.{data=Bytes.empty; length=0}) in
+  (* Fill one set; the number of blocks read, zero at the end. *)
+  let read set =
+    let rec go i =
+      if i = size then i else
+      let b = fill (Lazy.force input.(set).(i)) in
+      blocks.(set).(i) <- b;
+      if b.length = 0 then i else go (i+1) in
+    go 0 in
+  let states () = Array.init size (fun _ -> lazy (state ())) in
   Parallel.with_workers (fun dispatch ->
     let pending = ref [: :] in
     let flush () = Iarray.iter consume !pending; pending := [: :] in
-    let pool n work = dispatch n ~main:(fun () -> flush (); work ()) work in
-    let rec loop active spare =
-      let n = read 0 in
+    let rec loop set n active spare =
       if n = 0 then flush () else begin
-        let block k = decode blocks.(k) (Lazy.force active.(k)) in
+        let ahead = ref (-1) in
+        let prepare () = flush (); ahead := read (1 - set) in
+        let pool k work = dispatch k ~main:(fun () -> prepare (); work ()) work in
+        let block k = decode blocks.(set).(k) (Lazy.force active.(k)) in
         let results = Parallel.init ~pool ~jobs ~grain:1 n block in
         (* A single worker runs inline, without submitting to the pool. *)
-        flush ();
+        if !ahead < 0 then prepare ();
         joined results;
         pending := results;
-        loop spare active
-      end
-    in
-    loop (batch ()) (batch ()))
+        loop (1 - set) !ahead spare active
+      end in
+    loop 0 (read 0) (states ()) (states ()))
 
 (* Every record, numbered by line, in file order. *)
 let iter ~jobs fill emit =
