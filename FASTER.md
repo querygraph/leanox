@@ -6835,3 +6835,22 @@ Scaling inside a module matches stock's, so more cores keep the ratio:
 the gap is per-thread cost. For comparison, slean 1.7.0 (tagged for
 4.33-4.37) reports 1.74-2.37x faster than stock on its README's
 benchmarks, so LeanOx is about 6-8x behind slean.
+
+## 2026-12-20 · Estimate: what reference counts could win
+
+For the strategy decision, from today's measurements, not a build.
+LeanOx's busy time on the Lean.Meta modules: runtime and collector
+35% (Balancing 45%), value layer 14%, AOT code 33%, evaluator 7%.
+Reference counting removes the tracing collector's work but pays its
+own: Lean's runtime spends roughly 10-15% on inc/dec and freeing.
+Net for a reference-counted LeanOx, generously: the collector's 35-45%
+becomes 10-15% (saving 25-30%), in-place updates remove most of
+Varray's version records and the copies `isShared` forces today (a
+few percent more), so about 30-35% of time, a 1.4-1.6x speedup. That
+puts LeanOx near 2-2.5x stock's time, still about 4-5x behind slean
+(0.42-0.57x stock). The rest of the gap is the per-operation cost
+spread over generated code and the value layer (7.6x stock's
+instructions at better IPC). So reference counts are necessary but
+not sufficient to pass slean; matching it would also need generated
+code close to Lean's C, a different code generator rather than a
+runtime change.
