@@ -6792,3 +6792,19 @@ parity. Simp is the real outlier: 9.7x stock on Balancing, 36% of
 LeanOx's time there, against about 3.5x for the rest. LeanOx's own
 kernel is 2-3x stock. The next structural target is therefore simp
 (the approved port order already lists it after the Meta core).
+
+Why simp: a Time Profiler run of Balancing (one domain,
+`Elab.async=false`, images on) puts 45% of self time in the runtime
+and collector (major marking 11.2%, minor collection and promotion
+8.6%, sweeping 2.3%), against 35% on the Lean.Meta modules; the kernel's
+term store (Leanox_core.Term) 11.8% inclusive; Ir_expr's cached
+traversal (replace) 3.4%. Simp's caches and the proofs it builds keep
+many terms alive, which Lean frees by reference count as soon as they
+are dropped and LeanOx's collector marks again on every cycle. The
+traversal's cache was already tried smaller (keep unchanged nodes out,
+no win) and the collector's settings (space overhead, minor heap) move
+memory, not time. So simp's excess is collector work over long-lived
+terms, not a slow simp algorithm: a hand port of simp would keep the
+same terms alive. Shrinking that is the lever (which simp caches hold
+what, and for how long), measured with the live-major ranking in
+LEANOX_ALLOC_PROFILE on Balancing next.
