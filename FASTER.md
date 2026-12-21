@@ -7733,3 +7733,14 @@ it will stay, or move a segment's pages into the store instead of
 copying them), worth at most assemble's 1.3 s of 18.5 at 24 workers
 and 0.2 s of 17.3 at eight on the arm64 Mac; and decode, which has
 40 s of CPU at 24 workers and takes 3.0 s where 1.7 would be even.
+
+Decode at 24 workers is even but contended (2026-12-21). Timing each
+module: the 11,313 decodes sum to 66 worker-seconds over 2.76 s, the
+last begins at 2.76 s and the largest takes 0.33 s, so there is no
+tail and nothing to reorder. Of the 66 s, 38 are CPU (26 at eight
+workers: two threads a core from 18 up), 11 system and 17 blocked.
+Not the minor collector: OCAMLRUNPARAM s=1M / 4M / 16M gives decode
+2.88-3.03 / 2.99-3.01 / 3.40-3.46 s against 2.86-3.16 s. The blocked
+time is the page faults again, 1.4M of them on the mapped files alone.
+So the load past eight workers is bound by the OS's handling of 10 GB
+of first touches, on this OS; left there.
