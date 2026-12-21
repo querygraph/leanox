@@ -6724,3 +6724,15 @@ gap is per thread: 3.4-4.0x at one thread, 3.7-3.9x at eight. Winning
 on many threads therefore needs the per-thread cost down or more
 parallel work than Lean's own task structure exposes (whole-build
 parallelism, which build_many already uses).
+
+## 2026-12-20 · The constructor identity word: estimate only, not pursued
+
+Every constructor carries one raw identity word for ptrAddrUnsafe (one
+word above Lean's own layout, since OxCaml's header matches Lean's).
+Estimate from the allocation profile: constructors are most of the
+6.5e9 words allocated on the 30 Lean.Meta modules, and a typical one
+(an Expr node: header, two or three fields, the data word) is about
+5 words, so the word is at most about 12% of allocation; with the
+collector at about 15% of time that bounds the saving near 2%, before
+the cost of claiming identities elsewhere (a side table keyed by a
+moving object). Under the bar; not measured further.
