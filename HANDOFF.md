@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+**2026-12-20: disk cleanup (user's request).** Deleted every
+`_build` tree but `default` and `install` (old bootstrap-*, bench,
+mathlib436, probe and resume trees), `~/Library/Caches/leanox` (store
+and link caches, rebuilt on demand) and the session scratchpad. Scratch
+paths named in earlier entries (aot*.exe runners, tp_*.trace, allocprof_*,
+leanb/stdb overlays, std_srcs.txt, lean_srcs.txt, overlay*.sh, profrun)
+no longer exist: rebuild runners from the named commits and regenerate
+module lists before rerunning a comparison. Morrobay's
+~/src/leanox-bench and /tmp/leanox-bench are untouched. No run live.
+
 **2026-12-20 resume point (after deb0fb4).** Lean's profiler, stock vs
 LeanOx with Elab.async=false on both: every category 3-4.5x stock except
 simp (9.7x on Balancing); import's excess is one-time image translation.
