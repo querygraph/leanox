@@ -7272,3 +7272,26 @@ Exports read from files now go through the store path (run_store, as
 workers the kernel took 1.65 s that way and 1.24 s through the store
 (150.0B to 135.0B instructions), against slean's 1.15 s. Suites rc=0.
 The reader is next: 2.05 s to slean's 0.17 s.
+
+The export reader, Lean export (14.2M lines, 13.0M terms), loading only:
+one job 5.83 s (decode 5.02 s, Store_pack.of_graph 0.81 s); eight jobs
+2.03 s wall, 6.2 s CPU (decode 1.21 s, of_graph 0.82 s). slean reads
+it in 0.17 s. Two causes, both structural: Record_stream parses blocks
+on the workers but every record is resolved into the Graph on the one
+coordinator, in file order (Export_store.term, Graph.make); and the
+store is then built by a second, sequential walk (of_graph: a DFS from
+every declaration that rebuilds each term). Profile: Record.digits
+15%, Record.next 11%, caml_lex_engine 9% and Yojson about 7% (the
+fallback path), Export_store.term 9%.
+
+Design for one pass: lean4export numbers each expression after its
+children, so the file is already a valid store order. Workers parse
+chunks of the mapped file into flat id-indexed arrays (kind, three
+raw operands; names, levels and literals in their own id tables); one
+pass in id order then writes each store node with its derived header
+and support from its children (a few array reads a term), checking
+every reference is to an earlier id as the reader does now; then the
+declarations. No Graph, no second walk. Bound: the sequential pass is
+13M x a few reads, under 0.1 s; parsing on 8 workers at the current
+400 ns a line of CPU would still be 0.7 s, so the parser's fast path
+(no Yojson for names, levels and literals) is part of it.

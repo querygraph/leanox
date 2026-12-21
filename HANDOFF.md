@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (export reader).** 47a2e76: exports from
+files go through the store path (kernel 1.24 s vs slean 1.15 s on the
+Lean export). Reader is the gap: 2.03 s vs slean 0.17 s; design for a
+one-pass parallel reader in FASTER ("The export reader"). Not started.
+Exports at ~/src/lean/exports/ (Lean.ndjson); no Mathlib export yet.
+No run live.
+
 **2026-12-20 resume point (export comparison).** lean4export built
 (~/src/lean/lean4export, toolchain set to v4.37.0 locally);
 ~/src/lean/exports/Lean.ndjson. On it: LeanOx 3.83 s, slean 1.30 s,
