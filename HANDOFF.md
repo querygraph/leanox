@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (gruszka pending).** The milestone also names
+gruszka, which reads only NDJSON exports. lean4export is cloned at
+~/src/lean/lean4export (cd26dd8, builds on 4.38 and keeps 4.35-4.37);
+building it with leanprover/lean4:v4.37.0 (Mathlib's toolchain) was
+blocked by the permission classifier pending the user. Then: export the
+Lean closure and Mathlib, and `make bench-references MODULE=<export>.ndjson`.
+Memory choice (shared-term store ~310 MB / Gc.compact ~0.4 GB for 0.7 s)
+awaits the user. No run live.
+
 **2026-12-20 resume point (interning bounded).** Sharing store terms
 across modules gives no kernel speed (13.7 vs 13.2 s kernel on Mathlib);
 it is a memory-only change, about 310 MB, needing a parallel shared
