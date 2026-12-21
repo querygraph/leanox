@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (reader bound).** The export read is ~29
+CPU seconds against slean's ~7.6: the coordinator is busy 4.65 of the
+5.0 s and decode is 24 CPU seconds (FASTER). Balancing the stages is
+worth at most 1.4 s; CPU per record is the larger gap. Next, in order:
+(1) cheaper parse (Record.digits/next are 75% of parse-only, 2.0 s on
+eight domains; tools/bench_parse.exe JOBS FILE is the check), (2) move
+file reads, leftover seals and constants off the coordinator, (3)
+re-measure the .olean path against slean 1.7. Working tree clean. No
+run live.
+
 **2026-12-21 resume point (kernel counts are not the gap).** Counted
 evaluations by term kind against slean's evals_by_kind (FASTER): the
 extra calls are eval_at's memo-less bodies, and trading them for

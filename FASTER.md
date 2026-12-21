@@ -7528,3 +7528,18 @@ faster: the gap is not in how many evaluations are made. A memo on
 the whole beta redex would not pay either: about 36M betas, about 20%
 of them an exact repeat of closure and arguments in the session, so
 at most ~5% of the work for a probe on every beta.
+
+The export reader's bound (2026-12-21, temporary timers, reverted).
+Mathlib at eight workers, read 5.0 s: the coordinator is busy 4.65 s
+of it (file reads 0.95, leftover seals 1.2, 4.37M names 0.7, 1.47M
+constants 0.45, 1.07M records through JSON 0.85, the rest its loop),
+and the workers' decode is about 24 CPU seconds (parse alone 11 at one
+domain, 16 on eight; the rest writing 2.6 GB of nodes). So the read is
+about 29 CPU seconds; perfectly balanced over eight domains that is
+3.6 s, 1.4 s less than now. slean reads the same file in 0.95 s on
+eight threads, at most 7.6 CPU seconds, with the same stages (parsers
+that read their own ranges, one thread for names, levels and
+declarations, fixers per chunk, a builder for cached data): its
+advantage is CPU per record, about 4x, more than the staging. Parse
+only is 2.0 s on eight domains (Record.digits and Record.next are 75%
+of it; the JSON fallback 7%).
