@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (2147244).** macOS no longer reopens parts to
+drop their pages: system time on Mathlib 18/11 s -> 7.5/7.2 s, footprint
+unchanged, but resident peak 4.5 -> 10.8 GB (clean file pages), which is
+what bench-references reports as memory. Compare footprints on macOS.
+Kernel profile lever still open: the cost of a hash-consing hit (three
+scattered reads). No run live.
+
 **2026-12-20 resume point (after the three eval_at attempts).** Three
 caches for eval_at's rebuilt applications gave no win (FASTER). Next:
 histogram the rebuilt applications (range, spine length, reads) before

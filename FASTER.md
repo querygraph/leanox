@@ -7010,3 +7010,13 @@ The pages are clean file pages, which macOS leaves out of the footprint
 and reclaims under pressure, so the reopen bought nothing there.
 leanox_drop now leaves them on macOS (Linux keeps MADV_DONTNEED, no
 open) and no longer takes the path. Suites rc=0.
+
+Caveat to the change above: bench-references reports the maximum
+resident set, which counts clean file pages. With them left in place,
+LeanOx's resident peak on all of Mathlib went from 4.5 GB to 10.8 GB
+(slean 9.5 GB), while the footprint, which leaves them out, is
+unchanged at about 4.3-4.5 GB. A rerun against slean at load 100-150
+(other work on the Mac) is not usable for time (LeanOx 42.7 s, slean
+63.9 s). So the "half slean's memory" figure on macOS holds by
+footprint, not by resident set: compare footprints on macOS from now
+on, or measure memory on Linux, where the pages are still dropped.
