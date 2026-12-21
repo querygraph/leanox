@@ -7243,3 +7243,26 @@ three rounds, load 7-15: LeanOx 2.26 / 2.29 s, footprint 946 / 955 MB,
 107.1B instructions; slean 3.14 / 3.16 s, 693 / 702 MB, 103.8B. LeanOx
 1.39x faster (from 1.34x at 2.58 s before today's changes), 1.03x
 slean's instructions, 1.36x its footprint.
+
+## 2026-12-20 · Correction: on the same export, slean's and gruszka's kernels are faster
+
+lean4export (cd26dd8, built with v4.37.0) exported the Lean closure to
+~/src/lean/exports/Lean.ndjson (811 MB). bench-references on it, 8
+workers, three rounds (gruszka a67dc78, slean 9c1d23c11), at 1407d8f:
+
+| Checker | Wall | Peak footprint | Instructions |
+| --- | ---: | ---: | ---: |
+| LeanOx | 3.83 / 3.85 s | 1648 MB | 150.0B |
+| slean-kcheck | 1.30 / 1.36 s | 680 MB | 49.6B |
+| gruszka | 1.30 / 1.39 s | 808 MB | 48.4B |
+
+Split by phase (8 workers): slean reads the export in 0.17 s and
+checks in 1.15 s; LeanOx reads it in 2.07 s and checks in 1.87 s. From
+.olean files slean decodes for 1.05 s and checks in 2.53 s (decoding
+cold proofs as it goes), LeanOx loads in 0.99 s and checks in 1.47 s.
+So LeanOx's leads from .olean input (1.39x on Lean, 1.26-1.41x on
+Mathlib) are leads in reading .olean files and decoding proofs, not in
+the kernel: with every term in memory, slean's kernel is about 1.3-1.6x
+faster than LeanOx's on this closure, and LeanOx's NDJSON reader is
+12x slower than slean's. Next: the kernel on the export input (why it
+is slower here than from .olean: 1.87 vs 1.47 s), then the reader.

@@ -61,7 +61,11 @@ minimum (1.41x; 1.26-1.34x by median), with 1.22x slean's instructions
 (from 1.93x before eval_at kept a proof's sharing), and by footprint 1.3x slean's memory
 (3.2 GB to 2.5 GB, from 4.5 GB before the load stopped doubling its
 buffers; the resident sets compared earlier counted mapped files). On the `Lean` closure at 1407d8f: 2.26 s to slean's 3.14 s (1.39x).
-Next: gruszka (needs a lean4export export), then the heap.
+On the same closure as a lean4export export, every checker reading the
+same input (FASTER, 2026-12-20): LeanOx 3.83 s, slean 1.30 s, gruszka
+1.30 s. The .olean leads are in loading; with every term in memory
+slean's kernel is 1.3-1.6x faster than LeanOx's, and LeanOx's NDJSON
+reader is 12x slower. Next: the kernel on equal input, then the reader.
 
 ## Strategy for the front end (decided 2026-12-14)
 

@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-20 resume point (export comparison).** lean4export built
+(~/src/lean/lean4export, toolchain set to v4.37.0 locally);
+~/src/lean/exports/Lean.ndjson. On it: LeanOx 3.83 s, slean 1.30 s,
+gruszka 1.30 s at 8 workers. LeanOx reader 2.07 s vs slean 0.17 s;
+kernel 1.87 s vs slean 1.15 s. The .olean-mode leads were loading.
+Next: kernel on export input, then the NDJSON reader. Mathlib export
+not yet made. No run live.
+
 **2026-12-20 resume point (gruszka pending).** The milestone also names
 gruszka, which reads only NDJSON exports. lean4export is cloned at
 ~/src/lean/lean4export (cd26dd8, builds on 4.38 and keeps 4.35-4.37);
