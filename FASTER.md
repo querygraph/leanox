@@ -7816,3 +7816,14 @@ round, load 5-17, with the assemble change: 26.1 / 17.2 / 16.5 / 15.5
 s at 8 / 16 / 24 / 36 workers (28.3 / 19.8 / 18.5 / 20.1 this
 morning; slean 35.8 / 26.0 / 23.4 / 24.1), load 6.1-6.3 s from 16 up
 (7.8-10.5). Mathlib and Lean 0 errors; suites pass.
+
+Open: mapping every file before reading through any does not help
+(2026-12-21). Tried for the reason that worked in assemble and decode:
+discovery maps a module's files and at once names its constants, so
+maps run beside first touches. Split into discovery (map, imports) and
+a parallel pass naming the constants: open on the x86 machine 1.51-
+1.62 -> 1.60-1.64 s at eight workers and 1.46-1.47 -> 1.53-1.56 s at
+24 (system 23.3 -> 24.4 s), three interleaved rounds; on the arm64 Mac
+0.80-1.15 -> 0.90-1.19 s. Reverted. Open's system time is the opening
+and mapping of 27.7K files themselves, which more domains do not
+speed up (1.55 s from four domains on).
