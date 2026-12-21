@@ -1,5 +1,16 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (kernel, per-call parity).** Four knobs
+tried and reverted with no gain (spine hash prefix, smaller sessions,
+larger memos, unboxed worker arrays; FASTER). slean with nbe-stats
+(SLEAN_LOG=nbe-stats, built into the session scratch directory) does
+the same work on Mathlib. Per evaluation call both kernels cost the
+same; LeanOx makes 1.37x the calls on Mathlib and not on Lean. Next
+check: count LeanOx's evaluations by term kind and hit or miss, as
+slean's evals_by_kind, and find the extra 364M calls. Per-declaration
+times of both at one thread: leanox_j1.txt and slean_j1.txt in
+/private/tmp/claude-501/s/256696845666. No run live.
+
 **2026-12-21 resume point (kernel on Mathlib).** Kernels scale alike
 (Lean export 1.04-1.08x slean at 1-8 threads); on Mathlib LeanOx is
 1.40x at one thread (90.7 vs 64.8 s). Mathlib-specific cost: universe

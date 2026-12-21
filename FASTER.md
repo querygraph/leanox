@@ -7493,3 +7493,23 @@ runs 719B instructions in 242B cycles (IPC 2.97), slean's ~370B in
 at one thread the gap is broad: 1.26x on slean's 1 ms-plus declarations,
 1.61x on the rest. So the algorithm does the same work; LeanOx spends
 more instructions per step, and more so on Mathlib.
+
+Four kernel knobs that did nothing (2026-12-21, all reverted). The
+spine's hash kept before the spine so a join hashes only new arguments
+(slean's mk_apps): Lean export 7.31 vs 7.31 s, instructions +0.2%.
+Sessions of 2^15 and 2^16 values at eight workers: 13.2-13.5 s against
+13.3 s. Evaluation and inference memos of 2^17 and 2^16: inference
+misses 69.5M -> 66.9M, kernel 14.3-14.4 s against 13.3-13.5 s. The
+worker's arrays as unboxed int32 arrays in place of Bigarrays (one
+dependent load fewer per read): cycles flat, instructions +2.8%.
+The profile shares match slean's (evaluation ~39/40%, interning
+18/11%, inference 7/8%).
+
+The lead that is left: per evaluation call the two kernels cost the
+same on both exports (LeanOx 62 and 67 ns, slean 58 and 64 ns), and
+LeanOx makes 1356M calls on Mathlib to slean's 992M, where on the Lean
+export it is 116M to 119M. Misses are equal (466M, 452M). The 1.37x in
+calls is the 1.40x in time, if the two counters count alike: to check
+first, by term kind as slean's evals_by_kind does.
+Outliers at one thread (VectorBundle.prod 41x, a getD_flatten proof
+28x) sum to about 1 s of the 27 s gap.
