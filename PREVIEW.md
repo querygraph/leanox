@@ -1,13 +1,13 @@
-# Leanox 0.1.0-alpha.2
+# Leanox 0.2.0
 
 Leanox is an experimental parallel checker for Lean 4.37.0 exports and compiled modules. This preview includes an OxCaml frontend for a subset of Lean source. Its strongest use case is independently replaying a known export or checking a compiled module and its imports. Use trusted inputs. Continue to check proofs with standard Lean.
 
 ## Install on macOS
 
-The build requires Homebrew GMP. Install it with `brew install gmp`. This release has an Apple Silicon binary (`uname -m` prints `arm64`); on other machines build from the source archive. From the directory with the source archive, binary archive and checksum file, run
+Both Apple Silicon and Intel builds require Homebrew GMP. Install it with `brew install gmp`. Select the archive for `uname -m`. From the directory with the source archive, binary archive and checksum file, run
 
 ```sh
-pkg=leanox-0.1.0-alpha.2-macos-$(uname -m)
+pkg=leanox-0.2.0-macos-$(uname -m)
 shasum -a 256 -c "$pkg.sha256"
 tar -xzf "$pkg.tar.gz"
 cd "$pkg"
