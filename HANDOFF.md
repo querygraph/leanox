@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-21 late addendum.** The user said to remove the Linux
+container: `leanox-linux` is gone from Morrobay's Colima (32 GB free in
+the VM again), with my scripts in /tmp there. The other containers are
+untouched. To measure on Linux again it has to be rebuilt (FASTER,
+"Linux, for the first time", has the recipe's outline: debian 13,
+opam switch 5.4.0+ox from the ox repository, elan 4.37.0, sources and
+.olean files copied in with tar over docker exec).
+
 **2026-12-21 resume point (work on the local Mac; Morrobay is
 Aurox's again).** The user gave Morrobay's cores back to Aurox and said
 to work here: no timing runs on Morrobay. Record_stream.block_size is
