@@ -110,10 +110,13 @@ at 36 on that machine (18.5 and 20.1 before; slean 23.4 and 24.1).
 Three interleaved rounds there in the evening, medians: 29.1 / 18.2
 / 16.4 / 15.0 s at 8 / 16 / 24 / 36 workers to slean's 37.9 / 25.0 /
 22.5 / 20.0 (1.30-1.37x).
+On Linux (a 16-CPU VM on that machine, FASTER): 21.7 s to slean's
+35.2 at 16 workers, after moving a Linux-only page release out of the
+parallel decode.
 Lazy universe levels were read again and closed: part of 9%, at the
 cost of one id for one meaning.
-Next: a measurement on Linux, where the load's faults behave
-differently, and a release of the checker. Both wait on the user.
+Next: the kernel phase on Linux, and a release of the checker, which
+waits on the user.
 
 ## Strategy for the front end (decided 2026-12-14)
 

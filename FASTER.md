@@ -7842,3 +7842,39 @@ slean 1f374073a --cold-proofs). Whole run, minimum / median:
 Best kernel at 8 / 16 / 24 / 36: LeanOx 18.1 / 10.8 / 9.5 / 8.4 s,
 slean's check 25.0 / 14.5 / 12.3 / 10.9 s. LeanOx's load 5.9-8.0 s,
 slean's decode 6.8-8.3 s. LeanOx no longer turns back at 36 workers.
+
+Linux, for the first time (2026-12-21 evening). A debian 13 container
+in the x86 machine's Colima VM (16 virtual CPUs, 48 GB, the files on
+the VM's own disk; the host's other build paused, host load 4-8), the
+same 5.4.0+ox switch, slean 1f374073a --cold-proofs. A VM, so not
+comparable with the bare macOS rows. Installed Mathlib, three
+interleaved rounds that agree within 1%:
+
+| Workers | LeanOx load | LeanOx kernel | LeanOx total | slean decode | slean check | slean total |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 11.2-11.5 | 40.3-40.6 | 51.6-51.9 | 13.6-13.8 | 57.5-58.2 | 72.6-73.3 |
+| 8 | 9.0-9.2 | 24.3-24.6 | 33.5-33.6 | 13.5-13.8 | 33.1-33.8 | 48.1-49.0 |
+| 16 | 8.6-8.8 | 16.0 | 24.6-24.8 | 13.2-13.3 | 20.3-20.7 | 35.0-35.4 |
+
+LeanOx 1.40-1.44x ahead, 833,255 declarations, 0 errors. The phases
+are not macOS's: open is 0.55-0.84 s (1.5 s there), assemble 0.29 s,
+and decode 5.6-8.0 s, flat from 8 to 16 workers with 12 s of system
+time. The C allocator's maps were a little of it (MALLOC_MMAP_
+THRESHOLD_ at its 32 MB limit: 5.6 -> 5.1-5.3 s; one arena: nothing).
+The rest was Compact.drop, which is madvise(DONTNEED) on Linux and
+nothing on macOS: each decoding domain gave a module's file pages back
+as it finished, and that interrupts every core.
+
+| Linux, 16 / 8 workers | decode | whole run | peak resident |
+| --- | ---: | ---: | ---: |
+| pages given back beside the decoding (before) | 5.6-5.7 / 5.8-6.2 s | 24.5-24.7 / 32.6-34.3 s | 3.7 / 3.3 GB |
+| never given back | 2.5 / 3.9 s | 22.1 / 32.3-32.7 s | 9.6 / 9.4 GB |
+| given back after, on one domain (kept) | 2.6-2.7 / 4.0 s | 21.6-21.8 / 32.1-32.4 s | 8.9 / 8.7 GB |
+
+Kept: Olean_store gives the pages back once every module is decoded,
+with the unmaps. The peak now counts the mapped files while they are
+read, as it always did on macOS (9.7 GB there); they are file cache,
+and are given back before the kernel runs. Mathlib and Lean 0 errors
+on macOS, suites pass; nothing changes on macOS, where drop does
+nothing. With it LeanOx is 1.6x ahead of slean at 16 workers on Linux
+(21.7 to 35.2 s) and 1.5x at eight.

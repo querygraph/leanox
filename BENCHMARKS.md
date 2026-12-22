@@ -31,6 +31,11 @@ Both keep gaining to 36 workers. LeanOx's load takes 5.9 to 8.0 s and
 slean's decode 6.8 to 8.3 s at every count; the rest is the kernel,
 8.4 s for LeanOx and 10.9 s for slean at 36 workers.
 
+On Linux, in a 16-CPU virtual machine on the same x86 Mac (so not
+comparable with the rows above), LeanOx takes 21.6 to 21.8 s at 16
+workers and 32.1 to 32.4 s at eight; slean takes 35.0 to 35.4 s and
+48.1 to 49.0 s.
+
 From a prepared input on the arm64 Mac at eight workers, LeanOx with
 its store cache warm takes 12.0 s and slean from a package pack takes
 14.3 to 14.7 s. From one NDJSON export of Mathlib (6.5 GB), slean is

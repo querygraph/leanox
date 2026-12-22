@@ -202,10 +202,8 @@ let decode ~layout pool names owner (src : source) =
       match e.kind with S.Thm j -> sizes.(j) <- size | _ -> ()) entries;
     give pool d.memo;
     if proofs > 0 then give pool walker.memo;
-    (* Decoded terms keep nothing of the files. Workers read a module
-       with proofs again, so only its pages are given back; one with
-       none is unmapped by the caller once every module is decoded. *)
-    if proofs > 0 then drop src.names.ctx;
+    (* Decoded terms keep nothing of the files. The caller gives them
+       back once every module is decoded. *)
     { nodes = d.seg_nodes; levels = d.seg_levels; lists = d.seg_lists; nats = d.seg_nats;
       strs = d.seg_strs; entries;
       proofs = Array.init proofs (fun j -> Dynarray.get d.seg_proofs j,sizes.(j));

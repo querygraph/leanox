@@ -132,10 +132,12 @@ let load ~jobs ~dirs ?(opened=ignore) ?(proofs=Olean_walk.On_demand) path =
   let segments = Parallel.init ~jobs ~grain:1 count (fun i ->
     Olean_walk.decode ~layout:proofs pool names i (Iarray.get sources i)) in
   pool.free <- [];
-  (* A module with no proof is read by no one again. Unmapped here, on
-     one domain: an unmap beside the decoding stops every domain's
-     first touches of the files. *)
-  Iarray.iter (fun s -> if Array.length s.proofs = 0 then release s.img) segments;
+  (* A module with no proof is read by no one again and is unmapped.
+     Workers read the others again for the proofs, and seldom: only
+     their pages are given back. Both here, on one domain: beside the
+     decoding, an unmap stops every domain's first touches of the files
+     and giving pages back interrupts every core. *)
+  Iarray.iter (fun s -> if Array.length s.proofs = 0 then release s.img else drop s.img) segments;
   phase "decode";
   let layout = assemble ~jobs segments in
   let { node_base; nodes; levels; lists; nats; strs; _ } = layout in

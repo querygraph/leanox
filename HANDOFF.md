@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (Linux measured; drop moved after decode).**
+Linux in the Colima container works: Mathlib 0 errors, LeanOx
+1.40-1.44x ahead of slean at 4-16 workers before the fix. Found there:
+Compact.drop (madvise DONTNEED, Linux only) beside the decoding cost
+3 s; now done once after decode in Olean_store: decode 5.7 -> 2.6 s
+and the run 24.6 -> 21.7 s at 16 workers (slean 35.2), peak resident
+3.7 -> 8.9 GB (file cache). Suites rc=0, Mathlib and Lean 0 errors
+locally. Container `leanox-linux` is still up with both builds
+(/work/leanox has this commit's lib/, /work/run.sh runs both
+checkers); remove it with `docker rm -f leanox-linux` when done.
+Colima default is now 16 CPUs / 48 GiB. Next there: the Linux kernel
+phase (16.0 s at 16 workers against ~11 on bare macOS: VM or page
+re-faults?), NDJSON on Linux. Working tree clean. No run live.
+
 **2026-12-21 17:15 addendum.** The user had the Colima VM restarted
 with 16 CPUs (approved by them; it stopped the other containers, which
 were started again). The first start came up with ~3 GB in the guest
