@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (work on the local Mac; Morrobay is
+Aurox's again).** The user gave Morrobay's cores back to Aurox and said
+to work here: no timing runs on Morrobay. Record_stream.block_size is
+64 KB (was 16): on Linux the export read went 12.0 -> 7.9 s at 16
+workers, on the arm64 Mac 4.9-5.5 -> 4.3-5.0 s at eight. All 318
+exports agree under both readers, Lean and Mathlib exports 0 errors,
+suites rc=0. On the export on Linux slean is ahead 1.8-2.2x (its read
+is 1.5-1.8 s): the reader is the gap. Container `leanox-linux` is idle
+on Morrobay with both builds and both inputs (~16 GB of the VM's
+disk, 17 GB left there): ask before removing. Working tree clean. No
+run live.
+
 **2026-12-21 resume point (Linux measured; drop moved after decode).**
 Linux in the Colima container works: Mathlib 0 errors, LeanOx
 1.40-1.44x ahead of slean at 4-16 workers before the fix. Found there:

@@ -7885,3 +7885,22 @@ s on the bare machine, and slean's check 20.3-20.7 s against
 14.5-17.2: the same factor, about 1.35. Faulting proof pages back in
 after they are given up is not it: with the pages never given back
 the kernel takes 16.6-16.7 s. Nothing to change.
+
+The export reader on Linux, and 64 KB blocks (2026-12-21 evening).
+Mathlib's export in the Linux VM (16 virtual CPUs, two rounds):
+LeanOx load 11.7-11.8 s at eight workers and 14.6-16.0 s at 16,
+kernel 21.7-21.9 / 13.4-13.9 s; slean read 1.5-1.8 s, check 16.9-17.2
+/ 10.9-11.3 s. So slean is 1.8x ahead at eight and 2.2x at 16 there,
+and LeanOx's read got slower with more workers: 9.2-9.6 s at eight,
+12.0 s at 16, with consume only 4.0-4.4 s of it. The batches were too
+small: a batch is 64 blocks of 16 KB, 1 MB, so the 6.5 GB file is
+6,200 joins of every worker, and waking a domain costs more there.
+Read at 8 / 16 workers by block and batch (one round, the host busy
+again): 16 KB x 64: 9.24 / 11.97 s; 64 KB x 64: 7.39 / 7.85; 256 KB x
+64: 7.11 / 7.64; 64 KB x 256: 6.85 / 7.16 with seals and consume up.
+Kept: 64 KB blocks. On the arm64 Mac at eight workers, three
+interleaved rounds, load 10-35: read 4.93-5.51 -> 4.34-4.96 s, load
+6.91-7.37 -> 6.15-6.72 s; the Lean export's load 0.98-1.00 -> 0.94-
+0.95 s. (The 16-128 KB trial earlier today showed nothing on a busier
+machine.) Both readers agree on all 318 repository exports; the Lean
+and Mathlib exports check with 0 errors; suites pass.

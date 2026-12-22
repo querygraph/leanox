@@ -2,7 +2,7 @@
    workers only read them and the next fill waits for every worker. *)
 type t = bytes -> Record.block
 
-let block_size = 16 * 1024
+let block_size = 64 * 1024
 
 (* Keep oversized records only until this batch joins. *)
 let append buf n s pos len =
