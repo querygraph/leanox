@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+**2026-12-21 17:15 addendum.** The user had the Colima VM restarted
+with 16 CPUs (approved by them; it stopped the other containers, which
+were started again). The first start came up with ~3 GB in the guest
+and thrashed; restarted as `colima start --cpu 16 --memory 48`, which
+is healthy (49 GB seen). The setup's current log is /work/setup9.log
+in `leanox-linux`; earlier attempts failed on a 502, the restart and
+the out-of-memory VM. Do not run `pkill -f setup.sh` through `docker
+exec sh -c`: it kills its own shell. The user is pausing Aurox for the
+timing runs: wait for their word before timing.
+
 **2026-12-21 resume point (Linux measurement being set up).** The
 user has no Linux machine; Colima on Morrobay is allowed. Its default
 VM (8 CPUs, 48 GB) runs other people's containers (antt-*, rattle-
