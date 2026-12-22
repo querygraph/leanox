@@ -4,7 +4,7 @@
 
 LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
 
-**[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Alpha test results](release/0.1.0-alpha.1.md) · [Benchmarks](BENCHMARKS.md)
+**[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Alpha test results](release/0.1.0-alpha.2.md) · [Benchmarks](BENCHMARKS.md)
 
 ## Goals
 
@@ -14,11 +14,11 @@ LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from 
 
 ## Download the parallel checker
 
-**[Download LeanOx 0.1.0-alpha.1 for Apple Silicon or Intel macOS](https://github.com/querygraph/leanox/releases/tag/v0.1.0-alpha.1)** · [Installation instructions](PREVIEW.md#install-on-macos)
+**[Download LeanOx 0.1.0-alpha.2 for Apple Silicon macOS](https://github.com/querygraph/leanox/releases/tag/v0.1.0-alpha.2)** · [Installation instructions](PREVIEW.md#install-on-macos) · [Release notes](release/0.1.0-alpha.2.md)
 
-For checksum verification, download the named source asset `leanox-0.1.0-alpha.1.tar.gz`, the binary archive for your Mac and its matching `.sha256` file. GitHub’s automatic source archives have different checksums. The binaries require Homebrew GMP and lack Developer ID signing and notarization.
+For checksum verification, download the named source asset `leanox-0.1.0-alpha.2.tar.gz`, the binary archive and its matching `.sha256` file. GitHub’s automatic source archives have different checksums. The binary requires Homebrew GMP and lacks Developer ID signing and notarization. On Intel macOS and Linux, build from the source archive.
 
-Both macOS packages checked all 175,539 declarations in the Lean 4.36.0 `Lean.olean` import closure with zero errors and four axioms. The Apple Silicon package passed 226 selected Kernel Arena exports, including 90 required rejections. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
+The package checks every declaration in the import closures of Lean 4.37.0's `Lean.olean` and of Mathlib's compiled modules with zero errors; see the [release notes](release/0.1.0-alpha.2.md) for counts and [benchmarks](BENCHMARKS.md#checking-mathlib) for timings. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
 
 ## Checker preview
 
@@ -401,7 +401,7 @@ The evaluations return `625`, `15511210043330985984000000` and `3542248481792619
 | Command | What runs |
 | --- | --- |
 | `native FILE.lean` | OxCaml lexer, parser, elaborator and kernel with a 1,195-declaration axiom-free core and extra imports for loops and ranges |
-| `build -o DIR FILE.lean` | Native source checking and parallel generation of Lean 4.36.0 binary modules, including public and private parts for `module` sources |
+| `build -o DIR FILE.lean` | Native source checking and parallel generation of Lean 4.37.0 binary modules, including public and private parts for `module` sources |
 | `build --ir DECL` | Include interpreter code for a local definition and its executable dependencies. Repeat for multiple entry points |
 | `serve FILE.lean` | Resident native project with incremental elaboration and kernel checks over JSON lines |
 | `export FILE.lean` | Native elaboration and checking, then Lean-compatible NDJSON on stdout |
@@ -427,7 +427,7 @@ For a small export with string literals, Lean 4.36’s `leanchecker --from-expor
 
 ### Compiled Lean modules
 
-Leanox can read Lean 4.36.0 modules directly. Locate the installed library once, then check, evaluate or compile functions with no Lean process. For independent verification, add `--oracle` to replay the resulting export in standard Lean.
+Leanox can read Lean 4.37.0 modules directly. Locate the installed library once, then check, evaluate or compile functions with no Lean process. For independent verification, add `--oracle` to replay the resulting export in standard Lean.
 
 ```sh
 L=_build/default/bin/main.exe
