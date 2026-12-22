@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (0.1.0-alpha.2 published).** The user said
+"publish". Tag v0.1.0-alpha.2 on checkpoint/simp-index (not merged to
+main), a GitHub pre-release with the source archive, the arm64 macOS
+binary, its .sha256 and SHA256SUMS; notes in release/0.1.0-alpha.2.md.
+The packaged binary checked the Lean 4.37.0 closure (224,592
+declarations) and Mathlib (833,255) with 0 errors. No Intel binary:
+Morrobay's cores are Aurox's; `make preview JOBS=8` there would make
+one to attach. Working tree clean. No run live.
+
 **2026-12-21 late addendum.** The user said to remove the Linux
 container: `leanox-linux` is gone from Morrobay's Colima (32 GB free in
 the VM again), with my scripts in /tmp there. The other containers are
