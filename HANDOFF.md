@@ -1,5 +1,18 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (0.2.0).** The user asked to call the
+release 0.2.0, to update the manual and to write a blog post delivered
+as a textpack to iCloud Drive's blogs folder. Done here: VERSION 0.2.0,
+README (cache, options, module by name) and PREVIEW as the manual,
+release/0.2.0.md, blog/leanox-0.2.0.md. Packages built from clean
+clones of bb4f77e: arm64 here, x86_64 on Morrobay (a short build the
+user approved); the source archive is the arm64 clone's, the trees are
+identical, and both packaged binaries checked Lean (224,592) and
+Mathlib (833,255) with 0 errors. `make preview` in a working tree picks
+up ignored generated files (tools/aot/gen): build releases from a clean
+clone. v0.1.0-alpha.2 stays published. Textpacks are made with
+~/src/omnighost/scripts/textpack.py.
+
 **2026-12-21 resume point (0.1.0-alpha.2 published).** The user said
 "publish". Tag v0.1.0-alpha.2 on checkpoint/simp-index (not merged to
 main), a GitHub pre-release with the source archive, the arm64 macOS
