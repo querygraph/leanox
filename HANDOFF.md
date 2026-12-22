@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+**2026-12-21 resume point (Linux measurement being set up).** The
+user has no Linux machine; Colima on Morrobay is allowed. Its default
+VM (8 CPUs, 48 GB) runs other people's containers (antt-*, rattle-
+build, vox-*): leave them and do not restart the VM. Mine: container
+`leanox-linux` (debian:13.8), started 16:35. Inside: /work/setup.sh
+(log /work/setup.log, markers INPUTS-DONE, SLEAN-DONE, SWITCH-DONE,
+LEANOX-DONE) builds the 5.4.0+ox switch, Lean 4.37.0, LeanOx in
+/work/leanox and slean in /work/slean; Mathlib's .olean files are in
+/data/mathlib/.lake (copied in, not mounted: the VM does not see
+~/.cache). Check: `ssh morrobay 'PATH=/usr/local/bin:$PATH docker exec
+leanox-linux tail -5 /work/setup.log'`. Next: both checkers at 1-8
+workers on Linux with LEANOX_STATS=1, into FASTER; then `docker rm -f
+leanox-linux`. `make preview JOBS=8` passed locally at 2c4c68a.
+
 **2026-12-21 resume point (evening comparison recorded).** Installed
 Mathlib on Morrobay, three interleaved rounds, medians LeanOx / slean:
 29.1 / 37.9 s at 8 workers, 18.2 / 25.0 at 16, 16.4 / 22.5 at 24, 15.0
