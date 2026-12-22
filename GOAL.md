@@ -115,8 +115,7 @@ On Linux (a 16-CPU VM on that machine, FASTER): 21.7 s to slean's
 parallel decode.
 Lazy universe levels were read again and closed: part of 9%, at the
 cost of one id for one meaning.
-Next: the kernel phase on Linux, and a release of the checker, which
-waits on the user.
+Next: a release of the checker, which waits on the user.
 
 ## Strategy for the front end (decided 2026-12-14)
 

@@ -10,9 +10,9 @@ and the run 24.6 -> 21.7 s at 16 workers (slean 35.2), peak resident
 locally. Container `leanox-linux` is still up with both builds
 (/work/leanox has this commit's lib/, /work/run.sh runs both
 checkers); remove it with `docker rm -f leanox-linux` when done.
-Colima default is now 16 CPUs / 48 GiB. Next there: the Linux kernel
-phase (16.0 s at 16 workers against ~11 on bare macOS: VM or page
-re-faults?), NDJSON on Linux. Working tree clean. No run live.
+Colima default is now 16 CPUs / 48 GiB. The Linux kernel phase is
+the VM's cost (slean slows by the same 1.35x). Open: whether to keep
+the container; a checker release (the user's call). Working tree clean. No run live.
 
 **2026-12-21 17:15 addendum.** The user had the Colima VM restarted
 with 16 CPUs (approved by them; it stopped the other containers, which

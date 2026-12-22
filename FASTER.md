@@ -7878,3 +7878,10 @@ and are given back before the kernel runs. Mathlib and Lean 0 errors
 on macOS, suites pass; nothing changes on macOS, where drop does
 nothing. With it LeanOx is 1.6x ahead of slean at 16 workers on Linux
 (21.7 to 35.2 s) and 1.5x at eight.
+
+The kernel phase on Linux is the VM's cost, not LeanOx's (2026-12-21).
+At 16 workers LeanOx's kernel takes 16.0 s in the VM against 10.8-12.5
+s on the bare machine, and slean's check 20.3-20.7 s against
+14.5-17.2: the same factor, about 1.35. Faulting proof pages back in
+after they are given up is not it: with the pages never given back
+the kernel takes 16.6-16.7 s. Nothing to change.
