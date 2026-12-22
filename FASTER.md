@@ -7904,3 +7904,18 @@ interleaved rounds, load 10-35: read 4.93-5.51 -> 4.34-4.96 s, load
 0.95 s. (The 16-128 KB trial earlier today showed nothing on a busier
 machine.) Both readers agree on all 318 repository exports; the Lean
 and Mathlib exports check with 0 errors; suites pass.
+
+The export reader is balanced, not waiting on its coordinator
+(2026-12-21 evening). Tried: the next batch's file read moved from the
+coordinator to the domain that takes a batch's last block. Mathlib's
+export, arm64 Mac, eight workers, three interleaved rounds: read
+4.69-4.76 -> 5.06-5.09 s. Reverted. A sample by thread says why: over
+the read the coordinator waits 4% of the time (file reads 15% of its
+samples) and each of the seven workers 27%, so both sides are close
+to full and work moved from one to the other is paid for there. Of the
+workers' time nearly half is the text itself: Record.digits 3.5 s and
+Record.next 3.1 s of about 14 s of samples, then Export_store's seal
+and composite 1.1 s each. The reader's cost is its CPU (about 29
+CPU-seconds to slean's 7.6), in parsing decimal numbers a byte at a
+time and in placing each expression, not its coordination. Exports
+are the like-for-like comparison, not the milestone; left here.

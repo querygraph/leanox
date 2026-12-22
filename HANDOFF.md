@@ -7,7 +7,9 @@ to work here: no timing runs on Morrobay. Record_stream.block_size is
 workers, on the arm64 Mac 4.9-5.5 -> 4.3-5.0 s at eight. All 318
 exports agree under both readers, Lean and Mathlib exports 0 errors,
 suites rc=0. On the export on Linux slean is ahead 1.8-2.2x (its read
-is 1.5-1.8 s): the reader is the gap. Container `leanox-linux` is idle
+is 1.5-1.8 s): the reader is the gap, and it is CPU in the workers
+(parsing numbers, placing), not coordination: moving the file read off
+the coordinator was tried and reverted (FASTER). Container `leanox-linux` is idle
 on Morrobay with both builds and both inputs (~16 GB of the VM's
 disk, 17 GB left there): ask before removing. Working tree clean. No
 run live.
