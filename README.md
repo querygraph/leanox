@@ -193,7 +193,7 @@ remaining modules and compares the complete library again. It reruns
 examples, clients and kernel checks. Omit `EXTEND` to recompile every
 module with the current LeanOx revision.
 
-To test Mathlib, use a trusted v4.36.0 checkout with the dependencies
+To test Mathlib, use a trusted checkout for the Lean release in `lean-toolchain`, with the dependencies
 from its Lake manifest available in `.lake/packages`. Set
 `MATHLIB_PACKAGES=DIR` for a separate directory of package sources.
 
@@ -405,7 +405,7 @@ The evaluations return `625`, `15511210043330985984000000` and `3542248481792619
 | `build --ir DECL` | Include interpreter code for a local definition and its executable dependencies. Repeat for multiple entry points |
 | `serve FILE.lean` | Resident native project with incremental elaboration and kernel checks over JSON lines |
 | `export FILE.lean` | Native elaboration and checking, then Lean-compatible NDJSON on stdout |
-| `check FILE.olean [DECL ...]` | Read compiled modules and check selected declarations and their dependencies |
+| `check FILE.olean [DECL ...]` | Read compiled modules and check selected declarations and their dependencies. A module name such as `Mathlib` in place of the file is looked up in `-I`, `LEAN_PATH` and `LEAN_SYSROOT` |
 | `export FILE.olean [DECL ...]` | Check the same selection and emit Lean-compatible NDJSON |
 | `-I DIR` | Additional search directory for binary imports. May be repeated |
 | `check FILE.ndjson` | OxCaml reader and kernel, with no Lean process. Use `-` for stdin. With `--oracle` both checkers read one temporary copy |
@@ -450,6 +450,8 @@ lake env leanox check -j 8 Mathlib
 ```
 
 `check` and `export` take a module name wherever they take a file. A run prints the number of declarations checked, the errors and the axioms used, and exits with an error if any declaration fails. See [checking Mathlib](BENCHMARKS.md#checking-mathlib) for timings beside slean and `leanchecker`.
+
+The first check of a closure of `.olean` files decodes every module and keeps the result in a cache file; later checks of the same files map it and start checking at once (Mathlib at eight workers: about 12 s with the cache, 17 s without). The cache is in `$LEANOX_CACHE`, else `$XDG_CACHE_HOME/leanox`, `~/Library/Caches/leanox` or `~/.cache/leanox`. It is valid only for the exact files and LeanOx executable that wrote it and is rebuilt otherwise. It is trusted as the `.olean` files are. Set `LEANOX_CACHE=off` to do without it. `-j N` sets the workers that check, `LEANOX_LOAD_JOBS` those that load, and `LEANOX_STATS=1` prints the time and CPU of each loading phase and the kernel's counters.
 
 Keep any `.olean.server` and `.olean.private` files beside the corresponding `.olean`. Leanox searches `-I` directories in order, `LEAN_PATH`, the library under `LEAN_SYSROOT`, the entry directory and the nearest ancestor containing `Init.olean`. For a custom binary outside the toolchain, pass `-I "$LIB"` along with its package roots. The decoder targets the pinned 64-bit little-endian format. It uses the full private view for kernel checking. Native elaboration also reads exported aliases, protected names, pattern tags, classes, ordered structure fields and parents, class output positions, global instance priorities and instance synthesis order. Compilation uses imported inline attributes. The interpreter backend also reads imported calling conventions. It skips imported executable bodies. See [binary import](ARCHITECTURE.md#binary-import) for details.
 
@@ -789,7 +791,7 @@ _build/collection Arrays.window '[1,2,3,4,5]' 1 4
 _build/collection Arrays.lookup '[]' 0
 ```
 
-For parallel work within a single call, generate a larger prelude with Lean 4.36.0. It includes `Array.map` and `Array.range` and depends on `propext`.
+For parallel work within a single call, generate a larger prelude with the pinned Lean. It includes `Array.map` and `Array.range` and depends on `propext`.
 
 ```sh
 make array-prelude JOBS=8
@@ -839,7 +841,7 @@ _build/equality Compare.parity 4 6
 _build/equality Compare.color '"Compare.Color.red"' '"Compare.Color.blue"'
 ```
 
-For the larger [library example](examples/Library.lean), generate a replacement prelude once with Lean 4.36.0's `leanexport`. Its dependencies include three axioms. The following compile command then parses, elaborates, checks and compiles the source in OxCaml. Add `--oracle` for a separate check by standard Lean.
+For the larger [library example](examples/Library.lean), generate a replacement prelude once with the pinned Lean's `leanexport`. Its dependencies include three axioms. The following compile command then parses, elaborates, checks and compiles the source in OxCaml. Add `--oracle` for a separate check by standard Lean.
 
 ```sh
 make library-prelude
@@ -1002,7 +1004,7 @@ The kernel implements universe comparison, dependent type inference, substitutio
 
 Leanox reconstructs eliminator types and computation rules from the inductive families and constructor signatures. It compares them structurally with the supplied terms and checks field universes, positivity, uniform parameters, metadata and quotient signatures. Native elaboration uses the same recursor generator. The NDJSON writer preserves kernel terms and the explicit, implicit, strict implicit and instance positions on declaration types. It erases binder names. The kernel export omits user class and instance registrations and record field metadata. Native elaboration reads these entries from binary modules. For NDJSON and the bundled prelude it uses a separate catalog of `Init` metadata. See [implementation notes](ARCHITECTURE.md) for regeneration instructions.
 
-Leanox compares built-in natural operations, literal representations and their computational dependencies with the pinned Lean 4.36.0 `Init` declarations. This matters because a redefined addition could give different answers when unfolded and when evaluated on literals. The [altered-addition fixture](test/data/altered-add.ndjson) demonstrates a proof of `0 = 1` using this discrepancy. Leanox rejects the altered definition. A custom prelude or another Lean version can be rejected even when its definition computes the same function. The comparison is structural. See [primitive validation](ARCHITECTURE.md#primitive-validation).
+Leanox compares built-in natural operations, literal representations and their computational dependencies with the pinned Lean 4.37.0 `Init` declarations. This matters because a redefined addition could give different answers when unfolded and when evaluated on literals. The [altered-addition fixture](test/data/altered-add.ndjson) demonstrates a proof of `0 = 1` using this discrepancy. Leanox rejects the altered definition. A custom prelude or another Lean version can be rejected even when its definition computes the same function. The comparison is structural. See [primitive validation](ARCHITECTURE.md#primitive-validation).
 
 **This is an experimental checker.** Use exports from a trusted toolchain. The reference data, arithmetic implementation, nested positivity and conversion still need independent review. The CLI reports counts of axioms and inductive or quotient declarations. Axioms, including Lean's `sorryAx` when present, are assumptions. Use `--no-axioms` to exclude them and `--oracle` for independent replay. Even when both kernels accept an export, the elaborated proposition may differ from the intended one. The reader and work limit provide no security boundary.
 
@@ -1265,7 +1267,7 @@ the compiled module and the Arena export with four domains and the default
 13 axioms and zero errors. Standard Lean compiled the source. These checks
 exercise the LeanOx kernel and importers.
 
-Run from the repository root with the Arena checkout above, Lean 4.36.0 and
+Run from the repository root with the Arena checkout above, the pinned Lean and
 `leanexport` on PATH. The export alone needs about 905 MB.
 
 ```sh
