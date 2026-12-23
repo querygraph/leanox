@@ -7990,3 +7990,12 @@ interleaved rounds on a loaded machine, minimum: 27.4 s to 20.7 s (load
 12.7 s to 5.1 s), peak memory 4.26 GB to 3.37 GB. The process left
 behind has the 3.6 GB file in place 14 s later, at low priority on half
 the cores; the next load takes 0.7-1.0 s.
+
+## Trusted dependencies (2026-12-23)
+
+`--trust-dependencies` on a two-module project over Mathlib (3 of
+833,258 declarations checked): 0.93 s with a valid cache, 5.3 s without,
+full check 15.1 s. An edit to the project invalidates the cache of the
+whole closure, so the run after it is the 5.3 s one and rewrites all
+3.6 GB. A cache of the dependencies with the project's modules decoded
+on top would keep that run near 1 s. Not built.

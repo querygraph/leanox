@@ -1,5 +1,17 @@
 # LeanOx development handoff
 
+**2026-12-23 resume point (proposals 1-3 done; 0.3.0 not released).**
+`check --trust-dependencies` checks the library of the module named and
+lists the others as TRUSTED, NOT CHECKED (lib/trust.ml). Two modules
+over Mathlib: 0.93 s with a valid cache, 5.3 s without, full 15.1 s.
+Full checks are as fast as before. Suites rc=0; Lean and Mathlib,
+installed and exported, 0 errors. Known failures are those of the entry
+below. Everything is on checkpoint/simp-index; main and v0.2.0 are at
+c410ecc. Waiting for the user: release 0.3.0, and push to main, or not.
+Possible next: a cache of the dependencies alone, so that an edit to a
+project does not cost a full decode and a 3.6 GB rewrite. Nothing is
+running.
+
 **2026-12-23 resume point (proposal 2 done: the cache after the
 verdict).** A check that finds no cache decodes directly, gives its
 verdict and leaves `leanox cache --background` to write it; `leanox

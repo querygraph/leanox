@@ -160,7 +160,10 @@ let load ~jobs ~dirs ?(opened=ignore) ?(proofs=Olean_walk.On_demand) path =
   let terms = node_base.(count) in
   let store =
     { S.nodes; terms; latest; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
-      order; ids; ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases;
+      order; ids;
+      files = Array.init count (fun i -> (Iarray.get sources i).path);
+      home = Array.map (function Some (e : entry) -> e.owner | None -> 0) chosen;
+      ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases;
       known = S.known constant; proofs = files.proofs; chunks = S.chunks terms;
       decode = files.decode; checked = files.checked } in
   let release_store () =

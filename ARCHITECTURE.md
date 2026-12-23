@@ -263,6 +263,16 @@ different patterns of arena reuse.
 
 *Trust.* The cache is trusted as the `.olean` files are: its hashes detect damage, not forgery, and whoever can write it can make LeanOx accept anything, since the terms and proofs it holds are what the kernel checks. It lives in the user's own cache directory, as writable by the same people as the user's toolchain; point `LEANOX_CACHE` elsewhere, or turn it off, where that does not hold.
 
+**Trusted dependencies.** The store records the file each constant was
+taken from (`files`, `home`). With `--trust-dependencies`,
+[Trust](lib/trust.ml) assigns each file to the outermost search directory
+above it and checks the root's library alone. Libraries under a common
+search directory are one library, and a file it cannot place is checked:
+in doubt it checks more, never less. `Kernel.run_store` skips a trusted constant except
+for one test: the primitives it computes with natively must still be
+Lean's. A theorem realized in two libraries counts as part of the one
+whose copy the loader kept, as in a full check.
+
 **Work the kernel skips.** Before unfolding a definition or reducing
 a recursor, two applications of the same constant at equal universe
 levels and the same arity can agree by congruence. The kernel tries

@@ -220,6 +220,34 @@ PY
 mv "$tmp/Imported.olean.private" "$tmp/missing"
 if "$checker" check -I "$lib" "$tmp/Imported.olean" twice; then exit 1; fi
 
+# Trusting dependencies: a false theorem in another library is not looked
+# at, and the output says so; one in the library checked is refused.
+mkdir -p "$tmp/dep" "$tmp/own/Own"
+cp data/Unchecked.lean "$tmp/dep/Dep.lean"
+echo 'import Dep' > "$tmp/own/Own/Good.lean"
+echo 'theorem own_good : 1 + 1 = 2 := rfl' >> "$tmp/own/Own/Good.lean"
+{ echo 'import Own.Good'; cat data/Unchecked.lean; } > "$tmp/own/Own/Bad.lean"
+for m in dep/Dep own/Own/Good own/Own/Bad; do
+  root=${m%%/*}
+  LEAN_PATH="$tmp/dep:$tmp/own" lean -R "$tmp/$root" -o "$tmp/$m.olean" "$tmp/$m.lean"
+done
+trusting() { LEAN_PATH=${2:-} "$checker" check --trust-dependencies -I "$tmp/dep" -I "$tmp/own" -I "$lib" "$1" > "$tmp/trust" 2>&1; }
+trusting "$tmp/own/Own/Good.olean"
+grep -q "^TRUSTED, NOT CHECKED: " "$tmp/trust"
+grep -q "/dep: Dep (1 modules, 1 declarations)" "$tmp/trust"
+grep -q "^1 of [0-9]* declarations checked, 0 errors" "$tmp/trust"
+# A module below the library's root brings the whole library with it.
+if trusting "$tmp/own/Own/Bad.olean"; then exit 1; fi
+grep -q "Own.Bad.false: " "$tmp/trust"
+grep -q "^2 of [0-9]* declarations checked, 1 errors" "$tmp/trust"
+# Under a search directory that holds both, the two are one library:
+# where libraries nest, more is checked and never less.
+if trusting "$tmp/own/Own/Good.olean" "$tmp"; then exit 1; fi
+grep -q "Dep.false: " "$tmp/trust"
+if "$checker" check -I "$tmp/dep" -I "$lib" "$tmp/own/Own/Good.olean" > "$tmp/trust" 2>&1; then exit 1; fi
+grep -q "Dep.false: " "$tmp/trust"
+if "$checker" check --trust-dependencies "$lib/Init/Prelude.olean" Nat.add; then exit 1; fi
+
 # The store cache: written after a whole check that found none, mapped by
 # the next, built again when a source changes or the cache is damaged,
 # and the same declarations every way.

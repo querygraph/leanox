@@ -26,7 +26,7 @@ let main () =
   let ir = ref [] in
   let report = ref false and report_files = ref [] in
   let no_axioms = ref false in
-  let bounds = ref [] and background = ref false in
+  let bounds = ref [] and background = ref false and trust = ref false in
   let proofs = ref [] and allowed = ref [] in
   let output = ref None and format = ref `Executable in
   let emit kind () =
@@ -57,6 +57,7 @@ let main () =
     "--prelude-root",Arg.String (fun s -> prelude_roots := s :: !prelude_roots),"DECL include this .olean prelude dependency closure (repeatable)";
     "--prelude",Arg.String (fun path -> prelude := Some path),"FILE replace native prelude with NDJSON or .olean";
     "-j",Arg.Set_int jobs,"N maximum domains, including the caller";
+    "--trust-dependencies",Arg.Set trust,"check only the library FILE.olean is in; the others are listed as trusted, not checked";
     "--background",Arg.Set background,"write the cache at low priority, unless another process is writing";
     "--fuel",Arg.Set_int fuel,"N kernel steps per declaration";
   ] in
@@ -162,7 +163,7 @@ let main () =
       Frontend.with_source ~jobs file roots (exported file action)
     else exported file action file
   in
-  let check_store file label (store : Store.t) check =
+  let check_store ?trust file label (store : Store.t) check =
     let loaded = Unix.gettimeofday () in
     if Sys.getenv_opt "LEANOX_STATS" <> None then begin
       let g = Gc.quick_stat () in
@@ -187,8 +188,12 @@ let main () =
       | Some msg ->
           incr errors;
           Printf.eprintf "%s (%s %d): %s: %s\n" file label d.line d.name msg) store.order;
-    Printf.eprintf "%d declarations, %d errors, %d axioms, %d inductives/quotients\n"
-      (Array.length store.order) !errors !assumptions !imports;
+    let total = Array.length store.order in
+    let checked = match trust with
+      | None -> string_of_int total
+      | Some t -> Trust.report t; Printf.sprintf "%d of %d" (total - Trust.declarations t) total in
+    Printf.eprintf "%s declarations%s, %d errors, %d axioms, %d inductives/quotients\n"
+      checked (if Option.is_none trust then "" else " checked") !errors !assumptions !imports;
     Printf.eprintf "load %.4fs  kernel %.4fs  total %.4fs  max domains %d\n%!"
       (loaded -. start) (finish -. loaded) (finish -. start) jobs;
     if Sys.getenv_opt "LEANOX_STATS" <> None then begin
@@ -220,6 +225,9 @@ let main () =
   let inputs = match List.rev !files with
     | ("check" | "export" | "cache" as command) :: file :: rest -> command :: named file :: rest
     | inputs -> inputs in
+  (match inputs with
+   | ["check";file] when binary file && not !oracle && Kernel.evaluating -> ()
+   | _ -> if !trust then failwith "--trust-dependencies is for a whole check of an .olean file");
   match inputs with
   | ["build";file] ->
       let output = match !output with
@@ -293,7 +301,11 @@ let main () =
           ("cache" :: "--background" :: "-j" :: string_of_int (max 1 (load_jobs / 2))
            :: List.concat_map (fun d -> ["-I";d]) includes @ [file]) in
       Fun.protect ~finally:write_cache (fun () ->
-        check_store file "environment position" store (fun counts -> Kernel.run_store ~counts ~jobs ~fuel store))
+        let trust = if not !trust then None else
+          let root = Unix.realpath file in
+          Some (Trust.plan ~dirs:(Olean.search_path root includes) root store) in
+        check_store ?trust file "environment position" store (fun counts ->
+          Kernel.run_store ~counts ?trusted:(Option.map Trust.trusted trust) ~jobs ~fuel store))
   | ["cache";file] when binary file ->
       if !background then Cache_io.retire ();
       prerr_endline ("cache " ^ Store_cache.refresh ~wait:(not !background) ~jobs ~includes file)

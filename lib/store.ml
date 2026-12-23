@@ -81,6 +81,8 @@ type t = {
   decls : decl array;               (* by constant *)
   order : int array;                (* the constants to check, dependencies first *)
   ids : (string,int) Hashtbl.t;     (* constants by name *)
+  files : string array;             (* the .olean files read; none for an export *)
+  home : int array;                 (* by constant, the file it was taken from *)
   ops : nat_op array;   (* native Nat operations by constant *)
   cases : cases option array;       (* by constant, see cases_of *)
   matchers : matcher option array;  (* by constant, see matchers_of *)

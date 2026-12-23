@@ -28,7 +28,7 @@ let () =
   if a.strs <> b.strs then fail "strs";
   if a.params <> b.params then fail "params %d %d" (Array.length a.params) (Array.length b.params);
   if not (Array.for_all2 Z.equal a.nats b.nats) then fail "nats";
-  if a.decls <> b.decls || a.order <> b.order || a.cases <> b.cases || a.matchers <> b.matchers
+  if a.decls <> b.decls || a.order <> b.order || a.files <> b.files || a.home <> b.home || a.cases <> b.cases || a.matchers <> b.matchers
      || a.known <> b.known then fail "declarations";
   if Hashtbl.length a.ids <> Hashtbl.length b.ids
      || Hashtbl.fold (fun k v ok -> ok && Hashtbl.find_opt b.ids k = Some v) a.ids true = false then fail "ids";

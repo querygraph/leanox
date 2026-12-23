@@ -22,7 +22,7 @@
 module S = Store
 open Cache_io
 
-let format = 2
+let format = 3
 let align = 65536
 let magic = "LEANOXC1"
 let prologue = 128
@@ -44,7 +44,7 @@ type meta = {
   terms : int;
   levels : int array; lists : int array array; nats : Z.t array; strs : string array;
   params : string array; decls : S.decl array; order : int array;
-  ids : (string,int) Hashtbl.t; proofs : S.proof array;
+  ids : (string,int) Hashtbl.t; files : string array; home : int array; proofs : S.proof array;
   cases : S.cases option array; matchers : S.matcher option array;
   blocks : Proof_block.index;
 }
@@ -81,6 +81,7 @@ let write ~jobs fd (store : S.t) (h : header) =
   let meta = Marshal.to_bytes
       { terms; levels = store.levels; lists = store.lists; nats = store.nats; strs = store.strs;
         params = store.params; decls = store.decls; order = store.order; ids = store.ids;
+        files = store.files; home = store.home;
         cases = store.cases; matchers = store.matchers;
         proofs = Array.mapi (fun p (pr : S.proof) -> { pr with root = p }) store.proofs; blocks } [] in
   write_all fd meta meta_at;
@@ -150,6 +151,8 @@ let open_ ~jobs file root dirs =
        || not (in_body h.latest_at (up (4 * terms)))
        || not (in_body h.blocks_at (h.meta_at - h.blocks_at))
        || Array.length m.cases <> Array.length m.decls
+       || Array.length m.home <> Array.length m.decls
+       || Array.exists (fun f -> f < 0 || f >= Array.length m.files) m.home
        || Array.length m.matchers <> Array.length m.decls || Array.length m.order > Array.length m.decls
        || Array.length m.levels mod 3 <> 0 then invalid "malformed sections";
     Proof_block.validate ~bytes:(h.meta_at - h.blocks_at) ~files:(Array.length h.files)
@@ -161,7 +164,8 @@ let open_ ~jobs file root dirs =
     let constant s = Option.value ~default:(-1) (Hashtbl.find_opt m.ids s) in
     let store =
       { S.nodes; terms; latest; levels = m.levels; lists = m.lists; nats = m.nats; strs = m.strs;
-        params = m.params; decls = m.decls; order = m.order; ids = m.ids; ops = S.operations m.decls;
+        params = m.params; decls = m.decls; order = m.order; ids = m.ids;
+        files = m.files; home = m.home; ops = S.operations m.decls;
         cases = m.cases; matchers = m.matchers; known = S.known constant;
         proofs = m.proofs; chunks = S.chunks terms;
         decode = Proof_block.read fd ~at:h.blocks_at m.blocks; checked = ignore } in

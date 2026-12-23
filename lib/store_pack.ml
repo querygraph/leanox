@@ -175,6 +175,7 @@ let[@inline always] finish b ids ~term (ds : 'e Env.declaration iarray) =
   { nodes; terms; latest = b.latest; levels = Array.init b.levels.len (fun i -> b.levels.data.%(i));
     lists = Dynarray.to_array b.lists; nats = Dynarray.to_array b.nats; strs = Dynarray.to_array b.strs;
     params = Dynarray.to_array b.param_names; decls; order = Array.init count Fun.id; ids;
+    files = [||]; home = [||];
     ops = operations decls; cases; matchers = matchers_of nodes decls cases; known = known constant;
     proofs = Dynarray.to_array proofs; chunks = chunks terms;
     decode = (fun _ _ _ -> invalid_arg "Store.decode: every proof is a term");

@@ -138,8 +138,12 @@ let report_counts total =
 
 (* Each worker owns one evaluator and lazily materializes the terms
    it needs for syntactic recursor, quotient and primitive checks. Only the counters, if
-   requested, survive the run. *)
-let run_store ?counts ~jobs ~fuel (store : Store.t) =
+   requested, survive the run.
+
+   A constant for which [trusted] holds is taken as it stands, but for
+   the primitives: the kernel computes with those itself, so they must be
+   the ones it knows. *)
+let run_store ?counts ?(trusted=fun _ -> false) ~jobs ~fuel (store : Store.t) =
   let evaluators = workers ~jobs ~crowded:(jobs > 2) store in
   let bridges = Array.map (fun _ -> lazy (Store_bridge.create store)) evaluators in
   let finish () =
@@ -168,7 +172,9 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
     let d = store.decls.(c) in
     if (match only with Some names -> not (Hashtbl.mem names d.name) | None -> false) then None else
     diagnostic (fun () ->
-      match d.kind with
+      if trusted c then begin
+        if Names.mem d.name required then Primitive.check required (term_decl c)
+      end else match d.kind with
        | Store.Axiom | Defn _ | Thm _ | Opaque _ ->
            if Names.mem d.name required then Primitive.check required (term_decl c);
            nbe Nbe.check c
