@@ -7956,3 +7956,29 @@ one at a time) takes 25 s: each application copies its whole spine.
 
 tools/bench_references.py passes --cold-proofs and test/slean_kernel.py
 reads crates/; slean has removed the one and moved the other to ports/.
+
+## Exact recursors, proofs as majors, long applications (2026-12-23)
+
+Three corrections from the review, then random tests against stock.
+
+A recursor must be the term Lean generates. The path that compared only
+up to conversion is gone; checking inductive blocks went from 1.0 to 2.5
+CPU s on Mathlib. A recursor's major premise that is a proof is no
+longer reduced (Lean 4.37's rule); no measurable cost. An application
+past 256 arguments links to its earlier part: the 60,000-argument
+declaration went from 32.5 s to 1.15 s on the same loaded machine.
+
+Installed Mathlib, 8 workers, cache off, 0.2.0 against this, interleaved
+on a loaded machine: 947B against 987-990B instructions (+4%); fastest
+of three 18.5 s against 18.9 s in all, kernel 13.6 s against 14.1 s.
+833,255 declarations, 0 errors. Exports: Lean 2.27 s, Mathlib 21.3 s.
+
+`make kernel-fuzz` asks LeanOx what slean's generators ask stock Lean.
+It found, all fixed: an `opaque` marked unsafe was checked as unsafe,
+where Lean checks it as safe; `isReflexive` under `mdata`; universe
+levels in a nested family's recursor not simplified as Lean does; and
+nested families counted after reduction, not as written (unsafe types).
+Left as they are: numbers past LeanOx's 8,000,000-bit budget, and the
+`history` family, whose verdicts depend on what stock had cached. A
+mutual block whose members disagree on safety or universe parameters is
+not compared: an `.olean` file holds its definitions, not the block.

@@ -52,8 +52,11 @@ let binders c ~reduce ty =
   in loop [] ty
 
 let specialize_params c d us args =
-  let ty = if List.map (fun x -> Level.Param x) d.params = us
-    then d.ty else apply_levels c d us d.ty in
+  (* The block's own types are used as they stand. Those of a nested
+     family are instantiated even at levels of the same names, which
+     simplifies them. *)
+  let ty = if d.line = c.decl.line then d.ty
+    else specialize c.a d.params us d.ty in
   List.fold_left (fun ty x ->
     let dom,b = pi c ty in
     if not (defeq c dom (infer c false x)) then fail "inconsistent parameters of %s" d.name;
@@ -130,35 +133,57 @@ let analyze ~positive c all =
            | _ -> ())
     end
   in
-  let resolve t (h,args) =
-    let name,levels = match h.node with
-      | Const (s,us) -> s,us
-      | _ -> fail "invalid recursive occurrence %s" (show t)
-    in
-    let owner = lookup c name in
-    match owner.kind with
-    | Inductive k when List.length args = k.params + k.indices ->
-        let arguments = List.take k.params args and indices = List.drop k.params args in
-        if List.exists occurs indices then fail "recursive occurrence in an index";
-        let rec find i =
-          if i = Dynarray.length families then None else
-          let f = Dynarray.get families i in
-          if f.owner.name = name && f.levels = levels && List.equal same f.arguments arguments
-          then Some i else find (i+1)
-        in
-        let i = match find 0 with
-          | Some i -> i
-          | None ->
-              if owner.line >= main.line || not (List.exists occurs arguments)
-              then fail "invalid recursive application of %s" name;
-              if List.exists (fun x -> x.top > last_param || x.loose <> 0) arguments
-              then fail "nested parameters depend on local fields of %s" main.name;
-              List.iter (fun nested ->
-                let i = Dynarray.length families - members + 1 in
-                add nested levels arguments (Printf.sprintf "%s.rec_%d" main.name i)) k.all;
-              (match find 0 with Some i -> i | None -> fail "missing family %s" name)
-        in i,indices
-    | _ -> fail "invalid recursive occurrence in %s" (show t)
+  let find name levels arguments =
+    let rec at i =
+      if i = Dynarray.length families then None else
+      let f = Dynarray.get families i in
+      if f.owner.name = name && f.levels = levels && List.equal same f.arguments arguments
+      then Some i else at (i+1)
+    in at 0
+  in
+  (* Add a family for each nested occurrence of the block in a
+     constructor's type as it is written, outermost first. Reduction may
+     drop an occurrence later; its family stays, as Lean's does. *)
+  let discover ty =
+    let visited = Hashtbl.create 32 in
+    let rec visit e =
+      if occurs e && not (Hashtbl.mem visited e.id) then begin
+        Hashtbl.add visited e.id ();
+        if not (nested e) then match e.node with
+          | App (x,y) | Pi (x,y) | Lam (x,y) -> visit x; visit y
+          | Let (t,v,b,_) -> visit t; visit v; visit b
+          | Proj (_,_,x) -> visit x
+          | _ -> ()
+      end
+    and nested e = match spine e with
+      | {node=Const (name,levels);_},(_::_ as args) when not (List.mem name all) ->
+          let owner = lookup c name in
+          (match owner.kind with
+           | Inductive k when owner.line < main.line && k.params <= List.length args &&
+                              List.exists occurs (List.take k.params args) ->
+               let arguments = List.take k.params args in
+               if List.exists (fun x -> x.top > last_param || x.loose <> 0) arguments
+               then fail "nested parameters depend on local fields of %s" main.name;
+               if find name levels arguments = None then
+                 List.iter (fun nested ->
+                   let i = Dynarray.length families - members + 1 in
+                   add nested levels arguments (Printf.sprintf "%s.rec_%d" main.name i)) k.all;
+               true
+           | _ -> false)
+      | _ -> false
+    in visit ty
+  in
+  let resolve t (h,args) = match h.node with
+    | Const (name,levels) ->
+        (match (lookup c name).kind with
+         | Inductive k when List.length args = k.params + k.indices ->
+             let arguments = List.take k.params args and indices = List.drop k.params args in
+             if List.exists occurs indices then fail "recursive occurrence in an index";
+             (match find name levels arguments with
+              | Some i -> i,indices
+              | None -> fail "invalid recursive application of %s" name)
+         | _ -> fail "invalid recursive occurrence in %s" (show t))
+    | _ -> fail "invalid recursive occurrence %s" (show t)
   in
   let classify field =
     let ty = local_type field in
@@ -170,18 +195,13 @@ let analyze ~positive c all =
       if positive && List.exists (fun x -> occurs (local_type x)) binders then
         fail "negative occurrence in %s" (show ty);
       if not (occurs result) then None else
-      (* Lean discovers nested families on the written type, before
-         reducing aliases. An unsafe field can hide recursion under a
-         parameter or an alias such as IO.Ref. Only a direct recursive
-         result still supplies a hypothesis after unfolding an alias. *)
-      let rec written_head t = match t.node with
-        | Pi (_,body) -> written_head body
-        | App (fn,_) -> written_head fn
-        | _ -> t.node in
+      (* A nested family is one that the type mentions as written. An
+         unsafe field can hide recursion under a parameter or an alias
+         such as IO.Ref, and gets no hypothesis then. *)
       match spine result with
       | {node=Local _;_},_ when not positive -> None
       | {node=Const (name,_);_},_ when not positive && not (List.mem name all)
-          && (match written_head ty with Const (s,_) -> s <> name | _ -> true) -> None
+          && not (contains_family [name] ty) -> None
       | application ->
           let target,indices = resolve result application in
           Some {field;binders;target;indices}
@@ -196,6 +216,7 @@ let analyze ~positive c all =
         tick c;
         let d = lookup c ctor in
         let ty = specialize_params c d f.levels f.arguments in
+        discover ty;
         let fields,result = binders c ~reduce:false ty in
         (match d.kind with
          | Constructor k when k.index = index && k.parent = f.owner.name &&
@@ -333,7 +354,10 @@ let validate ~positive c all =
   List.iter (fun name ->
     let d = lookup c name in
     match d.kind with
-    | Inductive k when k.recursive = recursive && k.reflexive = reflexive &&
+    (* Lean finds no reflexive field under an annotation (mdata), which
+       is gone by now, so its flag may be false where ours is true. No
+       rule depends on it. *)
+    | Inductive k when k.recursive = recursive && (reflexive || not k.reflexive) &&
                         k.all = all && k.nested = nested &&
                         d.params = (lookup c (List.hd all)).params -> ()
     | _ -> fail "incorrect inductive metadata for %s" name) all;

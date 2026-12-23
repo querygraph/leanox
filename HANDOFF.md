@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+**2026-12-23 resume point (proposal 1 done: exact kernel, random
+tests).** The user said "do 1-3 in order": 1 the three correctness
+problems and random tests, 2 the cache written after the verdict, 3 a
+mode that checks only your own library. Ask before releasing 0.3.0 and
+before any push to main. Done here: recursors must be Lean's own terms
+(Store_recursor is gone), a proof is never evaluated as a major premise,
+applications past 256 arguments are linked, `max`/`imax` simplify as
+Lean's do (proved in proofs/Kernel.lean), nested families are found in
+the written type, `make kernel-fuzz` runs slean's generators against
+stock. Suites rc=0; Lean and Mathlib, installed and exported, 0 errors;
+2,000 cases a family at seeds 5000 and 100000 agree with stock but for
+the numeral budget (FASTER, last entry). Cost: 4% more instructions on
+Mathlib. Next: proposal 2, then 3.
+
 **2026-12-23 resume point (review).** The user asked for a review and
 proposals; no code changed. Findings and numbers are the last entry of
 FASTER.md. main and v0.2.0 are at c410ecc. Known failures to fix:

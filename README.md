@@ -226,6 +226,9 @@ new compiler only builds the remaining modules. Omit `EXTEND` to test
 every module with the current compiler.
 Full Mathlib compilation and stock import compatibility remain open.
 
+`make kernel-fuzz CASES=2000 SEED=1` asks both kernels the same random
+questions, from slean's generators in its clone: stock Lean's verdict on
+each declaration must be LeanOx's, at one worker and at eight.
 `make slean-kernel` compares Lean and LeanOx on twenty source fixtures
 from the slean checkout in `~/src/lean/slean`. Set `SLEAN` to use a
 different checkout. It needs no Rust build. The ordinary oracle suite
@@ -1041,7 +1044,7 @@ Leanox compares built-in natural operations, literal representations and their c
 - [Visibility.lean](proofs/Visibility.lean) proves that a hidden dependency stays hidden along a single import path and that access to a signature never becomes full access farther down that path. Tests compare the compiled model with the OxCaml rule on 10,922 paths through length six.
 - [Representation.lean](proofs/Representation.lean) proves the generated hash equations for an indexed chain and a record with a proof field, and the printer equation for the empty chain. [The runtime comparison](test/display.py) checks 1,893 results against Lean on one and eight domains.
 - [Simplification.lean](proofs/Simplification.lean) proves the two transport rules for an arbitrary predicate using `Eq.rec`. The examples use nested rules, local assumptions, ordered commutativity and a conditional rule that infers the contents of an `Option`. Both kernels check the generated equality transports with zero axioms.
-- [Kernel.lean](proofs/Kernel.lean) proves positivity and preservation of evaluation by the universe simplifier's `imax` rule. It also proves agreement and cancellation for natural number offsets sharing a common base. Run `make prove-kernel JOBS=8` to elaborate it in OxCaml and check the result in both kernels. The compiled test compares 1,600 structural simplifications with `Level.imax` and checks 6,400 evaluations against the unsimplified expression.
+- [Kernel.lean](proofs/Kernel.lean) proves positivity and preservation of evaluation by the universe simplifier's `max` and `imax` rules, which are Lean's own. It also proves agreement and cancellation for natural number offsets sharing a common base. Run `make prove-kernel JOBS=8` to elaborate it in OxCaml and check the result in both kernels. The compiled test compares 1,600 structural simplifications with `Level.imax` and checks 6,400 evaluations against the unsimplified expression.
 
 Run `make -j 2 native-proofs JOBS=4` to elaborate all 42 files in [proofs](proofs) with LeanOx and check the generated terms with standard Lean. The target requires axiom-free environments for 33 files. Nine use additional library declarations. The imported library lemmas for `Kernel.lean`, `FunctionSquare.lean` and `Ordering.lean` depend on `propext`. Those for `Scheduler.lean`, `Loops.lean`, `FiniteDecision.lean` and `Interpolation.lean` depend on `propext` and `Quot.sound`. The environments for `ArrayChunks.lean` and `ListLookup.lean` additionally include `Classical.choice`. `make oracle` checks the sources with Lean and replays the exports with both kernels. The proofs do not establish that the OxCaml code implements the model, that the runtime is race-free, or that the kernel is sound.
 

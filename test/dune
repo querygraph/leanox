@@ -209,7 +209,7 @@
 
 (rule
  (alias oracle)
- (deps olean.sh inheritance.sh Stock.lean data/Wrapped.lean data/Imported.lean data/PartialBlock.lean data/RecursiveSyntax.lean
+ (deps olean.sh inheritance.sh Stock.lean data/Wrapped.lean data/Imported.lean data/PartialBlock.lean data/RecursiveSyntax.lean data/KernelEdges.lean
        ../examples/Binary.lean ../bridge/Binders.lean)
  (action (run sh olean.sh %{bin:leanox} %{exe:compare_olean.exe})))
 

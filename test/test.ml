@@ -96,6 +96,10 @@ let () =
    | _ -> failwith "out-of-order exception");
   check "data/ctor-type-names-own-ctor.ndjson" ["T.b"];
   check "data/ctor-type-names-a-field.ndjson" [];
+  (* A recursor that converts to the generated one, by proof
+     irrelevance, but is not that term. *)
+  check "data/altered-recursor-rule.ndjson" ["PBox.rec"];
+  check "data/altered-recursor-type.ndjson" ["PBox.rec"];
   check "data/eta-struct-major-and.ndjson" [];
   check "data/eta-struct-major-and-no-whnf.ndjson" [];
   check "data/demo.ndjson" [];

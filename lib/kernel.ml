@@ -173,7 +173,10 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
            if Names.mem d.name required then Primitive.check required (term_decl c);
            nbe Nbe.check c
        | Rec r ->
-           (* All the recursors of a block are checked at its first. *)
+           (* All the recursors of a block are checked at its first:
+              they must be the terms Lean generates, not merely convert
+              to them. Values cannot tell (one proof is any other), so
+              this compares terms. *)
            let first = Array.length r.all = 0 || store.decls.(r.all.(0)).name ^ ".rec" = d.name in
            if first then begin
              (* Unsafe families can mention themselves below an abstract
@@ -181,9 +184,7 @@ let run_store ?counts ~jobs ~fuel (store : Store.t) =
                 same classifier as the source declaration checker. *)
              let positive = d.safety <> Store.unsafe || Array.length r.all = 0 ||
                store.decls.(r.all.(0)).safety <> Store.unsafe in
-             if not positive || Store_recursor.needs_syntax store r.all then
-               check_decl ~rules:false ~positive ~required ~fuel (bridge ()).env (term_decl c)
-             else nbe Store_recursor.check c
+             check_decl ~rules:false ~positive ~required ~fuel (bridge ()).env (term_decl c)
            end;
            nbe Nbe.check_recursor c
        | Induct _ | Ctor _ ->

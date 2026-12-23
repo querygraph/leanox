@@ -51,6 +51,11 @@ lean -R data -o "$tmp/PartialBlock.olean" data/PartialBlock.lean
 lean -R data -o "$tmp/RecursiveSyntax.olean" data/RecursiveSyntax.lean
 "$checker" check -j 4 -I "$lib" "$tmp/RecursiveSyntax.olean"
 
+# A recursion on a theorem equals one on a variable, and an application
+# to 60,000 arguments costs no more than its length.
+lean -R data -o "$tmp/KernelEdges.olean" data/KernelEdges.lean
+"$checker" check -j 4 -I "$lib" "$tmp/KernelEdges.olean"
+
 mkdir -p "$tmp/src"
 
 # The emitted implementation exists for execution only. The safe tag

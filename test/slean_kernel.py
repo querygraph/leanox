@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from frontend_oracle import Frontend, Outputs
 
 runner, repo = sys.argv[1:]
-data = Path(repo).resolve() / 'crates/slean-kernel-lean/tests/data'
+data = Path(repo).resolve() / 'ports/slean-kernel-lean/tests/data'
 revision = check_output(['git', '-C', repo, 'rev-parse', '--short', 'HEAD'], text=True).strip()
 print(f'slean {revision}', flush=True)
 

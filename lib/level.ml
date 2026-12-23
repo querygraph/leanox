@@ -8,8 +8,18 @@ let rec positive = function
   | Imax (_,b) -> positive b
   | _ -> false
 
+let rec base n = function Succ a -> base (n+1) a | b -> b,n
+
+(* Exactly the simplifications of Lean's mk_max and mk_imax: a recursor
+   must be the term Lean generates, its universe levels included. *)
 let maximum a b =
-  if a = Zero || a = b then b else if b = Zero then a else Max (a,b)
+  if a = Zero || a = b then b else if b = Zero then a else
+  match a,b with
+  | _,Max (x,y) when x = a || y = a -> b
+  | Max (x,y),_ when x = b || y = b -> a
+  | _ ->
+      let x,i = base 0 a and y,j = base 0 b in
+      if x = y then (if i > j then a else b) else Max (a,b)
 
 let imax a b =
   if b = Zero || a = Zero || a = Succ Zero || a = b then b

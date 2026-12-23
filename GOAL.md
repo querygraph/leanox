@@ -77,6 +77,11 @@ three rounds, slean at 1f374073a (after its 1.7): LeanOx 17.3 s to
 slean's 26.0 s by minimum (1.50x), 3.2 GB to 2.4 GB, 947B to 787B
 instructions.
 
+Now (2026-12-23): agreement with stock is tested, not assumed. `make
+kernel-fuzz` must show no difference but the documented ones before a
+release. Then the first check of a library stops waiting for the cache,
+and a project can check its own modules alone.
+
 Where it stands (FASTER, 2026-12-21). On installed .olean files, with
 stock Lean as the front end, LeanOx is the fastest checker measured.
 On the Mathlib export slean at 1f374073a takes 9.7-10.0 s (read 0.9 s,

@@ -52,6 +52,14 @@ bench-references:
 	  --slean "$(SLEAN)" --gruszka "$(GRUSZKA)" $(if $(SLEAN_TARGET),--slean-target "$(SLEAN_TARGET)") \
 	  $(if $(filter 1,$(PACKED)),--packed) $(foreach d,$(OLEAN_PATH),--path "$(d)")
 
+# Random declarations, stock Lean's verdict against LeanOx's.
+CASES ?= 200
+SEED ?= 1
+.PHONY: kernel-fuzz
+kernel-fuzz: build
+	python3 -B tools/kernel_fuzz.py _build/default/bin/main.exe --slean "$(SLEAN)" \
+	  --seed $(SEED) --cases $(CASES) $(FAMILY)
+
 .PHONY: slean-kernel
 slean-kernel:
 	$(DUNE) build --profile release tools/ir_run.exe

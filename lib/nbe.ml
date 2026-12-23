@@ -32,6 +32,9 @@ let env_width = 6
    holds the value. *)
 let val_width = 8
 let body_steps = 64
+(* The arguments an application keeps together, a power of two; see
+   [run_start]. *)
+let block = 256
 let core_memo = 4 and whnf_memo = 5 and type_memo = 6 and unfold_memo = 7
 
 let ( .%() ) = Ints.get and ( .%()<- ) = Ints.set
@@ -51,7 +54,8 @@ type worker = {
   nodes : Ints.t;
   mutable vals : Ints.t;        (* eight words a value, see val_width *)
   (* An application holds its head, where its arguments start in the
-     spine pool, and how many there are. Its head is never an application. *)
+     spine pool (see run_start), and how many there are. Its head is
+     never an application. *)
   mutable vtab : Ints.t;        (* value id + 1 by hash, 0 when free *)
   mutable spine : Ints.t;       (* the arguments of every application *)
   (* Environments, described where they are made, and the pool that
@@ -312,14 +316,25 @@ let[@inline] mix a b c =
 
 let[@inline] roll h x = (h lxor x) * 0x9E3779B97F4A7C1
 
+(* An application of [n] arguments holds those from [run_start n] on.
+   Up to [block] arguments that is all of them. A longer one holds its
+   last block, and before it in the spine pool a link to the
+   application of the arguments before. So one more argument copies at
+   most a block, however many there are: a function given n arguments
+   one at a time costs n and not n^2, in time and in the pool.
+   Argument i is at vb + i either way. *)
+let[@inline] run_start n = (n - 1) land (- block)
+let link w v = Ints.get w.spine (vb w v + run_start (vc w v) - 1)
+
 let hash_value w id =
   let p = val_width * id in
   let t = Ints.get w.vals p land 15 and a = Ints.get w.vals (p+1) in
-  if t <> 10 then mix (t lor (a lsl 4)) (Ints.get w.vals (p+2)) (Ints.get w.vals (p+3))
+  if t <> vapp then mix (t lor (a lsl 4)) (Ints.get w.vals (p+2)) (Ints.get w.vals (p+3))
   else begin
-    let start = Ints.get w.vals (p+2) and n = Ints.get w.vals (p+3) in
-    let h = ref 0 in
-    for i = start to start + n - 1 do h := roll !h (Ints.get w.spine i) done;
+    let at = Ints.get w.vals (p+2) and n = Ints.get w.vals (p+3) in
+    let from = run_start n in
+    let h = ref (if from = 0 then 0 else link w id) in
+    for i = at + from to at + n - 1 do h := roll !h (Ints.get w.spine i) done;
     mix (t lor (a lsl 4)) n !h
   end
 
@@ -387,19 +402,22 @@ let of_string w s =
 
 let head w v = if tag w v = vapp then va w v else v
 let nargs w v = if tag w v = vapp then vc w v else 0
-let[@inline] arg w v i = Ints.get w.spine (vb w v + i)
+let rec early_arg w v i =
+  if i >= run_start (vc w v) then Ints.get w.spine (vb w v + i) else early_arg w (link w v) i
+let[@inline] arg w v i =
+  if vc w v <= block then Ints.get w.spine (vb w v + i) else early_arg w v i
 
-(* The application of a head that is not itself an application to the
-   arguments in stack slots first to stop-1. *)
-(* The application of a head that is not itself an application to the
-   arguments spine[lo..lo+m-1] then stack slots first to stop-1: an
-   application of an application is hashed and compared where its two
-   runs are, and copied into the spine arena only when it is new. *)
-let intern_join w f lo m first stop =
+(* The application of the head [f] whose last block holds the [m]
+   arguments at [lo] in the spine pool, then stack slots first to
+   stop-1. Before the block come [from] arguments, those of the
+   application [before]; both are 0 when there is one block. The two
+   runs are hashed and compared where they are, and copied into the
+   pool only when the application is new. *)
+let intern_run w f before from lo m first stop =
   let k = stop - first in
-  let n = m + k in
+  let n = from + m + k in
   let spine = w.spine and stack = w.stack in
-  let h = ref 0 in
+  let h = ref before in
   for i = lo to lo + m - 1 do h := roll !h (Ints.get spine i) done;
   for i = first to stop - 1 do h := roll !h (Ints.get stack i) done;
   let tab = w.vtab and vals = w.vals in
@@ -412,7 +430,8 @@ let intern_join w f lo m first stop =
       let p = val_width * id in
       if Ints.get vals p land 15 = vapp && Ints.get vals (p+1) = f && Ints.get vals (p+3) = n
          && begin
-           let start = Ints.get vals (p+2) and same = ref true and j = ref 0 in
+           let start = Ints.get vals (p+2) + from in
+           let same = ref (from = 0 || Ints.get spine (start - 1) = before) and j = ref 0 in
            while !same && !j < m do
              if Ints.get spine (start + !j) <> Ints.get spine (lo + !j) then same := false;
              incr j
@@ -429,19 +448,38 @@ let intern_join w f lo m first stop =
     end
   do () done;
   if !found >= 0 then !found else begin
-    let opened = ref (is_open w f) in
+    let opened = ref (is_open w f || (from > 0 && is_open w before)) in
     for j = lo to lo + m - 1 do if is_open w (Ints.get spine j) then opened := true done;
     for j = first to stop - 1 do if is_open w (Ints.get stack j) then opened := true done;
-    let start = (get_nspine w) in
-    if start + n > Ints.length w.spine then w.spine <- Ints.grow w.spine n 0;
+    let start = get_nspine w + (if from = 0 then 0 else 1) in
+    let top = start + m + k in
+    if top > 0x7FFFFFFF then fail "too many arguments in one declaration";
+    if top > Ints.length w.spine then w.spine <- Ints.grow w.spine (m + k + 1) 0;
     let spine = w.spine in
+    if from > 0 then Ints.set spine (start - 1) before;
     for j = 0 to m - 1 do Ints.set spine (start + j) (Ints.get spine (lo + j)) done;
     for j = 0 to k - 1 do Ints.set spine (start + m + j) w.stack.%(first + j) done;
-    set_nspine w (start + n);
-    add_value w !i vapp f start n !opened
+    set_nspine w top;
+    add_value w !i vapp f (start - from) n !opened
   end
 
-let intern_app w f first stop = intern_join w f 0 0 first stop
+(* Apply a value that will not reduce to stack slots first to stop-1. *)
+let rec mk_apps w v first stop =
+  if first >= stop then v
+  else if tag w v <> vapp then begin
+    if stop - first <= block then intern_run w v 0 0 0 0 first stop
+    else mk_apps w (intern_run w v 0 0 0 0 first (first + block)) (first + block) stop
+  end
+  else if vc w v + stop - first <= block then
+    intern_run w (va w v) 0 0 (vb w v) (vc w v) first stop
+  else begin
+    (* Fill the last block, or begin one that links to v. *)
+    let n = vc w v in
+    let from = run_start (n + 1) in
+    let before = if from = 0 then 0 else if from = n then v else link w v in
+    let cut = min stop (first + from + block - n) in
+    mk_apps w (intern_run w (va w v) before from (vb w v + from) (n - from) first cut) cut stop
+  end
 
 let reserve w n =
   let base = (get_sp w) in
@@ -454,15 +492,12 @@ let reserve w n =
 let spread w v =
   let n = nargs w v in
   let base = reserve w n in
-  let start = vb w v in
-  for i = 0 to n - 1 do w.stack.%(base+i) <- Ints.get w.spine (start+i) done;
+  let rec copy v n =
+    let from = run_start n and at = vb w v in
+    for i = from to n - 1 do w.stack.%(base+i) <- Ints.get w.spine (at+i) done;
+    if from > 0 then copy (link w v) from in
+  if n > 0 then copy v n;
   base
-
-(* Apply a value that will not reduce to stack slots first to stop-1. *)
-let mk_apps w f first stop =
-  if first >= stop then f
-  else if tag w f <> vapp then intern_app w f first stop
-  else intern_join w (va w f) (vb w f) (vc w f) first stop
 
 let mk_app w f x =
   let base = reserve w 1 in
@@ -1151,7 +1186,9 @@ and with_rule w recursor params indices k rules major_ind major fire =
       end
     end in
   if by_k then fire 0 (fun _ -> 0) else begin
-    let m = whnf w major in
+    (* A proof is not evaluated (Lean 4.37): a recursion on a theorem
+       and one on a variable must stay equal, as the two proofs are. *)
+    let m = if is_prop w (type_of w major) then major else whnf w major in
     let m = match tag w m with
       | t when t = vnat || t = vbig -> nat_ctor w m
       | t when t = vstr -> whnf w (str_ctor w m)
@@ -1920,7 +1957,8 @@ let start w ~fuel (d : S.decl) =
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
   done;
   set_budget w (unlimited);
-  w.mode <- d.safety;
+  (* Lean checks an opaque constant as safe code whatever its mark. *)
+  w.mode <- (match d.kind with S.Opaque _ -> S.safe | _ -> d.safety);
   set_sp w (0); set_fuel w (min fuel unlimited); w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
 
 (* A term of the declaration must be closed and mention only what is

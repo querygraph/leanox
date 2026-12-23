@@ -8,7 +8,7 @@ The design follows slean's separate term store, checker, build scheduling and re
 | slean-export, slean-ndjson | `lib/record.ml`, `lib/record_stream.ml`, `lib/reader.ml`, `lib/export_store.ml`, `lib/export.ml`, `lib/emit.ml` | Format 3.x reader, sparse references, typed applications and binders and parallel 3.1 writer |
 | slean-olean | `lib/compact.ml`, `lib/olean_decode.ml`, `lib/olean.ml`, `lib/olean_extensions.ml`, `lib/imports.ml` | Read compacted module parts, decode kernel declarations and order their dependencies |
 | slean-olean, slean-term | `lib/compact_write.ml`, `lib/lean_hash.ml`, `lib/olean_encode.ml`, `lib/olean_write.ml` | Encode ordinary and multipart binary modules and validate the staged output |
-| slean-kernel (nbe) | `lib/nbe.ml`, `lib/store_recursor.ml`, `lib/store.ml`, `lib/ints.ml`, `lib/int_table.ml`, `lib/memo_cache.ml` | Evaluation kernel for definitions, theorems, opaque constants and axioms. See The evaluation kernel |
+| slean-kernel (nbe) | `lib/nbe.ml`, `lib/store.ml`, `lib/ints.ml`, `lib/int_table.ml`, `lib/memo_cache.ml` | Evaluation kernel for definitions, theorems, opaque constants and axioms. See The evaluation kernel |
 | slean-kernel (tc) | `lib/type_checker.ml`, `lib/kernel.ml`, `lib/inductive.ml`, `lib/recursor.ml`, `lib/quotient.ml`, `lib/primitive.ml`, `lib/natural.ml` | Substitution checker for inductive blocks, quotients and the elaborator; parallel declaration scheduling; reconstruction of eliminators |
 | slean-parser, slean-elab | `lib/lexer.mll`, `lib/parser.ml`, `lib/scope.ml`, `lib/section.ml`, `lib/application.ml`, `lib/native.ml` | Bidirectional elaboration, universe constraints, binder inference, class search, projections and inductive groups |
 | slean-elab | `lib/decl_name_gen.ml`, `lib/auto_bound.ml` | Generate names from elaborated signatures and infer omitted binder types and universes |
@@ -184,7 +184,7 @@ masks.
 6. The type of a lambda is a `vpit` value: its codomain at an argument is the type of the body there. Checking a lambda never builds a codomain term.
 7. Applying a function to several arguments pushes them through a run of lambdas without creating the closures in between, from a per-worker argument stack. The hot path does not allocate on the OCaml heap.
 8. Every environment keeps all of its values side by side in the slot pool, outermost first, so finding a variable is one comparison and one read. A push whose environment ends at the top of the pool writes only the new value there (on Init 42% of new pushes); one on an environment pushed on before copies it first (Gruszka's layout). Pushes are interned: on Init 35 M pushes make 7.5 M environments, and without interning evaluations rise 20%. Hash-consed cons lists (a lookup walks) were measured 4% slower on Init.
-9. Applying an application to more arguments hashes and compares the joined spine where its two parts already are, and copies it only for a new value.
+9. Applying an application to more arguments hashes and compares the joined spine where its two parts already are, and copies it only for a new value. An application of more than 256 arguments keeps its last block of them and a link to the application of those before, so a function given n arguments one at a time costs n, not n², in time and in the pool.
 10. `eval`, `infer` and `trim` results go through small direct-mapped caches ([Memo_cache](lib/memo_cache.ml)) that forget on collision. Conversion results are kept exactly ([Int_table](lib/int_table.ml)).
 
 An open term may reuse an inferred type across environments when
@@ -352,24 +352,26 @@ whose `latest` is this line, once per shared term.
 
 **Closures compared as terms.** The same type written at two binder depths evaluates to two closures over different terms and differently laid out environments, which are equal but not identical. Before comparing them binder by binder, `alike` walks the two terms side by side, looking up each free variable in its own environment, with a bound of 256 nodes; it evaluates nothing. On `goCache_Inv_of_Inv._mutual`, the largest declaration in Lean, this took comparisons from 586k to 204k. Type reuse across environments that agree on what a term reads also covers terms reading more than thirty variables now.
 
-**Recursors.** The first recursor of a block checks the shape of the
-whole family. Lean determines recursion and the number of auxiliary
-families from constructor syntax. A beta step can erase an occurrence
-or make two nested parameters equal. [Store_recursor](lib/store_recursor.ml)
-walks the input constructor types once per block. When it finds a beta
-redex, let or projection it asks [Recursor](lib/recursor.ml) to reconstruct
-the expected recursors from the original terms via the worker's
-`Store_bridge`. The decision precedes validation and ignores the claimed
-recursion flag and nested count.
+**Recursors.** The first recursor of a block checks the whole family:
+[Recursor](lib/recursor.ml) builds the recursors Lean would generate
+from the types and constructors, on terms from the worker's
+`Store_bridge`, and the declared ones must be those terms, up to binder
+names. Conversion is not enough: any proof converts to any other of its
+proposition, so a recursor altered in a proof would pass where stock
+Lean refuses it. Being the same term includes its universe levels, so
+[Level](lib/level.ml) simplifies `max` and `imax` by exactly the rules
+of Lean's `mk_max` and `mk_imax` ([Kernel.lean](proofs/Kernel.lean)
+proves that they keep the value), and the families of a nested type
+are those its constructors mention as written, before any reduction. It also checks universes, large elimination, K and the
+recursion and nesting metadata. `Nbe.check_recursor` still checks every
+signature and the type of each computation rule applied to its inputs,
+and constructor positivity is checked independently.
 
-For other blocks, `Store_recursor.check` walks each declared recursor
-binder by binder, comparing the motives, minor premises, induction
-hypotheses, indices and major premise to the family. It applies each
-rule to variables and compares the resulting expression by definitional
-equality. Both paths check universes, large elimination and K.
-In either case `Nbe.check_recursor` still checks every signature and
-the type of each computation rule applied to its inputs. Constructor
-positivity is checked independently.
+**A proof is not evaluated.** Since Lean 4.37 a recursor's major premise
+is reduced only when it is data. A recursion on a theorem would
+otherwise compute where the same recursion on a variable is stuck,
+though the two proofs, and so the two recursions, are equal. K and
+structure eta come first and need no evaluation.
 
 **Inductive types and constructors.** `Nbe.check_inductive` checks an inductive type's telescope and constructor list, and a constructor's parameters against its type's, its fields' positivity (`strictly_positive`, over values: a block member may not occur in a binder's domain or in an argument of a member) and its result. `LEANOX_STORE=1` checks an `.ndjson` export through the flat store as an `.olean` is checked: `make arena-store` runs the Arena suites through this path (223 exports, 0 failures).
 

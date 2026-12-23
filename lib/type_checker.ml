@@ -343,7 +343,9 @@ and reduce_head c e finish =
                let rule,fields = match rule with
                  | Some _ -> rule,fields
                  | None ->
-                     let v = whnf c major in
+                     (* Lean 4.37's kernel does not reduce a proof here. *)
+                     let proof = c.a.syntax = None && is_prop c (infer c false major) in
+                     let v = if proof then major else whnf c major in
                      constructor (match v.node with
                        | Nat n -> nat_view c n
                        | Str s -> whnf c (string_view c s)

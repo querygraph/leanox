@@ -596,8 +596,19 @@ let universes path =
     | Succ x -> "(.succ " ^ lean x ^ ")"
     | Max (x,y) -> "(.max " ^ lean x ^ " " ^ lean y ^ ")"
     | Imax (x,y) -> "(.imax " ^ lean x ^ " " ^ lean y ^ ")" in
-  let arms = List.mapi (fun i v ->
-    Printf.sprintf "  if n = %d then %s else\n" i (lean v)) levels in
+  (* The arguments and every result they give. *)
+  let samples = Array.of_list (List.sort_uniq compare (levels @ pairs levels (fun x y -> [imax x y]))) in
+  let index v = Option.get (Array.find_index ((=) v) samples) in
+  (* In tables of 40: a longer chain passes Lean's recursion limit. *)
+  let define name arms last =
+    Printf.sprintf "def %s (n : Nat) : Level :=\n%s  %s\n" name (String.concat "" arms) last in
+  let tables = (Array.length samples + 39) / 40 in
+  let table t = define (Printf.sprintf "sample%d" t)
+    (List.init (min 40 (Array.length samples - 40*t)) (fun k ->
+      Printf.sprintf "  if n = %d then %s else\n" (40*t+k) (lean samples.(40*t+k)))) ".zero" in
+  let sample = String.concat "" (List.init tables table) ^
+    define "sample" (List.init tables (fun t ->
+      Printf.sprintf "  if n < %d then sample%d n else\n" (40*(t+1)) t)) ".zero" in
   let source = path "UniverseModel.lean" and prelude = path "kernel.ndjson" in
   write prelude (run path "sh" ["../tools/kernel.sh"]);
   let file = "../proofs/Kernel.lean" in
@@ -606,14 +617,9 @@ let universes path =
   ignore (run path Sys.argv.(1) ["native";"--prelude";prelude;"--oracle";file]);
   write source (read file ^ {|
 namespace Leanox
-def sample (n : Nat) : Level :=
-|} ^ String.concat "" arms ^ {|  .zero
-
-def matchesResult (i j choice : Nat) : Bool :=
-  let u := sample i
-  let v := sample j
-  let target : Level := if choice = 0 then v else if choice = 1 then .max u v else .imax u v
-  decide (smartIMax u v = target)
+|} ^ sample ^ {|
+def matchesResult (i j result : Nat) : Bool :=
+  decide (smartIMax (sample i) (sample j) = sample result)
 
 def evaluate (i j a b : Nat) : Nat :=
   (smartIMax (sample i) (sample j)).eval (fun n => if n = 0 then a else b)
@@ -621,11 +627,8 @@ end Leanox
 |});
   let program = compile path ["--native";"--oracle";"--prelude";prelude;source;
     "Leanox.matchesResult";"Leanox.evaluate"] in
-  let indexed = List.mapi (fun i v -> i,v) levels in
+  let indexed = List.map (fun v -> index v,v) levels in
   let rows = pairs indexed (fun (i,x) (j,y) ->
-    let result = imax x y in
-    let choice = if result=y then 0 else if result=Max (x,y) then 1
-      else if result=Imax (x,y) then 2 else failwith "unexpected simplified imax" in
     let eval (a,b) =
       let rec value = function
         | Zero -> 0 | Param p -> if p="0" then a else b
@@ -634,7 +637,7 @@ end Leanox
         | Imax (x,y) -> if value y=0 then 0 else max (value x) (value y) in
       Printf.sprintf {|["Leanox.evaluate",%d,%d,%d,%d]|} i j a b,
         string_of_int (value (Imax (x,y))) in
-    (Printf.sprintf {|["Leanox.matchesResult",%d,%d,%d]|} i j choice,"true")
+    (Printf.sprintf {|["Leanox.matchesResult",%d,%d,%d]|} i j (index (imax x y)),"true")
       :: List.map eval [0,0;0,7;3,0;5,2]) in
   let input,expected = List.split rows in
   batch path program input expected;
