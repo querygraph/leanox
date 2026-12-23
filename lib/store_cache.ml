@@ -174,48 +174,71 @@ let open_ ~jobs file root dirs =
   | Failure why | Invalid_argument why -> close (); Error why
   | End_of_file -> close (); Error "truncated"
 
-(* Keep the original store alive until its replacement is validated.
-   The comparison tool also uses both to compare every proof. On a
-   read-only miss, skip promotion and decode proofs on demand. *)
+(* Decode the files again, with proofs as relocatable blocks, write them
+   and map the result. The comparison tool uses both stores. *)
 let rebuild ~jobs file root dirs =
-  match Cache_io.create file with
-  | exception e ->
-      let store,release = Olean_store.load ~jobs ~dirs root in
-      store,release,Error ("loading directly: " ^ Printexc.to_string e)
-  | output ->
-      let header = ref None in
-      let opened g = header := Some (try Ok (describe root dirs g) with e -> Error e) in
-      let store,release =
-        match Olean_store.load ~jobs ~dirs ~proofs:Independent_blocks ~opened root with
-        | exception e -> discard output; raise e
-        | loaded -> loaded in
-      let phase = Olean_store.phases () in
-      let write_cache fd = match !header with
-        | Some (Ok h) -> write ~jobs fd store h
-        | Some (Error e) -> raise e
-        | None -> failwith "missing store cache header" in
-      let mapped = match publish output write_cache with
-        | Error e -> Error ("not written: " ^ Printexc.to_string e)
-        | Ok () ->
-            evict file;
-            phase "write";
-            Result.map_error (fun why -> "just written is " ^ why) (open_ ~jobs file root dirs) in
-      store,release,mapped
+  let output = Cache_io.create file in
+  let header = ref None in
+  let opened g = header := Some (try Ok (describe root dirs g) with e -> Error e) in
+  let store,release =
+    match Olean_store.load ~jobs ~dirs ~proofs:Independent_blocks ~opened root with
+    | exception e -> discard output; raise e
+    | loaded -> loaded in
+  let phase = Olean_store.phases () in
+  let write_cache fd = match !header with
+    | Some (Ok h) -> write ~jobs fd store h
+    | Some (Error e) -> raise e
+    | None -> failwith "missing store cache header" in
+  let mapped = match publish output write_cache with
+    | Error e -> Error ("not written: " ^ Printexc.to_string e)
+    | Ok () ->
+        evict file;
+        phase "write";
+        Result.map_error (fun why -> "just written is " ^ why) (open_ ~jobs file root dirs) in
+  store,release,mapped
 
-(* The store of the closure of [path]: from its cache when valid, else
-   built from the files, then written to the cache and mapped from it. *)
-let load ~jobs ?(includes=[]) path =
+let locate includes path =
   let root = Unix.realpath path in
-  let dirs = Olean.search_path root includes in
+  root,Olean.search_path root includes
+
+(* The store of the closure of [path], and whether its cache is worth
+   writing: a miss decodes the files directly, so a first check waits
+   for nothing but the check. *)
+let load ~jobs ?(includes=[]) path =
+  let root,dirs = locate includes path in
+  let direct () = fst (Olean_store.load ~jobs ~dirs root) in
   let stats = Sys.getenv_opt "LEANOX_STATS" <> None in
   match directory () with
-  | None -> fst (Olean_store.load ~jobs ~dirs root)
+  | None -> direct (),false
   | Some dir ->
       let file = Filename.concat dir (file_name root dirs) in
       match open_ ~jobs file root dirs with
-      | Ok store -> if stats then Printf.eprintf "  store cache %s\n" file; store
+      | Ok store -> if stats then Printf.eprintf "  store cache %s\n" file; store,false
       | Error why ->
           if stats then Printf.eprintf "  store cache: %s\n" why;
-          match rebuild ~jobs file root dirs with
-          | _,release,Ok cached -> release (); cached
-          | store,_,Error why -> Printf.eprintf "leanox: store cache %s %s\n%!" file why; store
+          direct (),true
+
+(* Make the cache of [path] valid. Returns what was done. *)
+let refresh ~wait ~jobs ~includes path =
+  match directory () with
+  | None -> failwith "LEANOX_CACHE is off"
+  | Some dir ->
+      let root,dirs = locate includes path in
+      let file = Filename.concat dir (file_name root dirs) in
+      let update () = match open_ ~jobs file root dirs with
+        | Ok _ -> "is current: " ^ file
+        | Error _ ->
+            match rebuild ~jobs file root dirs with
+            | _,_,Ok _ -> "written: " ^ file
+            | _,_,Error why -> failwith (Printf.sprintf "store cache %s %s" file why) in
+      Option.value ~default:"is being written by another process"
+        (Cache_io.exclusively ~wait dir update)
+
+(* [refresh] in a process of its own that outlives this one. ARGS is the
+   command line that asks for it. *)
+let refresh_later args =
+  Option.iter (fun dir ->
+    match Cache_io.detach dir args with
+    | () -> prerr_endline "writing the cache in the background for the next check"
+    | exception (Unix.Unix_error _ as e) ->
+        Printf.eprintf "leanox: store cache not written: %s\n%!" (Printexc.to_string e)) (directory ())

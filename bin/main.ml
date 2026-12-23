@@ -4,6 +4,7 @@ exception Rejected
 
 let usage =
   "leanox check [options] (FILE.(ndjson|olean) | MODULE) [DECL ...]\n\
+   leanox cache [options] (FILE.olean | MODULE)\n\
    leanox verify [options] FILE.lean [DECL ...]\n\
    leanox build [options] [--ir DECL ...] -o DIR FILE.lean\n\
    leanox native [options] FILE.lean\n\
@@ -25,7 +26,7 @@ let main () =
   let ir = ref [] in
   let report = ref false and report_files = ref [] in
   let no_axioms = ref false in
-  let bounds = ref [] in
+  let bounds = ref [] and background = ref false in
   let proofs = ref [] and allowed = ref [] in
   let output = ref None and format = ref `Executable in
   let emit kind () =
@@ -56,6 +57,7 @@ let main () =
     "--prelude-root",Arg.String (fun s -> prelude_roots := s :: !prelude_roots),"DECL include this .olean prelude dependency closure (repeatable)";
     "--prelude",Arg.String (fun path -> prelude := Some path),"FILE replace native prelude with NDJSON or .olean";
     "-j",Arg.Set_int jobs,"N maximum domains, including the caller";
+    "--background",Arg.Set background,"write the cache at low priority, unless another process is writing";
     "--fuel",Arg.Set_int fuel,"N kernel steps per declaration";
   ] in
   Arg.parse args positional usage;
@@ -206,7 +208,7 @@ let main () =
     end;
     if !errors > 0 || (!no_axioms && !assumptions > 0) then raise Rejected
   in
-  (* check and export also take a module by name, as leanchecker does:
+  (* check, export and cache also take a module by name, as leanchecker does:
      an argument that is no file and has no path is looked up in -I,
      LEAN_PATH and LEAN_SYSROOT. *)
   let named file =
@@ -216,7 +218,7 @@ let main () =
       | Some path -> path
       | None -> failwith (Printf.sprintf "no file or module %s (set -I DIR, LEAN_PATH or LEAN_SYSROOT)" file) in
   let inputs = match List.rev !files with
-    | ("check" | "export" as command) :: file :: rest -> command :: named file :: rest
+    | ("check" | "export" | "cache" as command) :: file :: rest -> command :: named file :: rest
     | inputs -> inputs in
   match inputs with
   | ["build";file] ->
@@ -283,8 +285,18 @@ let main () =
       let load_jobs = match Option.bind (Sys.getenv_opt "LEANOX_LOAD_JOBS") int_of_string_opt with
         | Some n when n > 0 -> n
         | _ -> max jobs (Domain.recommended_domain_count ()) in
-      let store = Store_cache.load ~jobs:load_jobs ~includes file in
-      check_store file "environment position" store (fun counts -> Kernel.run_store ~counts ~jobs ~fuel store)
+      let store,uncached = Store_cache.load ~jobs:load_jobs ~includes file in
+      (* The cache is for the next check: write it after this one's
+         verdict, whatever that is, on half the cores. *)
+      let write_cache () = if uncached then
+        Store_cache.refresh_later
+          ("cache" :: "--background" :: "-j" :: string_of_int (max 1 (load_jobs / 2))
+           :: List.concat_map (fun d -> ["-I";d]) includes @ [file]) in
+      Fun.protect ~finally:write_cache (fun () ->
+        check_store file "environment position" store (fun counts -> Kernel.run_store ~counts ~jobs ~fuel store))
+  | ["cache";file] when binary file ->
+      if !background then Cache_io.retire ();
+      prerr_endline ("cache " ^ Store_cache.refresh ~wait:(not !background) ~jobs ~includes file)
   | ["check";file] when not (binary file) && not !oracle && Kernel.evaluating ->
       check_export_options ();
       let input = if file = "-" then Export_store.read ~jobs stdin else Export_store.file ~jobs file in

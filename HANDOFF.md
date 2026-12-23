@@ -1,5 +1,20 @@
 # LeanOx development handoff
 
+**2026-12-23 resume point (proposal 2 done: the cache after the
+verdict).** A check that finds no cache decodes directly, gives its
+verdict and leaves `leanox cache --background` to write it; `leanox
+cache FILE` writes it and waits. First check of Mathlib 27.4 s to
+20.7 s, peak 4.26 GB to 3.37 GB (minimum of three, loaded machine).
+Suites pass, but one oracle failed once and then passed four times:
+ir_eval's resourceQueries compares getrusage counters, which on macOS
+can step back when domains exit (test/data/ir/Probe/System.lean).
+Known failure, older than this work: `make slean-kernel` differs on
+fast_kernel_queries, which slean extended on 2026-12-20. Kernel.whnf and
+Kernel.check return equal terms in another form (lets substituted, a
+recursor left folded); 9f551e3 gives the same difference. The other 19
+fixtures match. A third seed of kernel-fuzz (700000) agrees too.
+Next: proposal 3, `--trust-dependencies`, written and being tested.
+
 **2026-12-23 resume point (proposal 1 done: exact kernel, random
 tests).** The user said "do 1-3 in order": 1 the three correctness
 problems and random tests, 2 the cache written after the verdict, 3 a

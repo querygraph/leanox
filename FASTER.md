@@ -7982,3 +7982,11 @@ Left as they are: numbers past LeanOx's 8,000,000-bit budget, and the
 `history` family, whose verdicts depend on what stock had cached. A
 mutual block whose members disagree on safety or universe parameters is
 not compared: an `.olean` file holds its definitions, not the block.
+
+## The cache after the verdict (2026-12-23)
+
+First check of installed Mathlib with no cache, 8 workers, three
+interleaved rounds on a loaded machine, minimum: 27.4 s to 20.7 s (load
+12.7 s to 5.1 s), peak memory 4.26 GB to 3.37 GB. The process left
+behind has the 3.6 GB file in place 14 s later, at low priority on half
+the cores; the next load takes 0.7-1.0 s.

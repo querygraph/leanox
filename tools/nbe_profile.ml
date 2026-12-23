@@ -47,7 +47,7 @@ let () =
   let file, names = match List.rev !args with
     | file :: (_ :: _ as names) when jobs > 0 -> file, List.sort_uniq String.compare names
     | _ -> prerr_endline usage; exit 2 in
-  let store = Store_cache.load ~jobs file in
+  let store,_ = Store_cache.load ~jobs file in
   let lookup name =
     let reject reason = Printf.eprintf "%s: %s\n" name reason; exit 2 in
     match Hashtbl.find_opt store.ids name with

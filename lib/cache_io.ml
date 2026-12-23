@@ -29,12 +29,13 @@ let write_all fd (b : Bytes.t) at =
    A failed open leaves the directory available to readers. *)
 type output = { path : string; temp : string; fd : Unix.file_descr }
 
+let rec mkdirs dir =
+  if not (Sys.file_exists dir) then begin
+    mkdirs (Filename.dirname dir);
+    try Unix.mkdir dir 0o755 with Unix.Unix_error (Unix.EEXIST,_,_) -> ()
+  end
+
 let create path =
-  let rec mkdirs dir =
-    if not (Sys.file_exists dir) then begin
-      mkdirs (Filename.dirname dir);
-      try Unix.mkdir dir 0o755 with Unix.Unix_error (Unix.EEXIST,_,_) -> ()
-    end in
   mkdirs (Filename.dirname path);
   let nonce = Random.State.bits (Random.State.make_self_init ()) in
   let temp = Printf.sprintf "%s.%d.%d.tmp" path (Unix.getpid ()) nonce in
@@ -97,3 +98,32 @@ let sweep ~keep ~same own =
       | exception Unix.Unix_error _ -> None) (Array.to_list others) in
   List.iteri (fun i (_,path) -> if i >= keep then try Sys.remove path with Sys_error _ -> ())
     (List.sort (fun (a,_) (b,_) -> Float.compare b a) dated)
+
+(* One writer at a time in a directory. The lock goes with the process,
+   however it ends. Without [wait], None when another holds it. *)
+let exclusively ~wait dir f =
+  mkdirs dir;
+  let fd = Unix.openfile (Filename.concat dir "writing.lock") [O_RDWR; O_CREAT; O_CLOEXEC] 0o644 in
+  Fun.protect ~finally:(fun () -> Unix.close fd) (fun () ->
+    match Unix.lockf fd (if wait then F_LOCK else F_TLOCK) 0 with
+    | () -> Some (f ())
+    | exception Unix.Unix_error ((EACCES | EAGAIN),_,_) -> None)
+
+(* Run this executable with ARGS and do not wait for it. What it says
+   goes to write.log in DIR, which must be writable. *)
+let detach dir args =
+  mkdirs dir;
+  Unix.access dir [W_OK];
+  let log = Unix.openfile (Filename.concat dir "write.log")
+      [O_WRONLY; O_CREAT; O_TRUNC; O_APPEND; O_CLOEXEC] 0o644 in
+  Fun.protect ~finally:(fun () -> Unix.close log) (fun () ->
+    let null = Unix.openfile "/dev/null" [O_RDONLY; O_CLOEXEC] 0 in
+    Fun.protect ~finally:(fun () -> Unix.close null) (fun () ->
+      let exe = Sys.executable_name in
+      ignore (Unix.create_process exe (Array.of_list (exe :: args)) null log log)))
+
+(* What a detached process does first: leave the terminal's session, so
+   closing it is no signal, and give way to everything else. *)
+let retire () =
+  (try ignore (Unix.setsid ()) with Unix.Unix_error _ -> ());
+  ignore (Unix.nice 10)

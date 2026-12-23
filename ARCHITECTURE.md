@@ -226,13 +226,16 @@ looked up via `Env.fallback`. Explicit roots, `--oracle` and
 `LEANOX_KERNEL=subst` use the original loader.
 
 **The store cache.** [Store_cache.load](lib/store_cache.ml) opens a
-cache per root and search path. A hit needs only read access. On a miss,
-[Cache_io](lib/cache_io.ml) tries to create the temporary file first.
-If that fails, workers decode proofs on demand and skip the work of
-making them independently relocatable. Otherwise the loader builds
-the proof blocks, closes the file and renames it into place. It releases
-the original mappings once it has reopened and validated the new file.
-A failed write leaves the original store usable. Set
+cache per root and search path. A hit needs only read access. On a miss
+the check decodes the files directly, proofs on demand, and waits for
+nothing else. After its verdict it starts `leanox cache --background` in
+a session of its own ([Cache_io](lib/cache_io.ml) `detach`), at low
+priority and on half the cores. That process decodes the files again
+with proofs as relocatable blocks, writes a temporary file, renames it
+into place and validates it. A lock in the directory admits one writer
+at a time, and `write.log` there keeps what the last one said.
+`leanox cache FILE` does the same in the foreground, for a CI job or a
+container that ends with its command. Set
 `LEANOX_CACHE=off` to disable caching or name a directory to override
 `$XDG_CACHE_HOME/leanox`, `~/Library/Caches/leanox` on macOS or
 `~/.cache/leanox` elsewhere.
@@ -256,7 +259,7 @@ direct decoding, including ids, every term word, visibility, levels,
 lists, names and literals. Sessions of one, 64 and all proofs exercise
 different patterns of arena reuse.
 
-*Validity.* The prologue holds a magic, the format version and the identity of the writer (a digest of the format and the LeanOx executable's path, device, inode, size, modification and change times): another build ignores the file. The header holds the root, the search path, every module the closure imported with the file it resolved to, and for every part of every module (`.olean`, `.server`, `.private`) its device, inode, size, modification and change time, taken as soon as the files are open. A run checks that every part is unchanged and that every import still resolves to the same file through the same search path (`Olean.locate_module`, so a module newly shadowing another in an earlier directory is noticed). A write to a file changes its change time, which only root can set back. Then the file itself: its length, the section bounds and alignment, a 63-bit hash of the header and one of the whole body (four lanes of the xxHash64 round, read with `pread` in parallel 16 MiB pieces: 15 ms for the original 570 MB Lean cache), and only then are its bytes unmarshalled; block indices, theorems' blocks and section lengths are checked against each other, and relocation checks every reference of a block against what precedes it. Any failure, a missing, truncated or corrupt file included, rebuilds it (`test/olean.sh`). A write goes to a temporary file in the same directory, renamed over the old one, so concurrent writers each leave a whole file and readers see an old or a new one, never a mix.
+*Validity.* The prologue holds a magic, the format version and the identity of the writer (a digest of the format and the LeanOx executable's path, device, inode, size, modification and change times): another build ignores the file. The header holds the root, the search path, every module the closure imported with the file it resolved to, and for every part of every module (`.olean`, `.server`, `.private`) its device, inode, size, modification and change time, taken as soon as the files are open. A run checks that every part is unchanged and that every import still resolves to the same file through the same search path (`Olean.locate_module`, so a module newly shadowing another in an earlier directory is noticed). A write to a file changes its change time, which only root can set back. Then the file itself: its length, the section bounds and alignment, a 63-bit hash of the header and one of the whole body (four lanes of the xxHash64 round, read with `pread` in parallel 16 MiB pieces: 15 ms for the original 570 MB Lean cache), and only then are its bytes unmarshalled; block indices, theorems' blocks and section lengths are checked against each other, and relocation checks every reference of a block against what precedes it. Any failure, a missing, truncated or corrupt file included, makes the run load directly and has the file rebuilt (`test/olean.sh`). A write goes to a temporary file in the same directory, renamed over the old one, so concurrent writers each leave a whole file and readers see an old or a new one, never a mix.
 
 *Trust.* The cache is trusted as the `.olean` files are: its hashes detect damage, not forgery, and whoever can write it can make LeanOx accept anything, since the terms and proofs it holds are what the kernel checks. It lives in the user's own cache directory, as writable by the same people as the user's toolchain; point `LEANOX_CACHE` elsewhere, or turn it off, where that does not hold.
 

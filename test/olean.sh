@@ -220,9 +220,9 @@ PY
 mv "$tmp/Imported.olean.private" "$tmp/missing"
 if "$checker" check -I "$lib" "$tmp/Imported.olean" twice; then exit 1; fi
 
-# The store cache: written by the first whole check, mapped by the next,
-# built again when a source changes or the cache is damaged, and the
-# same declarations every way.
+# The store cache: written after a whole check that found none, mapped by
+# the next, built again when a source changes or the cache is damaged,
+# and the same declarations every way.
 cat > "$tmp/src/Cached.lean" <<'EOF2'
 prelude
 import Init.Prelude
@@ -237,29 +237,48 @@ expect() {
   echo "$out" | grep -q "$1" || { echo "$out"; exit 1; }
   test "$(echo "$out" | grep "declarations, 0 errors")" = "$counts"
 }
+write() { LEANOX_CACHE="$tmp/cache" "$checker" cache -I "$lib" "$tmp/Cached.olean" 2>&1; }
+# A check that misses leaves a writer behind, whose last act is to say
+# in the log how it went.
+settled() {
+  tries=0
+  until grep -q "cache written" "$tmp/cache/write.log"; do
+    tries=$((tries + 1))
+    test $tries -lt 600 || { cat "$tmp/cache/write.log"; exit 1; }
+    sleep 0.1
+  done
+}
 expect "store cache: No such file"
+settled
+write | grep -q "cache is current"
 chmod 555 "$tmp/cache"
 expect "store cache $tmp/cache/"
 touch "$tmp/Cached.olean"
 if ! test -w "$tmp/cache"; then
-  expect "loading directly"
+  expect "store cache not written"
 fi
 chmod 755 "$tmp/cache"
+write | grep -q "cache written"
+touch "$tmp/Cached.olean"
 expect "store cache: a source changed"
+settled
 expect "store cache $tmp/cache/"
 store=$(ls "$tmp"/cache/Cached-*.store)
 python3 -c 'import sys; f = open(sys.argv[1], "r+b"); f.seek(70000); b = f.read(1); f.seek(70000); f.write(bytes([b[0] ^ 1]))' "$store"
 expect "store cache: corrupt"
+settled
 head -c 1000 "$store" > "$tmp/short" && mv "$tmp/short" "$store"
 expect "store cache: truncated"
+settled
 
 # Exercise both failures even as root. A file in place of the directory
-# prevents opening the writer. A directory at the destination prevents
-# publishing it. Neither failure changes the verdict.
-expect "loading directly" "$tmp/Cached.olean"
+# prevents starting the writer. A directory at the destination prevents
+# publishing. Neither failure changes the verdict.
+expect "store cache not written" "$tmp/Cached.olean"
 mv "$store" "$tmp/saved"
 mkdir "$store"
-expect "not written"
+if write > "$tmp/unpublished"; then exit 1; fi
+grep -q "not written" "$tmp/unpublished"
 test -z "$(find "$tmp/cache" -name '*.tmp' -print)"
 
 # A decode error must remain an error and leave no pending output.
