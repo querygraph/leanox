@@ -7919,3 +7919,40 @@ and composite 1.1 s each. The reader's cost is its CPU (about 29
 CPU-seconds to slean's 7.6), in parsing decimal numbers a byte at a
 time and in placing each expression, not its coordination. Exports
 are the like-for-like comparison, not the milestone; left here.
+
+## 2026-12-23 · Review: slean's new kernel, conformance, and what is left
+
+slean ca8239b4c against LeanOx 0.2.0 (c410ecc), arm64 Mac, 8 workers,
+load 10-30. Mathlib export: slean checks in 56.9 / 57.0 s (58.0 with
+fat LTO), LeanOx 21.3 / 20.2 s in all (kernel 14.4). Lean export: slean
+3.3-4.8 s, LeanOx 2.3-2.4 s. On 2026-12-21 slean at 1f374073a checked
+Mathlib's in 9 s; its log since then is mostly verdict fixes that make
+the kernel remember exactly what stock Lean's does. Installed Mathlib
+could not be compared: slean's main refuses 4.37 modules ("incompatible
+header"). LeanOx there, cache off: 19.4-19.5 s (load 4.9-5.1).
+
+Default first run (cache on, no valid file): load 14.2 s against 5.0 s
+with LEANOX_CACHE=off, so writing the cache costs a cold run about 9 s.
+Warm: load 0.71 s, kernel 13.5 s; with nothing to check
+(LEANOX_ONLY=none) 0.89 s in all.
+
+intern_join by number of arguments, Mathlib (counting build, reverted):
+447M calls, 81% found; 84M with one argument and 171M with two (57%),
+89% of those found. Two arguments fit in the value record if the count
+moves into its first word. Not tried.
+
+slean's 117 conformance vectors and 11 soundness exports against stock
+leanchecker 4.37.0: LeanOx accepts none that prove something false. It
+differs from stock in accepting rec_rule_proof_irrel and
+rec_type_proof_irrel (a recursor equal to the kernel's own only up to
+conversion), and bad_reader_no_metadata; it refuses
+num_name_u64_boundary (a name number past 63 bits). Its refusal of
+altered primitives is intended. Of closed_variables.lean's cases, added
+unchecked to a module, it refuses all that stock refuses, and also five
+that stock accepts, each comparing (s3 p).a with (s3 Q).a where s3
+recurses on a proof. They fail alone too, so reused variables are not
+the cause. two_ways in fast_kernel_many_arguments (60,000 arguments,
+one at a time) takes 25 s: each application copies its whole spine.
+
+tools/bench_references.py passes --cold-proofs and test/slean_kernel.py
+reads crates/; slean has removed the one and moved the other to ports/.

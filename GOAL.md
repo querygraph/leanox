@@ -115,7 +115,9 @@ On Linux (a 16-CPU VM on that machine, FASTER): 21.7 s to slean's
 parallel decode.
 Lazy universe levels were read again and closed: part of 9%, at the
 cost of one id for one meaning.
-Next: a release of the checker, which waits on the user.
+0.2.0 is released (2026-12-21). On 2026-12-23 slean's current kernel
+takes 57 s on the Mathlib export to LeanOx's 20 s at eight workers
+(FASTER). The next step waits on the user's choice.
 
 ## Strategy for the front end (decided 2026-12-14)
 

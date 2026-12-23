@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-23 resume point (review).** The user asked for a review and
+proposals; no code changed. Findings and numbers are the last entry of
+FASTER.md. main and v0.2.0 are at c410ecc. Known failures to fix:
+recursors accepted up to conversion, five refused theorems about
+recursion on proofs, quadratic spines, the 9 s cache write on a cold
+run, and two tools broken by slean's new layout. Nothing is running.
+
 **2026-12-21 resume point (0.2.0).** The user asked to call the
 release 0.2.0, to update the manual and to write a blog post delivered
 as a textpack to iCloud Drive's blogs folder. Done here: VERSION 0.2.0,
