@@ -21,7 +21,9 @@ Suites rc=0 on the Mac and in a local arm64 Ubuntu 22.04 container
 /home/lx/run.sh runs everything). The Linux package checks Lean, 0
 errors. Once there stock Lean itself died of SIGSEGV running the probe;
 not seen again in 17 runs. CI is manual and can start only from main.
-Next, the user's call: put the workflow on main and run it once for x86.
+With the user's approval main is now 137edb1, and CI run 51634394714 was
+started there by hand to confirm the x86 fix. Result pending:
+`gh run view 51634394714 -R querygraph/leanox`. Ask before another run.
 
 **2026-12-23 resume point (CI, manual only).** .github/workflows/ci.yml
 runs the suites on Ubuntu 22.04 and packages a Linux x86_64 binary
