@@ -1,5 +1,11 @@
 # LeanOx development handoff
 
+**2026-12-24 resume point (releasing 0.3.1).** Approved by the user:
+version on main, one CI run there for the x86 Linux package, and the
+GitHub release with three packages. The Mac package is built in a clean
+clone, the ARM Linux one in the container leanox-linux-dev. Then:
+checksums in release/0.3.1.md, main, tag v0.3.1, publish.
+
 **2026-12-24 resume point (Linux: suites and package pass on arm64 and x86).**
 The first CI run (51526008147) passed runtest and failed oracle and the
 packaging. Found and fixed:

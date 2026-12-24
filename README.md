@@ -4,7 +4,7 @@
 
 LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
 
-**[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Release notes](release/0.3.0.md) · [Benchmarks](BENCHMARKS.md)
+**[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Release notes](release/0.3.1.md) · [Benchmarks](BENCHMARKS.md)
 
 ## Goals
 
@@ -14,11 +14,11 @@ LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from 
 
 ## Download the parallel checker
 
-**[Download LeanOx 0.3.0 for Apple Silicon](https://github.com/querygraph/leanox/releases/tag/v0.3.0)** · [Installation instructions](PREVIEW.md#install-on-macos)
+**[Download LeanOx 0.3.1 for Apple Silicon and Linux](https://github.com/querygraph/leanox/releases/tag/v0.3.1)** · [Installation instructions](PREVIEW.md#install)
 
-For checksum verification, download the named source asset `leanox-0.3.0.tar.gz`, the binary archive and its matching `.sha256` file. GitHub’s automatic source archives have different checksums. The binaries require Homebrew GMP and lack Developer ID signing and notarization. On an Intel Mac or Linux, build from the source archive.
+For checksum verification, download the named source asset `leanox-0.3.1.tar.gz`, the binary archive and its matching `.sha256` file. GitHub’s automatic source archives have different checksums. The macOS binary requires Homebrew GMP and lacks Developer ID signing and notarization. The Linux binaries, for x86-64 and ARM, require glibc 2.35 or later and GMP. On an Intel Mac, build from the source archive.
 
-The package checks every declaration in the import closures of Lean 4.37.0's `Lean.olean` and of Mathlib's compiled modules with zero errors; see the [release notes](release/0.3.0.md) for counts and [benchmarks](BENCHMARKS.md#checking-mathlib) for timings. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
+The package checks every declaration in the import closures of Lean 4.37.0's `Lean.olean` and of Mathlib's compiled modules with zero errors; see the [release notes](release/0.3.1.md) for counts and [benchmarks](BENCHMARKS.md#checking-mathlib) for timings. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
 
 ## Checker preview
 
