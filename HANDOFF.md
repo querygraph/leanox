@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-**2026-12-24 resume point (Lean 4.38 exports; user approved).** Exports in
+**2026-12-24 resume point (Lean 4.38; user approved).** Exports in
 format 3.2 are checked by Lean 4.38's rules (lib/edition.ml), 4.37 files
 by 4.37's. All 483 small arena tests get the right verdict, by the
 default reader and by LEANOX_DIRECT=0, and the refusals name the fault
@@ -15,12 +15,21 @@ refused container could send the check of its user into an endless
 expansion; the kernel's numerals had a tighter limit than Lean's
 128 MB; the evaluator had no eta for a constructor short of arguments.
 All fixed for both versions.
-Not done: (a) 4.38 .olean files: Compact fixes version and commit, and
-InductiveVal has five flags for one (olean_segment.ml, decode.ml);
-(b) the arena's Mathlib export, then its instruction count; (c) the
-native reductions on ByteArray are not in the 4.37 pins, so an older
-Init in a 3.2 file that has ByteArray.size is refused; (d) front end and
-.olean writer stay 4.37.
+4.38's .olean files are read too (Compact.releases; bignums are byte
+arrays there, OLEAN_VERSION 5): Lean 4.38.0-rc1 237,565 and its Std
+export by leanexport 117,797 declarations, 0 errors.
+The full suites pass (rc=0) with both halves. make kernel-fuzz CASES=2000
+SEED=1 is running (task b9h2w4nz6, log fuzz.log in the session
+scratchpad): the first eight groups show 0 differences, then one file
+(the rules family) takes minutes at one worker. The 0.3.1-era binary is
+also slow on it (over 100 s); whether both finish is being timed.
+On 4.37's Lean closure at one worker the time and the evaluations are
+those of the 0.3.1-era binary (43.3-43.7 s, 31,455,773 misses).
+Not done: (a) Mathlib for 4.38: the arena uses mathlib4 tag v4.38.0-rc1
+(59eeb892afd0); the disk has 53 GB free, so ask before fetching it;
+(b) its instruction count against the arena's ranking; (c) an older Init
+in a 3.2 export that has ByteArray.size is refused, as the 4.37 pins lack
+it; (d) front end and .olean writer stay 4.37.
 Arena tests: curl https://arena.lean-lang.org/lean-arena-tests.tar.gz.
 Entering the arena needs the user's word.
 

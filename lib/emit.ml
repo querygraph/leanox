@@ -137,8 +137,10 @@ let batch ~stride ~slot groups =
   Buffer.contents out
 
 let write ~jobs oc env =
-  Printf.fprintf oc {|{"meta":{"exporter":{"name":"leanox","version":"0.1"},"format":{"version":"3.1.0"},"lean":{"version":"%s"}}}
-|} Compact.version;
+  let release = List.find (fun (r : Compact.release) -> r.edition = env.edition) Compact.releases in
+  let format = match env.edition with Lean_4_37 -> "3.1.0" | Lean_4_38 -> "3.2.0" in
+  Printf.fprintf oc {|{"meta":{"exporter":{"name":"leanox","version":"0.1"},"format":{"version":"%s"},"lean":{"version":"%s"}}}
+|} format release.version;
   let groups = ref [] in
   Iarray.iter (fun d -> match !groups with
     | (prev::_ as ds)::rest when prev.line = d.line -> groups := (d::ds)::rest

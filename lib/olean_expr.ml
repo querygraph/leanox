@@ -60,6 +60,7 @@ module type TARGET = sig
   val param : t -> objects -> int -> int            (* a Name object *)
   val nat : t -> Z.t -> int
   val str : t -> string -> int
+  val bytes : t -> string -> int
 end
 
 module Make (T : TARGET) = struct
@@ -158,6 +159,7 @@ module Make (T : TARGET) = struct
             (match lit.tag,lit.fields with
              | 0,1 -> add (Node.nat (T.nat t (if T.walk then Z.zero else literal_nat img lit)))
              | 1,1 -> add (Node.str (T.str t (if T.walk then "" else string img (Compact.field lit 0))))
+             | 2,1 -> add (Node.bytes (T.bytes t (if T.walk then "" else Compact.bytes img (Compact.field lit 0))))
              | _ -> fail "invalid literal at 0x%x" p)
         | 10,2 -> expr o t (field 1)
         | 11,3 ->

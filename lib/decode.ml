@@ -22,6 +22,9 @@ module type OBJECTS = sig
   val byte : obj -> int -> int
   val u32 : obj -> int -> int
   val string : ctx -> ptr -> string
+  val bytes : ctx -> ptr -> string
+  (* What an InductiveVal says of its type, by the objects' Lean. *)
+  val features : ctx -> obj -> Edition.features
   val array : ctx -> ptr -> ptr iarray
   (* A Nat field: boxed, or a big number. *)
   val nat : ctx -> obj -> int -> Z.t
@@ -158,6 +161,7 @@ module Make (O : OBJECTS) = struct
               (match O.tag lit,O.fields lit with
                | 0,1 -> mk (Nat (O.nat s.ctx lit 0))
                | 1,1 -> mk (Str (O.string s.ctx (O.field lit 0)))
+               | 2,1 -> mk (Bytes (O.bytes s.ctx (O.field lit 0)))
                | _ -> fail "invalid literal at %s" (O.describe p))
           | 10,2 ->
               let t = child 1 in
@@ -249,7 +253,7 @@ module Make (O : OBJECTS) = struct
           if id <> expected then fail "incorrect name for %s" expected;
           Quotient
       | 5 -> Inductive {params=nat 1;indices=nat 2;all=ns 3;ctors=ns 4;nested=nat 5;
-                        recursive=bool v 0;features=Reflexive (bool v 2)}
+                        recursive=bool v 0;features=O.features ctx v}
       | 6 -> Constructor {parent=name s (O.field v 1);index=nat 2;params=nat 3;fields=nat 4}
       | 7 ->
           let rule p =

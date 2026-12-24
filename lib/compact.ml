@@ -1,11 +1,22 @@
-(* Data-only reader for Lean 4.37 compacted regions, following
+(* Data-only reader for Lean's compacted regions, following
    src/library/module.cpp and slean-olean/{header,image,module}.rs.
    Absolute addresses are keys into read-only mapped files, never host pointers.
    Skip executable closure tables and extension payloads entirely. *)
 let fail fmt = Printf.ksprintf failwith fmt
-let version = "4.37.0"
-let edition = Edition.Lean_4_37
-let commit = "8ace68f13a4e75a6379035dc8cb6366221ca8c1d"
+
+(* The Lean releases whose files are read. A file names its release and
+   commit, and is refused when it is of another: the layout of what it
+   holds changes without notice. [layout] is Lean's OLEAN_VERSION. *)
+type release = { version : string; commit : string; layout : int; edition : Edition.t }
+
+(* The release that LeanOx's own front end implements and writes. The
+   kernel also checks the files of the others. *)
+let target = { version = "4.37.0"; commit = "8ace68f13a4e75a6379035dc8cb6366221ca8c1d";
+               layout = 4; edition = Lean_4_37 }
+let version = target.version and commit = target.commit
+let releases = [target;
+  { version = "4.38.0-rc1"; commit = "4b0b4e960f459d46bcc702df65fcda065cba602f";
+    layout = 5; edition = Lean_4_38 }]
 
 (* A part's bytes: the file mapped read-only, as Lean maps it. Every
    read goes through the readers below, which check bounds exactly as
@@ -55,7 +66,8 @@ type part = {
   first : int;
   limit : int;
   root : int;
-  gmp : bool;
+  release : release;
+  gmp : bool;   (* bignums as GMP lays them out, up to layout 4 *)
 }
 type image = part list
 let release (img : image) = List.iter (fun p -> unmap p.data) img
@@ -78,13 +90,17 @@ let part path =
   if size < 96 || sub data 0 5 <> "olean" then fail "invalid olean header in %s" path;
   let flags = u8 data 6 in
   if flags > 1 then fail "unsupported olean flags in %s" path;
-  if sub data 7 33 <> version ^ String.make (33-String.length version) '\000'
-     || sub data 40 40 <> commit then fail "expected Lean %s (%s) in %s" version commit path;
+  let release =
+    let named r = sub data 7 33 = r.version ^ String.make (33-String.length r.version) '\000'
+                  && sub data 40 40 = r.commit in
+    match List.find_opt named releases with
+    | Some r -> r
+    | None -> fail "expected Lean %s in %s" (String.concat " or " (List.map (fun r -> r.version) releases)) path in
   let base = word data 80 in
   if base land 7 <> 0 || base > max_int - size then fail "invalid base address in %s" path;
-  (* OLEAN_VERSION 4: data_size, the data (root first), then the
+  (* Since OLEAN_VERSION 4: data_size, the data (root first), then the
      closure table, whose count must fit in the remaining bytes. *)
-  if u8 data 5 <> 4 then fail "unsupported olean version %d in %s" (u8 data 5) path;
+  if u8 data 5 <> release.layout then fail "unsupported olean version %d in %s" (u8 data 5) path;
   let len = word data 88 in
   if len > size-100 then fail "truncated region in %s" path;
   let count = Int32.to_int (i32 data (96+len)) in
@@ -93,7 +109,18 @@ let part path =
   let first = start+8 in
   if limit < first || limit land 7 <> 0 then fail "misaligned olean data in %s" path;
   let root = word data start in
-  {path;data;base;first;limit;root;gmp=flags=1}
+  {path;data;base;first;limit;root;release;gmp=flags=1}
+
+(* A file that only LeanOx's own Lean can read. *)
+let target_part path =
+  let p = part path in
+  if p.release != target then fail "expected Lean %s in %s" version path;
+  p
+
+(* The release an image's files are of. *)
+let origin (img : image) = match img with
+  | p::_ -> p.release
+  | [] -> invalid_arg "Compact.origin"
 
 type obj = { region : part; pos : int; tag : int; fields : int; size : int }
 
@@ -163,6 +190,12 @@ let string img ptr =
   if not (String.is_valid_utf_8 s) then fail "invalid UTF-8 at 0x%x" ptr;
   s
 
+let bytes img ptr =
+  let o = locate img ptr in
+  if o.fields <> 1 then fail "expected bytes at 0x%x" ptr;
+  let n = sized o 248 24 1 in
+  sub o.region.data (o.pos+24) n
+
 let list img f ptr =
   let rec loop acc p =
     if p = 1 then List.rev acc else
@@ -188,6 +221,14 @@ let bignum img ptr =
   let o = locate img ptr in
   let p = o.region in
   let available = p.limit - o.pos in
+  if p.release.layout >= 5 then begin
+    (* A byte array of little-endian 64-bit digits, the last not zero. *)
+    let digits = bytes img ptr in
+    let n = String.length digits in
+    if n = 0 || n land 7 <> 0 || String.for_all ((=) '\000') (String.sub digits (n-8) 8) then
+      fail "invalid bignum at 0x%x" ptr;
+    Z.of_bits digits
+  end else begin
   if o.tag <> 250 || available < 24 then fail "invalid bignum at 0x%x" ptr;
   let off,len,negative = if p.gmp then begin
       let capacity = Int32.to_int (i32 p.data (o.pos+8)) in
@@ -206,6 +247,7 @@ let bignum img ptr =
     end in
   let m = Z.of_bits (sub p.data (o.pos+off) len) in
   if negative then Z.neg m else m
+  end
 
 (* A Nat scalar can use all 63 payload bits. Inspect the raw word
    before converting a pointer to int. Only Int fields may hold a
@@ -221,7 +263,14 @@ let nat_field img o i =
 
 let literal_nat img lit = nat_field img lit 0
 
-(* A module's root, Lean 4.37 ModuleData: the scalar isModule and seven
+(* What an InductiveVal says of its type after isRec and isUnsafe. *)
+let features img o = match (origin img).edition with
+  | Edition.Lean_4_37 -> Edition.Reflexive (bool o 2)
+  | Lean_4_38 ->
+      Declared { impredicative = bool o 2; k = bool o 3; projections = bool o 4;
+                 eta = bool o 5; large_elim = bool o 6 }
+
+(* A module's root, Lean's ModuleData: the scalar isModule and seven
    object fields (imports, constNames, constants, extraConstNames,
    entries, constTrie?, extraConstTrie?). Readers use the first five;
    the prefix trees are Lean's import index and need no decoding. *)
@@ -237,18 +286,22 @@ let open_module ?(view : [ `Public | `Server | `Private | `Full ] = `Full) path 
     if view <> `Full then fail "%s has no server or private part" path;
     [main],root
   end else
-  let server = part (path ^ ".server") in
+  let sibling suffix =
+    let p = part (path ^ suffix) in
+    if p.release != main.release then fail "parts of different Lean releases in %s" path;
+    p in
+  let server = sibling ".server" in
   if server.base < main.base + size main.data then fail "overlapping olean parts";
   let server_image = [server;main] in
   let root = module_root server_image server in
   if view = `Server then server_image,root else
-  let private_ = part (path ^ ".private") in
+  let private_ = sibling ".private" in
   if private_.base < server.base + size server.data then fail "overlapping olean parts";
   let image = private_ :: server_image in
   image,module_root image private_
 
 let open_ir path =
-  let impl = part path and signature = part (path ^ ".sig") in
+  let impl = target_part path and signature = target_part (path ^ ".sig") in
   if signature.base + size signature.data > impl.base then fail "overlapping IR companions";
   let image = [impl;signature] in
   image,module_root image impl

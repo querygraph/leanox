@@ -50,6 +50,20 @@ type graph = {
   modules : (string,string) Hashtbl.t;
 }
 
+(* The one Lean release whose files a closure holds, if any. *)
+let release graph =
+  Iarray.fold_left (fun found (src : source) ->
+    let r = Compact.origin src.names.ctx in
+    match found with
+    | Some r' when r' != r -> fail "%s is a file of Lean %s among those of %s" src.path r.version r'.Compact.version
+    | _ -> Some r) None graph.sources
+
+(* Only the kernel's own loader reads other releases (Olean_store). *)
+let require_target graph = match release graph with
+  | Some r when r != Compact.target ->
+      fail "this command needs files of Lean %s, not %s" Compact.version r.version
+  | _ -> ()
+
 (* The modules that [known] names, and what only they import, are left
    out. *)
 let closure ~jobs ~dirs ?(known=fun _ -> false) paths =
@@ -246,7 +260,9 @@ let environment ?release_after_decode ?include_extra ?(include_defaults=false) ~
     ~include_defaults ~full:(roots=[]) graph.sources in
   let ds = order find (if roots=[] then defaults else roots) in
   let last_id = Iarray.fold_left (fun n d -> max n d.arena.next) 0 decoders in
-  Env.of_list ~last_id ds
+  let edition = match release graph with
+    | Some r -> r.edition | None -> Compact.target.edition in
+  Env.of_list ~edition ~last_id ds
 
 let load ~jobs ?(includes=[]) ?(roots=[]) ?metadata path =
   let path = Unix.realpath path in

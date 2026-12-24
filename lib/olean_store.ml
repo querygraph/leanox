@@ -88,7 +88,7 @@ let assemble ~jobs (base : S.t) segments =
   Iarray.iter (fun s -> S.release s.nodes) segments;
   { node_base; proof_base; nodes; levels; lists; nats; strs }
 
-let visibility ~jobs ~ids ~lines ~node_base nodes latest =
+let visibility ~jobs ~edition ~ids ~lines ~node_base nodes latest =
   let count = Array.length node_base - 1 in
   (* By term, the last line a constant it mentions is on, so that the
      kernel's rule that a declaration mentions only earlier lines holds
@@ -99,7 +99,7 @@ let visibility ~jobs ~ids ~lines ~node_base nodes latest =
      come before it. *)
   let line c = S.line_word lines.(c) in
   let line_named s = match Hashtbl.find_opt ids s with Some c -> line c | None -> 0x3FFFFFFF in
-  let literal = S.literal_lines (S.literal_constants Compact.edition) line_named in
+  let literal = S.literal_lines (S.literal_constants edition) line_named in
   let late k a b c = S.latest_line latest ~line ~literal k a b c in
   ignore (Parallel.init ~jobs ~grain:1 count (fun m ->
     for i = node_base.(m) to node_base.(m+1) - 1 do
@@ -155,7 +155,7 @@ let extend ~jobs ?(proofs=Olean_walk.On_demand) (base : S.t) (graph : Olean.grap
   let lines,order = Order.order ~name_of ~ids ~base:base.decls chosen roots in
   phase "order";
   let latest = base.latest in
-  let late = visibility ~jobs ~ids ~lines ~node_base nodes latest in
+  let late = visibility ~jobs ~edition:base.edition ~ids ~lines ~node_base nodes latest in
   phase "latest";
   let decls = Order.declarations ~name_of ~lines ~base:base.decls chosen in
   let files = Olean_proofs.create ~jobs ~params:names.params ~late base layout segments decls in
@@ -189,4 +189,5 @@ let load ~jobs ~dirs ?(opened=ignore) ?proofs path =
   let graph = Olean.closure ~jobs ~dirs [path] in
   opened graph;
   phase "open";
-  extend ~jobs ?proofs (S.empty Compact.edition) graph
+  extend ~jobs ?proofs (S.empty (match Olean.release graph with
+    | Some r -> r.edition | None -> Compact.target.edition)) graph

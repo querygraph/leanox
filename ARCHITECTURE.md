@@ -434,9 +434,39 @@ Operation counts for Lean on one domain, ours and slean's: evaluation misses 29M
 
 Tried and not kept: derived rules for hot definitions (slean with them disabled is 2 to 4% slower, for 675 lines), trimming the environment for the inference cache key (38% fewer application misses, more instructions), environments as frames of 32 copied on push (fewer lookups, more copying), larger lossy caches (no change), a larger minor heap or space overhead (no change), one store with equal terms shared across modules (22% fewer terms, 8% fewer kernel operations, 1.5s of sequential work at load; worth redoing in parallel).
 
+## The rules of two Leans
+
+Lean 4.38 changed the kernel's rules, and a file is checked by the rules
+of the Lean it comes from. [Edition](lib/edition.ml) names them; an
+export's format (3.2 and up is 4.38) or an `.olean` file's header decides,
+and the environment and the store carry it. What 4.38 changed:
+
+- An inductive type declares what it may do: be impredicative, reduce by
+  K, have projections, eta and large elimination. `Edition.features`
+  holds the declaration's word. `Recursor.permissions` checks that it is
+  allowed, and nothing derives it. Until 4.37 the shape decides.
+- Universe levels are compared completely
+  ([Level_canonical](lib/level_canonical.ml), after Lean's
+  `Level.Canonical`; tested against brute force).
+- A theorem is opaque. A recursor that eliminates only into propositions
+  has no rules. A type is unit-like when its fields are, and through
+  function types. A partial application of a recursor by K, or on a type
+  with eta, is applied to variables and reduced.
+- A constructor is checked with the types of its block as axioms. The
+  evaluator keeps results between declarations, so it ends its session
+  when one could cross that border (`Nbe.start`).
+- Byte arrays are literals, and the first field of a string literal is
+  one. `ByteArray.size` and `ByteArray.getAsNat!` compute on them, by
+  definitions pinned from 4.38's `Init`.
+- `Quot` lives in `Sort (max 1 u)`.
+
+Both kernels have both sets of rules. The front end and the `.olean`
+writer are 4.37's alone (`Compact.target`). The small tests of the Lean
+Kernel Arena run in the test suite (test/arena.py).
+
 ## Binary import
 
-[Compact](lib/compact.ml) reads v2, v3 and v4 regions from the pinned Lean build (4.37.0). Each part is the file mapped read-only (`Unix.map_file`), read only through Compact's bounds-checked readers (`u8`, `u16`, `i32`, `i64`, `word`, `sub`), which the IR runtime uses too; virtual addresses index those mappings. The kernel loader ([Olean_store](lib/olean_store.ml)) unmaps a module's parts (`Compact.release`) as soon as the module is decoded when it has no theorem, and otherwise gives back their resident pages (`Compact.drop`), so touched pages do not accumulate; workers read the proofs from them later. The reader checks the version and commit, region bounds, child order, object sizes and field layouts for accessed data. It reads scalar and arbitrary-precision natural literals. For Lean's module system the public, server and private regions form one image. Later regions can reference earlier ones. The private root supplies full definitions for a non-module client. The kernel reader skips extension payloads, compiler IR and executable closures. Use trusted files. Layout checks do not validate the entire image or bound resource consumption.
+[Compact](lib/compact.ml) reads the files of the Lean builds it lists (4.37.0 and 4.38.0-rc1), all of one closure from the same build. Each part is the file mapped read-only (`Unix.map_file`), read only through Compact's bounds-checked readers (`u8`, `u16`, `i32`, `i64`, `word`, `sub`), which the IR runtime uses too; virtual addresses index those mappings. The kernel loader ([Olean_store](lib/olean_store.ml)) unmaps a module's parts (`Compact.release`) as soon as the module is decoded when it has no theorem, and otherwise gives back their resident pages (`Compact.drop`), so touched pages do not accumulate; workers read the proofs from them later. The reader checks the version and commit, region bounds, child order, object sizes and field layouts for accessed data. It reads scalar and arbitrary-precision natural literals. For Lean's module system the public, server and private regions form one image. Later regions can reference earlier ones. The private root supplies full definitions for a non-module client. The kernel reader skips extension payloads, compiler IR and executable closures. Use trusted files. Layout checks do not validate the entire image or bound resource consumption.
 
 The object decoder memoizes names, levels and expressions by address
 within each image. `Term.Ids` selects buckets by low bits, and all
@@ -612,17 +642,17 @@ elaborator adds a definition or theorem as such an axiom before the
 real one (`addAsAxioms`), and the reference declaration is a model of
 it, so native arithmetic on the name stays consistent. Recursor reconstruction separately checks the computation rules. This policy is intentionally tied to a particular version of `Init` and can reject equivalent implementations. An auxiliary-definition test replaces `Nat.add._f` with a well-typed constant function while keeping `Nat.add` unchanged.
 
-The reference is generated by `sh tools/primitives.sh > lib/primitives.ndjson`. Its 941 declarations include `propext` in the bitwise dependency closure. They are comparison data only. They never enter the environment under check or provide missing declarations. The bundled source prelude still has zero axioms. The oracle tests regenerate the reference and check the bytes against the pinned toolchain.
+The reference is generated by `sh tools/primitives.sh > lib/primitives.ndjson`, that of Lean 4.38 as the script says. An export in 4.38's format may carry an older `Init`, so it may match either reference, but one of them throughout. Its 941 declarations include `propext` in the bitwise dependency closure. They are comparison data only. They never enter the environment under check or provide missing declarations. The bundled source prelude still has zero axioms. The oracle tests regenerate the reference and check the bytes against the pinned toolchain.
 
 The build compiles the reader and term store into `leanox_core`. [freeze.ml](tools/freeze.ml) reads the two repository snapshots and packs their immutable graphs with OCaml sharing preserved. Only build-generated, embedded bytes ever go to `Marshal.from_string`, and the store and link caches' own tables (`Marshal.from_bytes`, after their hashes and their writer's identity check out). External inputs use the NDJSON or compacted region reader. Native kernel checking still runs on the full input including its prelude.
 
-The arithmetic registry controls both kernel dispatch and generated direct calls. [Natural](lib/natural.ml) is also embedded in the generated program. Its resource budget is 8,000,000 bits. Powers use a conservative size estimate and require the exponent to fit an unsigned 32-bit integer. Right shifts and left shifts of zero avoid narrowing huge counts. Budget exhaustion is inconclusive. The native arithmetic implementation and correspondence to the pinned definitions remain trusted.
+The arithmetic registry controls both kernel dispatch and generated direct calls. [Natural](lib/natural.ml) is also embedded in the generated program. Its resource budget is 8,000,000 bits; the kernel's own arithmetic ([Kernel_nat](lib/kernel_nat.ml)) has Lean's limit instead, `LEAN_NAT_MAX_SIZE`, 128 MB. Powers use a conservative size estimate and require the exponent to fit an unsigned 32-bit integer. Right shifts and left shifts of zero avoid narrowing huge counts. Budget exhaustion is inconclusive. The native arithmetic implementation and correspondence to the pinned definitions remain trusted.
 
 ## Inductive types
 
 For a single family with no result annotation, the native elaborator initially uses `Type` and checks the field types with their dependencies intact. A single constructor with a nonempty list of proof fields and no recursive occurrences can give a proposition. Otherwise the result is at least `Type` and covers the maximum field universe. When that level changes, the elaborator rebuilds both the family and its constructors before recursor generation. [Universes.lean](examples/Universes.lean) checks inferred types against explicit universe bounds. Mutual families with polymorphic results still require annotations.
 
-The reader checks the sets of family names and recursors before publishing the block. Type and constructor checks have separate visibility rules. The primary recursor job opens the constructors, checking field universe bounds and uniform parameters. It tracks higher-order recursive arguments and discovers extra nested families in order, specializing their parameters directly. It builds motives, minor premises, induction hypotheses and computation rules, closing each telescope in a single pass. It compares the resulting signatures, flags and rule terms structurally. Each recursor job also type-checks its rules. This catches a forged rule that type-checks but calls itself on the unchanged major argument.
+The reader checks the sets of family names and recursors before publishing the block. Type and constructor checks have separate visibility rules. The primary recursor job opens the constructors, checking field universe bounds and uniform parameters. It tracks higher-order recursive arguments and discovers extra nested families in order, specializing their parameters directly. The type of a nested family may not mention the block, and its container must use itself at its own parameters, which bounds the families even when the container is refused at its own declaration. It builds motives, minor premises, induction hypotheses and computation rules, closing each telescope in a single pass. It compares the resulting signatures, flags and rule terms structurally. Each recursor job also type-checks its rules. This catches a forged rule that type-checks but calls itself on the unchanged major argument.
 
 The native elaborator calls the same generator for `inductive` and `mutual` blocks. Tests compare the types and rule bodies of nine generated eliminators with a Lean 4.36.0 fixture. Lean's own checker independently replays the native exports.
 

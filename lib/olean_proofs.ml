@@ -56,6 +56,7 @@ module Proof = Olean_expr.Make (struct
     match Hashtbl.find_opt t.params s with Some i -> i | None -> S.arena_param t.store t.arena s
   let nat t n = S.arena_nat t.store t.arena n
   let str t x = S.arena_str t.store t.arena x
+  let bytes = str
 end)
 
 type t = {

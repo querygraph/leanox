@@ -462,7 +462,7 @@ let write ~jobs ~fuel ~(env:Env.t) ~abi ~roots ~interfaces units paths =
     let index,public,m = Iarray.get files i in
     let path = Iarray.get paths index in
     let src = if not public then Olean_decode.read path else
-      let main = Compact.part path and server = Compact.part (path ^ ".server") in
+      let main = Compact.target_part path and server = Compact.target_part (path ^ ".server") in
       let image = [server;main] in
       let a = Compact.module_root [main] main and b = Compact.module_root image server in
       if not (Compact.bool b 0) then fail "invalid server header";

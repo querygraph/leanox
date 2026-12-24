@@ -183,7 +183,9 @@ let apply ~jobs ~dirs (store : S.t) plan =
       Array.iter (fun (d : S.decl) -> if d.line = max_int then Hashtbl.replace missing d.name ()) store.decls;
       let appears = Hashtbl.length missing > 0 && Iarray.exists (fun (src : Olean_decode.source) ->
         Iarray.exists (fun (key,_,_) -> Hashtbl.mem missing key) src.constants) graph.sources in
-      if appears || not (grounded store.known live) then None else
+      let other = match Olean.release graph with
+        | Some r -> r.edition <> store.edition | None -> false in
+      if other || appears || not (grounded store.known live) then None else
       let base = prune store kept live in
       if dangling ~jobs base then None
       else Some (fst (Olean_store.extend ~jobs base graph),Iarray.length graph.sources)

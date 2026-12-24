@@ -41,6 +41,7 @@ type header = {
 (* Everything of the store but its term arrays and the tables derived
    cheaply (operations, which are closures, and the known constants). *)
 type meta = {
+  edition : Edition.t;
   terms : int;
   levels : int array; lists : int array array; nats : Z.t array; strs : string array;
   params : string array; decls : S.decl array; order : int array;
@@ -79,7 +80,7 @@ let write ~jobs fd (store : S.t) (h : header) =
   let blocks,stop = Proof_block.write ~jobs fd ~at:blocks_at store in
   let meta_at = up stop in
   let meta = Marshal.to_bytes
-      { terms; levels = store.levels; lists = store.lists; nats = store.nats; strs = store.strs;
+      { edition = store.edition; terms; levels = store.levels; lists = store.lists; nats = store.nats; strs = store.strs;
         params = store.params; decls = store.decls; order = store.order; ids = store.ids;
         files = store.files; home = store.home; spans = store.spans;
         cases = store.cases; matchers = store.matchers;
@@ -162,9 +163,9 @@ let open_ ?(update=false) ~jobs file root dirs =
     phase "map";
     let constant s = Option.value ~default:(-1) (Hashtbl.find_opt m.ids s) in
     let store =
-      { S.edition = Compact.edition; nodes; terms; latest; levels = m.levels; lists = m.lists; nats = m.nats; strs = m.strs;
+      { S.edition = m.edition; nodes; terms; latest; levels = m.levels; lists = m.lists; nats = m.nats; strs = m.strs;
         params = m.params; decls = m.decls; order = m.order; ids = m.ids;
-        files = m.files; home = m.home; spans = m.spans; ops = S.operations Compact.edition m.decls;
+        files = m.files; home = m.home; spans = m.spans; ops = S.operations m.edition m.decls;
         cases = m.cases; matchers = m.matchers; known = S.known constant;
         proofs = m.proofs; chunks = S.chunks terms;
         decode = (fun _ _ _ -> assert false); checked = ignore } in

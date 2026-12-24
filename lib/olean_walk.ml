@@ -58,7 +58,10 @@ let union w a b =
     else (Dynarray.add_last w.sets (Dynarray.to_array r); Dynarray.length w.sets - 1)
   end
 
-let literal_set w names = List.fold_left (fun s n -> union w s (single w (w.literal n))) 0 names
+let edition d = (origin d.src.names.ctx).edition
+let literal_kind w kind =
+  List.fold_left (fun s n -> union w s (single w (w.literal n))) 0
+    (S.literal_constants (edition w.wd) kind)
 
 (* The set of a term of the module's segment. *)
 let rec term_set w t =
@@ -71,7 +74,7 @@ let rec term_set w t =
       else if k = S.app || k = S.lam || k = S.pi then union w (term_set w (op 1)) (term_set w (op 2))
       else if k = S.let_ then union w (term_set w (op 1)) (union w (term_set w (op 2)) (term_set w (op 3)))
       else if k = S.proj then union w (single w (op 1)) (term_set w (op 3))
-      else literal_set w (S.literal_constants Compact.edition k) in
+      else literal_kind w k in
     Ints.set w.term_sets t (r + 1); r
   end
 
@@ -118,8 +121,9 @@ module Walk = Olean_expr.Make (struct
     end in
     Dynarray.add_last w.consts_met ((i lsl 32) lor c); c
   let param _ _ _ = 0
-  let nat w _ = literal_set w (S.literal_constants Compact.edition S.nat)
-  let str w _ = literal_set w (S.literal_constants Compact.edition S.str)
+  let nat w _ = literal_kind w S.nat
+  let str w _ = literal_kind w S.str
+  let bytes w _ = literal_kind w S.bytes
 end)
 
 (* Per domain: by constant, the serial of the last declaration that
@@ -154,7 +158,7 @@ let dependencies d stamp walker mentioned literal serial (e : entry) =
   let enter t =
     if Ints.get stamp t = serial then false
     else (Ints.set stamp t serial; true) in
-  let visit = Store_walk.constants Compact.edition nodes ~enter ~add ~literal in
+  let visit = Store_walk.constants (edition d) nodes ~enter ~add ~literal in
   visit e.ty;
   let size = match e.kind with
    | S.Defn { value; _ } | Opaque value -> visit value; -1

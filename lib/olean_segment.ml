@@ -181,6 +181,7 @@ module Into_segment = struct
   let param d _ ptr = param_named d (name d.on ptr)
   let nat d n = Dynarray.add_last d.seg_nats n; Dynarray.length d.seg_nats - 1
   let str d x = Dynarray.add_last d.seg_strs x; Dynarray.length d.seg_strs - 1
+  let bytes = str
 end
 module Terms = Olean_expr.Make (Into_segment)
 
@@ -221,7 +222,7 @@ let entry d owner (key,ptr,internal) =
       | 5 ->
           S.Induct { params = nat 1; indices = nat 2; all = consts (field v 3);
                      ctors = consts (field v 4); nested = nat 5; recursive = bool v 0;
-                     features = Reflexive (bool v 2) },[||]
+                     features = features s.ctx v },[||]
       | 6 ->
           S.Ctor { parent = Terms.const_at d.o d (field v 1); index = nat 2; params = nat 3; fields = nat 4 },[||]
       | 7 ->

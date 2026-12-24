@@ -22,6 +22,9 @@ let u32 v off =
   if off < 0 || off+4 > len then fail "scalar field out of range";
   Int32.to_int (Bytes.get_int32_le b (start+off)) land 0xffffffff
 let string () v = to_string (view v)
+(* The running Lean is LeanOx's target, whose literals have no bytes. *)
+let bytes () v = fail "expected a numeral or a string, found a %s" (kind v)
+let features () v = Edition.Reflexive (u8_of v 2 <> 0)
 let array () v = let a = to_varray (view v) in Iarray.init a.Varray.length (Varray.get a)
 let nat () o i = to_z (field_of o i)
 let describe = kind

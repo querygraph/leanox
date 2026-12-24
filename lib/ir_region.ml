@@ -35,7 +35,7 @@ let read path deps =
   match Mutex.protect lock (fun () -> acquire path) with
   | Some loaded -> loaded
   | None ->
-      let part = Compact.part path in
+      let part = Compact.target_part path in
       Mutex.protect lock (fun () ->
         match acquire path with
         | Some loaded -> loaded

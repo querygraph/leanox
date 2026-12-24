@@ -286,6 +286,7 @@ let prepare ~jobs ?on_binary ?previous ?(includes=[]) ?(roots=[]) prelude (proje
       | _,Some _ when not binary -> failwith "binary imports require a binary or default prelude"
       | _ ->
           let graph = Olean.closure ~jobs ~dirs (Option.to_list initial @ paths) in
+          Olean.require_target graph;
           Option.iter (fun collect -> collect graph) on_binary;
           let bindings = List.of_seq (Hashtbl.to_seq graph.modules) in
           check_locals bindings;
