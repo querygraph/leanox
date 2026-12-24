@@ -10,14 +10,14 @@ type index = int array
 
 (* A proof block, in 32-bit words: a head of [nterms; nlevels; nlists;
    nparams; nnats; nstrs; root], then the universe names, levels, level
-   lists, nat and string literals, and the terms the proof adds, six
-   words each: head, operands, support and [latest]. A reference at or
+   lists, nat and string literals, and the terms the proof adds, five
+   words each: head, operands and support. A reference at or
    above the store's count of its kind (terms, levels, lists, names,
    literals) is the block's own, by its place in the block; below, the
    store's. A block owns only terms that no other proof reaches: shared
    terms were promoted when loading the module. *)
 let head = 7
-let term_words = 6
+let term_words = S.width
 
 let push_bytes out s =
   let n = String.length s in
@@ -62,7 +62,7 @@ let encode (s : S.t) (a : S.arena) root out =
     let h = w 0 in
     let #(a,b,c) = S.map_operands ~term ~level:Fun.id ~levels:Fun.id ~nat:Fun.id ~str:Fun.id
         (h land 15) (w 1) (w 2) (w 3) in
-    S.push5 out h a b c (w 4); S.push out (Ints.get s.latest i)
+    S.push5 out h a b c (w 4)
   done
 
 (* A domain owns a whole module at a time. It writes a contiguous
@@ -119,8 +119,17 @@ let scratch : Ints.t ref Domain.DLS.key =
    or found there, then each term, in one pass, a fresh term with its
    references rewritten. No term of the block can be in the arena
    already, as no other proof reaches it, so the arena ends as decoding
-   the proof from its file would leave it. *)
-let read fd ~at:blocks_at (blocks : index) (s : S.t) (a : S.arena) (pr : S.proof) =
+   the proof from its file would leave it. [base] is the store the
+   blocks were written for: the one given may extend it. *)
+let reader fd ~at:blocks_at (blocks : index) (base : S.t) =
+  let line_named s = match Hashtbl.find_opt base.ids s with
+    | Some c -> S.line_word base.decls.(c).line | None -> S.line_word max_int in
+  let nat_line,str_line = S.literal_lines line_named in
+  let sp = Array.length base.params and sl = Array.length base.levels / 3
+  and sli = Array.length base.lists and terms = base.terms
+  and sn = Array.length base.nats and ss = Array.length base.strs in
+  fun (s : S.t) (a : S.arena) (pr : S.proof) ->
+  let late = S.latest_line s.latest ~line:(fun c -> S.line_word s.decls.(c).line) ~nat_line ~str_line in
   let fail () = failwith "store cache: invalid proof block" in
   let p = pr.root in
   if p < 0 || 2 * p + 1 >= Array.length blocks || blocks.(2*p) < 0 then fail ();
@@ -135,7 +144,6 @@ let read fd ~at:blocks_at (blocks : index) (s : S.t) (a : S.arena) (pr : S.proof
   let cur = ref head in
   let bytes () = let x,next = read_bytes buf !cur len in cur := next; x in
   let params = Array.init npa (fun _ -> S.arena_param s a (bytes ())) in
-  let sp = Array.length s.params and sl = Array.length s.levels / 3 and sli = Array.length s.lists in
   let levels = Array.make nlv 0 in
   let level i x = if x < sl then x else let j = x - sl in if j >= i then fail () else levels.(j) in
   for i = 0 to nlv - 1 do
@@ -154,7 +162,6 @@ let read fd ~at:blocks_at (blocks : index) (s : S.t) (a : S.arena) (pr : S.proof
   let strs = Array.init nst (fun _ -> bytes ()) in
   if !cur + term_words * n <> len then fail ();
   let span = S.reserve_terms s a n in
-  let terms = s.terms and sn = Array.length s.nats and ss = Array.length s.strs in
   let term i x =
     if x < 0 then fail () else if x < terms then x else
     let j = x - terms in
@@ -168,6 +175,6 @@ let read fd ~at:blocks_at (blocks : index) (s : S.t) (a : S.arena) (pr : S.proof
         ~nat:(fun j -> S.arena_nat s a nats.(j - sn))
         ~str:(fun j -> S.arena_str s a strs.(j - ss))
         (h land 15) x y z in
-    S.set_term s (S.span_id span i) h x y z (Ints.get buf (q + 4)) (Ints.get buf (q + 5))
+    S.set_term s (S.span_id span i) h x y z (Ints.get buf (q + 4)) (late (h land 15) x y z)
   done;
   term n (w 6)

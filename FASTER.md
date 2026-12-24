@@ -7999,3 +7999,25 @@ full check 15.1 s. An edit to the project invalidates the cache of the
 whole closure, so the run after it is the 5.3 s one and rewrites all
 3.6 GB. A cache of the dependencies with the project's modules decoded
 on top would keep that run near 1 s. Not built.
+
+## The cache after an edit (2026-12-23)
+
+The entry above proposed a second cache for the dependencies. Instead
+the one cache now survives an edit: the modules that changed and those
+that import them are decoded on top of it (ARCHITECTURE, After an edit).
+Single runs, arm64 Mac, 8 workers, a cache written before the edit:
+
+| edit | decoded again | before | now |
+| --- | ---: | ---: | ---: |
+| two-module project on Mathlib, dependencies trusted | 2 | 5.3 s | 1.23 s |
+| the same, full check | 2 | 19.6 s | 14.3 s |
+| Mathlib.NumberTheory.LSeries.Dirichlet, all Mathlib | 22 | 19.7 s | 15.1 s |
+
+"Before" is a run without a cache, which is what an edit used to cost,
+plus a 3.6 GB rewrite in the background; now nothing is written. An edit
+to Mathlib.Topology.Basic reaches more than an eighth of the files, so
+the run loads everything and the cache is written again.
+
+Proof blocks no longer store `latest`, which an edit could make wrong:
+it is computed as terms are placed. The Mathlib file goes from 3.58 to
+3.24 GB and a warm full check from 782.6B to 785.8B instructions (+0.4%).

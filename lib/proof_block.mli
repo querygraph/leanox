@@ -9,5 +9,8 @@ val write : jobs:int -> Unix.file_descr -> at:int -> Store.t -> index * int
 (** Reject an inconsistent index before installing the decoder. *)
 val validate : bytes:int -> files:int -> index -> Store.proof array -> Store.decl array -> unit
 
-(** Read one proof into the caller's arena. Safe on concurrent domains. *)
-val read : Unix.file_descr -> at:int -> index -> Store.t -> Store.arena -> Store.proof -> int
+(** The [decode] of a store whose blocks these are, or of one that
+    extends it: read one proof into the caller's arena. Safe on
+    concurrent domains. *)
+val reader : Unix.file_descr -> at:int -> index -> Store.t ->
+  Store.t -> Store.arena -> Store.proof -> int

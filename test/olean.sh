@@ -282,14 +282,16 @@ write | grep -q "cache is current"
 chmod 555 "$tmp/cache"
 expect "store cache $tmp/cache/"
 touch "$tmp/Cached.olean"
-if ! test -w "$tmp/cache"; then
-  expect "store cache not written"
-fi
+expect "store cache: 1 modules decoded again"
 chmod 755 "$tmp/cache"
 write | grep -q "cache written"
+# A file or two that changed are decoded on top of the cache, which
+# stays as it is.
 touch "$tmp/Cached.olean"
-expect "store cache: a source changed"
-settled
+before=$(ls -l "$tmp/cache"/Cached-*.store)
+expect "store cache: 1 modules decoded again"
+test "$(ls -l "$tmp/cache"/Cached-*.store)" = "$before"
+write | grep -q "cache written"
 expect "store cache $tmp/cache/"
 store=$(ls "$tmp"/cache/Cached-*.store)
 python3 -c 'import sys; f = open(sys.argv[1], "r+b"); f.seek(70000); b = f.read(1); f.seek(70000); f.write(bytes([b[0] ^ 1]))' "$store"

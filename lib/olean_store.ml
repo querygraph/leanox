@@ -23,28 +23,32 @@ let phases () =
     Printf.eprintf "  %-10s %.3fs  cpu %.2f + %.2f system\n%!" what (now -. !last) (u -. u0) (s -. s0);
     last := now; used := (u,s)
 
-(* Lay the segments end to end. Reference translation is local to
+(* Lay the segments end to end after the terms and tables of [base],
+   whose arrays they go into. Reference translation is local to
    each segment, so all the copies run independently. Each domain
    copies one run of neighbouring modules, the runs holding about as
    many terms each: the store is one mapping, and domains that first
    touch small neighbouring pieces of it wait on each other in the OS. *)
-let assemble ~jobs segments =
+let assemble ~jobs (base : S.t) segments =
   let count = Iarray.length segments in
-  let bases f =
-    let b = Array.make (count + 1) 0 in
+  let bases first f =
+    let b = Array.make (count + 1) first in
     for i = 0 to count - 1 do b.(i+1) <- b.(i) + f (Iarray.get segments i) done; b in
-  let node_base = bases (fun s -> s.nodes.len / S.width)
-  and level_base = bases (fun s -> s.levels.len / 3)
-  and list_base = bases (fun s -> Dynarray.length s.lists)
-  and nat_base = bases (fun s -> Dynarray.length s.nats)
-  and str_base = bases (fun s -> Dynarray.length s.strs)
-  and proof_base = bases (fun s -> Array.length s.proofs) in
+  let node_base = bases base.terms (fun s -> s.nodes.len / S.width)
+  and level_base = bases (Array.length base.levels / 3) (fun s -> s.levels.len / 3)
+  and list_base = bases (Array.length base.lists) (fun s -> Dynarray.length s.lists)
+  and nat_base = bases (Array.length base.nats) (fun s -> Dynarray.length s.nats)
+  and str_base = bases (Array.length base.strs) (fun s -> Dynarray.length s.strs)
+  and proof_base = bases (Array.length base.proofs) (fun s -> Array.length s.proofs) in
   if node_base.(count) > S.max_terms then fail "more than %d terms" S.max_terms;
-  let nodes = Ints.reserve (S.width * S.max_terms) in
-  let levels = Array.make (3 * level_base.(count)) 0 in
-  let lists = Array.make list_base.(count) [||] in
-  let nats = Array.make nat_base.(count) Z.zero and strs = Array.make str_base.(count) "" in
-  let share = max 1 (node_base.(count) / jobs) in
+  let nodes = base.nodes in
+  let table first size zero =
+    let t = Array.make size zero in Array.blit first 0 t 0 (Array.length first); t in
+  let levels = table base.levels (3 * level_base.(count)) 0 in
+  let lists = table base.lists list_base.(count) [||] in
+  let nats = table base.nats nat_base.(count) Z.zero
+  and strs = table base.strs str_base.(count) "" in
+  let share = max 1 ((node_base.(count) - base.terms) / jobs) in
   let runs = Dynarray.create () and start = ref 0 in
   for m = 1 to count do
     if m = count || node_base.(m) - node_base.(!start) >= share then begin
@@ -84,7 +88,7 @@ let assemble ~jobs segments =
   Iarray.iter (fun s -> S.release s.nodes) segments;
   { node_base; proof_base; nodes; levels; lists; nats; strs }
 
-let visibility ~jobs ~ids ~lines ~node_base nodes =
+let visibility ~jobs ~ids ~lines ~node_base nodes latest =
   let count = Array.length node_base - 1 in
   (* By term, the last line a constant it mentions is on, so that the
      kernel's rule that a declaration mentions only earlier lines holds
@@ -93,11 +97,9 @@ let visibility ~jobs ~ids ~lines ~node_base nodes =
      declaration. Kept for every term id: workers write the [latest] of
      the proof terms they decode. Within a module, a term's operands
      come before it. *)
-  let latest = Ints.reserve S.max_terms in
-  let line c = min lines.(c) 0x3FFFFFFF in
+  let line c = S.line_word lines.(c) in
   let line_named s = match Hashtbl.find_opt ids s with Some c -> line c | None -> 0x3FFFFFFF in
-  let nat_line = line_named "Nat"
-  and str_line = List.fold_left (fun l s -> max l (line_named s)) 0 Store_walk.string_constants in
+  let nat_line,str_line = S.literal_lines line_named in
   let late k a b c = S.latest_line latest ~line ~nat_line ~str_line k a b c in
   ignore (Parallel.init ~jobs ~grain:1 count (fun m ->
     for i = node_base.(m) to node_base.(m+1) - 1 do
@@ -105,28 +107,29 @@ let visibility ~jobs ~ids ~lines ~node_base nodes =
       Ints.set latest i (late (Ints.get nodes p land 15) (Ints.get nodes (p+1))
                            (Ints.get nodes (p+2)) (Ints.get nodes (p+3)))
     done));
-  latest,late
+  late
 
-(* [path] is canonical and [dirs] its search path; [opened] is told the
-   closure as soon as every file is open. *)
-let load ~jobs ~dirs ?(opened=ignore) ?(proofs=Olean_walk.On_demand) path =
+(* The store of [base] with the modules of [graph] decoded after it, in
+   its arrays. They declare nothing that [base] declares, and import
+   nothing else outside the graph. *)
+let extend ~jobs ?(proofs=Olean_walk.On_demand) (base : S.t) (graph : Olean.graph) =
   let phase = phases () in
-  let graph = Olean.closure ~jobs ~dirs [path] in
-  opened graph;
   let sources = graph.sources in
-  phase "open";
   let count = Iarray.length sources in
   (* Sized for every constant, so the table never grows while it fills. *)
   let constants = Iarray.fold_left (fun n (src : source) -> n + Iarray.length src.constants) 0 sources in
-  let ids = Hashtbl.create constants and declared = Dynarray.create () in
+  let held = Array.length base.decls in
+  let ids = if held = 0 then Hashtbl.create constants else base.ids in
+  let declared = Dynarray.create () in
   Iarray.iter (fun (src : source) ->
     Iarray.iter (fun (key,_,_) ->
-      if not (Hashtbl.mem ids key) then begin
-        Hashtbl.add ids key (Dynarray.length declared); Dynarray.add_last declared key
-      end) src.constants) sources;
-  let names = { ids; declared = Dynarray.length declared; extra = Hashtbl.create 16;
+      match Hashtbl.find_opt ids key with
+      | None -> Hashtbl.add ids key (held + Dynarray.length declared); Dynarray.add_last declared key
+      | Some c -> if c < held then fail "%s is declared twice" key) src.constants) sources;
+  let names = { ids; declared = held + Dynarray.length declared; extra = Hashtbl.create 16;
                 extra_names = Dynarray.create (); params = Hashtbl.create 64;
-                param_names = Dynarray.create (); lock = Mutex.create () } in
+                param_names = Dynarray.of_array base.params; lock = Mutex.create () } in
+  Array.iteri (fun i s -> Hashtbl.add names.params s i) base.params;
   phase "names";
   let pool = { lock = Mutex.create (); free = [] } in
   let segments = Parallel.init ~jobs ~grain:1 count (fun i ->
@@ -139,31 +142,38 @@ let load ~jobs ~dirs ?(opened=ignore) ?(proofs=Olean_walk.On_demand) path =
      and giving pages back interrupts every core. *)
   Iarray.iter (fun s -> if Array.length s.proofs = 0 then release s.img else drop s.img) segments;
   phase "decode";
-  let layout = assemble ~jobs segments in
+  let layout = assemble ~jobs base segments in
   let { node_base; nodes; levels; lists; nats; strs; _ } = layout in
   phase "assemble";
   let total = names.declared + Dynarray.length names.extra_names in
   let name_of i =
-    if i < names.declared then Dynarray.get declared i
+    if i < held then base.decls.(i).name
+    else if i < names.declared then Dynarray.get declared (i - held)
     else Dynarray.get names.extra_names (i - names.declared) in
-  let chosen,roots = Order.choose ~name_of ~total layout segments in
+  let chosen,roots = Order.choose ~name_of ~total ~base:base.decls layout segments in
   phase "choose";
-  let lines,order = Order.order ~name_of ~ids chosen roots in
+  let lines,order = Order.order ~name_of ~ids ~base:base.decls chosen roots in
   phase "order";
-  let latest,late = visibility ~jobs ~ids ~lines ~node_base nodes in
+  let latest = base.latest in
+  let late = visibility ~jobs ~ids ~lines ~node_base nodes latest in
   phase "latest";
-  let decls = Order.declarations ~name_of ~lines chosen in
-  let files = Olean_proofs.create ~jobs ~params:names.params ~late layout segments decls in
+  let decls = Order.declarations ~name_of ~lines ~base:base.decls chosen in
+  let files = Olean_proofs.create ~jobs ~params:names.params ~late base layout segments decls in
   phase "decls";
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
-  let cases = S.cases_of nodes decls in
+  let cases = S.cases_of ~first:base.cases nodes decls in
   let terms = node_base.(count) in
+  let modules = Array.length base.files in
   let store =
     { S.nodes; terms; latest; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
-      order; ids;
-      files = Array.init count (fun i -> (Iarray.get sources i).path);
-      home = Array.map (function Some (e : entry) -> e.owner | None -> 0) chosen;
-      ops = S.operations decls; cases; matchers = S.matchers_of nodes decls cases;
+      order = Array.append base.order order; ids;
+      files = Array.append base.files (Array.init count (fun i -> (Iarray.get sources i).path));
+      home = Array.mapi (fun c entry ->
+        if c < held then base.home.(c) else
+        match entry with Some (e : entry) -> modules + e.owner | None -> 0) chosen;
+      spans = Array.append base.spans (Array.init count (fun m -> node_base.(m),node_base.(m+1)));
+      ops = S.operations ~first:base.ops decls; cases;
+      matchers = S.matchers_of ~first:base.matchers nodes decls cases;
       known = S.known constant; proofs = files.proofs; chunks = S.chunks terms;
       decode = files.decode; checked = files.checked } in
   let release_store () =
@@ -171,3 +181,12 @@ let load ~jobs ~dirs ?(opened=ignore) ?(proofs=Olean_walk.On_demand) path =
     Ints.unreserve nodes;
     Ints.unreserve latest in
   store,release_store
+
+(* [path] is canonical and [dirs] its search path; [opened] is told the
+   closure as soon as every file is open. *)
+let load ~jobs ~dirs ?(opened=ignore) ?proofs path =
+  let phase = phases () in
+  let graph = Olean.closure ~jobs ~dirs [path] in
+  opened graph;
+  phase "open";
+  extend ~jobs ?proofs (S.empty ()) graph

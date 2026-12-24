@@ -3,10 +3,6 @@
    while the kernel only follows references into the current block. *)
 module S = Store
 
-(* The constants a string literal stands for: the kernel reads one as
-   [String.ofList] of a list of [Char.ofNat] applications. *)
-let string_constants = ["String";"Char.ofNat";"String.ofList"]
-
 let constants nodes ~enter ~add ~literal =
   let known s = add (literal s) in
   let rec visit t =
@@ -18,6 +14,6 @@ let constants nodes ~enter ~add ~literal =
       else if k = S.let_ then (visit nodes.S.%(p+1); visit nodes.S.%(p+2); visit nodes.S.%(p+3))
       else if k = S.proj then (add nodes.S.%(p+1); visit nodes.S.%(p+3))
       else if k = S.nat then known "Nat"
-      else if k = S.str then List.iter known string_constants
+      else if k = S.str then List.iter known S.string_constants
     end in
   visit

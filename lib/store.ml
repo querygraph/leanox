@@ -83,6 +83,7 @@ type t = {
   ids : (string,int) Hashtbl.t;     (* constants by name *)
   files : string array;             (* the .olean files read; none for an export *)
   home : int array;                 (* by constant, the file it was taken from *)
+  spans : (int * int) array;        (* by file, its first term and the end of its terms *)
   ops : nat_op array;   (* native Nat operations by constant *)
   cases : cases option array;       (* by constant, see cases_of *)
   matchers : matcher option array;  (* by constant, see matchers_of *)
@@ -120,6 +121,10 @@ and arena = {
   aparams : string Dynarray.t;
   param_ids : (string,int) Hashtbl.t;
 }
+
+(* The constants a string literal stands for: the kernel reads one as
+   [String.ofList] of a list of [Char.ofNat] applications. *)
+let string_constants = ["String";"Char.ofNat";"String.ofList"]
 
 let bound = 0 and sort = 1 and const = 2 and app = 3 and lam = 4 and pi = 5
 and let_ = 6 and nat = 7 and str = 8 and proj = 9
@@ -349,8 +354,14 @@ let proof s a p =
 (* The check of theorem's own proof has decoded it. *)
 let checked s p = let pr = s.proofs.(p) in if pr.source >= 0 then s.checked pr
 
-let operations decls =
-  Array.map (fun d ->
+(* A table by constant that continues [table], made for the first of
+   DECLS, over the rest. *)
+let continue table f decls =
+  let first = Array.length table in
+  Array.init (Array.length decls) (fun c -> if c < first then table.(c) else f c decls.(c))
+
+let operations ?(first=[||]) decls =
+  continue first (fun _ d ->
     if d.name = "Nat.succ" then Successor else
     match Primitive.binary d.name with
     | Some (_,op) -> Binary op
@@ -376,7 +387,7 @@ let spine nodes t =
   let rec go t acc = if kind_at nodes t = app then go (op_at nodes t 1) (op_at nodes t 2 :: acc) else t, Array.of_list acc in
   go t []
 
-let cases_of (nodes : Ints.t) decls =
+let cases_of ?(first=[||]) (nodes : Ints.t) decls =
   let kind = kind_at nodes and op = op_at nodes in
   let rec strip t n = if n > 0 && kind t = lam then strip (op t 2) (n - 1) else t, n in
   let lambdas = lambdas nodes and spine = spine nodes in
@@ -407,13 +418,13 @@ let cases_of (nodes : Ints.t) decls =
           else Array.iteri (fun i x -> if not (bv x (k - 1 - i)) then ok := false) fs) rules;
         if !ok then Some { recursor; arity = l } else None
     | _ -> None in
-  Array.map (fun d -> match d.kind with Defn { value; _ } -> shape value | _ -> None) decls
+  continue first (fun _ d -> match d.kind with Defn { value; _ } -> shape value | _ -> None) decls
 
 (* Is a definition a matcher: lambdas over a casesOn applied to at least
    its arguments? Applied to enough arguments, only the casesOn's major
    premise and the minor premise it picks need values. *)
-let matchers_of nodes decls (cases : cases option array) =
-  Array.mapi (fun n d -> match d.kind with
+let matchers_of ?(first=[||]) nodes decls (cases : cases option array) =
+  continue first (fun n d -> match d.kind with
     | Defn { value; _ } ->
         let body, arity = lambdas nodes value in
         let f, args = spine nodes body in
@@ -428,3 +439,23 @@ let known constant = {
   char = constant "Char"; char_of_nat = constant "Char.ofNat";
   list_nil = constant "List.nil"; list_cons = constant "List.cons";
   bool_true = constant "Bool.true"; bool_false = constant "Bool.false" }
+
+(* A constant that is named but not declared. *)
+let undeclared name =
+  { name; params = [||]; scope = 0; ty = 0; kind = Unusable "unknown constant"; line = max_int;
+    safety = safe }
+
+(* The store of no module, to extend (Olean_store.extend). *)
+let empty () =
+  { nodes = Ints.reserve (width * max_terms); terms = 0; latest = Ints.reserve max_terms;
+    levels = [||]; lists = [||]; nats = [||]; strs = [||]; params = [||]; decls = [||];
+    order = [||]; ids = Hashtbl.create 1; files = [||]; home = [||]; spans = [||]; ops = [||]; cases = [||];
+    matchers = [||]; known = known (fun _ -> -1); proofs = [||]; chunks = chunks 0;
+    decode = (fun _ _ _ -> invalid_arg "Store.decode: an empty store"); checked = ignore }
+
+(* Lines are kept in 32 bits, the last for a constant with none. *)
+let[@inline] line_word line = Stdlib.min line 0x3FFFFFFF
+(* The lines of the constants a literal stands for. *)
+let literal_lines line_named =
+  line_named "Nat",
+  List.fold_left (fun l s -> Stdlib.max l (line_named s)) 0 string_constants

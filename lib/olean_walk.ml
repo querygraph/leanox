@@ -72,7 +72,7 @@ let rec term_set w t =
       else if k = S.let_ then union w (term_set w (op 1)) (union w (term_set w (op 2)) (term_set w (op 3)))
       else if k = S.proj then union w (single w (op 1)) (term_set w (op 3))
       else if k = S.nat then literal_set w ["Nat"]
-      else if k = S.str then literal_set w Store_walk.string_constants
+      else if k = S.str then literal_set w S.string_constants
       else 0 in
     Ints.set w.term_sets t (r + 1); r
   end
@@ -121,7 +121,7 @@ module Walk = Olean_expr.Make (struct
     Dynarray.add_last w.consts_met ((i lsl 32) lor c); c
   let param _ _ _ = 0
   let nat w _ = literal_set w ["Nat"]
-  let str w _ = literal_set w Store_walk.string_constants
+  let str w _ = literal_set w S.string_constants
 end)
 
 (* Per domain: by constant, the serial of the last declaration that

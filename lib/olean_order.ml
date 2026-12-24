@@ -39,7 +39,9 @@ let same ({nodes;levels;lists;nats;strs;_} : layout) x y =
     end in
   term x y
 
-let choose ~name_of ~total (layout : layout) segments =
+(* The entries of the modules decoded, by constant: none for one that
+   the store they extend already holds. *)
+let choose ~name_of ~total ~base (layout : layout) segments =
   let { node_base; proof_base; nodes; _ } = layout in
   (* Move an entry's terms to their place in the whole. *)
   let placed (e : entry) =
@@ -52,7 +54,10 @@ let choose ~name_of ~total (layout : layout) segments =
       | k -> k in
     { e with ty = tb + e.ty; kind } in
   let chosen : entry option array = Array.make total None in
-  let type_of i = Option.map (fun e -> e.ty) chosen.(i) in
+  let type_of i = match chosen.(i) with
+    | Some e -> Some e.ty
+    | None when i < Array.length base -> Some base.(i).S.ty
+    | None -> None in
   (* Lean.Environment.subsumesInfo only merges duplicate axioms whose
      types have an already-known proposition as fully applied head. *)
   let proposition ty =
@@ -92,7 +97,8 @@ let choose ~name_of ~total (layout : layout) segments =
         else fail "conflicting imported declaration %s" (name_of e.id)) s.entries) segments;
   chosen,roots
 
-let order ~name_of ~ids (chosen : entry option array) roots =
+(* [base] declares its constants already, on the lines they have. *)
+let order ~name_of ~ids ?(base=[||]) (chosen : entry option array) roots =
   let total = Array.length chosen in
   let find i = match chosen.(i) with
     | None -> fail "unknown olean declaration %s" (name_of i)
@@ -151,7 +157,12 @@ let order ~name_of ~ids (chosen : entry option array) roots =
     if not (List.exists (fun x -> x == e) group) then fail "orphaned block member %s" (name_of e.id);
     group in
   let state = Bytes.make total '\000' and line = ref 0 in
-  let lines = Array.make total max_int and order = Dynarray.create () in
+  let lines = Array.make total max_int in
+  Array.iteri (fun i (d : S.decl) ->
+    if d.line < max_int then begin
+      Bytes.set state i '\002'; lines.(i) <- d.line; line := max !line d.line
+    end) base;
+  let order = Dynarray.create () in
   let emit block =
     incr line;
     List.iter (fun (e : entry) ->
@@ -175,14 +186,17 @@ let order ~name_of ~ids (chosen : entry option array) roots =
   Dynarray.iter visit roots;
   lines,Dynarray.to_array order
 
-let declarations ~name_of ~lines (chosen : entry option array) =
+let declarations ~name_of ~lines ~(base : S.decl array) (chosen : entry option array) =
+  (* Declarations with one scope have the same universe names. *)
   let scopes = Hashtbl.create 64 in
+  let first = Array.fold_left (fun n (d : S.decl) -> max n d.scope) 0 base in
   Array.init (Array.length chosen) (fun i ->
+    if i < Array.length base then base.(i) else
     match chosen.(i) with
     | Some e ->
         let scope = match Hashtbl.find_opt scopes e.params with
           | Some s -> s
-          | None -> let s = Hashtbl.length scopes + 1 in Hashtbl.add scopes e.params s; s in
+          | None -> let s = first + Hashtbl.length scopes + 1 in Hashtbl.add scopes e.params s; s in
         let kind = match e.kind with
           | S.Rec r when Array.length r.rules > 0 ->
               let major = match chosen.(r.rules.(0).ctor) with
@@ -192,4 +206,4 @@ let declarations ~name_of ~lines (chosen : entry option array) =
           | k -> k in
         let safety = match e.safety with Safe -> S.safe | Partial -> S.partial | Unsafe -> S.unsafe in
         { S.name = name_of i; params = e.params; scope; ty = e.ty; kind; line = lines.(i); safety }
-    | None -> { S.name = name_of i; params = [||]; scope = 0; ty = 0; kind = Unusable "unknown constant"; line = max_int; safety = S.safe })
+    | None -> S.undeclared (name_of i))

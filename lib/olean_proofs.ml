@@ -65,19 +65,24 @@ type t = {
   release : unit -> unit;
 }
 
-let create ~jobs ~params ~late (layout : layout) (segments : segment iarray) decls =
+(* [base] is the store the modules extend: its proofs come first, and
+   its own [decode] reads them. *)
+let create ~jobs ~params ~late (base : S.t) (layout : layout) (segments : segment iarray) decls =
   let { node_base; proof_base; _ } = layout in
   let count = Iarray.length segments in
   (* The proofs stay in their files, read again by the workers that
      check or unfold their theorems. A module's pages are given back
      once the check of every theorem it declares has decoded its proof;
      a module none of whose proofs was chosen is given back now. *)
+  let sources = Array.fold_left (fun n (pr : S.proof) -> max n (pr.source + 1)) 0 base.proofs in
   let proofs = Array.make proof_base.(count) { S.source = 0; root = 0; size = 0 } in
+  Array.blit base.proofs 0 proofs 0 (Array.length base.proofs);
   Iarray.iteri (fun m (s : segment) -> Array.iteri (fun j (root,size) ->
-    proofs.(proof_base.(m) + j) <- { S.source = m; root; size }) s.proofs) segments;
+    proofs.(proof_base.(m) + j) <- { S.source = sources + m; root; size }) s.proofs) segments;
   let left = Array.make count 0 in
   Array.iter (fun (d : S.decl) -> match d.kind with
-    | S.Thm p -> left.(proofs.(p).source) <- left.(proofs.(p).source) + 1
+    | S.Thm p when proofs.(p).source >= sources ->
+        let m = proofs.(p).source - sources in left.(m) <- left.(m) + 1
     | _ -> ()) decls;
   let images = Array.init count (fun m ->
     let s = Iarray.get segments m in
@@ -99,19 +104,23 @@ let create ~jobs ~params ~late (layout : layout) (segments : segment iarray) dec
         (Array.map (fun x -> (x land lnot 0xFFFFFFFF) lor (base + (x land 0xFFFFFFFF) + 1)) s.terms_met) in
     Array.sort Int.compare k; k) in
   let decode store arena (pr : S.proof) =
-    let o = images.(pr.source) in
-    let pages = S.pages arena pr.source (words o lsr S.page_bits + 1) in
-    let a = readers.(pr.source) in
+    if pr.source < sources then base.decode store arena pr else
+    let m = pr.source - sources in
+    let o = images.(m) in
+    let pages = S.pages arena m (words o lsr S.page_bits + 1) in
+    let a = readers.(m) in
     enter a;
     Fun.protect ~finally:(fun () -> Atomic.decr a) (fun () ->
-      Proof.expr o { store; arena; o; pages; known = Iarray.get known pr.source; params; late } pr.root) in
+      Proof.expr o { store; arena; o; pages; known = Iarray.get known m; params; late } pr.root) in
   let checked (pr : S.proof) =
     (* Other domains may still decode this module's proofs (unfolding
        one of its theorems): its pages are given back with them shut out. *)
-    if Atomic.fetch_and_add left.(pr.source) (-1) = 1 then begin
-      let a = readers.(pr.source) in
+    let m = pr.source - sources in
+    if m < 0 then base.checked pr
+    else if Atomic.fetch_and_add left.(m) (-1) = 1 then begin
+      let a = readers.(m) in
       seize a;
-      Fun.protect ~finally:(fun () -> Atomic.set a 0) (fun () -> drop images.(pr.source).img)
+      Fun.protect ~finally:(fun () -> Atomic.set a 0) (fun () -> drop images.(m).img)
     end in
   let release () = Array.iter (fun (o : objects) -> release o.img) images in
   { proofs; decode; checked; release }

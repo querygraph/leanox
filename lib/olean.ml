@@ -50,11 +50,14 @@ type graph = {
   modules : (string,string) Hashtbl.t;
 }
 
-let closure ~jobs ~dirs paths =
+(* The modules that [known] names, and what only they import, are left
+   out. *)
+let closure ~jobs ~dirs ?(known=fun _ -> false) paths =
+  let imports (src : source) = List.filter (fun name -> not (known name)) src.imports in
   let sources,ids,modules = Module_files.discover ~jobs ~kind:"olean"
-    ~read ~imports:(fun src -> src.imports) ~resolve:(resolve dirs) paths in
+    ~read ~imports ~resolve:(resolve dirs) paths in
   let edges = Iarray.map (fun src ->
-    List.map (fun n -> Hashtbl.find ids (Hashtbl.find modules n)) src.imports) sources in
+    List.map (fun n -> Hashtbl.find ids (Hashtbl.find modules n)) (imports src)) sources in
   {sources;ids;edges;modules}
 
 type decoded = { info : constant; deps : string list }
@@ -225,14 +228,14 @@ let order find roots =
   List.iter visit roots;
   List.rev !rev
 
-(* Every file of the graph: each module with its .server and .private
-   parts when it has them. *)
-let parts graph =
-  Iarray.to_list graph.sources |> List.concat_map (fun (src : source) ->
-    match src.names.ctx with
-    | [p] -> [src.path,p]
-    | [private_;server;main] -> [src.path,main;src.path ^ ".server",server;src.path ^ ".private",private_]
-    | _ -> assert false)
+(* Every file of a module, and of the graph: the module with its .server
+   and .private parts when it has them. *)
+let parts_of (src : source) =
+  match src.names.ctx with
+  | [p] -> [src.path,p]
+  | [private_;server;main] -> [src.path,main;src.path ^ ".server",server;src.path ^ ".private",private_]
+  | _ -> assert false
+let parts graph = List.concat_map parts_of (Iarray.to_list graph.sources)
 
 (* Their exact bytes, copied out of the mappings: a mapping is not a
    snapshot of a file that changes later. *)

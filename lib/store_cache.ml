@@ -6,12 +6,13 @@
    relocates into its arena, rewriting ids, where it would otherwise
    decode the proof from its file. It is the same Store.t either way.
 
-   A file belongs to one root and search path, and is valid only for the
-   exact files it was built from: every part of the closure by device,
-   inode, size, modification and change time, each module still found
-   where it was, and the LeanOx executable that wrote it. Anything else,
-   or a file whose own checks fail (lengths, bounds, a hash of every
-   byte), and it is built again. It is trusted as the .olean files are:
+   A file belongs to one root and search path, and to the exact files it
+   was built from: every part of the closure by device, inode, size,
+   modification and change time, and each module still found where it
+   was. When a few have changed, the rest is used and those are decoded
+   on top (Store_update). When much has, or another LeanOx executable
+   wrote it, or its own checks fail (lengths, bounds, a hash of every
+   byte), it is built again. It is trusted as the .olean files are:
    whoever can write it can make LeanOx accept anything (ARCHITECTURE.md).
 
    The file: a prologue (magic, format, the writer's identity, where the
@@ -22,7 +23,7 @@
 module S = Store
 open Cache_io
 
-let format = 3
+let format = 4
 let align = 65536
 let magic = "LEANOXC1"
 let prologue = 128
@@ -33,8 +34,7 @@ let identity = lazy (Cache_io.identity format)
 type header = {
   root : string;
   dirs : string list;
-  modules : (string * string) array;     (* every import, by name, and the file it resolved to *)
-  files : (string * stamp) array;        (* every part of the closure *)
+  files : Store_update.files;
   nodes_at : int; latest_at : int; blocks_at : int; meta_at : int; meta_len : int;
 }
 
@@ -44,7 +44,7 @@ type meta = {
   terms : int;
   levels : int array; lists : int array array; nats : Z.t array; strs : string array;
   params : string array; decls : S.decl array; order : int array;
-  ids : (string,int) Hashtbl.t; files : string array; home : int array; proofs : S.proof array;
+  ids : (string,int) Hashtbl.t; files : string array; home : int array; spans : (int * int) array; proofs : S.proof array;
   cases : S.cases option array; matchers : S.matcher option array;
   blocks : Proof_block.index;
 }
@@ -81,7 +81,7 @@ let write ~jobs fd (store : S.t) (h : header) =
   let meta = Marshal.to_bytes
       { terms; levels = store.levels; lists = store.lists; nats = store.nats; strs = store.strs;
         params = store.params; decls = store.decls; order = store.order; ids = store.ids;
-        files = store.files; home = store.home;
+        files = store.files; home = store.home; spans = store.spans;
         cases = store.cases; matchers = store.matchers;
         proofs = Array.mapi (fun p (pr : S.proof) -> { pr with root = p }) store.proofs; blocks } [] in
   write_all fd meta meta_at;
@@ -99,16 +99,15 @@ let write ~jobs fd (store : S.t) (h : header) =
 
 (* What a load records of the closure, as soon as its files are open. *)
 let describe root dirs (graph : Olean.graph) =
-  let modules = Hashtbl.fold (fun name path acc -> (name,path) :: acc) graph.modules [] in
-  { root; dirs; modules = Array.of_list (List.sort compare modules);
-    files = Array.of_list (List.map (fun (path,_) -> path,stamp path) (Olean.parts graph));
+  { root; dirs; files = Store_update.survey graph;
     nodes_at = 0; latest_at = 0; blocks_at = 0; meta_at = 0; meta_len = 0 }
 
 exception Invalid of string
 let invalid fmt = Printf.ksprintf (fun s -> raise (Invalid s)) fmt
 
-(* The store a valid cache file holds, else why not. *)
-let open_ ~jobs file root dirs =
+(* The store a valid cache file holds, else why not. With [update], one
+   for files of which a few have changed since is brought up to date. *)
+let open_ ?(update=false) ~jobs file root dirs =
   let phase = Olean_store.phases () in
   match Unix.openfile file [O_RDONLY; O_CLOEXEC] 0 with
   | exception Unix.Unix_error (e,_,_) -> Error (Unix.error_message e)
@@ -128,15 +127,13 @@ let open_ ~jobs file root dirs =
     if hash ~jobs fd header_at header_len <> get 3 then invalid "corrupt header";
     let h : header = Marshal.from_bytes header 0 in
     if h.root <> root || h.dirs <> dirs then invalid "another root";
-    (* The sources: each file as it was, each import found where it was. *)
-    let stale = Parallel.init ~jobs ~grain:64 (Array.length h.files) (fun i ->
-      let path,st = h.files.(i) in
-      match stamp path with s -> s <> st | exception _ -> true) in
-    if Iarray.exists Fun.id stale then invalid "a source changed";
-    let moved = Parallel.init ~jobs ~grain:64 (Array.length h.modules) (fun i ->
-      let name,path = h.modules.(i) in
-      match Olean.locate_module dirs name with Some q -> q <> path | None | exception _ -> true) in
-    if Iarray.exists Fun.id moved then invalid "an import moved";
+    let state = Store_update.inspect ~jobs ~dirs h.files in
+    let plan =
+      if Store_update.unchanged state then None
+      else if not update then invalid "a source changed"
+      else match Store_update.make ~jobs ~dirs root state with
+        | Some plan -> Some plan
+        | None -> invalid "too much has changed" in
     phase "validate";
     if hash ~jobs fd body_at body_len <> get 6 then invalid "corrupt";
     phase "hash";
@@ -152,10 +149,12 @@ let open_ ~jobs file root dirs =
        || not (in_body h.blocks_at (h.meta_at - h.blocks_at))
        || Array.length m.cases <> Array.length m.decls
        || Array.length m.home <> Array.length m.decls
+       || Array.length m.files <> Array.length h.files.sources || Array.length m.spans <> Array.length m.files
+       || Array.exists (fun (first,stop) -> first < 0 || stop < first || stop > terms) m.spans
        || Array.exists (fun f -> f < 0 || f >= Array.length m.files) m.home
        || Array.length m.matchers <> Array.length m.decls || Array.length m.order > Array.length m.decls
        || Array.length m.levels mod 3 <> 0 then invalid "malformed sections";
-    Proof_block.validate ~bytes:(h.meta_at - h.blocks_at) ~files:(Array.length h.files)
+    Proof_block.validate ~bytes:(h.meta_at - h.blocks_at) ~files:(Array.length m.files)
       m.blocks m.proofs m.decls;
     let nodes = Ints.reserve (S.width * S.max_terms) and latest = Ints.reserve S.max_terms in
     if not (map_into nodes fd h.nodes_at (4 * S.width * terms) && map_into latest fd h.latest_at (4 * terms))
@@ -165,17 +164,29 @@ let open_ ~jobs file root dirs =
     let store =
       { S.nodes; terms; latest; levels = m.levels; lists = m.lists; nats = m.nats; strs = m.strs;
         params = m.params; decls = m.decls; order = m.order; ids = m.ids;
-        files = m.files; home = m.home; ops = S.operations m.decls;
+        files = m.files; home = m.home; spans = m.spans; ops = S.operations m.decls;
         cases = m.cases; matchers = m.matchers; known = S.known constant;
         proofs = m.proofs; chunks = S.chunks terms;
-        decode = Proof_block.read fd ~at:h.blocks_at m.blocks; checked = ignore } in
+        decode = (fun _ _ _ -> assert false); checked = ignore } in
+    let store = { store with decode = Proof_block.reader fd ~at:h.blocks_at m.blocks store } in
     phase "derive";
     (* The descriptor stays open: workers read the blocks through it. *)
-    Ok store
+    match plan with
+    | None -> Ok store
+    | Some plan ->
+        match Store_update.apply ~jobs ~dirs store plan with
+        | Some (store,modules) ->
+            phase "update";
+            if Sys.getenv_opt "LEANOX_STATS" <> None then
+              Printf.eprintf "  store cache: %d modules decoded again\n" modules;
+            Ok store
+        | None ->
+            Ints.unreserve nodes; Ints.unreserve latest;
+            invalid "the changes reach too far"
   with
   | Invalid why -> close (); Error why
   | Unix.Unix_error (e,_,_) -> close (); Error (Unix.error_message e)
-  | Failure why | Invalid_argument why -> close (); Error why
+  | Failure why | Invalid_argument why | Sys_error why -> close (); Error why
   | End_of_file -> close (); Error "truncated"
 
 (* Decode the files again, with proofs as relocatable blocks, write them
@@ -216,7 +227,7 @@ let load ~jobs ?(includes=[]) path =
   | None -> direct (),false
   | Some dir ->
       let file = Filename.concat dir (file_name root dirs) in
-      match open_ ~jobs file root dirs with
+      match open_ ~update:true ~jobs file root dirs with
       | Ok store -> if stats then Printf.eprintf "  store cache %s\n" file; store,false
       | Error why ->
           if stats then Printf.eprintf "  store cache: %s\n" why;

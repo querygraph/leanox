@@ -1,5 +1,19 @@
 # LeanOx development handoff
 
+**2026-12-23 resume point (the cache survives an edit).** After 0.3.0
+the user said "continue building". lib/store_update.ml keeps the cached
+modules whose files and imports did not change; Olean_store.extend
+decodes the rest on top. Trusted check of a project on Mathlib after an
+edit: 5.3 s to 1.23 s, with no rewrite. Verified: suites rc=0;
+test/store_update.sh (new) compares verdicts with uncached runs over a
+series of edits; cache_compare on Init the same; Mathlib uncached and
+with 22 modules decoded again, 833,255 declarations, 0 errors. On
+checkpoint/simp-index only: main and v0.3.0 do not have it. Known
+failure unchanged: `make slean-kernel` on fast_kernel_queries. Possible
+next, none requested: one and two arguments inline in the value record;
+a separate checker package and a split of nbe.ml; CI and a Linux binary.
+Nothing is running.
+
 **2026-12-23 resume point (0.3.0 released).** The user approved the
 release: version, notes, arm64 package, push to main, tag v0.3.0 and the
 GitHub release. The package was built by `make preview JOBS=8` in a

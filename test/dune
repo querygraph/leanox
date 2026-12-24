@@ -215,6 +215,11 @@
 
 (rule
  (alias oracle)
+ (deps store_update.sh)
+ (action (run sh store_update.sh %{bin:leanox})))
+
+(rule
+ (alias oracle)
  (deps olean_cache.py data/Imported.lean)
  (action (run python3 olean_cache.py %{bin:leanox})))
 
