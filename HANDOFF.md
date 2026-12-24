@@ -1,5 +1,14 @@
 # LeanOx development handoff
 
+**2026-12-23 resume point (CI, manual only).** .github/workflows/ci.yml
+runs the suites on Ubuntu 22.04 and packages a Linux x86_64 binary
+(tools/preview.py now does both systems; the macOS package was rebuilt
+and passes). The user does not want a cloud build on every push, so it
+runs only by hand. GitHub shows a manual workflow only once it is on
+main, which it is not. The first run, 51526008147 on 44394fe, was
+started by the push before that change; its result is not yet known.
+Nothing is running locally but a watcher of that run.
+
 **2026-12-23 resume point (the cache survives an edit).** After 0.3.0
 the user said "continue building". lib/store_update.ml keeps the cached
 modules whose files and imports did not change; Olean_store.extend

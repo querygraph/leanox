@@ -1,9 +1,6 @@
 name: CI
-on:
-  push:
-    branches: ['**']
-  pull_request:
-  workflow_dispatch:
+# Only when asked for: gh workflow run CI --ref BRANCH
+on: workflow_dispatch
 
 permissions:
   contents: read
