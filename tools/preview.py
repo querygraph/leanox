@@ -5,6 +5,7 @@ import io
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import tarfile
@@ -74,13 +75,31 @@ def smoke(root, version, jobs):
     print("Unpacked preview passed positive, negative, export, domain and compilation checks.")
 
 
+# By system: its name in the archive's, and the libraries that the binary
+# may load. GMP is the only one a user may have to install.
+SYSTEMS = {
+    "Darwin": ("macos", r"/usr/lib/.*|/System/Library/.*"
+                        r"|(/opt/homebrew|/usr/local)/opt/gmp/lib/libgmp\.10\.dylib"),
+    "Linux": ("linux", r"linux-vdso\.so\.1|/lib64/ld-linux-x86-64\.so\.2|/lib/ld-linux-aarch64\.so\.1"
+                       r"|lib(c|m|dl|pthread)\.so\.6|lib(dl|pthread)\.so\.2|libgmp\.so\.10"),
+}
+
+
+def dependencies(binary):
+    """What the loader will look for, by path on macOS and by name on Linux."""
+    mac = platform.system() == "Darwin"
+    out = subprocess.check_output(["otool", "-L", binary] if mac else ["ldd", binary], text=True)
+    return [line.split()[0] for line in out.splitlines()[1 if mac else 0:]]
+
+
 def main():
     jobs = int(sys.argv[1])
     require(1 <= jobs <= 36, "Choose 1 to 36 jobs")
-    require(platform.system() == "Darwin", "This binary preview currently targets macOS")
+    require(platform.system() in SYSTEMS, "Binary previews are for macOS and Linux")
+    system, allowed = SYSTEMS[platform.system()]
     version = Path("VERSION").read_text().strip()
     stem = f"leanox-{version}"
-    target = f"{stem}-macos-{platform.machine()}"
+    target = f"{stem}-{system}-{platform.machine()}"
     out = Path("_build/preview").resolve()
     out.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=out) as folder:
@@ -91,22 +110,19 @@ def main():
         subprocess.run(["dune", "build", "--root", ".", "-j", str(jobs), "--profile", "release", "bin/main.exe"],
                        cwd=tree, check=True, env=dict(os.environ, LEANOX_PORTABLE="1",
                                                      LEANOX_MAX_DOMAINS="1"))
-        # Strip the linker's object-file paths from a private copy. The
-        # local ad hoc signature is for Mach-O integrity, not provenance.
+        # Strip the linker's object-file paths from a private copy.
         binary = stage / "leanox"
         binary.write_bytes((tree / "_build/default/bin/main.exe").read_bytes())
         binary.chmod(0o755)
         subprocess.run(["strip", "-S", binary], check=True)
-        subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none",
-                        "--identifier", "leanox", binary], check=True)
-        subprocess.run(["codesign", "--verify", binary], check=True)
+        if system == "macos":
+            # An ad hoc signature is for Mach-O integrity, not provenance.
+            subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none",
+                            "--identifier", "leanox", binary], check=True)
+            subprocess.run(["codesign", "--verify", binary], check=True)
         require(os.fsencode(Path.home()) + b"/" not in binary.read_bytes(), "Embedded home directory")
-        deps = subprocess.check_output(["otool", "-L", binary], text=True).splitlines()[1:]
-        for dep in deps:
-            path = dep.strip().split(" (")[0]
-            require(path.startswith(("/usr/lib/", "/System/Library/")) or
-                    path in ("/opt/homebrew/opt/gmp/lib/libgmp.10.dylib",
-                             "/usr/local/opt/gmp/lib/libgmp.10.dylib"), f"Unexpected dependency {path}")
+        for path in dependencies(binary):
+            require(re.fullmatch(allowed, path), f"Unexpected dependency {path}")
         files = {name: tree / name for name in
                  ("LICENSE", "NOTICE", "lib/cadical/LICENSE", "PREVIEW.md", "VERSION", "lean-toolchain",
                   "examples/Native.lean", "examples/Patterns.lean", "examples/Loops.lean",

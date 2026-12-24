@@ -1,0 +1,52 @@
+name: OxCaml and Lean
+description: >
+  Install the OxCaml switch and the pinned Lean. The switch takes half an
+  hour to compile, so it is kept in the cache, under a key that names
+  every version below.
+runs:
+  using: composite
+  steps:
+    - name: System packages
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -qy --no-install-recommends autoconf libgmp-dev pkg-config
+
+    - name: opam and elan
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.local/bin" "$RUNNER_TEMP/elan"
+        cd "$RUNNER_TEMP"
+        curl -fsSL --retry 5 -o opam https://github.com/ocaml/opam/releases/download/2.5.2/opam-2.5.2-x86_64-linux
+        curl -fsSL --retry 5 -o elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+        sha256sum -c - <<'EOF'
+        edfca2630c373b44b7ee1c2f81cd8dcf67468d0db57d6c02158de553ac63dbd4  opam
+        797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan.tar.gz
+        EOF
+        install -m 755 opam "$HOME/.local/bin/opam"
+        tar -xzf elan.tar.gz -C elan
+        ./elan/elan-init -y --no-modify-path --default-toolchain none
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+    - name: Lean
+      shell: bash
+      run: elan toolchain install "$(cat lean-toolchain)"
+
+    - name: Cached switch
+      id: switch
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.opam
+        key: opam-2.5.2-ubuntu-22.04-5.4.0-ox9-5ff118a6-dune3.24.2-yojson2.2.2-zarith1.14-1
+
+    - name: Compile the switch
+      if: steps.switch.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        export OPAMYES=1 OPAMJOBS=4
+        opam init --bare --disable-sandboxing --no-setup
+        opam switch create 5.4.0+ox --packages=ocaml-variants.5.4.0+ox,oxcaml-compiler.5.4.0-ox9 \
+          --repos=ox=git+https://github.com/oxcaml/opam-repository.git#5ff118a6d20fc726ca45ec51f8b2d72428c096dd,default
+        opam install --switch=5.4.0+ox dune.3.24.2 yojson.2.2.2+ox zarith.1.14+ox1 ocamlfind
+        opam clean --all-switches --download-cache --logs --repo-cache --switch-cleanup
