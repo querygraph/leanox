@@ -125,7 +125,8 @@ cost of one id for one meaning.
 takes 57 s on the Mathlib export to LeanOx's 20 s at eight workers
 (FASTER). 0.3.0 is released (2026-12-23): exactly Lean's recursors,
 random tests against stock, the cache written after the verdict and
-`--trust-dependencies`. Since then (not released) the cache survives an
+`--trust-dependencies`. 0.3.1 is released
+(2026-12-24), with Linux packages: the cache survives an
 edit: only the changed modules and their importers are decoded again, so
 a trusted check of a project on Mathlib takes 1.2 s after an edit, not 5.3.
 

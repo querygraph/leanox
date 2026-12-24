@@ -1,10 +1,20 @@
 # LeanOx development handoff
 
-**2026-12-24 resume point (releasing 0.3.1).** Approved by the user:
-version on main, one CI run there for the x86 Linux package, and the
-GitHub release with three packages. The Mac package is built in a clean
-clone, the ARM Linux one in the container leanox-linux-dev. Then:
-checksums in release/0.3.1.md, main, tag v0.3.1, publish.
+**2026-12-24 resume point (0.3.1 released).** Built from 78b9fbc: Mac in a
+clean clone, ARM Linux in the container leanox-linux-dev (mine, stopped),
+x86 Linux by CI run 51642307266 (all jobs passed). Each package checked
+Lean (224,592), the Mac one Mathlib too (833,255), 0 errors. The source
+archive has the same tar on each system, but gzip differs by zlib: the
+Linux file is the published one. Make preview.py's output independent
+of zlib before the next release, or keep doing that.
+Lean Kernel Arena (user asked whether to enter; advice: after 4.38): of
+its 483 small tests 224 come out wrong. 212 valid ones need export
+format 3.2.0 ("missing isReflexive"), 9 of good/renovation need 4.38's
+level comparison, and 3 are accepted but must be refused:
+bad-prelude/nat-as-axiom-lit, other/name-invalid-byte,
+other/name-utf8-surrogate. Most right refusals were only failures to
+read. Its rank goes by verdicts, then Mathlib instructions over all
+threads. Next, the user's call: those three, then Lean 4.38.
 
 **2026-12-24 resume point (Linux: suites and package pass on arm64 and x86).**
 The first CI run (51526008147) passed runtest and failed oracle and the
