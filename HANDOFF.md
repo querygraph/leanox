@@ -1,5 +1,15 @@
 # LeanOx development handoff
 
+**2026-12-23 resume point (0.3.0 released).** The user approved the
+release: version, notes, arm64 package, push to main, tag v0.3.0 and the
+GitHub release. The package was built by `make preview JOBS=8` in a
+clean clone of c944d45; the packaged binary checked Lean (224,592) and
+Mathlib (833,255) with 0 errors. No Intel binary: it needs a build on
+Morrobay, which the user has not asked for. Next: a cache of the
+dependencies alone, so that an edit to a project does not cost a full
+decode and a 3.6 GB rewrite. Known failures are those of the entries
+below. Nothing is running.
+
 **2026-12-23 resume point (proposals 1-3 done; 0.3.0 not released).**
 `check --trust-dependencies` checks the library of the module named and
 lists the others as TRUSTED, NOT CHECKED (lib/trust.ml). Two modules
