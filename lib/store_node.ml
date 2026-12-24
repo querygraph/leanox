@@ -15,6 +15,7 @@ let[@inline always] sort u = make S.sort u 0 0 0 16 0
 let[@inline always] const c us = make S.const c us 0 0 (if us = 0 then 0 else 16) 0
 let[@inline always] nat i = make S.nat i 0 0 0 0 0
 let[@inline always] str i = make S.str i 0 0 0 0 0
+let[@inline always] bytes i = make S.bytes i 0 0 0 0 0
 
 let[@inline always] loose h = h lsr S.range_shift
 let[@inline always] support word i = word i 4

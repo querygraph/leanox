@@ -95,6 +95,44 @@ let nat_view c n =
   if Z.equal n Z.zero then const c "Nat.zero"
   else mk c (App (const c "Nat.succ",nat c (Z.pred n)))
 
+(* A literal stands for constructors, which an axiom lacks. *)
+let literal_type c name =
+  match (lookup c name).kind with
+  | Inductive _ -> const c name
+  | _ -> fail "a literal needs the inductive type %s" name
+
+let renovated c = c.env.edition = Edition.Lean_4_38
+let level_equal c = Edition.level_equal c.env.edition
+
+(* From 4.38 a constructor is checked with the types of its block as
+   axioms. *)
+let as_axiom c (d : decl) =
+  renovated c && d.line = c.decl.line && match c.decl.kind with Constructor _ -> true | _ -> false
+
+(* The constructor of an inductive type whose elements are that
+   constructor applied to their projections. *)
+let eta_constructor c name =
+  let d = lookup c name in
+  match d.kind with
+  | Inductive {ctors=[ctor];indices;recursive;features;_}
+    when Edition.eta features ~constructors:1 ~indices ~recursive && not (as_axiom c d) -> Some ctor
+  | _ -> None
+
+let eliminates c name = match (lookup c name).kind with
+  | Inductive k -> Edition.eliminates k.features
+  | _ -> false
+
+(* The first field of a literal of Lean 4.38. The second field of a
+   string, a proof, does not reduce. *)
+let literal_field c s i = function
+  | Str text when s = "String" && i = 0 -> Some (mk c (Bytes text))
+  | Bytes b when s = "ByteArray" && i = 0 ->
+      let byte = const c "UInt8" in
+      let at name xs = apps c.a (mk c (Const (name,[Level.Zero]))) (byte::xs) in
+      let of_nat ch = mk c (App (const c "UInt8.ofNat",nat c (Z.of_int (Char.code ch)))) in
+      Some (at "Array.mk" [String.fold_right (fun ch xs -> at "List.cons" [of_nat ch;xs]) b (at "List.nil" [])])
+  | _ -> None
+
 let string_view c s =
   let ch = const c "Char" in
   let list op = mk c (Const ("List." ^ op,[Level.Zero])) in
@@ -267,7 +305,10 @@ and reduce_head c e finish =
            | Some b -> const c (if b then "Bool.true" else "Bool.false")
            | None ->
                let v = whnf c x in
-               let v = match v.node with Str s -> whnf c (string_view c s) | _ -> v in
+               let field = if renovated c then literal_field c s i v.node else None in
+               if Option.is_some field then resume (Option.get field) args else
+               let v = match v.node with
+                 | Str s when not (renovated c) -> whnf c (string_view c s) | _ -> v in
                let ctor,fields = spine v in
                (match ctor.node with
                 | Const (name,_) ->
@@ -288,6 +329,7 @@ and reduce_head c e finish =
             | None,_ -> e
           in
           (match d.kind with
+           | Recursor {rules=[];_} when renovated c -> e
            | Recursor r when List.length args > r.prefix + r.indices ->
                (match (if name = "Nat.rec" then squared_translation c args else None) with
                 | Some value -> finish value
@@ -313,8 +355,8 @@ and reduce_head c e finish =
                      (match (lookup c rule.ctor).kind with
                       | Constructor k ->
                           let ind = lookup c k.parent in
-                          (match ind.kind with
-                           | Inductive {ctors=[_]; recursive=false; indices=0; _} ->
+                          (match eta_constructor c k.parent with
+                           | Some _ ->
                                let ty = whnf c (infer c false major) in
                                let head,_ = spine ty in
                                (match head.node with
@@ -348,9 +390,15 @@ and reduce_head c e finish =
                      let v = if proof then major else whnf c major in
                      constructor (match v.node with
                        | Nat n -> nat_view c n
-                       | Str s -> whnf c (string_view c s)
+                       | Str s when not (renovated c) -> whnf c (string_view c s)
                        | _ -> v)
                in
+               let rule = match rule with
+                 | Some r when renovated c ->
+                     (match (lookup c r.ctor).kind with
+                      | Constructor k when eliminates c k.parent -> rule
+                      | _ -> None)
+                 | _ -> rule in
                (match rule with
                 | None -> e
                 | Some rule ->
@@ -462,6 +510,19 @@ and reduce_head c e finish =
                 | "Nat.zero",[] -> nat c Z.zero
                 | "Nat.succ",[x] ->
                     (match (whnf c x).node with Nat n -> nat c (Kernel_nat.succ n) | _ -> e)
+                | "ByteArray.size",[x] when renovated c ->
+                    (match (whnf c x).node with
+                     | Bytes b -> nat c (Z.of_int (String.length b))
+                     | _ -> unfold ())
+                | "ByteArray.getAsNat!",[x;y] when renovated c ->
+                    (match (whnf c x).node with
+                     | Bytes b ->
+                         (match (whnf c y).node with
+                          | Nat i when Z.lt i (Z.of_int (String.length b)) ->
+                              nat c (Z.of_int (Char.code b.[Z.to_int i]))
+                          | Nat _ -> nat c Z.zero
+                          | _ -> unfold ())
+                     | _ -> unfold ())
                 | _,[x;y] when String.starts_with ~prefix:"Nat." name ->
                     (match Primitive.binary name with
                      | None -> unfold ()
@@ -513,10 +574,11 @@ and infer_here c check e =
         List.iter validate us;
         let d = lookup c name in
         apply_levels c d us d.ty
-    | Nat n -> ignore (Kernel_nat.literal n); ignore (lookup c "Nat"); const c "Nat"
+    | Nat n -> ignore (Kernel_nat.literal n); literal_type c "Nat"
     | Str s ->
         if check && not (String.is_valid_utf_8 s) then fail "invalid UTF-8 in string literal";
-        ignore (lookup c "String"); const c "String"
+        literal_type c "String"
+    | Bytes _ -> literal_type c "ByteArray"
     | App ({node=Lam (_, {node=App ({node=Lam _;_},_);_});_},_) ->
         (* A lambda must type-check for an arbitrary input. Open with
            fresh locals, never the actual arguments, then discharge
@@ -579,14 +641,17 @@ and infer_here c check e =
         let us = match h.node with
           | Const (name,us) when name = s -> us
           | _ -> fail "invalid projection %s.%d" s i in
-        (match (lookup c s).kind with
-         | Inductive {ctors=[ctor]; params; indices; _}
-           when List.length args = params + indices ->
+        let ind = lookup c s in
+        (match ind.kind with
+         | Inductive {ctors=[ctor]; params; indices; features; _}
+           when List.length args = params + indices && not (as_axiom c ind) &&
+                (match features with Declared f -> f.projections | Reflexive _ -> true) ->
              let d = lookup c ctor in
              (match d.kind with
               | Constructor k when i >= 0 && i < k.fields -> ()
               | _ -> fail "invalid projection %s.%d" s i);
-             let prop = Level.zero (sort c (infer c false ty)) in
+             (* From 4.38 the type's declaration has settled this. *)
+             let prop = not (renovated c) && Level.zero (sort c (infer c false ty)) in
              let rec field j ty =
                let dom,b = pi c ty in
                (* An independent preceding field needs no projection.
@@ -684,7 +749,7 @@ and report_mismatch e actual target =
 
 and is_prop c ty =
   match (whnf c (infer c false ty)).node with
-  | Sort u -> Level.equal u Zero
+  | Sort u -> level_equal c u Zero
   | _ -> false
 
 and defeq c a b = descend c (fun () -> defeq_here c a b)
@@ -697,7 +762,7 @@ and defeq_here c a b =
     let congruent a b =
       let f,xs = spine a and g,ys = spine b in
       let heads = f.node == g.node || match f.node,g.node with
-        | Const (s,us),Const (t,vs) -> s = t && List.equal Level.equal us vs
+        | Const (s,us),Const (t,vs) -> s = t && List.equal (level_equal c) us vs
         | Proj (s,i,x),Proj (t,j,y) -> s = t && i = j && eq x y
         | _ -> false
       in
@@ -717,8 +782,8 @@ and defeq_here c a b =
       | Const (name,_) ->
           (match (lookup c name).kind with
            | Constructor k when List.length args <= k.params + k.fields ->
-               (match (lookup c k.parent).kind with
-                | Inductive {ctors=[_]; recursive=false; indices=0; _} ->
+               (match eta_constructor c k.parent with
+                | Some _ ->
                     let ta = infer c false a in
                     eq ta (infer c false b) &&
                     let rec saturate a b ty = match ty.node with
@@ -891,7 +956,7 @@ and defeq_here c a b =
        eta could apply one to the binders of the other, an ill-typed
        term. A lambda can be a proof; a sort, a Pi or a literal cannot. *)
     match (match a.node with
-      | Sort _ | Pi _ | Nat _ | Str _ -> None
+      | Sort _ | Pi _ | Nat _ | Str _ | Bytes _ -> None
       | _ ->
           let ty = infer c false a in
           if is_prop c ty then Some (eq ty (infer c false b)) else None) with
@@ -900,11 +965,11 @@ and defeq_here c a b =
     let a' = whnf c a and b' = whnf c b in
     a' == b' || ((a != a' || b != b') && congruent a' b') ||
     match a'.node,b'.node with
-    | Sort u,Sort v -> Level.equal u v
+    | Sort u,Sort v -> level_equal c u v
     | Nat m,Nat n -> Z.equal m n
-    | Str s,Str t -> s = t
-    | Str s,_ -> eq (string_view c s) b'
-    | _,Str s -> eq a' (string_view c s)
+    | Str s,Str t | Bytes s,Bytes t -> String.equal s t
+    | Str s,_ when not (renovated c) -> eq (string_view c s) b'
+    | _,Str s when not (renovated c) -> eq a' (string_view c s)
     | Pi (d,p),Pi (e,q) | Lam (d,p),Lam (e,q) ->
         eq d e && (let x = fresh c.a d in eq (inst c.a p x) (inst c.a q x))
     | Lam (d,p),_ ->
@@ -914,16 +979,66 @@ and defeq_here c a b =
     | _ ->
         let ta = infer c false a in
         eta_struct a' b' || eta_struct b' a' ||
+        (renovated c && (eta_recursor c a' b' || eta_recursor c b' a')) ||
+        if renovated c then unit_type c ta && eq ta (infer c false b) else
         let th,_ = spine (whnf c ta) in
         match th.node with
         | Const (name,_) ->
-            (match (lookup c name).kind with
-             | Inductive {ctors=[ctor]; recursive=false; indices=0; _} ->
-                 (match (lookup c ctor).kind with
-                  | Constructor {fields=0; _} -> eq ta (infer c false b)
-                  | _ -> false)
+            (match Option.map (fun ctor -> (lookup c ctor).kind) (eta_constructor c name) with
+             | Some (Constructor {fields=0; _}) -> eq ta (infer c false b)
              | _ -> false)
         | _ -> false)
+
+(* From 4.38 a recursor short of its major premise is applied to
+   variables when it computes on any: by K, or by the eta of the major
+   premise's type (lean4#12520). *)
+and eta_recursor c t s =
+  let h,args = spine s in
+  match h.node with
+  | Const (name,_) ->
+      (match (lookup c name).kind with
+       | Recursor ({rules=rule::_;_} as r) when List.length args <= r.prefix + r.indices &&
+           (r.k || match (lookup c rule.ctor).kind with
+             | Constructor k -> Option.is_some (eta_constructor c k.parent)
+             | _ -> false) ->
+           let ty = infer c false s in
+           defeq c (infer c false t) ty &&
+           let rec saturate t s ty n =
+             if n = 0 then begin
+               let reduct = descend c (fun () -> reduce_head c s Fun.id) in
+               reduct != s && defeq c t reduct
+             end else
+               let d,b = pi c ty in
+               let x = fresh c.a d in
+               saturate (mk c (App (t,x))) (mk c (App (s,x))) (inst c.a b x) (n-1) in
+           saturate t s ty (r.prefix + r.indices + 1 - List.length args)
+       | _ -> false)
+  | _ -> false
+
+(* Whether a type has one element up to conversion (4.38): functions
+   into such a type, or a structure with eta whose fields are proofs or
+   of such types themselves. *)
+and unit_type c ty = descend c (fun () ->
+  tick c;
+  let ty = whnf c ty in
+  match ty.node with
+  | Pi (d,b) -> unit_type c (inst c.a b (fresh c.a d))
+  | _ ->
+      let h,args = spine ty in
+      match h.node with
+      | Const (name,us) ->
+          (match eta_constructor c name with
+           | None -> false
+           | Some ctor ->
+               let d = lookup c ctor in
+               let ty = List.fold_left (fun ty x -> let _,b = pi c ty in inst c.a b x)
+                 (apply_levels c d us d.ty) args in
+               let rec fields ty = match (whnf c ty).node with
+                 | Pi (dom,b) ->
+                     (is_prop c dom || unit_type c dom) && fields (inst c.a b (fresh c.a dom))
+                 | _ -> true in
+               fields ty)
+      | _ -> false)
 
 let checker ?(depth=max_int) ~fuel env decl =
   { env; decl; list_prefix=None; equation_defs=[]; local_defs=None; local_binders=[]; a = arena ~shared:false;

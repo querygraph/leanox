@@ -36,4 +36,4 @@ let check_signature (s : Store.t) (d : Store.decl) =
   let enter t =
     if Ints.get s.latest t <> d.line || Term.Ids.mem seen t then false
     else (Term.Ids.add seen t (); true) in
-  Store_walk.constants s.nodes ~enter ~add:reference ~literal:(Hashtbl.find s.ids) d.ty
+  Store_walk.constants s.edition s.nodes ~enter ~add:reference ~literal:(Hashtbl.find s.ids) d.ty

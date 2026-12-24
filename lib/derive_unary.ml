@@ -18,7 +18,7 @@ let generate ~fuel ~line ~name ~kind a env owner =
   let lam = close a ~lambda:true and pi = close a ~lambda:false in
   let us = List.map (fun p -> Level.Param p) d.params in
   let ps,indices,u,ctors = match d.kind with
-    | Inductive {params;indices;ctors;nested=0;all=[_];reflexive=false;_} ->
+    | Inductive {params;indices;ctors;nested=0;all=[_];features=Reflexive false;_} ->
         let ps,result = Inductive.bind c params d.ty in
         let indices,result = Inductive.bind c indices result in
         ps,indices,sort c result,ctors

@@ -15,7 +15,7 @@ let () =
   let ty = make a (Sort (Succ Zero)) in
   let family indices =
     Inductive { params = 0; indices; ctors = []; all = ["A"; "B"];
-                recursive = false; nested = 0; reflexive = false } in
+                recursive = false; nested = 0; features = Reflexive false } in
   let first = decl 1 "A" ty (family 0) in
   (* A may occur in a later declaration's type, but not in the
      index of another family being introduced at the same time. *)

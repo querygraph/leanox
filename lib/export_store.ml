@@ -67,16 +67,16 @@ let syntax t =
         let d = Env.map_terms term (Iarray.get t.decls i) in
         Term.Ids.add decls i d; d in
   let find name = Option.map decl (Hashtbl.find_opt t.store.ids name) in
-  { (Env.of_list ~last_id:0 []) with fallback=Some find },decl
+  { (Env.of_list ~edition:t.store.edition ~last_id:0 []) with fallback=Some find },decl
 
 let load ~jobs fill =
   let graph = Graph.create () in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
-  let ds = Reader.decode ~iter:(Record_stream.iter ~jobs fill) ~layout:One_based
+  let edition,ds = Reader.decode ~iter:(Record_stream.iter ~jobs fill) ~layout:One_based
     ~make:(Graph.make graph) ~abstraction:(Graph.abstraction graph) ~declare () in
   let decls = Iarray.of_list ds in
-  let store = Store_pack.of_graph ~last_id:graph.length ~node:(Graph.node graph) decls in
+  let store = Store_pack.of_graph ~edition ~last_id:graph.length ~node:(Graph.node graph) decls in
   {store; graph; decls}
 
 (* One pass: a regular export numbers its expressions 0, 1, 2, ... in
@@ -187,6 +187,7 @@ let place nodes latest ~horizon (buf : Record.block) s =
       | Some ("sort", _) -> leaf id (leaf_header (Store_node.sort 0)) 0
       | Some ("natVal", _) -> leaf id (leaf_header (Store_node.nat 0)) 0
       | Some ("strVal", _) -> leaf id (leaf_header (Store_node.str 0)) 0
+      | Some ("byteArrayVal", _) -> leaf id (leaf_header (Store_node.bytes 0)) 0
       | Some ("const", `Assoc ys) ->
           let us = match List.assoc_opt "us" ys with Some (`List []) -> 0 | _ -> 1 in
           leaf id (leaf_header (Store_node.const (-1) us)) (-1)
@@ -309,6 +310,7 @@ let one_pass ~jobs fill =
     | Let (ty,v,body,_) -> composite Store.let_ (ty-1) (v-1) (body-1)
     | Nat n -> leaf (Store_node.nat (Store_pack.nat b n))
     | Str s -> leaf (Store_node.str (Store_pack.str b s))
+    | Bytes s -> leaf (Store_node.bytes (Store_pack.str b s))
     | Proj (name,i,x) ->
         let p = at () in agree p Store.proj;
         if Ints.get nodes (p+2) <> Store.projection_index i || Ints.get nodes (p+3) <> x-1
@@ -388,7 +390,7 @@ let one_pass ~jobs fill =
     seal_rest () in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
-  let ds = try Reader.decode ~names:(Names.table names) ~levels:level_table ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()
+  let edition,ds = try Reader.decode ~names:(Names.table names) ~levels:level_table ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()
     with Failure _ | Invalid_argument _ -> raise Unwritable in
   let t_read = Unix.gettimeofday () in
   b.terms <- !defined;
@@ -405,17 +407,17 @@ let one_pass ~jobs fill =
   (* Latest lines, in ascending order, beside [finish], which reads
      neither them nor anything they write. *)
   let latest_lines () =
-    let line,nat_line,str_line = Store_pack.lines ids decls in
+    let line,literal = Store_pack.lines ids decls in
     for i = 0 to b.terms - 1 do
       let p = Store.width * i in
       let at k = Ints.get nodes (p + k) in
       Ints.set latest i
-        (Store.latest_line latest ~line ~nat_line ~str_line (at 0 land 15) (at 1) (at 2) (at 3))
+        (Store.latest_line latest ~line ~literal (at 0 land 15) (at 1) (at 2) (at 3))
     done in
   let store = ref None in
   ignore (Parallel.init ~jobs:(Stdlib.min jobs 2) ~grain:1 2 (fun k ->
     if k = 0 then latest_lines ()
-    else store := Some (Store_pack.finish b ids ~term:(fun e -> e - 1) decls)));
+    else store := Some (Store_pack.finish ~edition b ids ~term:(fun e -> e - 1) decls)));
   let store = Option.get !store in
   if Sys.getenv_opt "LEANOX_STATS" <> None then
     Printf.eprintf "one pass: read %.2f fixups %.2f latest lines and finish %.2f (seals %.2f, consume %.2f)\n%!"

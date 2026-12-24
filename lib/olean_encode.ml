@@ -128,7 +128,8 @@ let rec expr e ?(domains=[]) ?(binders=[]) ?(labels=[]) t =
             build 9 [ctor e.heap 0 [nat e.heap z]] (mix 3L (Hash64.nat_hash z)) 0 false
         | Str s ->
             build 9 [ctor e.heap 1 [Compact_write.string e.heap s]]
-              (mix 3L (Lean_hash.string s)) 0 false in
+              (mix 3L (Lean_hash.string s)) 0 false
+        | Bytes _ -> fail "a byte array literal needs Lean 4.38" in
       if cache then Ids.add e.terms t.id result;
       result
 
@@ -166,7 +167,7 @@ let declaration ~safety e (d:Env.decl) =
           | _ -> fail "invalid quotient name" in
         value ~bytes:[k] 4 []
     | Inductive k ->
-        value ~bytes:[Bool.to_int k.recursive;0;Bool.to_int k.reflexive] 5
+        value ~bytes:[Bool.to_int k.recursive;0;(match k.features with Reflexive r -> Bool.to_int r | Declared _ -> 0)] 5
           [box k.params;box k.indices;names e k.all;names e k.ctors;box k.nested]
     | Constructor k ->
         value ~bytes:[0] 6 [name e k.parent;box k.index;box k.params;box k.fields]

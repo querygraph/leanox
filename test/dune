@@ -169,10 +169,23 @@
  (libraries leanox zarith))
 
 (test
+ (name level_test)
+ (modules level_test)
+ (libraries leanox))
+
+(test
  (name kernel_nat_test)
  (modules kernel_nat_test)
  (libraries leanox zarith)
  (action (setenv LEAN_NAT_MAX_SIZE 16 (run %{test}))))
+
+(rule
+ (alias runtest)
+ (action (run python3 %{dep:malformed.py} %{bin:leanox})))
+
+(rule
+ (alias runtest)
+ (action (run python3 %{dep:arena.py} %{bin:leanox} %{dep:data/arena.tar.gz})))
 
 (rule
  (alias runtest)

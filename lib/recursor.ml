@@ -70,6 +70,42 @@ let elim_param params =
 
 let app c s us xs = apps c.a (mk c (Const (s,us))) xs
 
+(* What the block's declaration says its types may do, checked as Lean
+   4.38 checks it (inductive.cpp: check_inductive_types, init_K_target,
+   init_projs_eta, check_large_elim). None before 4.38, whose kernel
+   derived it. A nested family takes part with the flags of its own
+   type, but never has eta. *)
+type permissions = { impredicative : bool; k : bool; large : bool }
+
+let permissions c ~members ~recursive families cases =
+  match c.env.edition with
+  | Edition.Lean_4_37 -> None
+  | Lean_4_38 ->
+      let declared (f:family) = match f.owner.kind with
+        | Inductive {features=Declared d;_} -> d
+        | _ -> fail "%s does not say what it may do" f.owner.name in
+      let main = declared families.(0) in
+      let universe = families.(0).universe in
+      let refuse (f:family) what = fail "%s is wrongly marked: %s" f.owner.name what in
+      let alone = Array.length families = 1 in
+      if main.impredicative && not (Level.zero universe) then
+        refuse families.(0) "impredicative, but not always a proposition";
+      Array.iteri (fun i f ->
+        let d = declared f and count = List.length f.ctors in
+        if i < members && (d.impredicative <> main.impredicative || d.large_elim <> main.large_elim) then
+          refuse f "unlike the rest of its block";
+        if d.k && not (alone && Level.zero universe && Array.length cases = 1 && cases.(0).fields = []) then
+          refuse f "K needs a single proposition whose one constructor has no fields";
+        if d.projections && (count <> 1 || f.indices <> [] || main.impredicative) then
+          refuse f "projections need one constructor, no indices and a predicative type";
+        if i < members && d.eta && (not d.projections || recursive) then
+          refuse f "eta needs projections and no recursion") families;
+      if main.large_elim && (main.impredicative ||
+         not (Level.positive universe || (alone && match families.(0).ctors with
+           | [] -> true | [_] -> main.eta || main.k | _ -> false))) then
+        refuse families.(0) "it may eliminate only into propositions";
+      Some {impredicative=main.impredicative; k=main.k; large=main.large_elim}
+
 let contains_family all =
   let visited = Hashtbl.create 32 in
   let rec occurs e = memo visited e.id (fun () ->
@@ -82,24 +118,72 @@ let contains_family all =
   in
   occurs
 
+(* Every occurrence of the block [all] in a term is applied to the
+   block's own universes and parameters. *)
+let uniform all occurs us ps =
+  let nparams = List.length ps and seen = Hashtbl.create 32 in
+  let rec visit e =
+    if occurs e && not (Hashtbl.mem seen e.id) then begin
+      Hashtbl.add seen e.id ();
+      let h,args = spine e in
+      match h.node with
+      | Const (s,ls) when List.mem s all ->
+          if ls <> us || not (List.equal (==) ps (List.take nparams args)) then
+            fail "nonuniform parameters for %s" s;
+          List.iter visit (List.drop nparams args)
+      | _ ->
+          List.iter visit args;
+          (match h.node with
+           | Pi (x,y) | Lam (x,y) -> visit x; visit y
+           | Let (t,v,b,_) -> visit t; visit v; visit b
+           | Proj (_,_,v) -> visit v
+           | _ -> ())
+    end in
+  visit
+
+let rec open_params c acc ty n =
+  if n = 0 then List.rev acc,ty else
+  let dom,b = pi c ty in
+  let x = fresh c.a (domain dom) in
+  open_params c (x::acc) (inst c.a b x) (n-1)
+
+(* A container is checked at its own declaration, perhaps by another
+   domain and later. If it is refused there, the families that a nested
+   occurrence of it needs may have no end, so ask here what bounds them:
+   that its constructors use it at its own parameters. *)
+let check_container c (d:decl) = match d.kind with
+  | Inductive k ->
+      let occurs = contains_family k.all in
+      let us = List.map (fun p -> Level.Param p) d.params in
+      List.iter (fun name ->
+        let ctor = lookup c name in
+        if ctor.params <> d.params then fail "inconsistent parameters of %s" name;
+        let ps,ty = open_params c [] ctor.ty k.params in
+        uniform k.all occurs us ps ty) k.ctors
+  | _ -> fail "expected inductive"
+
 (* The original constructor parameter variables are shared across all
    families. A nested type may depend on these, never on a field. *)
 let analyze ~positive c all =
   let main = lookup c (List.hd all) in
   let nparams = match main.kind with Inductive k -> k.params | _ -> fail "expected inductive" in
-  let rec params acc ty n =
-    if n = 0 then List.rev acc else
-    let dom,b = pi c ty in
-    let x = fresh c.a (domain dom) in
-    params (x::acc) (inst c.a b x) (n-1)
-  in
-  let ps = params [] main.ty nparams in
+  let ps,_ = open_params c [] main.ty nparams in
   let us = List.map (fun p -> Level.Param p) main.params in
   let last_param = c.a.locals in
-  let families = Dynarray.create () in
+  let families = Dynarray.create () and containers = Hashtbl.create 4 in
+  let occurs = contains_family all in
   let add name levels arguments rec_name =
     let owner = lookup c name in
     let ty = specialize_params c owner levels arguments in
+    (* The types of a block's families come before all of them. For a
+       nested family that excludes an index over the block itself, as
+       for [Fam T : T -> Type]. *)
+    if owner.line <> main.line then begin
+      if occurs ty then fail "the type of a nested %s mentions %s" name main.name;
+      if not (Hashtbl.mem containers name) then begin
+        Hashtbl.add containers name (); check_container c owner
+      end
+    end;
     let indices,result = binders c ~reduce:true ty in
     let universe = sort c result in
     let ctors = match owner.kind with
@@ -113,26 +197,7 @@ let analyze ~positive c all =
   let universe = (Dynarray.get families 0).universe in
   let members = List.length all in
   let recursive = ref false and reflexive = ref false in
-  let occurs = contains_family all in
-  let uniform_seen = Hashtbl.create 32 in
-  let rec uniform e =
-    if occurs e && not (Hashtbl.mem uniform_seen e.id) then begin
-      Hashtbl.add uniform_seen e.id ();
-      let h,args = spine e in
-      match h.node with
-      | Const (s,ls) when List.mem s all ->
-          if ls <> us || not (List.equal (==) ps (List.take nparams args)) then
-            fail "nonuniform parameters for %s" s;
-          List.iter uniform (List.drop nparams args)
-      | _ ->
-          List.iter uniform args;
-          (match h.node with
-           | Pi (x,y) | Lam (x,y) -> uniform x; uniform y
-           | Let (t,v,b,_) -> uniform t; uniform v; uniform b
-           | Proj (_,_,v) -> uniform v
-           | _ -> ())
-    end
-  in
+  let uniform = uniform all occurs us ps in
   let find name levels arguments =
     let rec at i =
       if i = Dynarray.length families then None else
@@ -207,11 +272,14 @@ let analyze ~positive c all =
           Some {field;binders;target;indices}
     end
   in
+  let impredicative = match main.kind with
+    | Inductive {features=Declared d;_} -> d.impredicative
+    | _ -> Level.zero universe in
   let cases = Dynarray.create () in
   let rec process i =
     if i < Dynarray.length families then begin
       let f = Dynarray.get families i in
-      if not (Level.equal universe f.universe) then fail "mutual universe mismatch for %s" f.owner.name;
+      if not (Edition.level_equal c.env.edition universe f.universe) then fail "mutual universe mismatch for %s" f.owner.name;
       List.iteri (fun index ctor ->
         tick c;
         let d = lookup c ctor in
@@ -224,7 +292,7 @@ let analyze ~positive c all =
          | _ -> fail "wrong constructor metadata for %s" ctor);
         let recursive = List.filter_map (fun x ->
           let u = sort c (infer c false (local_type x)) in
-          if not (Level.zero universe || Level.geq universe u) then
+          if not (impredicative || Edition.level_geq c.env.edition universe u) then
             fail "field universe %s exceeds %s in %s" (Level.show u) (Level.show universe) ctor;
           classify x) fields in
         uniform result;
@@ -236,13 +304,16 @@ let analyze ~positive c all =
   in
   process 0;
   let nested = Dynarray.length families - members in
-  main,ps,Dynarray.to_array families,Dynarray.to_array cases,
+  let families = Dynarray.to_array families and cases = Dynarray.to_array cases in
+  main,ps,families,cases,permissions c ~members ~recursive:!recursive families cases,
     (!recursive,!reflexive,nested)
 
 let generate ?auxiliary ?(cases_on=false) ?construct ?(positive=true) c all =
-  let main,ps,fs,cases,flags = analyze ~positive c all in
+  let main,ps,fs,cases,permissions,flags = analyze ~positive c all in
   let universe = fs.(0).universe in
-  let large =
+  let large = match permissions with
+    | Some p -> p.large
+    | None ->
     Level.positive universe ||
     (Array.length fs = 1 &&
      match cases with
@@ -253,8 +324,12 @@ let generate ?auxiliary ?(cases_on=false) ?construct ?(positive=true) c all =
            List.exists ((==) x) k.result_indices) k.fields
      | _ -> false)
   in
-  let k = Array.length fs = 1 && Level.zero universe &&
-          Array.length cases = 1 && cases.(0).fields = [] in
+  let k = match permissions with
+    | Some p -> p.k
+    | None -> Array.length fs = 1 && Level.zero universe &&
+              Array.length cases = 1 && cases.(0).fields = [] in
+  (* From 4.38 a recursor into propositions only never computes. *)
+  let computes = large || permissions = None in
   let params,level = if large then
     let p = elim_param main.params in p::main.params,Level.Param p
     else main.params,Level.Zero in
@@ -288,7 +363,7 @@ let generate ?auxiliary ?(cases_on=false) ?construct ?(positive=true) c all =
     let ty = pi (prefix @ f.indices @ [f.major]) (motive i f.indices f.major) in
     let kind = Recursor {params=List.length ps; indices=List.length f.indices;
       prefix=List.length prefix; k; all; motives=Array.length fs; minors=Array.length cases;
-      rules=List.rev rules.(i)} in
+      rules=if computes then List.rev rules.(i) else []} in
     {name=f.rec_name;params;labels=[];domains=[];body_binders=[];synth_order=[];binders=hidden (List.length ps + Array.length fs);ty;kind;line=main.line}) fs in
   (* Reuse the open constructor telescopes before closing the native
      declaration group. These auxiliary definitions are checked as
@@ -357,7 +432,8 @@ let validate ~positive c all =
     (* Lean finds no reflexive field under an annotation (mdata), which
        is gone by now, so its flag may be false where ours is true. No
        rule depends on it. *)
-    | Inductive k when k.recursive = recursive && (reflexive || not k.reflexive) &&
+    | Inductive k when k.recursive = recursive &&
+                        (match k.features with Reflexive r -> reflexive || not r | Declared _ -> true) &&
                         k.all = all && k.nested = nested &&
                         d.params = (lookup c (List.hd all)).params -> ()
     | _ -> fail "incorrect inductive metadata for %s" name) all;

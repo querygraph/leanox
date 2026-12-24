@@ -37,7 +37,7 @@ let check_field c ty =
     | App (a,b) | Pi (a,b) | Lam (a,b) -> occurs a || occurs b
     | Let (a,b,d,_) -> occurs a || occurs b || occurs d
     | Proj (_,_,x) -> occurs x
-    | Bound _ | Local _ | Sort _ | Nat _ | Str _ -> false)
+    | Bound _ | Local _ | Sort _ | Nat _ | Str _ | Bytes _ -> false)
   in
   let rec positive ty =
     if occurs ty then begin
@@ -102,10 +102,11 @@ let check ?(rules=true) ?(positive=true) c d = match d.kind with
       let ind,levels,args = ind_head c major in
       (match ind.kind with
        | Inductive k ->
-           if k.indices <> r.indices || List.map (fun r -> r.ctor) r.rules <> k.ctors
+           let silent = c.env.edition = Lean_4_38 && r.rules = [] in
+           if k.indices <> r.indices || (not silent && List.map (fun r -> r.ctor) r.rules <> k.ctors)
            then fail "recursor metadata does not match %s" ind.name;
            if r.k && (not (is_prop c major) ||
-             match r.rules with [{fields=0;_}] -> false | _ -> true)
+             match r.rules with [{fields=0;_}] -> false | rules -> rules <> [] || not silent)
            then fail "invalid K reduction";
            c.rules_visible <- true;
            if d.name = List.hd r.all ^ ".rec" then Recursor.validate ~positive c r.all;

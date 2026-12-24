@@ -124,12 +124,12 @@ let scratch : Ints.t ref Domain.DLS.key =
 let reader fd ~at:blocks_at (blocks : index) (base : S.t) =
   let line_named s = match Hashtbl.find_opt base.ids s with
     | Some c -> S.line_word base.decls.(c).line | None -> S.line_word max_int in
-  let nat_line,str_line = S.literal_lines line_named in
+  let literal = S.literal_lines (S.literal_constants base.edition) line_named in
   let sp = Array.length base.params and sl = Array.length base.levels / 3
   and sli = Array.length base.lists and terms = base.terms
   and sn = Array.length base.nats and ss = Array.length base.strs in
   fun (s : S.t) (a : S.arena) (pr : S.proof) ->
-  let late = S.latest_line s.latest ~line:(fun c -> S.line_word s.decls.(c).line) ~nat_line ~str_line in
+  let late = S.latest_line s.latest ~line:(fun c -> S.line_word s.decls.(c).line) ~literal in
   let fail () = failwith "store cache: invalid proof block" in
   let p = pr.root in
   if p < 0 || 2 * p + 1 >= Array.length blocks || blocks.(2*p) < 0 then fail ();

@@ -4,6 +4,7 @@
    Skip executable closure tables and extension payloads entirely. *)
 let fail fmt = Printf.ksprintf failwith fmt
 let version = "4.37.0"
+let edition = Edition.Lean_4_37
 let commit = "8ace68f13a4e75a6379035dc8cb6366221ca8c1d"
 
 (* A part's bytes: the file mapped read-only, as Lean maps it. Every

@@ -23,7 +23,7 @@
 module S = Store
 open Cache_io
 
-let format = 4
+let format = 5
 let align = 65536
 let magic = "LEANOXC1"
 let prologue = 128
@@ -162,9 +162,9 @@ let open_ ?(update=false) ~jobs file root dirs =
     phase "map";
     let constant s = Option.value ~default:(-1) (Hashtbl.find_opt m.ids s) in
     let store =
-      { S.nodes; terms; latest; levels = m.levels; lists = m.lists; nats = m.nats; strs = m.strs;
+      { S.edition = Compact.edition; nodes; terms; latest; levels = m.levels; lists = m.lists; nats = m.nats; strs = m.strs;
         params = m.params; decls = m.decls; order = m.order; ids = m.ids;
-        files = m.files; home = m.home; spans = m.spans; ops = S.operations m.decls;
+        files = m.files; home = m.home; spans = m.spans; ops = S.operations Compact.edition m.decls;
         cases = m.cases; matchers = m.matchers; known = S.known constant;
         proofs = m.proofs; chunks = S.chunks terms;
         decode = (fun _ _ _ -> assert false); checked = ignore } in

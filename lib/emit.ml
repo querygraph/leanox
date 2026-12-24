@@ -80,6 +80,7 @@ let batch ~stride ~slot groups =
     | Const (s,us) -> "const",obj ["name",name s;"us",array level us]
     | Nat n -> "natVal",str (Z.to_string n)
     | Str s -> "strVal",str s
+    | Bytes s -> "byteArrayVal",str (Reader.hex_of_bytes s)
     | App (f,x) -> "app",obj ["arg",expr x;"fn",expr f]
     | Pi (d,b) ->
         let info,rest = next_binder binders in
@@ -113,9 +114,13 @@ let batch ~stride ~slot groups =
           | "Quot" -> "type" | "Quot.mk" -> "ctor" | "Quot.lift" -> "lift"
           | "Quot.ind" -> "ind" | _ -> failwith "unknown quotient" in
         info "quot" ["kind",str kind]
-    | Inductive k -> info "types" [safe;"all",array name k.all;"ctors",array name k.ctors;
+    | Inductive k -> info "types" ([safe;"all",array name k.all;"ctors",array name k.ctors;
         "numParams",num k.params;"numIndices",num k.indices;"numNested",num k.nested;
-        "isRec",bool k.recursive;"isReflexive",bool k.reflexive]
+        "isRec",bool k.recursive] @ (match k.features with
+          | Reflexive r -> ["isReflexive",bool r]
+          | Declared d ->
+              ["isImpredicative",bool d.impredicative;"isK",bool d.k;"hasProjections",bool d.projections;
+               "hasEta",bool d.eta;"hasLargeElim",bool d.large_elim]))
     | Constructor k -> info "ctors" [safe;"induct",name k.parent;"cidx",num k.index;
         "numParams",num k.params;"numFields",num k.fields]
     | Recursor k -> info "recs" [safe;"all",array name k.all;"numParams",num k.params;

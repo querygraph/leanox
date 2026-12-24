@@ -128,7 +128,7 @@ let constants (ds : 'e Env.declaration iarray) =
 
 (* The declarations, their terms already written: [term] gives the id
    of a declaration's term. *)
-let[@inline always] finish b ids ~term (ds : 'e Env.declaration iarray) =
+let[@inline always] finish ~edition b ids ~term (ds : 'e Env.declaration iarray) =
   let count = Iarray.length ds in
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
   let parent name =
@@ -157,7 +157,7 @@ let[@inline always] finish b ids ~term (ds : 'e Env.declaration iarray) =
           Induct { params = k.params; indices = k.indices; recursive = k.recursive;
                    ctors = Array.of_list (List.map constant k.ctors);
                    all = Array.of_list (List.map constant k.all); nested = k.nested;
-                   reflexive = k.reflexive }
+                   features = k.features }
       | Constructor k ->
           Ctor { parent = constant k.parent; index = k.index; params = k.params; fields = k.fields }
       | Recursor r ->
@@ -172,11 +172,11 @@ let[@inline always] finish b ids ~term (ds : 'e Env.declaration iarray) =
     { name = d.name; params; scope; ty; kind; line = d.line; safety = safe }) in
   let terms = b.terms and nodes = b.nodes in
   let cases = cases_of nodes decls in
-  { nodes; terms; latest = b.latest; levels = Array.init b.levels.len (fun i -> b.levels.data.%(i));
+  { edition; nodes; terms; latest = b.latest; levels = Array.init b.levels.len (fun i -> b.levels.data.%(i));
     lists = Dynarray.to_array b.lists; nats = Dynarray.to_array b.nats; strs = Dynarray.to_array b.strs;
     params = Dynarray.to_array b.param_names; decls; order = Array.init count Fun.id; ids;
     files = [||]; home = [||]; spans = [||];
-    ops = operations decls; cases; matchers = matchers_of nodes decls cases; known = known constant;
+    ops = operations edition decls; cases; matchers = matchers_of nodes decls cases; known = known constant;
     proofs = Dynarray.to_array proofs; chunks = chunks terms;
     decode = (fun _ _ _ -> invalid_arg "Store.decode: every proof is a term");
     checked = ignore }
@@ -186,17 +186,20 @@ let lines ids (ds : 'e Env.declaration iarray) =
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
   let line i =
     if i < 0 then 0x3FFFFFFF else Stdlib.min (Iarray.get ds i).line 0x3FFFFFFF in
-  line,line (constant "Nat"),line (constant "String")
+  (* An export need not declare what only the kernel's own reductions
+     of a literal mention. *)
+  let names k = if k = Store.nat then ["Nat"] else if k = Store.str then ["String"] else ["ByteArray"] in
+  line,literal_lines names (fun name -> line (constant name))
 
 (* Specialize the recursive walk to each input so an integer link
    needs no indirect calls and a Term.t reuses its cached header. *)
-let[@inline always] pack ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarray) =
+let[@inline always] pack ~edition ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarray) =
   let open Term in
   let ids = constants ds in
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
   let b = builder () in
-  let line,nat_line,str_line = lines ids ds in
-  let late k x y z = latest_line b.latest ~line ~nat_line ~str_line k x y z in
+  let line,literal = lines ids ds in
+  let late k x y z = latest_line b.latest ~line ~literal k x y z in
   let word = op_at b.nodes in
   let seen = Relocation.create last_id in
   let rec term e =
@@ -214,17 +217,18 @@ let[@inline always] pack ~last_id ~id ~node ~flags (ds : 'e Env.declaration iarr
             let ty = term ty in let v = term v in Node.let_ word ty v (term x)
         | Nat n -> Node.nat (nat b n)
         | Str s -> Node.str (str b s)
+        | Bytes s -> Node.bytes (str b s)
         | Proj (s,i,x) -> Node.proj word (constant s) i (term x)
         | Local _ -> reject "local constant in a declaration" in
       let h = n.#kind lor flags e n.#flags in
       let i = write b h n.#x n.#y n.#z n.#support (late n.#kind n.#x n.#y n.#z) in
       Relocation.add seen key i; i
     end in
-  finish b ids ~term ds
+  finish ~edition b ids ~term ds
 
 let of_env (env : Env.t) =
   let flags e _ = (if e.Term.poly then 16 else 0) lor (e.loose lsl range_shift) in
-  pack ~flags ~last_id:env.last_id ~id:(fun e -> e.Term.id) ~node:(fun e -> e.Term.node) env.decls
+  pack ~edition:env.edition ~flags ~last_id:env.last_id ~id:(fun e -> e.Term.id) ~node:(fun e -> e.Term.node) env.decls
 
-let[@inline always] of_graph ~last_id ~node ds =
-  pack ~last_id ~node ~id:Fun.id ~flags:(fun _ inferred -> inferred) ds
+let[@inline always] of_graph ~edition ~last_id ~node ds =
+  pack ~edition ~last_id ~node ~id:Fun.id ~flags:(fun _ inferred -> inferred) ds

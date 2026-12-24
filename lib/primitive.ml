@@ -48,10 +48,20 @@ let roots = List.map fst operations @ [
   "Array"; "Array.mk"; "Prod"; "Prod.mk"
 ]
 
+(* From 4.38 the kernel also computes with byte arrays. *)
+let roots_of = function
+  | Edition.Lean_4_37 -> roots
+  | Lean_4_38 -> roots @ ["ByteArray"; "ByteArray.size"; "ByteArray.getAsNat!"; "UInt8.ofNat"]
+
+let source = function
+  | Edition.Lean_4_37 -> Primitive_source.load
+  | Lean_4_38 -> Primitive_source_4_38.load
+
 (* Follow reference edges, never the untrusted definition's choice of
    dependencies. A constructor's type can mention its own family. Rules
    and nested recursors are reconstructed independently by Recursor. *)
-let required_from ?(load=Primitive_source.load) roots env =
+let required_from ?load roots env =
+  let load = Option.value ~default:(source env.edition) load in
   let selected = List.filter (fun name -> Env.find env name <> None) roots in
   if selected = [] then Names.empty else
   let reference = load () in
@@ -66,6 +76,7 @@ let required_from ?(load=Primitive_source.load) roots env =
       | Let (ty,x,b,_) -> visit ty; visit x; visit b
       | Nat _ -> require "Nat"
       | Str _ -> require "String"
+      | Bytes _ -> require "ByteArray"
       | Local _ | Bound _ | Sort _ -> ()
     end
   and require name =
@@ -86,14 +97,13 @@ let required_from ?(load=Primitive_source.load) roots env =
   List.iter require selected;
   !required
 
-let required = required_from roots
 
 let check_kind required d kind =
   match Names.find_opt d.name required with
   | None -> ()
   | Some refd ->
       let reject what =
-        failwith ("primitive dependency " ^ d.name ^ " differs from Lean " ^ Compact.version ^ " Init (" ^ what ^ ")") in
+        failwith ("primitive dependency " ^ d.name ^ " differs from the pinned Init (" ^ what ^ ")") in
       if List.length refd.params <> List.length d.params then reject "universe arity";
       (* Universe names are local to declarations, just like binder names.
          Do not rely on equal numeric ids across the two term stores. *)
@@ -121,3 +131,21 @@ let check_kind required d kind =
       | _ -> reject "declaration kind or inductive shape"
 
 let check required d = check_kind required d d.kind
+
+(* The pinned declarations for an environment. An export in the format
+   of 4.38 may carry an older Lean's Init, so when it does not match the
+   one of its rules throughout, the older is tried. Everything required
+   comes from one Init. *)
+let required env =
+  let own = required_from (roots_of env.edition) env in
+  let agrees pins = Names.for_all (fun name _ -> match Env.find env name with
+    | None -> true
+    | Some d -> match check pins d with () -> true | exception Failure _ -> false) pins in
+  match env.edition with
+  | Edition.Lean_4_37 -> own
+  | Lean_4_38 when agrees own -> own
+  | Lean_4_38 ->
+      match required_from ~load:Primitive_source.load (roots_of env.edition) env with
+      | older when agrees older -> older
+      | _ -> own
+      | exception Failure _ -> own

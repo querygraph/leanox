@@ -76,6 +76,7 @@ let encode s (ctx:context) name ~whnf root =
     | Let (d,v,b,_) -> Ir_expr.rebuild_let ctx (source s.binders e) (expr d) (expr v) (expr b)
     | Nat n -> call "Lean.mkLitEx" [obj 0 [|of_z n|]]
     | Str s -> call "Lean.mkLitEx" [obj 1 [|of_string s|]]
+    | Bytes _ -> failwith "a byte array literal needs Lean 4.38"
     | Proj (s,i,x) -> call "Lean.mkProjEx" [name s;of_int i;expr x] in
   (* Weak-head reduction consumes annotations at the head. A type
      returned by inference may itself be annotated. *)

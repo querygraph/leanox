@@ -297,6 +297,7 @@ let lower ~fuel env name =
     | Sort _ | Pi _ -> Erased
     | Nat n -> Number n
     | Str s -> Text s
+    | Bytes _ -> fail "a byte array literal needs Lean 4.38"
     | Bound _ -> fail "open term during compilation"
     | _ when erased (infer c false t) -> Erased
     | Local (i,_) -> Var i

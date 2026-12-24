@@ -2,7 +2,7 @@ type 'a reduction_rule = { ctor : string; fields : int; rhs : 'a }
 type 'a declaration_kind =
   | Axiom | Definition of int * 'a | Theorem of 'a | Opaque of 'a
   | Inductive of { params : int; indices : int; ctors : string list; recursive : bool;
-                    all : string list; nested : int; reflexive : bool }
+                    all : string list; nested : int; features : Edition.features }
   | Constructor of { parent : string; index : int; params : int; fields : int }
   | Recursor of { params : int; indices : int; prefix : int; k : bool; rules : 'a reduction_rule list;
                    all : string list; motives : int; minors : int }
@@ -111,6 +111,7 @@ type parent = { structure_name : string; projection : string; subobject : bool }
 type record_info = { fields : string list; parents : parent list }
 
 type t = {
+  edition : Edition.t;
   simp : simp_bucket Names.t;
   inline_attrs : inline_attr Names.t;
   dispatch : dispatch Names.t;
@@ -130,11 +131,11 @@ type t = {
      is not held as terms. Consulted for names absent from [names]. *)
   fallback : (string -> decl option) option;
 }
-let of_list ~last_id ds =
+let of_list ?(edition=Edition.Lean_4_37) ~last_id ds =
   let names = List.fold_left (fun m d ->
     if Names.mem d.name m then failwith ("duplicate declaration " ^ d.name);
     Names.add d.name d m) Names.empty ds
-  in { reads=None; quote_only=Names.empty; simp=Names.empty; inline_attrs=Names.empty; dispatch=Names.empty; names; protected=Names.empty; match_patterns=Names.empty; aliases=Names.empty; instances=Names.empty; classes=Names.empty; records=Names.empty; last_id; decls = Iarray.of_list ds; fallback = None }
+  in { edition; reads=None; quote_only=Names.empty; simp=Names.empty; inline_attrs=Names.empty; dispatch=Names.empty; names; protected=Names.empty; match_patterns=Names.empty; aliases=Names.empty; instances=Names.empty; classes=Names.empty; records=Names.empty; last_id; decls = Iarray.of_list ds; fallback = None }
 
 let find env name =
   (match env.reads with None -> () | Some r -> Hashtbl.replace r.constants_read name ());
@@ -201,6 +202,7 @@ let dependencies ?(expand_strings=false) d =
       | Str _ ->
           add "String";
           if expand_strings then (add "Char.ofNat"; add "String.ofList")
+      | Bytes _ -> add "ByteArray"
       | Bound _ | Sort _ -> ()
       | Local _ -> failwith ("open term in " ^ d.name)
     end in

@@ -31,7 +31,7 @@ let same ({nodes;levels;lists;nats;strs;_} : layout) x y =
           else if k = S.app || k = S.lam || k = S.pi then term (a 1) (b 1) && term (a 2) (b 2)
           else if k = S.let_ then term (a 1) (b 1) && term (a 2) (b 2) && term (a 3) (b 3)
           else if k = S.nat then Z.equal nats.(a 1) nats.(b 1)
-          else if k = S.str then String.equal strs.(a 1) strs.(b 1)
+          else if k = S.str || k = S.bytes then String.equal strs.(a 1) strs.(b 1)
           else a 1 = b 1 && a 2 = b 2 && term (a 3) (b 3) in
         if r then Hashtbl.add seen (x,y) ();
         r

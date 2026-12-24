@@ -249,7 +249,7 @@ module Make (O : OBJECTS) = struct
           if id <> expected then fail "incorrect name for %s" expected;
           Quotient
       | 5 -> Inductive {params=nat 1;indices=nat 2;all=ns 3;ctors=ns 4;nested=nat 5;
-                        recursive=bool v 0;reflexive=bool v 2}
+                        recursive=bool v 0;features=Reflexive (bool v 2)}
       | 6 -> Constructor {parent=name s (O.field v 1);index=nat 2;params=nat 3;fields=nat 4}
       | 7 ->
           let rule p =

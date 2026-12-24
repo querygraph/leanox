@@ -2,7 +2,7 @@ val of_env : Env.t -> Store.t
 
 (* Child links have stable, unique ids within a single acyclic graph.
    [last_id] sizes a dense prefix. Other ids remain valid. *)
-val of_graph : last_id:int -> node:(int -> int Term.shape) -> int Env.declaration iarray -> Store.t
+val of_graph : edition:Edition.t -> last_id:int -> node:(int -> int Term.shape) -> int Env.declaration iarray -> Store.t
 
 module Triples : Hashtbl.S with type key = int * int * int
 module Int_lists : Hashtbl.S with type key = int list
@@ -31,9 +31,9 @@ val write : builder -> int -> int -> int -> int -> int -> int -> int
 (* Constants by name; fails on a repeated name. *)
 val constants : 'e Env.declaration iarray -> (string,int) Hashtbl.t
 
-(* The line of a constant, and those of Nat and String, for latest lines. *)
-val lines : (string,int) Hashtbl.t -> 'e Env.declaration iarray -> (int -> int) * int * int
+(* The line of a constant, and of a literal of a kind, for latest lines. *)
+val lines : (string,int) Hashtbl.t -> 'e Env.declaration iarray -> (int -> int) * (int -> int)
 
 (* The store, every declaration's terms written: [term] gives the id
    of one of its terms. *)
-val finish : builder -> (string,int) Hashtbl.t -> term:('e -> int) -> 'e Env.declaration iarray -> Store.t
+val finish : edition:Edition.t -> builder -> (string,int) Hashtbl.t -> term:('e -> int) -> 'e Env.declaration iarray -> Store.t

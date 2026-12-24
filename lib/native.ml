@@ -1077,7 +1077,7 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
       ignore (sort c result);
       let indices = List.length xs - num_params in
       let kind = Inductive {params=num_params;indices;ctors=List.map fst t.constructors;
-                             recursive=false;reflexive=false;nested=0;all} in
+                             recursive=false;features=Reflexive false;nested=0;all} in
       {(make_decl t.type_name kind ty) with binders=t.parameters;labels=Parser.labels t.signature}) group in
     (* The constructors see only the new types. The generator can then
        refer to the constructors but has no user-provided reduction rules. *)
@@ -1120,7 +1120,7 @@ let inductive ~support ~fuel a env line (cmd : Parser.command) =
   let (recursive,reflexive,nested),recs = Recursor.generate ~auxiliary
       ~cases_on:support.No_confusion.cases_on ~construct:(No_confusion.generate support) c all in
   let types = List.map (fun (d:Env.decl) -> match d.kind with
-    | Inductive k -> {d with kind=Inductive {k with recursive;reflexive;nested}}
+    | Inductive k -> {d with kind=Inductive {k with recursive;features=Reflexive reflexive;nested}}
     | _ -> assert false) types in
   let block = types @ ctors @ Array.to_list recs @ List.rev !extras in
   let line = !cursor in

@@ -8,7 +8,12 @@ let obj : Yojson.Basic.t -> _ = function `Assoc xs -> xs | _ -> fail "expected o
 let get x key = match List.assoc_opt key (obj x) with
   | Some v -> v | None -> fail "missing %s" key
 let int = function `Int i when i >= 0 && i < max_int -> i | _ -> fail "expected natural number"
-let string = function `String s -> s | _ -> fail "expected string"
+(* Lean's strings, names included, are sequences of Unicode scalars. The
+   JSON parser takes any bytes, and lets an escape spell a surrogate. *)
+let string = function
+  | `String s when String.is_valid_utf_8 s -> s
+  | `String _ -> fail "invalid UTF-8"
+  | _ -> fail "expected string"
 let bool = function `Bool b -> b | _ -> fail "expected boolean"
 let list f = function `List xs -> List.map f xs | _ -> fail "expected array"
 let number x k = int (get x k)
@@ -19,6 +24,24 @@ let tag x =
 let at line f =
   try f () with
   | Failure s | Yojson.Json_error s | Invalid_argument s -> fail "line %d: %s" line s
+
+(* The rules an export is checked by. Format 3.2 came with Lean 4.38. *)
+let edition version =
+  match List.map int_of_string_opt (String.split_on_char '.' version) with
+  | Some 3 :: Some minor :: _ -> if minor >= 2 then Edition.Lean_4_38 else Lean_4_37
+  | _ -> fail "unsupported format %s" version
+
+(* Two lowercase hexadecimal digits for each byte. *)
+let bytes_of_hex s =
+  let digit i = match s.[i] with
+    | '0'..'9' as c -> Char.code c - 48
+    | 'a'..'f' as c -> Char.code c - 87
+    | _ -> fail "invalid byte array literal" in
+  if String.length s land 1 <> 0 then fail "invalid byte array literal";
+  String.init (String.length s / 2) (fun i -> Char.chr (16 * digit (2*i) + digit (2*i+1)))
+
+let hex_of_bytes s =
+  String.concat "" (List.map (fun c -> Printf.sprintf "%02x" (Char.code c)) (List.of_seq (String.to_seq s)))
 
 (* Decode and validate in file order. The target chooses how to
    represent expression links and whether to retain binder metadata.
@@ -33,7 +56,7 @@ let[@inline always] decode ?names ?levels ?exprs ~iter ~layout ~make ~abstractio
   let name x = names.find (int x) and level x = levels.find (int x)
   and expr x = exprs.find (int x) in
   names.add 0 ""; levels.add 0 Level.Zero;
-  let decls = ref [] in
+  let decls = ref [] and rules = ref Edition.Lean_4_37 in
   let consume line x =
     let k,v = tag x in
     let keys = List.filter_map (function
@@ -89,6 +112,7 @@ let[@inline always] decode ?names ?levels ?exprs ~iter ~layout ~make ~abstractio
                 then fail "invalid Nat literal";
                 Nat (Z.of_string s)
             | "strVal" -> Str (string v)
+            | "byteArrayVal" when !rules = Lean_4_38 -> Bytes (bytes_of_hex (string v))
             | "const" -> Const (n "name",list level (get v "us"))
             | "app" -> App (e "fn",e "arg")
             | "letE" ->
@@ -102,8 +126,7 @@ let[@inline always] decode ?names ?levels ?exprs ~iter ~layout ~make ~abstractio
     | [] ->
         (match k with
          | "meta" when line = 1 ->
-             let ver = string (get (get v "format") "version") in
-             if not (String.starts_with ~prefix:"3." ver) then fail "unsupported format %s" ver
+             rules := edition (string (get (get v "format") "version"))
          | "axiom" -> add v Axiom
          | "def" ->
              if string (get v "safety") <> "safe" then fail "unsupported definition safety";
@@ -138,9 +161,16 @@ let[@inline always] decode ?names ?levels ?exprs ~iter ~layout ~make ~abstractio
                List.init nested (fun i -> Printf.sprintf "%s.rec_%d" (List.hd types) (i+1)) in
              if List.sort compare recs <> List.sort compare expected then
                fail "wrong recursor set for %s" (List.hd types);
+             let features d = match !rules with
+               | Lean_4_37 -> Edition.Reflexive (bool (get d "isReflexive"))
+               | Lean_4_38 ->
+                   let flag key = bool (get d key) in
+                   Declared { impredicative = flag "isImpredicative"; k = flag "isK";
+                              projections = flag "hasProjections"; eta = flag "hasEta";
+                              large_elim = flag "hasLargeElim" } in
              each "types" (fun d -> add d (Inductive {
                params = number d "numParams"; indices = number d "numIndices";
-               all = family d; nested = number d "numNested"; reflexive = bool (get d "isReflexive");
+               all = family d; nested = number d "numNested"; features = features d;
                ctors = list name (get d "ctors"); recursive = bool (get d "isRec") }));
              each "ctors" (fun d -> add d (Constructor {
                parent = name (get d "induct"); index = number d "cidx"; params = number d "numParams";
@@ -178,7 +208,7 @@ let[@inline always] decode ?names ?levels ?exprs ~iter ~layout ~make ~abstractio
           let name = names.find name in
           exprs.add id (make (Const (name,List.map levels.find us)))));
   if !decls = [] then fail "no declarations";
-  List.rev !decls
+  !rules,List.rev !decls
 
 let load ~jobs fill =
   let a = arena ~shared:true in
@@ -195,8 +225,8 @@ let load ~jobs fill =
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind; binders=binders ty;
       domains=(Env.calling hidden ty).arguments; body_binders=Env.body_binders binders kind } in
-  let ds = decode ~iter:(Record_stream.iter ~jobs fill) ~layout:Values ~make:(make a) ~abstraction ~declare () in
-  Env.of_list ~last_id:a.next ds
+  let edition,ds = decode ~iter:(Record_stream.iter ~jobs fill) ~layout:Values ~make:(make a) ~abstraction ~declare () in
+  Env.of_list ~edition ~last_id:a.next ds
 
 let read ~jobs ic = load ~jobs (Record_stream.channel ic)
 

@@ -99,8 +99,8 @@ let visibility ~jobs ~ids ~lines ~node_base nodes latest =
      come before it. *)
   let line c = S.line_word lines.(c) in
   let line_named s = match Hashtbl.find_opt ids s with Some c -> line c | None -> 0x3FFFFFFF in
-  let nat_line,str_line = S.literal_lines line_named in
-  let late k a b c = S.latest_line latest ~line ~nat_line ~str_line k a b c in
+  let literal = S.literal_lines (S.literal_constants Compact.edition) line_named in
+  let late k a b c = S.latest_line latest ~line ~literal k a b c in
   ignore (Parallel.init ~jobs ~grain:1 count (fun m ->
     for i = node_base.(m) to node_base.(m+1) - 1 do
       let p = S.width * i in
@@ -165,14 +165,14 @@ let extend ~jobs ?(proofs=Olean_walk.On_demand) (base : S.t) (graph : Olean.grap
   let terms = node_base.(count) in
   let modules = Array.length base.files in
   let store =
-    { S.nodes; terms; latest; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
+    { S.edition = base.edition; nodes; terms; latest; levels; lists; nats; strs; params = Dynarray.to_array names.param_names; decls;
       order = Array.append base.order order; ids;
       files = Array.append base.files (Array.init count (fun i -> (Iarray.get sources i).path));
       home = Array.mapi (fun c entry ->
         if c < held then base.home.(c) else
         match entry with Some (e : entry) -> modules + e.owner | None -> 0) chosen;
       spans = Array.append base.spans (Array.init count (fun m -> node_base.(m),node_base.(m+1)));
-      ops = S.operations ~first:base.ops decls; cases;
+      ops = S.operations ~first:base.ops base.edition decls; cases;
       matchers = S.matchers_of ~first:base.matchers nodes decls cases;
       known = S.known constant; proofs = files.proofs; chunks = S.chunks terms;
       decode = files.decode; checked = files.checked } in
@@ -189,4 +189,4 @@ let load ~jobs ~dirs ?(opened=ignore) ?proofs path =
   let graph = Olean.closure ~jobs ~dirs [path] in
   opened graph;
   phase "open";
-  extend ~jobs ?proofs (S.empty ()) graph
+  extend ~jobs ?proofs (S.empty Compact.edition) graph

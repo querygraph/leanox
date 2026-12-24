@@ -1,12 +1,12 @@
 (library
  (name leanox_core)
- (modules level pair_memo term env record record_stream parallel export_ids reader)
+ (modules level level_canonical edition pair_memo term env record record_stream parallel export_ids reader)
  (ocamlopt_flags (:standard -O3))
  (libraries yojson zarith))
 
 (library
  (name leanox)
- (modules (:standard \ level pair_memo term env record record_stream parallel export_ids reader))
+ (modules (:standard \ level level_canonical edition pair_memo term env record record_stream parallel export_ids reader))
  (flags (:standard -open Leanox_core))
  (ocamlopt_flags (:standard -O3))
  (foreign_stubs (language c) (names compact_stubs hardware_stubs ir_dynlib_stubs ir_dns_stubs ir_os_stubs ir_signal_stubs ir_poll_stubs ir_socket_stubs ir_resource_stubs ir_udp_stubs lean_obj_stubs ir_frame_stubs image_stubs))
@@ -117,6 +117,13 @@
 (rule
  (target primitive_source.ml)
  (deps primitives.ndjson)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/freeze.exe} %{deps}))))
+
+(rule
+ (target primitive_source_4_38.ml)
+ (deps primitives-4.38.ndjson)
  (action
   (with-stdout-to %{target}
    (run %{exe:../tools/freeze.exe} %{deps}))))

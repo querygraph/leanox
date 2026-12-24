@@ -3,7 +3,7 @@
    while the kernel only follows references into the current block. *)
 module S = Store
 
-let constants nodes ~enter ~add ~literal =
+let constants edition nodes ~enter ~add ~literal =
   let known s = add (literal s) in
   let rec visit t =
     if enter t then begin
@@ -13,7 +13,6 @@ let constants nodes ~enter ~add ~literal =
       else if k = S.app || k = S.lam || k = S.pi then (visit nodes.S.%(p+1); visit nodes.S.%(p+2))
       else if k = S.let_ then (visit nodes.S.%(p+1); visit nodes.S.%(p+2); visit nodes.S.%(p+3))
       else if k = S.proj then (add nodes.S.%(p+1); visit nodes.S.%(p+3))
-      else if k = S.nat then known "Nat"
-      else if k = S.str then List.iter known S.string_constants
+      else List.iter known (S.literal_constants edition k)
     end in
   visit

@@ -537,7 +537,7 @@ let decreasing c x y =
   let tag t = match t.node with
     | Bound _ -> 0 | Local _ -> 1 | Sort _ -> 2 | Const _ -> 3
     | Nat _ -> 4 | Str _ -> 5 | App _ -> 6 | Lam _ -> 7
-    | Pi _ -> 8 | Let _ -> 9 | Proj _ -> 10 in
+    | Pi _ -> 8 | Let _ -> 9 | Proj _ -> 10 | Bytes _ -> 11 in
   let rec order x y =
     if x==y then 0 else
     match Pairs.find seen #(x.id,y.id) with

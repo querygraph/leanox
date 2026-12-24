@@ -18,6 +18,7 @@ let fail fmt = Printf.ksprintf failwith fmt
    free variable. *)
 let vsort = 0 and vnat = 1 and vbig = 2 and vstr = 3 and vlam = 4 and vpi = 5
 and vpit = 6 and vconst = 7 and vfvar = 8 and vproj = 9 and vapp = 10 and vdummy = 11
+and vbytes = 12
 
 (* A natural number below this bound is stored in the value itself. *)
 let small_limit = 1 lsl 30
@@ -103,6 +104,15 @@ type worker = {
   mutable mode : int;           (* the safety of the declaration being checked *)
   mutable scope : int;
   mutable params : int array;
+  renovated : bool;             (* the rules of Lean 4.38 apply *)
+  (* From 4.38 a constructor is checked with the types of its block as
+     axioms: the line of that block, or -1. What is remembered must not
+     cross that border, so a session ends when it would: [newest] is
+     the last line whose checking saw its types as they are, and
+     [hidden] tells that a constructor's check met one as an axiom. *)
+  mutable abstract : int;
+  mutable newest : int;
+  mutable hidden : bool;
 }
 
 let[@inline] get_sp w = Ints.get w.regs 0
@@ -149,10 +159,13 @@ let create ?(crowded=false) store = {
   arena = S.arena (); arena_wides = Int_table.create 4;
   stack = Ints.make 1024 0;
   limit = 0; mode = S.safe; scope = 0; params = [||];
+  renovated = store.S.edition = Edition.Lean_4_38;
+  abstract = -1; newest = -1; hidden = false;
 }
 
 (* Start a new session: forget every value and every fact about one. *)
 let reset w =
+  w.newest <- -1; w.hidden <- false;
   Ints.set w.regs 18 (Ints.get w.regs 18 + 1);
   Ints.set w.regs 30 0;   (* the placeholder value, made again on demand *)
   set_nvals w (0); set_nspine w (0); set_nslots w (0); set_nenvs w (1); w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1; w.nfv <- 0;
@@ -229,7 +242,7 @@ let level_eq w a b =
     let lo = min a b and hi = max a b in
     let m = Int_table.find w.level_eqs lo hi 0 in
     if m >= 0 then m = 1 else begin
-      let r = Level.equal (to_level w a) (to_level w b) in
+      let r = Edition.level_equal w.store.edition (to_level w a) (to_level w b) in
       Int_table.add w.level_eqs lo hi 0 (if r then 1 else 0); r
     end
   end
@@ -392,13 +405,15 @@ let of_z w n =
   end
 let to_z w v = if tag w v = vnat then Z.of_int (va w v) else Dynarray.get w.bigs (va w v)
 let is_lit w v = let t = tag w v in t = vnat || t = vbig
-let of_string w s =
+let of_text w tag s =
   let i = match Hashtbl.find_opt w.str_ids s with
     | Some i -> i
     | None ->
         let i = Dynarray.length w.strs in
         Dynarray.add_last w.strs s; Hashtbl.add w.str_ids s i; i in
-  intern w vstr i 0 0 false
+  intern w tag i 0 0 false
+let of_string w s = of_text w vstr s
+let of_bytes w s = of_text w vbytes s
 
 let head w v = if tag w v = vapp then va w v else v
 let nargs w v = if tag w v = vapp then vc w v else 0
@@ -935,6 +950,7 @@ and eval_node w t h k env sub =
   else if k = S.sort then mk_sort w (sub_level w (node w t 1) sub)
   else if k = S.nat then of_z w (S.nat_at w.store w.arena (node w t 1))
   else if k = S.str then of_string w (S.str_at w.store w.arena (node w t 1))
+  else if k = S.bytes then of_bytes w (S.str_at w.store w.arena (node w t 1))
   else begin
     count w eval_misses;
     if k = S.app then begin
@@ -1065,10 +1081,42 @@ let str_ctor w v =
   let xs = List.fold_left (fun xs x -> mk_app w (mk_app w cons_ x) xs) nil (chars 0 []) in
   mk_app w (known w k.string_of_list "String.ofList") xs
 
+(* The first field of a literal of Lean 4.38, or -1: of a string its
+   UTF-8 encoding, of a byte array the array of its bytes. The second
+   field of a string, a proof, does not reduce. *)
+let literal_field w s i x =
+  let k = w.store.known in
+  if i <> 0 then -1
+  else if tag w x = vstr then
+    (if s = k.string then of_bytes w (Dynarray.get w.strs (va w x)) else -1)
+  else if s = k.byte_array then begin
+    let byte = known w k.uint8 "UInt8" and of_nat = known w k.uint8_of_nat "UInt8.ofNat" in
+    let zero = cons w 0 0 in
+    let at c what = if c < 0 then fail "%s is not declared" what else mk_app w (mk_const w c zero) byte in
+    let cons_ = at k.list_cons "List.cons" in
+    let bytes = Dynarray.get w.strs (va w x) in
+    let xs = ref (at k.list_nil "List.nil") in
+    for j = String.length bytes - 1 downto 0 do
+      let b = mk_app w of_nat (of_z w (Z.of_int (Char.code bytes.[j]))) in
+      xs := mk_app w (mk_app w cons_ b) !xs
+    done;
+    mk_app w (at k.array_mk "Array.mk") !xs
+  end else -1
+
+(* Whether an inductive type is known here only as an axiom. *)
+let[@inline] abstract w (d : S.decl) =
+  d.line = w.abstract && (w.hidden <- true; true)
+
+(* Whether the elements of an inductive type are their constructor
+   applied to their projections. *)
 let structure_like w n =
-  n >= 0 && match w.store.decls.(n).kind with
-  | S.Induct { ctors = [|_|]; recursive = false; indices = 0; _ } -> true
-  | _ -> false
+  n >= 0 && begin
+    let d = w.store.decls.(n) in
+    match d.kind with
+    | S.Induct { ctors; recursive; indices; features; _ } ->
+        Edition.eta features ~constructors:(Array.length ctors) ~indices ~recursive && not (abstract w d)
+    | _ -> false
+  end
 
 let pi_dom w p = eval w (node w (va w p) 1) (vb w p) (vc w p)
 
@@ -1094,8 +1142,9 @@ let rec whnf_core w v0 =
 and reduce_proj w p =
   let s = va w p and i = vb w p in
   let x = whnf w (vc w p) in
-  let x = if tag w x = vstr then whnf w (str_ctor w x) else x in
-  field w s i x
+  let t = tag w x in
+  if t = vbytes || (t = vstr && w.renovated) then literal_field w s i x else
+  field w s i (if t = vstr then whnf w (str_ctor w x) else x)
 
 and core_step w v =
   if tag w v = vproj then reduce_proj w v else
@@ -1123,9 +1172,15 @@ and core_step w v =
     | _ -> -1
   end else -1
 
+(* A recursor without rules, as of an empty type, names no type here. *)
+and eliminates w n =
+  n >= 0 && match w.store.decls.(n).kind with
+  | S.Induct k -> Edition.eliminates k.features
+  | _ -> false
+
 and reduce_rec w v h params indices prefix k rules major_ind =
   let pos = prefix + indices in
-  if vc w v <= pos then -1 else begin
+  if vc w v <= pos || (w.renovated && not (eliminates w major_ind)) then -1 else begin
     tick w;
     let base = spread w v in
     let stop = (get_sp w) in
@@ -1191,7 +1246,7 @@ and with_rule w recursor params indices k rules major_ind major fire =
     let m = if is_prop w (type_of w major) then major else whnf w major in
     let m = match tag w m with
       | t when t = vnat || t = vbig -> nat_ctor w m
-      | t when t = vstr -> whnf w (str_ctor w m)
+      | t when t = vstr && not w.renovated -> whnf w (str_ctor w m)
       | _ -> m in
     let i = rule_of m in
     if i >= 0 then fire i (fields_of m i) else -1
@@ -1274,7 +1329,8 @@ and nat_op w v =
   if tag w v <> vapp || tag w (va w v) <> vconst then S.NotArithmetic else
   match Array.unsafe_get w.store.ops (va w (va w v)) with
   | S.Successor when vc w v = 1 -> S.Successor
-  | S.Binary _ as op when vc w v = 2 -> op
+  | (S.Binary _ | S.Byte_at) as op when vc w v = 2 -> op
+  | S.Byte_count when vc w v = 1 -> S.Byte_count
   | _ -> S.NotArithmetic
 
 and reduce_nat w v = function
@@ -1282,6 +1338,17 @@ and reduce_nat w v = function
   | S.Successor ->
       let x = whnf w (arg w v 0) in
       if is_lit w x then of_z w (Kernel_nat.succ (to_z w x)) else -1
+  | S.Byte_count ->
+      let x = whnf w (arg w v 0) in
+      if tag w x <> vbytes then -1 else
+      of_z w (Z.of_int (String.length (Dynarray.get w.strs (va w x))))
+  | S.Byte_at ->
+      let x = whnf w (arg w v 0) in
+      if tag w x <> vbytes then -1 else
+      let y = whnf w (arg w v 1) in
+      if not (is_lit w y) then -1 else
+      let bytes = Dynarray.get w.strs (va w x) and i = to_z w y in
+      of_z w (if Z.lt i (Z.of_int (String.length bytes)) then Z.of_int (Char.code bytes.[Z.to_int i]) else Z.zero)
   | S.Binary op ->
       let x = whnf w (arg w v 0) in
       if not (is_lit w x) then -1 else
@@ -1300,7 +1367,7 @@ and rank w v =
   if tag w h <> vconst then -1 else
   match w.store.decls.(va w h).kind with
   | S.Defn d -> d.rank
-  | S.Thm _ -> 0
+  | S.Thm _ when not w.renovated -> 0   (* a theorem is opaque from 4.38 *)
   | _ -> -1
 
 and unfold w v =
@@ -1309,6 +1376,7 @@ and unfold w v =
   let n = va w h in
   let kind = w.store.decls.(n).kind in
   match kind with
+  | S.Thm _ when w.renovated -> -1
   | S.Defn _ | S.Thm _ -> begin
     let m = Ints.get w.vals (val_width*v+unfold_memo) in
     if m >= 0 then m else begin
@@ -1366,6 +1434,7 @@ and type_of w v =
       else if t = vsort then mk_sort w (lsucc w (va w v))
       else if t = vnat || t = vbig then known w w.store.known.nat "Nat"
       else if t = vstr then known w w.store.known.string "String"
+      else if t = vbytes then known w w.store.known.byte_array "ByteArray"
       else if t = vproj then proj_type w (va w v) (vb w v) (vc w v) (type_of w (vc w v)) false
       else begin
         let dom = pi_dom w v in
@@ -1404,12 +1473,16 @@ and proj_type w s i x tx check =
   let h = head w ty in
   let bad () = fail "invalid projection %s.%d" (if s < 0 then "?" else w.store.decls.(s).name) i in
   if s < 0 || tag w h <> vconst || va w h <> s then bad ();
-  match w.store.decls.(s).kind with
-  | S.Induct { ctors = [|c|]; params; indices; _ } when nargs w ty = params + indices ->
+  let d = w.store.decls.(s) in
+  match d.kind with
+  | S.Induct { ctors = [|c|]; params; indices; features; _ }
+    when nargs w ty = params + indices && not (abstract w d)
+      && (match features with Declared f -> f.projections | Reflexive _ -> true) ->
       (match w.store.decls.(c).kind with
        | S.Ctor k when i >= 0 && i < k.fields -> ()
        | _ -> bad ());
-      let prop = check && is_prop w ty in
+      (* From 4.38 the type's declaration has settled this. *)
+      let prop = check && not w.renovated && is_prop w ty in
       let cty = ref (const_type w c (vb w h)) in
       for j = 0 to params - 1 do cty := pi_apply w (ensure_pi w !cty) (arg w ty j) done;
       for j = 0 to i - 1 do
@@ -1437,7 +1510,7 @@ and defeq w a b =
         let d v =
           let h = head w v and n = if tag w v = vapp then vc w v else 0 in
           if tag w h = vconst then Printf.sprintf "%s/%d" w.store.decls.(va w h).name n
-          else [|"Sort";"Nat";"NatBig";"Str";"Lam";"Pi";"PiTyped";"Const";"FVar";"Proj";"App";"Dummy"|].(tag w v) in
+          else [|"Sort";"Nat";"NatBig";"Str";"Lam";"Pi";"PiTyped";"Const";"FVar";"Proj";"App";"Dummy";"Bytes"|].(tag w v) in
         let x = d a and y = d b in
         let x,y = if x <= y then x,y else y,x in
         Printf.eprintf "DQ %s = %s %d %d\n" x y (min a b) (max a b)
@@ -1456,7 +1529,8 @@ and quick w a b =
   else if s = vlam && t = vlam then (if binding w a b then 1 else 0)
   else if (s = vpi || s = vpit) && (t = vpi || t = vpit) then (if binding w a b then 1 else 0)
   else if s = vsort && t = vsort then (if level_eq w (va w a) (va w b) then 1 else 0)
-  else if (s = vnat || s = vbig || s = vstr) && (t = vnat || t = vbig || t = vstr) then 0
+  else if (s = vnat || s = vbig || s = vstr || s = vbytes)
+       && (t = vnat || t = vbig || t = vstr || t = vbytes) then 0
   else -1
 
 and instantiate w f x = if tag w f = vlam then apply w f x else pi_apply w f x
@@ -1548,7 +1622,7 @@ and probe_args w a b =
    that lives in a sort above Prop. *)
 and surely_data w v =
   let t = tag w v in
-  t = vsort || t = vpi || t = vpit || t = vnat || t = vbig || t = vstr
+  t = vsort || t = vpi || t = vpit || t = vnat || t = vbig || t = vstr || t = vbytes
   || ((t = vconst || t = vapp) && begin
     let h = head w v in
     tag w h = vconst && begin
@@ -1701,8 +1775,8 @@ and delta_loop w t s past =
   let bt = if ot then S.NotArithmetic else nat_op w t in
   let bs = if os then S.NotArithmetic else nat_op w s in
   match bt, bs with
-  | (S.Binary _ | S.Successor), S.NotArithmetic when not os && ds >= 0 -> right ()
-  | S.NotArithmetic, (S.Binary _ | S.Successor) when not ot && dt >= 0 -> left ()
+  | (S.Binary _ | S.Successor | S.Byte_count | S.Byte_at), S.NotArithmetic when not os && ds >= 0 -> right ()
+  | S.NotArithmetic, (S.Binary _ | S.Successor | S.Byte_count | S.Byte_at) when not ot && dt >= 0 -> left ()
   | S.Binary _, S.Binary _ when same_head w t s && probe_args w t s -> true
   | _ ->
       let rt = reduce_nat w t bt in
@@ -1738,9 +1812,10 @@ and finish w t s =
   || (a = vproj && b = vproj && va w t = va w s && vb w t = vb w s && defeq w (vc w t) (vc w s))
   || (a = vapp && b = vapp && vc w t = vc w s && defeq w (va w t) (va w s) && same_args w t s)
   || eta w t s || eta w s t
+  || (w.renovated && (eta_recursor w t s || eta_recursor w s t))
   || eta_struct w t s || eta_struct w s t
-  || (a = vstr && b <> vstr && defeq w (str_ctor w t) s)
-  || (b = vstr && a <> vstr && defeq w t (str_ctor w s))
+  || (not w.renovated && ((a = vstr && b <> vstr && defeq w (str_ctor w t) s)
+                       || (b = vstr && a <> vstr && defeq w t (str_ctor w s))))
   || unit_like w t s
 
 and eta w t s =
@@ -1759,18 +1834,90 @@ and eta w t s =
 and eta_struct w t s =
   let h = head w s in
   tag w h = vconst && match w.store.decls.(va w h).kind with
-  | S.Ctor k when nargs w s = k.params + k.fields && structure_like w k.parent ->
-      defeq w (type_of w t) (type_of w s) && begin
-        let ok = ref true and i = ref 0 in
-        while !ok && !i < k.fields do
-          ok := defeq w (proj w k.parent !i t) (arg w s (k.params + !i)); incr i
-        done;
-        !ok
+  | S.Ctor k when nargs w s <= k.params + k.fields && structure_like w k.parent ->
+      let ty = type_of w s in
+      defeq w (type_of w t) ty && begin
+        (* Both sides take variables for the arguments it lacks. *)
+        let depth = w.nlive in
+        let rec saturate t s ty =
+          if nargs w s = k.params + k.fields then begin
+            let ok = ref true and i = ref 0 in
+            while !ok && !i < k.fields do
+              ok := defeq w (proj w k.parent !i t) (arg w s (k.params + !i)); incr i
+            done;
+            !ok
+          end else begin
+            let p = ensure_pi w ty in
+            let x = open_local w (pi_dom w p) in
+            saturate (apply w t x) (mk_app w s x) (pi_apply w p x)
+          end in
+        let r = saturate t s ty in
+        while w.nlive > depth do close_local w w.live.(w.nlive - 1) done;
+        r
       end
   | _ -> false
 
+(* From 4.38 a recursor short of its major premise is applied to
+   variables when it computes on any: by K, or by the eta of the major
+   premise's type (lean4#12520). *)
+and eta_recursor w t s =
+  let h = head w s in
+  tag w h = vconst && match w.store.decls.(va w h).kind with
+  | S.Rec r when nargs w s <= r.prefix + r.indices && Array.length r.rules > 0
+                 && (r.k || structure_like w r.major) ->
+      let ty = type_of w s in
+      defeq w (type_of w t) ty && begin
+        let depth = w.nlive in
+        let rec saturate t s ty n =
+          if n = 0 then begin
+            let reduct = core_step w s in
+            reduct >= 0 && defeq w t reduct
+          end else begin
+            let p = ensure_pi w ty in
+            let x = open_local w (pi_dom w p) in
+            saturate (apply w t x) (mk_app w s x) (pi_apply w p x) (n - 1)
+          end in
+        let r = saturate t s ty (r.prefix + r.indices + 1 - nargs w s) in
+        while w.nlive > depth do close_local w w.live.(w.nlive - 1) done;
+        r
+      end
+  | _ -> false
+
+(* Whether a type has one element up to conversion (4.38): functions
+   into such a type, or a structure with eta whose fields are proofs or
+   of such types themselves. *)
+and unit_type w ty =
+  let m = Int_table.find w.equal ty ty 2 in
+  if m >= 0 then m = 1 else begin
+    tick w;
+    let depth = w.nlive in
+    let ty' = whnf w ty in
+    let t = tag w ty' in
+    let r =
+      if t = vpi || t = vpit then
+        unit_type w (pi_apply w ty' (open_local w (pi_dom w ty')))
+      else begin
+        let h = head w ty' in
+        tag w h = vconst && structure_like w (va w h) && match w.store.decls.(va w h).kind with
+        | S.Induct k ->
+            let cty = ref (const_type w k.ctors.(0) (vb w h)) in
+            for j = 0 to k.params - 1 do cty := pi_apply w (ensure_pi w !cty) (arg w ty' j) done;
+            let rec fields ty =
+              let p = whnf w ty in
+              if tag w p <> vpi && tag w p <> vpit then true else begin
+                let dom = pi_dom w p in
+                (is_prop w dom || unit_type w dom) && fields (pi_apply w p (open_local w dom))
+              end in
+            fields !cty
+        | _ -> false
+      end in
+    while w.nlive > depth do close_local w w.live.(w.nlive - 1) done;
+    Int_table.add w.equal ty ty 2 (if r then 1 else 0); r
+  end
+
 and unit_like w t s =
   let ty = type_of w t in
+  if w.renovated then unit_type w ty && defeq w ty (type_of w s) else
   let h = head w (whnf w ty) in
   tag w h = vconst && match w.store.decls.(va w h).kind with
   | S.Induct { ctors = [|c|]; recursive = false; indices = 0; _ } ->
@@ -1848,10 +1995,17 @@ let rec infer w t env =
         let tx = infer w (node w t 3) env in
         proj_type w (node w t 1) (node w t 2) (eval w (node w t 3) env 0) tx true
       end else begin
-        let n,what = if k = S.nat then w.store.known.nat,"Nat" else w.store.known.string,"String" in
+        let n,what =
+          if k = S.nat then w.store.known.nat,"Nat"
+          else if k = S.str then w.store.known.string,"String"
+          else w.store.known.byte_array,"ByteArray" in
         if n < 0 || w.store.decls.(n).line >= w.limit then fail "%s is not declared" what;
+        (* A literal stands for constructors, which an axiom lacks. *)
+        (match w.store.decls.(n).kind with
+         | S.Induct _ -> ()
+         | _ -> fail "a literal needs the inductive type %s" what);
         if k = S.nat then ignore (Kernel_nat.literal (S.nat_at w.store w.arena (node w t 1)))
-        else if not (String.is_valid_utf_8 (S.str_at w.store w.arena (node w t 1))) then
+        else if k = S.str && not (String.is_valid_utf_8 (S.str_at w.store w.arena (node w t 1))) then
           fail "invalid UTF-8 in string literal";
         mk_const w n 0
       end in
@@ -1951,7 +2105,10 @@ and validate w l =
 (* Start on a declaration: no locals in scope, and only what was
    declared before it visible. Its type must be a type. *)
 let start w ~fuel (d : S.decl) =
-  if (get_nvals w) > w.session then reset w;
+  let constructor = match d.kind with S.Ctor _ -> w.renovated | _ -> false in
+  if get_nvals w > w.session || w.hidden || (constructor && w.newest >= d.line) then reset w;
+  w.abstract <- (if constructor then d.line else -1);
+  (match d.kind with S.Induct _ | S.Ctor _ -> () | _ -> w.newest <- max w.newest d.line);
   while w.nlive > 0 do
     w.nlive <- w.nlive - 1;
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'

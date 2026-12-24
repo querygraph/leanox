@@ -41,7 +41,7 @@ let check c d =
   verify d (bind (sort u) (fun a -> bind (relation a) (fun r ->
     let q = app (constant "Quot" u) [a;r] in
     match d.name,vs with
-    | "Quot",[] -> sort u
+    | "Quot",[] -> sort (Edition.quotient_level c.env.edition u)
     | "Quot.mk",[] -> require "Quot"; arrow a q
     | "Quot.ind",[] ->
         require "Quot"; require "Quot.mk";

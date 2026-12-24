@@ -64,7 +64,8 @@ let binder s i =
   #(info,body,name,ty,k)
 
 (* A JSON string with no escape and no control character: its bytes are
-   its value. Anything else goes through the general parser. *)
+   its value. Anything else goes through the general parser, and so does
+   invalid UTF-8, which the reader then refuses. *)
 let plain_string s start =
   let rec stop j =
     if j >= s.length then raise_notrace Fallback;
@@ -73,7 +74,9 @@ let plain_string s start =
     | '\\' | '\000'..'\031' -> raise_notrace Fallback
     | _ -> stop (j+1) in
   let j = stop start in
-  #(Bytes.sub_string s.data start (j-start), j+1)
+  let text = Bytes.sub_string s.data start (j-start) in
+  if not (String.is_valid_utf_8 text) then raise_notrace Fallback;
+  #(text, j+1)
 
 (* A level list [a,b,...] of plain numbers. *)
 let levels s start =

@@ -5,7 +5,7 @@ type t = { id : int; loose : int; top : int; poly : bool; node : node }
 and node = t shape
 and 'a shape =
   | Bound of int | Local of int * 'a or_null | Sort of Level.t
-  | Const of string * Level.t list | Nat of Z.t | Str of string
+  | Const of string * Level.t list | Nat of Z.t | Str of string | Bytes of string
   | App of 'a * 'a | Pi of 'a * 'a | Lam of 'a * 'a | Let of 'a * 'a * 'a * bool
   | Proj of string * int * 'a
 
@@ -18,7 +18,7 @@ module Node_key = struct
     | Sort l,Sort r -> l == r || l = r
     | Const (s,u),Const (t,v) -> (s == t || String.equal s t) && (u == v || u = v)
     | Nat m,Nat n -> Z.equal m n
-    | Str s,Str t -> s = t
+    | Str s,Str t | Bytes s,Bytes t -> String.equal s t
     | App (f,x),App (g,y) | Pi (f,x),Pi (g,y) | Lam (f,x),Lam (g,y) ->
         f == g && x == y
     | Proj (s,i,x),Proj (t,j,y) -> x == y && i = j && s = t
@@ -90,7 +90,7 @@ let allocate a node =
     | Bound i -> #(i+1, 0, false)
     | Local (i,_) -> #(0, i, false)
     | Sort _ | Const (_, _::_) -> #(0, 0, true)
-    | Const _ | Nat _ | Str _ -> #(0, 0, false)
+    | Const _ | Nat _ | Str _ | Bytes _ -> #(0, 0, false)
     | Proj (_,_,x) -> #(x.loose, x.top, x.poly)
     | App (x,y) -> #(max x.loose y.loose, max x.top y.top, x.poly || y.poly)
     | Pi (x,y) | Lam (x,y) ->
@@ -246,7 +246,7 @@ let rec show ?(depth=5) e =
   | Sort u -> "Sort " ^ Level.show u
   | Const (s,[]) -> s
   | Const (s,us) -> s ^ ".{" ^ String.concat "," (List.map Level.show us) ^ "}"
-  | Nat n -> Z.to_string n | Str s -> Printf.sprintf "%S" s
+  | Nat n -> Z.to_string n | Str s -> Printf.sprintf "%S" s | Bytes s -> Printf.sprintf "b%S" s
   | App (f,x) -> "(" ^ pp f ^ " " ^ pp x ^ ")"
   | Pi (d,b) -> "(" ^ pp d ^ " → " ^ pp b ^ ")"
   | Lam (d,b) -> "(fun : " ^ pp d ^ " => " ^ pp b ^ ")"
@@ -319,6 +319,7 @@ let map_children f = function
   | Const (s,us) -> Const (s,us)
   | Nat n -> Nat n
   | Str s -> Str s
+  | Bytes s -> Bytes s
   | App (g,x) -> App (f g,f x)
   | Pi (d,b) -> Pi (f d,f b)
   | Lam (d,b) -> Lam (f d,f b)

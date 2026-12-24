@@ -51,6 +51,7 @@ let rec term b t =
           let ty = term b (node 1) in let v = term b (node 2) in Let (ty,v,term b (node 3),false)
         else if k = S.nat then Nat (S.nat_at b.store b.proofs (node 1))
         else if k = S.str then Str (S.str_at b.store b.proofs (node 1))
+        else if k = S.bytes then Bytes (S.str_at b.store b.proofs (node 1))
         else Proj (name b (node 1),node 2,term b (node 3)) in
       let e = Term.make b.arena n in
       Term.Ids.add b.terms t e; e
@@ -70,7 +71,7 @@ let decl b c =
         | Induct k ->
             Some (Inductive { params = k.params; indices = k.indices; ctors = names k.ctors;
                               recursive = k.recursive; all = names k.all; nested = k.nested;
-                              reflexive = k.reflexive })
+                              features = k.features })
         | Ctor k ->
             Some (Constructor { parent = name b k.parent; index = k.index; params = k.params;
                                 fields = k.fields })
@@ -90,7 +91,7 @@ let decl b c =
 let create store =
   let b = { store; proofs = S.arena (); arena = Term.arena ~shared:true; terms = Term.Ids.create 1024;
             levels = Hashtbl.create 64; decls = Hashtbl.create 256;
-            env = Env.of_list ~last_id:0 [] } in
+            env = Env.of_list ~edition:store.S.edition ~last_id:0 [] } in
   b.env <- { b.env with fallback = Some (fun s ->
     match Hashtbl.find_opt store.S.ids s with
     | Some c -> decl b c

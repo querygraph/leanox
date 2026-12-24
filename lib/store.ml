@@ -17,7 +17,7 @@ type kind =
   | Thm of int              (* its proof, by index into [proofs] *)
   | Opaque of int
   | Induct of { params : int; indices : int; ctors : int array; recursive : bool;
-                all : int array; nested : int; reflexive : bool }
+                all : int array; nested : int; features : Edition.features }
   | Ctor of { parent : int; index : int; params : int; fields : int }
   | Rec of { params : int; indices : int; prefix : int; k : bool; rules : rule array;
              major : int; all : int array; motives : int; minors : int }
@@ -34,6 +34,7 @@ type decl = { name : string; params : int array; scope : int; ty : int; kind : k
 type known = {
   nat : int; nat_zero : int; nat_succ : int; string : int; string_of_list : int;
   char : int; char_of_nat : int; list_nil : int; list_cons : int;
+  byte_array : int; array_mk : int; uint8 : int; uint8_of_nat : int;
   bool_true : int; bool_false : int;
 }
 
@@ -64,8 +65,10 @@ type proof = { source : int; root : int; size : int }
 type chunks = { next : int Atomic.t; lock : Mutex.t; mutable free : int list }
 
 type nat_op = NotArithmetic | Successor | Binary of Primitive.operation
+  | Byte_count | Byte_at   (* on a byte array literal, from 4.38 *)
 
 type t = {
+  edition : Edition.t;              (* whose rules check it *)
   nodes : Ints.t;
   terms : int;                      (* the store's terms; ids from here are chunks *)
   (* By term, the last line on which a constant it mentions is declared
@@ -122,12 +125,20 @@ and arena = {
   param_ids : (string,int) Hashtbl.t;
 }
 
-(* The constants a string literal stands for: the kernel reads one as
-   [String.ofList] of a list of [Char.ofNat] applications. *)
-let string_constants = ["String";"Char.ofNat";"String.ofList"]
-
 let bound = 0 and sort = 1 and const = 2 and app = 3 and lam = 4 and pi = 5
-and let_ = 6 and nat = 7 and str = 8 and proj = 9
+and let_ = 6 and nat = 7 and str = 8 and proj = 9 and bytes = 10
+
+(* The constants a literal of kind [k] stands for. Until 4.37 a string
+   is [String.ofList] of a list of [Char.ofNat] applications. From 4.38
+   its first field is the byte array of its UTF-8 encoding, whose data
+   is an array of [UInt8.ofNat] applications. *)
+let literal_constants (edition : Edition.t) k =
+  if k = nat then ["Nat"]
+  else if k = str then (match edition with
+    | Lean_4_37 -> ["String";"Char.ofNat";"String.ofList"]
+    | Lean_4_38 -> ["String"])
+  else if k = bytes then ["ByteArray";"UInt8.ofNat"]
+  else []
 let width = 5
 
 (* Which operands are references is a property of the term layout.
@@ -141,7 +152,7 @@ let[@inline always] map_operands ~term ~level ~levels ~nat:literal ~str:text k x
   else if k = sort then #(level x,y,z)
   else if k = proj then #(x,y,term z)
   else if k = nat then #(literal x,y,z)
-  else if k = str then #(text x,y,z)
+  else if k = str || k = bytes then #(text x,y,z)
   else #(x,y,z)
 
 (* Term ids are 32-bit: the term array of a store is a reservation for
@@ -279,15 +290,14 @@ let[@inline] set_term s id h x y z mask line =
   write_term s.nodes s.latest id h x y z mask line
 
 (* Children already have their latest lines. The source supplies the
-   lines of constants and the dependencies of its literal encoding. *)
-let[@inline always] latest_line latest ~line ~nat_line ~str_line k a b c =
+   lines of constants and of what a literal of a kind stands for. *)
+let[@inline always] latest_line latest ~line ~literal k a b c =
   let max = Stdlib.max in
   if k = const then line a
   else if k = app || k = lam || k = pi then max latest.%(a) latest.%(b)
   else if k = let_ then max latest.%(a) (max latest.%(b) latest.%(c))
   else if k = proj then max (line a) latest.%(c)
-  else if k = nat then nat_line
-  else if k = str then str_line
+  else if k = nat || k = str || k = bytes then literal k
   else 0
 
 (* The last session of a worker only needs to return its chunks. *)
@@ -360,12 +370,16 @@ let continue table f decls =
   let first = Array.length table in
   Array.init (Array.length decls) (fun c -> if c < first then table.(c) else f c decls.(c))
 
-let operations ?(first=[||]) decls =
+let operations ?(first=[||]) (edition : Edition.t) decls =
   continue first (fun _ d ->
     if d.name = "Nat.succ" then Successor else
     match Primitive.binary d.name with
     | Some (_,op) -> Binary op
-    | None -> NotArithmetic) decls
+    | None ->
+        match edition,d.name with
+        | Lean_4_38,"ByteArray.size" -> Byte_count
+        | Lean_4_38,"ByteArray.getAsNat!" -> Byte_at
+        | _ -> NotArithmetic) decls
 
 (* Is a definition a casesOn: lambdas over the parameters, motive,
    indices, major premise and minor premises, whose body is its recursor
@@ -438,6 +452,8 @@ let known constant = {
   string = constant "String"; string_of_list = constant "String.ofList";
   char = constant "Char"; char_of_nat = constant "Char.ofNat";
   list_nil = constant "List.nil"; list_cons = constant "List.cons";
+  byte_array = constant "ByteArray"; array_mk = constant "Array.mk";
+  uint8 = constant "UInt8"; uint8_of_nat = constant "UInt8.ofNat";
   bool_true = constant "Bool.true"; bool_false = constant "Bool.false" }
 
 (* A constant that is named but not declared. *)
@@ -446,8 +462,8 @@ let undeclared name =
     safety = safe }
 
 (* The store of no module, to extend (Olean_store.extend). *)
-let empty () =
-  { nodes = Ints.reserve (width * max_terms); terms = 0; latest = Ints.reserve max_terms;
+let empty edition =
+  { edition; nodes = Ints.reserve (width * max_terms); terms = 0; latest = Ints.reserve max_terms;
     levels = [||]; lists = [||]; nats = [||]; strs = [||]; params = [||]; decls = [||];
     order = [||]; ids = Hashtbl.create 1; files = [||]; home = [||]; spans = [||]; ops = [||]; cases = [||];
     matchers = [||]; known = known (fun _ -> -1); proofs = [||]; chunks = chunks 0;
@@ -455,7 +471,8 @@ let empty () =
 
 (* Lines are kept in 32 bits, the last for a constant with none. *)
 let[@inline] line_word line = Stdlib.min line 0x3FFFFFFF
-(* The lines of the constants a literal stands for. *)
-let literal_lines line_named =
-  line_named "Nat",
-  List.fold_left (fun l s -> Stdlib.max l (line_named s)) 0 string_constants
+(* By literal kind, the last line of the constants [names] gives it. *)
+let literal_lines names line_named =
+  let line k = List.fold_left (fun l s -> Stdlib.max l (line_named s)) 0 (names k) in
+  let nat_line = line nat and str_line = line str and bytes_line = line bytes in
+  fun k -> if k = nat then nat_line else if k = str then str_line else bytes_line

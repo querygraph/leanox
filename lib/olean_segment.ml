@@ -221,7 +221,7 @@ let entry d owner (key,ptr,internal) =
       | 5 ->
           S.Induct { params = nat 1; indices = nat 2; all = consts (field v 3);
                      ctors = consts (field v 4); nested = nat 5; recursive = bool v 0;
-                     reflexive = bool v 2 },[||]
+                     features = Reflexive (bool v 2) },[||]
       | 6 ->
           S.Ctor { parent = Terms.const_at d.o d (field v 1); index = nat 2; params = nat 3; fields = nat 4 },[||]
       | 7 ->

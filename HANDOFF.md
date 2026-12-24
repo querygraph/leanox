@@ -1,5 +1,29 @@
 # LeanOx development handoff
 
+**2026-12-24 resume point (Lean 4.38 exports; user approved).** Exports in
+format 3.2 are checked by Lean 4.38's rules (lib/edition.ml), 4.37 files
+by 4.37's. All 483 small arena tests get the right verdict, by the
+default reader and by LEANOX_DIRECT=0, and the refusals name the fault
+each test is about; LEANOX_KERNEL=subst gets three valid ones wrong (out
+of steps: nat-lit-open-op, discarded-argument-chain,
+unit-like-eta-nested). Lean export 184,136 and Mathlib 833,255 with 0
+errors by the new binary, instructions on the Lean export unchanged
+(117 G).
+Found on the way, in 0.3.1 too: a nested occurrence whose type mentions
+the block (`Fam T : T -> Type`) was accepted; Lean refuses it. Also a
+refused container could send the check of its user into an endless
+expansion; the kernel's numerals had a tighter limit than Lean's
+128 MB; the evaluator had no eta for a constructor short of arguments.
+All fixed for both versions.
+Not done: (a) 4.38 .olean files: Compact fixes version and commit, and
+InductiveVal has five flags for one (olean_segment.ml, decode.ml);
+(b) the arena's Mathlib export, then its instruction count; (c) the
+native reductions on ByteArray are not in the 4.37 pins, so an older
+Init in a 3.2 file that has ByteArray.size is refused; (d) front end and
+.olean writer stay 4.37.
+Arena tests: curl https://arena.lean-lang.org/lean-arena-tests.tar.gz.
+Entering the arena needs the user's word.
+
 **2026-12-24 resume point (0.3.1 released).** Built from 78b9fbc: Mac in a
 clean clone, ARM Linux in the container leanox-linux-dev (mine, stopped),
 x86 Linux by CI run 51642307266 (all jobs passed). Each package checked
