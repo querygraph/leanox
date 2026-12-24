@@ -18,11 +18,20 @@ All fixed for both versions.
 4.38's .olean files are read too (Compact.releases; bignums are byte
 arrays there, OLEAN_VERSION 5): Lean 4.38.0-rc1 237,565 and its Std
 export by leanexport 117,797 declarations, 0 errors.
-The full suites pass (rc=0) with both halves. make kernel-fuzz CASES=2000
-SEED=1 is running (task b9h2w4nz6, log fuzz.log in the session
-scratchpad): the first eight groups show 0 differences, then one file
-(the rules family) takes minutes at one worker. The 0.3.1-era binary is
-also slow on it (over 100 s); whether both finish is being timed.
+The random comparison (make kernel-fuzz) with slean's new `rare` family
+showed 38 valid proofs refused for want of steps, by 0.3.1 too: the
+evaluator ignored `eagerReduce`. Fixed (Nbe.computes, is_eager;
+test/data/eager-reduce.ndjson; cache format 6); Mathlib 833,255, 0 errors,
+same time. Then 2,000 cases at seed 1: 0 differ. At seed 500000 (rare,
+inductive, equations): one differs, in 0.3.1 too. Fuzz.516.T of the
+inductive family has a constructor index under mdata, so Lean does not
+see the field there and makes a recursor into Prop only; LeanOx drops
+mdata when reading and wants the large one. A wrong refusal, not yet
+documented as a known difference. The full suites pass (rc=0).
+Asked the user: release 0.3.2 with that difference listed (main, one x86
+CI run, GitHub release), and download Mathlib for 4.38. No answer yet.
+Before entering the arena: exit 1, not 2, for malformed input (49 tests);
+a build recipe tested on clean Linux; Mathlib for 4.38.
 On 4.37's Lean closure at one worker the time and the evaluations are
 those of the 0.3.1-era binary (43.3-43.7 s, 31,455,773 misses).
 Not done: (a) Mathlib for 4.38: the arena uses mathlib4 tag v4.38.0-rc1

@@ -105,6 +105,7 @@ type worker = {
   mutable scope : int;
   mutable params : int array;
   renovated : bool;             (* the rules of Lean 4.38 apply *)
+  mutable eager : bool;         (* within an argument [eagerReduce _ _] *)
   (* From 4.38 a constructor is checked with the types of its block as
      axioms: the line of that block, or -1. What is remembered must not
      cross that border, so a session ends when it would: [newest] is
@@ -160,6 +161,7 @@ let create ?(crowded=false) store = {
   stack = Ints.make 1024 0;
   limit = 0; mode = S.safe; scope = 0; params = [||];
   renovated = store.S.edition = Edition.Lean_4_38;
+  eager = false;
   abstract = -1; newest = -1; hidden = false;
 }
 
@@ -1503,7 +1505,9 @@ and defeq w a b =
   a = b || begin
     count w comparisons;
     let lo = min a b and hi = max a b in
-    let m = Int_table.find w.equal lo hi 0 in
+    (* What was found unequal may be found equal eagerly. *)
+    let slot = if w.eager then 3 else 0 in
+    let m = Int_table.find w.equal lo hi slot in
     if m >= 0 then m = 1 else begin
       tick w; count w comparison_misses;
       if tracing then begin
@@ -1516,7 +1520,7 @@ and defeq w a b =
         Printf.eprintf "DQ %s = %s %d %d\n" x y (min a b) (max a b)
       end;
       let r = defeq_core w a b in
-      Int_table.add w.equal lo hi 0 (if r then 1 else 0);
+      Int_table.add w.equal lo hi slot (if r then 1 else 0);
       r
     end
   end
@@ -1586,7 +1590,7 @@ and defeq_core w a b =
   let q = quick w a b in
   if q >= 0 then q = 1 else
   let k = w.store.known in
-  if k.bool_true >= 0 && tag w b = vconst && va w b = k.bool_true && not (is_open w a)
+  if k.bool_true >= 0 && tag w b = vconst && va w b = k.bool_true && computes w a
      && whnf w a = b then true else
   (* Try congruence before unfolding a definition or firing a recursor.
      Two copies of the same step closure can otherwise force the entire
@@ -1596,6 +1600,20 @@ and defeq_core w a b =
   if a' <> a || b' <> b then defeq w a' b' else
   if not (surely_data w a) && is_prop w (type_of w a) then defeq w (type_of w a) (type_of w b) else
   lazy_delta w a b
+
+(* Whether a comparison computes numbers and Booleans in a value: when
+   nothing in it is variable, or a proof asks for it by [eagerReduce].
+   This is the order of Lean's kernel. The answers do not depend on it,
+   but whether they come in time does. *)
+and computes w v = w.eager || not (is_open w v)
+
+(* Whether a term is [eagerReduce _ _]. *)
+and is_eager w t =
+  let k = w.store.known.eager_reduce in
+  k >= 0 && node w t 0 land 15 = S.app && node w t 3 = 2 && begin
+    let f = node w (node w t 1) 1 in
+    node w f 0 land 15 = S.const && node w f 1 = k
+  end
 
 and same_head w a b =
   tag w a = vapp && tag w b = vapp && vc w a = vc w b && begin
@@ -1771,7 +1789,7 @@ and delta_loop w t s past =
   let right () = next t (whnf_core w (unfold w s)) (keep true s ds past) in
   (* A wrapper may expose the very same operation. Give it a chance
      before forcing either operand of a closed arithmetic expression. *)
-  let ot = is_open w t and os = is_open w s in
+  let ot = not (computes w t) and os = not (computes w s) in
   let bt = if ot then S.NotArithmetic else nat_op w t in
   let bs = if os then S.NotArithmetic else nat_op w s in
   match bt, bs with
@@ -2016,6 +2034,13 @@ let rec infer w t env =
 
 (* Whether a term has the given type. *)
 and check_arg w x env ty =
+  if is_eager w x && not w.eager then begin
+    let t = infer w x env in
+    w.eager <- true;
+    match defeq w t ty with
+    | r -> w.eager <- false; r
+    | exception e -> w.eager <- false; raise e
+  end else
   if node w x 0 land 15 = S.lam && tag w ty = vpi then check_lam w x env ty
   else defeq w (infer w x env) ty
 

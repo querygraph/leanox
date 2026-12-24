@@ -187,6 +187,12 @@
  (alias runtest)
  (action (run python3 %{dep:arena.py} %{bin:leanox} %{dep:data/arena.tar.gz})))
 
+; Two of slean's random terms: an argument [eagerReduce _ _] computes with
+; numbers under a variable, or counts down from 2^40.
+(rule
+ (alias runtest)
+ (action (run %{bin:leanox} check %{dep:data/eager-reduce.ndjson})))
+
 (rule
  (alias runtest)
  (action (run python3 %{dep:layout5.py} %{bin:leanox} %{dep:data/Layout5.olean})))

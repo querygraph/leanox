@@ -460,6 +460,9 @@ and the environment and the store carry it. What 4.38 changed:
   definitions pinned from 4.38's `Init`.
 - `Quot` lives in `Sort (max 1 u)`.
 
+In both versions an argument `eagerReduce _ _` is compared computing
+numbers and Booleans even under variables (`Nbe.computes`), as Lean does.
+
 Both kernels have both sets of rules. The front end and the `.olean`
 writer are 4.37's alone (`Compact.target`). The small tests of the Lean
 Kernel Arena run in the test suite (test/arena.py).

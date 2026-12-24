@@ -35,7 +35,7 @@ type known = {
   nat : int; nat_zero : int; nat_succ : int; string : int; string_of_list : int;
   char : int; char_of_nat : int; list_nil : int; list_cons : int;
   byte_array : int; array_mk : int; uint8 : int; uint8_of_nat : int;
-  bool_true : int; bool_false : int;
+  bool_true : int; bool_false : int; eager_reduce : int;
 }
 
 (* A definition that is a case analysis: its recursor, and how many
@@ -454,7 +454,8 @@ let known constant = {
   list_nil = constant "List.nil"; list_cons = constant "List.cons";
   byte_array = constant "ByteArray"; array_mk = constant "Array.mk";
   uint8 = constant "UInt8"; uint8_of_nat = constant "UInt8.ofNat";
-  bool_true = constant "Bool.true"; bool_false = constant "Bool.false" }
+  bool_true = constant "Bool.true"; bool_false = constant "Bool.false";
+  eager_reduce = constant "eagerReduce" }
 
 (* A constant that is named but not declared. *)
 let undeclared name =

@@ -168,7 +168,7 @@ let grounded (k : S.known) live =
   List.for_all (fun c -> c < 0 || live c)
     [k.nat; k.nat_zero; k.nat_succ; k.string; k.string_of_list; k.char; k.char_of_nat;
      k.list_nil; k.list_cons; k.byte_array; k.array_mk; k.uint8; k.uint8_of_nat;
-     k.bool_true; k.bool_false]
+     k.bool_true; k.bool_false; k.eager_reduce]
 
 (* STORE as its files are now and how many modules were decoded, or None
    when it is better loaded again. *)
