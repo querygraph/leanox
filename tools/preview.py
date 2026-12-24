@@ -81,7 +81,7 @@ SYSTEMS = {
     "Darwin": ("macos", r"/usr/lib/.*|/System/Library/.*"
                         r"|(/opt/homebrew|/usr/local)/opt/gmp/lib/libgmp\.10\.dylib"),
     "Linux": ("linux", r"linux-vdso\.so\.1|/lib64/ld-linux-x86-64\.so\.2|/lib/ld-linux-aarch64\.so\.1"
-                       r"|lib(c|m|dl|pthread)\.so\.6|lib(dl|pthread)\.so\.2|libgmp\.so\.10"),
+                       r"|lib(c|m)\.so\.6|lib(dl|pthread)\.so\.2|libgcc_s\.so\.1|libgmp\.so\.10"),
 }
 
 

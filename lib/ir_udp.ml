@@ -119,9 +119,8 @@ let resolve name : (context -> value list -> value option) option =
   | "setMulticastTTL" -> one (fun s v -> set s Multicast_ttl (to_int v))
   | "setMulticastLoop" -> one (fun s v -> set s Multicast_loop (to_int v))
   | "setMulticastInterface" -> one (fun s v ->
-      let fd = descriptor s in
-      check_family fd v;
-      interface fd (ip v); unit)
+      (* The system refuses an address of the other family. *)
+      interface (descriptor s) (ip v); unit)
   | "setMembership" -> method_ (fun s -> function
       | [group;iface;join] ->
           let join = match to_int join with 0 -> false | 1 -> true | _ -> error Unix.EINVAL in

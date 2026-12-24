@@ -63,7 +63,8 @@ public def floats (n : Nat) : String :=
                  Float32.fma a b a].map (·.toBits)
   let bits64 := [Float.minimum x nan, Float.minimumNumber x nan, Float.maximum z 0,
                  Float.minimum z 0, Float.ofNat big, x.scaleB (n : Int), y,
-                 Float.fma x y x, a.toFloat, (Float.ofInt (-(big : Int)))].map (·.toBits)
+                 Float.fma x y x, a.toFloat, (Float.ofInt (-(big : Int))),
+                 -nan, Float.ofBits 0xfff0000000000001].map (·.toBits)
   let frex := (x.frExp.1.toBits, x.frExp.2)
   let ints := [x.toInt8.toInt, (x * 1000).toInt8.toInt, (x * -1000).toInt16.toInt,
                nan.toInt32.toInt, (x * 1e30).toInt64.toInt, (y * 1e9).toISize.toInt,

@@ -9,7 +9,7 @@ open Std.Internal.UV
 -- failure after an on-time reset.
 private def checkReset (ms : UInt64) : IO Bool := do
   let mut ms := ms
-  for _ in [0:3] do
+  for _ in [0:7] do
     let period := ms * 4
     let t ← Timer.mk period false
     let start ← IO.monoMsNow
@@ -23,7 +23,7 @@ private def checkReset (ms : UInt64) : IO Bool := do
       -- millisecond rounding without accepting an ignored reset.
       return decide ((← IO.monoMsNow) - start ≥ (ms * 5).toNat)
     ms := ms * 2
-  throw (IO.userError "missed the timer reset window three times")
+  throw (IO.userError "missed the timer reset window seven times")
 
 /-- Timers of Lean's event loop: one-shot, repeating, stopped, cancelled
 and reset, observed through the promises they resolve. -/

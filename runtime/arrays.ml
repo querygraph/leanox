@@ -30,6 +30,11 @@ let array_get_bang _ dict a i =
     field 0 dict
   end
 
+(* A call, not inlined: on x86, OxCaml 5.4.0-ox9 loses the expected value
+   when an inlined compare-and-set fails (oxcaml#8009), and a losing push
+   still needs it. *)
+let[@inline never] claim cell n = Atomic.compare_and_set cell n (n+1)
+
 (* A push claims one previously unused slot. Two callers extending the
    same prefix can never write the same slot. A losing caller copies only
    the immutable prefix, as does a push after a pop or a capacity miss.
@@ -37,7 +42,7 @@ let array_get_bang _ dict a i =
 let array_push _ a x =
   let v = array_value a in
   let n = v.length in
-  if n < Array.length v.data && Atomic.compare_and_set v.claimed n (n+1) then begin
+  if n < Array.length v.data && claim v.claimed n then begin
     v.data.(n) <- x;
     A {v with length=n+1}
   end else begin

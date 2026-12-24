@@ -63,10 +63,25 @@ let result ?file f =
 
 let rec retry f = try f () with Unix.Unix_error (Unix.EINTR,_,_) -> retry f
 
+(* Lean reports the compiler's target, even on a newer host OS. *)
+let target () = match Ffi_flags.target with
+  | Some triple -> triple
+  | None -> host_target ()
+
+(* A Lean build may omit its target. OS queries still work in that case. *)
+let on system =
+  let triple = match target () with "" -> host_target () | t -> t in
+  let parts = String.split_on_char '-' triple in
+  List.mem system parts ||
+  match parts with
+  | _ :: _ :: os :: _ -> String.starts_with ~prefix:system os
+  | _ -> false
+
 (* A file handle reads ahead into a buffer, as C's FILE does. Writes go
-   straight to the descriptor, at its position: like the C library under
-   Lean, switching from reading to writing drops what was read ahead
-   without moving back. A lock makes each operation atomic across
+   straight to the descriptor. Switching from reading to writing drops
+   what was read ahead, and the write goes where the C library under Lean
+   puts it: where the program stopped reading with glibc, after what was
+   read ahead on macOS. A lock makes each operation atomic across
    domains. *)
 type handle = {
   fd : Unix.file_descr;
@@ -168,6 +183,7 @@ let note_writer h =
 
 let write h s =
   note_writer h;
+  if on "linux" && h.start < h.stop then ignore (Unix.lseek h.fd (position h) Unix.SEEK_SET);
   discard h; ignore (Unix.write_substring h.fd s 0 (String.length s))
 
 let locked h f = Mutex.protect h.lock (fun () ->
@@ -242,20 +258,6 @@ let random_bytes n =
       | count -> fill (pos + count) in
     fill 0)
 
-(* Lean reports the compiler's target, even on a newer host OS. *)
-let target () = match Ffi_flags.target with
-  | Some triple -> triple
-  | None -> host_target ()
-
-(* A Lean build may omit its target. OS queries still work in that case. *)
-let on system =
-  let triple = match target () with "" -> host_target () | t -> t in
-  let parts = String.split_on_char '-' triple in
-  List.mem system parts ||
-  match parts with
-  | _ :: _ :: os :: _ -> String.starts_with ~prefix:system os
-  | _ -> false
-
 (* A child process. Lean closes the parent's end of a child's piped
    standard input when its last reference goes, which tells the child its
    input ended. Lean's code takes a child's input (takeStdin) to drop it
@@ -278,6 +280,9 @@ let stream_ends i mode =
       if i = 0 then r,Some (opened_handle w) else w,Some (opened_handle r)
   | 1 -> [|Unix.stdin;Unix.stdout;Unix.stderr|].(i),None
   | _ -> Unix.openfile "/dev/null" [O_RDWR;O_CLOEXEC] 0,None
+
+(* ETXTBSY, which has no name in Unix. *)
+let text_busy = Unix.EUNKNOWNERR 26
 
 (* SpawnArgs: the StdioConfig (three Stdio bytes), cmd, args, cwd, env,
    then the bytes inheritEnv and setsid. *)
@@ -303,7 +308,11 @@ let spawn_child v =
     | Some (d,e) -> Lean_error (io_error ~file:d e)
     | None -> Lean_error (io_error ~file:cmd e) in
   let pid = Fun.protect ~finally:(fun () -> List.iter Unix.close owned) (fun () ->
-    try spawn cmd (Array.append [|cmd|] (strings args)) cwd child_fds setsid
+    let start () = spawn cmd (Array.append [|cmd|] (strings args)) cwd child_fds setsid in
+    try
+      (* Linux runs no file that is open for writing. Lean closes a
+         handle with its last reference, here the collector does. *)
+      try start () with Unix.Unix_error (e,_,_) when e = text_busy -> Gc.full_major (); start ()
     with Unix.Unix_error (e,_,_) -> raise (failed e)) in
   let parent i = match snd ends.(i) with Some h -> of_foreign (Handle h) | None -> unit in
   obj 0 [|parent 0; parent 1; parent 2; of_foreign (Process {pid;input=snd ends.(0);setsid})|]
@@ -570,9 +579,10 @@ let resolve name : (context -> value list -> value option) option =
   | "Lean.maxSmallNatFn" -> constant (of_z (Z.pred (Z.shift_left Z.one 63)))
   | "Lean.getGithash" -> constant (of_string Compact.commit)
   (* The libraries Lean's runtime links, as Lean 4.37 reports them:
-     libuv 1.53.0 (0x013500) and OpenSSL 4.1.0 (0x40100010). *)
-  | "Lean.libUVVersionFn" -> constant (nat 79104)
-  | "Lean.openSSLVersionFn" | "Lean.openSSLLinkedVersionFn" -> constant (nat 1074790416)
+     libuv 1.53.0, and OpenSSL 4.1.0 on Linux and 4.1.1 on macOS. *)
+  | "Lean.libUVVersionFn" -> constant (nat 0x013500)
+  | "Lean.openSSLVersionFn" | "Lean.openSSLLinkedVersionFn" ->
+      constant (nat (if on "linux" then 0x40100000 else 0x40100010))
   | "Std.Net.IPv4Addr.toString" -> Some (fun _ -> function
       | [a] -> ok (of_string (String.concat "." (List.map string_of_int (Array.to_list (words name a)))))
       | _ -> None)

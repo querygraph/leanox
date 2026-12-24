@@ -1,5 +1,28 @@
 # LeanOx development handoff
 
+**2026-12-24 resume point (Linux: suites and package pass on arm64).**
+The first CI run (51526008147) passed runtest and failed oracle and the
+packaging. Found and fixed:
+- OxCaml 5.4.0-ox9 on x86 loses the expected value of an inlined
+  compare-and-set that fails (oxcaml#8009, fixed on its main, in no
+  release). runtime/arrays.ml reused it, so programs from `leanox
+  compile` on x86 could get wrong arrays. Now a call, not inlined. The
+  other uses were read: none, the checker's included, needs the value
+  after a failure. NOT YET CONFIRMED on x86. The 0.2.0 Intel package and
+  0.3.0 built from source on x86 have the bug in `leanox compile`.
+  Until a fixed compiler: never reuse the expected value of an inlined
+  compare-and-set after it fails.
+- Lean's one NaN (macOS too), writes after a read as glibc places them,
+  ETXTBSY when a dropped handle is still open, the error for an
+  interface of the other family, OpenSSL's version, libgcc_s allowed.
+- The timer probe doubles its window up to seven times, not three.
+Suites rc=0 on the Mac and in a local arm64 Ubuntu 22.04 container
+(image and container leanox-linux-dev in Docker Desktop, mine, stopped;
+/home/lx/run.sh runs everything). The Linux package checks Lean, 0
+errors. Once there stock Lean itself died of SIGSEGV running the probe;
+not seen again in 17 runs. CI is manual and can start only from main.
+Next, the user's call: put the workflow on main and run it once for x86.
+
 **2026-12-23 resume point (CI, manual only).** .github/workflows/ci.yml
 runs the suites on Ubuntu 22.04 and packages a Linux x86_64 binary
 (tools/preview.py now does both systems; the macOS package was rebuilt

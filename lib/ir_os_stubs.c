@@ -271,10 +271,14 @@ value leanox_spawn(value cmd, value argv, value env, value cwd, value fds, value
   for (int i = 0; i < 3; i++) posix_spawn_file_actions_adddup2(&actions, Int_val(Field(fds, i)), i);
   /* The _np name is the one older systems have; newer ones also call it
      posix_spawn_file_actions_addchdir. */
+#ifdef __clang__
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
   if (Is_some(cwd)) posix_spawn_file_actions_addchdir_np(&actions, String_val(Some_val(cwd)));
+#ifdef __clang__
 #pragma clang diagnostic pop
+#endif
   posix_spawnattr_init(&attr);
   sigset_t none, all;
   sigemptyset(&none);

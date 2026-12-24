@@ -38,15 +38,18 @@ let float_op ~single op : (value list -> value option) option =
   let binary f = Some (function [a;b] -> f (to_float a) (to_float b) | _ -> None) in
   match op with
   (* The IEEE model of a float is its bit pattern (ofModel and toModel
-     are lean_float32_of_bits and lean_float32_to_bits). *)
+     are lean_float32_of_bits and lean_float32_to_bits). Lean has one
+     NaN: which one a processor makes, and its payload, never show. *)
   | "ofBits" | "ofModel" -> Some (function
       | [n] ->
-          Some (of_float (if single then Int32.float_of_bits (Z.to_int32_unsigned (to_z n))
-                          else Int64.float_of_bits (to_uint64 n)))
+          let f = if single then Int32.float_of_bits (Z.to_int32_unsigned (to_z n))
+            else Int64.float_of_bits (to_uint64 n) in
+          Some (of_float (if Float.is_nan f then Float.quiet_nan else f))
       | _ -> None)
   | "toBits" | "toModel" -> unary (fun f ->
-      Some (if single then of_z (Z.of_int32_unsigned (Int32.bits_of_float f))
-            else of_uint64 (Int64.bits_of_float f)))
+      let nan = Float.is_nan f in
+      Some (if single then of_z (Z.of_int32_unsigned (if nan then 0x7fc00000l else Int32.bits_of_float f))
+            else of_uint64 (if nan then 0x7ff8000000000000L else Int64.bits_of_float f)))
   | "ofNat" | "ofInt" ->
       let read = if op = "ofNat" then to_z else Integer.to_z in
       Some (function [n] -> Some (of_float (Ir_word.float_of_z ~single (read n))) | _ -> None)
