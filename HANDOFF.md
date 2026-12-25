@@ -28,9 +28,10 @@ counts. Median of three quiet rounds, 8 workers, 16-core VM: mathlib 39.4 s
 3.6, reachability 2.6, init 2.1. The VM cannot count instructions, and its
 clock can step back: time with a monotonic one. Morrobay is given back; the
 idle container leanox-arena is kept there for one more check, and is mine to
-remove. The draft entry (rev 5a43965, ref main) needs `main` pushed and a pull
-request to leanprover/lean-kernel-arena with checkers/leanox.yaml and the
-three tools in flake.nix. Next: the user's word on both.
+remove. The entry is submitted, with the user's word:
+https://github.com/leanprover/lean-kernel-arena/pull/586 (rev 5a43965 on
+`main`; branch add-leanox of the fork alexy/lean-kernel-arena). Next: its
+checks and what the maintainers say.
 
 **2026-12-24 resume point (0.3.2 released).** Built from c744120: Mac in a
 clean clone, ARM Linux in the container leanox-linux-dev (mine, stopped),
