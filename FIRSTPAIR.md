@@ -36,4 +36,8 @@ publish_leanox_guide --dry-run --no-build --no-smoke --no-deploy --no-icloud
 publish_leanox_guide --no-deploy
 ```
 
-Pushing First Pair deploys it. Then compare the public PDF and EPUB with the build, and open the reader.
+Pushing First Pair deploys it. Compare the public [PDF](https://firstpair.org/leanox/pdf/) and [EPUB](https://firstpair.org/leanox/epub/) with the build, and open [the reader](https://firstpair.org/read/leanox/).
+
+## Published editions
+
+- **0.3.2-ece9777f**, 2026-12-24: the first edition, with LeanOx 0.3.2. First Pair published it in [75504e6](https://github.com/firstpair/firstpair/commit/75504e6). The public PDF and EPUB matched the build.

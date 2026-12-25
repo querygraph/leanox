@@ -33,8 +33,9 @@ https://github.com/leanprover/lean-kernel-arena/pull/586 (rev 5a43965 on
 `main`; branch add-leanox of the fork alexy/lean-kernel-arena). Next: its
 checks and what the maintainers say. The page https://rattle.fast/leanox is
 live; the Rat session owns that site and wants to hear of each new release.
-The LeanOx Guide (guide/, FIRSTPAIR.md) is written and builds; publishing it
-on First Pair needs the user's word, and then the Rat session adds its card.
+The LeanOx Guide (guide/, FIRSTPAIR.md) is
+published: https://firstpair.org/read/leanox/. Rerun guide/check.py and
+publish again with each release.
 A 0.3.3 release with the fixes since 0.3.2 is recommended, not decided.
 
 **2026-12-24 resume point (0.3.2 released).** Built from c744120: Mac in a
