@@ -28,6 +28,7 @@ def names(records):
 
 
 leanox, *releases = sys.argv[1:]
+assert releases, "name the exports to test"
 with tempfile.TemporaryDirectory() as tmp:
     changed = Path(tmp) / "changed.ndjson"
     for release in releases:

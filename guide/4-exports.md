@@ -86,9 +86,9 @@ $ sed 300d menu.ndjson > torn.ndjson
 $ leanox check torn.ndjson
 leanox: line 300: undefined expression id 217
 $ echo "exit status $?"
-exit status 2
+exit status 1
 ```
 
-A later line asks for an expression that never came. LeanOx stops there, and says nothing about the theorem. That's status 2 again: no verdict. Versions after 0.3.2 will use status 1 for a damaged file, and keep 2 for a format that they don't know. So in a script, ask whether the status is 0, and treat all others as “not checked”.
+A later line asks for an expression that never came. LeanOx stops there, and says nothing about the theorem. The status is 1, as for a wrong proof: the file was refused. Status 2 is for a file that LeanOx can't judge, such as one in a format that it doesn't know. Version 0.3.2 gave 2 for both. So in a script, ask whether the status is 0, and treat all others as “not checked”.
 
 Next: [when 0 is 1](5-arithmetic.md).

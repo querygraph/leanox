@@ -70,12 +70,12 @@ The first question caught that one. It has to come first, because naming a theor
 
 ## Which Lean?
 
-LeanOx 0.3.2 reads the compiled files of Lean 4.37.0 and 4.38.0-rc1. The format changes from release to release, and it refuses to guess. With another version you get status 2 and a line like this one:
+LeanOx 0.3.3 reads the compiled files of Lean 4.37.0 and 4.38.0-rc1. The format changes from release to release, and it refuses to guess. With another version you get status 2 and a line like this one:
 
 ```text
 Init.olean: expected Lean 4.37.0 or 4.38.0-rc1 in Init.olean
 ```
 
-If your project is on another release, this check has to wait until LeanOx knows it. Don't let the script skip it quietly.
+An export, as in [chapter 4](4-exports.md), may also come from Lean 4.34.1, 4.35.0 or 4.36.0. If your project is on another release, this check has to wait until LeanOx knows it. Don't let the script skip it quietly.
 
 Next: [how it works](8-inside.md).

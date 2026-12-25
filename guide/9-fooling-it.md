@@ -16,13 +16,13 @@ In LeanOx itself, during December 2026:
 
 **It said no when it should have said yes.** Lean has a marker, `eagerReduce`, by which a proof tells the kernel to compute at once. LeanOx ignored it, and ran out of steps on correct proofs. That's fixed in 0.3.2 as well.
 
-**It fell over.** Give 0.3.2 a proof that needs very deep recursion, and the program can crash. OxCaml reports a full stack in its own way, and our code was waiting for the usual one. A crash isn't a yes, so nothing false got through. It's fixed in the source, and will be in the next release.
+**It fell over.** Give 0.3.2 a proof that needs very deep recursion, and the program can crash. OxCaml reports a full stack in its own way, and our code was waiting for the usual one. A crash isn't a yes, so nothing false got through. Version 0.3.3 refuses that one declaration, says so, and goes on.
 
 **It's still wrong here.** With Lean 4.37's rules, LeanOx refuses one kind of data type that Lean accepts, where a note in a constructor's result makes Lean treat the type differently. Random questions found it. Nothing in Lean's library or Mathlib is of that kind.
 
 ## The arena
 
-We've submitted LeanOx to the Lean Kernel Arena, where checkers are compared in public on the same files. The entry isn't merged as we write this. Before we sent it, we ran the arena's own program on a Linux machine, with LeanOx built from its source of 24 December, newer than 0.3.2. All 501 files that count got the right answer, Mathlib among them. The arena will do this again on its own machine, and [its verdict](https://github.com/leanprover/lean-kernel-arena/pull/586) is worth more than ours.
+We've submitted LeanOx to the Lean Kernel Arena, where checkers are compared in public on the same files. The entry isn't merged as we write this. Before we sent it, we ran the arena's own program on a Linux machine, with LeanOx built from its source of 24 December. The kernel in 0.3.3 is the same. All 501 files that count got the right answer, Mathlib among them. The arena will do this again on its own machine, and [its verdict](https://github.com/leanprover/lean-kernel-arena/pull/586) is worth more than ours.
 
 A perfect score means that nobody has written the file yet that we get wrong. If you can write it, please [send it to us](https://github.com/querygraph/leanox/issues).
 
@@ -61,8 +61,8 @@ The last one is the most common, and no checker will ever find it. That's what y
 | Status | Meaning |
 |---|---|
 | 0 | Everything passed, given the axioms |
-| 1 | Something failed, or an axiom was refused |
-| 2 | No verdict: a missing or damaged file, or another version of Lean |
+| 1 | Something failed, an axiom was refused, or an export is damaged |
+| 2 | No verdict: a missing file, or a format or version of Lean that LeanOx doesn't read |
 | other | A crash, and no verdict |
 
 ## Settings

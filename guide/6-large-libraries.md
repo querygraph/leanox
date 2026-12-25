@@ -8,12 +8,12 @@ Lean itself is written in Lean, so the toolchain that you installed has a large 
 
 | Workers | Time | Compared with one |
 |---:|---:|---:|
-| 1 | 9.8 s | 1 |
-| 2 | 6.0 s | 1.6 times as fast |
-| 4 | 3.4 s | 2.9 times as fast |
-| 8 | 2.3 s | 4.3 times as fast |
+| 1 | 9.6 s | 1 |
+| 2 | 5.7 s | 1.7 times as fast |
+| 4 | 3.3 s | 2.9 times as fast |
+| 8 | 2.3 s | 4.2 times as fast |
 
-That's 224,592 declarations, one run each, with the cache off. Loading the files took about 0.9 s every time, so the checking alone went from 8.9 s to 1.4 s.
+That's 224,592 declarations, the middle one of three runs, with the cache off. Loading the files took about 0.9 s every time, so the checking alone went from 8.7 s to 1.5 s.
 
 Try it. `-j` sets the number of workers, and without it LeanOx uses all your cores:
 
@@ -31,7 +31,7 @@ If you have a copy of Mathlib with its compiled files, run this in its folder:
 lake env leanox check -j 8 Mathlib
 ```
 
-On the same Mac, with Mathlib for Lean 4.38.0-rc1, it took 27.6, 20.9 and 19.3 s in three runs with the cache off, and said:
+On the same Mac, with Mathlib for Lean 4.38.0-rc1, it took 25.2, 20.9 and 22.8 s in three runs with the cache off, and said:
 
 ```text
 845099 declarations, 0 errors, 4 axioms, 7587 inductives/quotients

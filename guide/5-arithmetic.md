@@ -24,8 +24,8 @@ Put 1 for `n` in the second, and you have `0 + 1 = 0`. Together with the first, 
 Each step is correct. The file really has these theorems, by the names `altered`, `zero_add` and `unsound`. Give it to LeanOx:
 
 ```console
-$ leanox check ../leanox-0.3.2-macos-arm64/test/data/altered-add.ndjson
-../leanox-0.3.2-macos-arm64/test/data/altered-add.ndjson (export line 128): Nat.add: primitive dependency Nat.add differs from the pinned Init (body)
+$ leanox check ../leanox-0.3.3-macos-arm64/test/data/altered-add.ndjson
+../leanox-0.3.3-macos-arm64/test/data/altered-add.ndjson (export line 128): Nat.add: primitive dependency Nat.add differs from the pinned Init (body)
 17 declarations, 1 errors, 0 axioms, 4 inductives/quotients
 load 0.0012s  kernel 0.0057s  total 0.0068s  max domains 10
 $ echo "exit status $?"
@@ -36,7 +36,7 @@ LeanOx refuses the definition, not the theorems. Once `Nat.add` isn't addition, 
 
 ## How it knows
 
-LeanOx has a list of the operations that it computes itself. This is from its [source](https://github.com/querygraph/leanox/blob/v0.3.2/lib/primitive.ml):
+LeanOx has a list of the operations that it computes itself. This is from its [source](https://github.com/querygraph/leanox/blob/v0.3.3/lib/primitive.ml):
 
 ```ocaml
 let operations = [
@@ -53,9 +53,9 @@ The comparison must not compute, or it would use the addition that it's there to
 
 ## The price of being strict
 
-A strict rule refuses honest people too. Lean's library changes from release to release. The 0.3.2 release has the definitions of Lean 4.37.0 and 4.38.0-rc1. When we tried it on projects made with Lean 4.34 and 4.36, it refused them: a few helper definitions had been rewritten since, and still computed the same.
+A strict rule refuses honest people too. Lean's library changes from release to release. Version 0.3.2 had the definitions of Lean 4.37.0 and 4.38.0-rc1. When we tried it on exports made with Lean 4.34 and 4.36, it refused them: a few helper definitions had been rewritten since, and still computed the same.
 
-There were two ways out. We could have allowed definitions that look close enough. Instead we added exact copies from the older releases, and kept the comparison as it was. That's in the source now, and will be in the next release.
+There were two ways out. We could have allowed definitions that look close enough. Instead we added exact copies from the older releases, and kept the comparison as it was. Version 0.3.3 has them.
 
 We chose the version that says no too often. If a checker refuses a good proof, you lose an afternoon. If it accepts a bad one, you may not find out.
 

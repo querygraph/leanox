@@ -14,6 +14,6 @@ This guide is for somebody who has written a little Lean, or has to decide wheth
 8. [How it works](8-inside.md)
 9. [Trying to fool it](9-fooling-it.md)
 
-A line that starts with `$` is a command to type, and what follows is what it printed. We ran these with LeanOx 0.3.2 and Lean 4.37.0 on a Mac with an M1 Max and ten cores, on 24 December 2026. Your times will differ, and so will `max domains`, the number of cores that took part.
+A line that starts with `$` is a command to type, and what follows is what it printed. We ran these with LeanOx 0.3.3 and Lean 4.37.0 on a Mac with an M1 Max and ten cores, on 24 December 2026. Your times will differ, and so will `max domains`, the number of cores that took part.
 
 LeanOx is experimental. Nobody has proved it correct. Use it as a second opinion, beside Lean's own check and not in its place.

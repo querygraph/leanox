@@ -75,7 +75,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         home = pathlib.Path(tmp).resolve()
         # The guide's own package is the Mac's; elsewhere its name stands for the one given.
-        (home / "leanox-0.3.2-macos-arm64").symlink_to(package)
+        (home / "leanox-0.3.3-macos-arm64").symlink_to(package)
         env = {**os.environ, "PATH": f"{package}/bin:{os.environ['PATH']}", "LEANOX_CACHE": "off", "LAST": "0"}
         bad, at = 0, home
         for path in sorted(HERE.glob("[1-9]-*.md")):

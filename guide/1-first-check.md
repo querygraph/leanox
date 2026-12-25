@@ -12,20 +12,20 @@ You need one of these:
 You also need GMP, a library for large numbers: `brew install gmp` on a Mac, or `apt install libgmp10` on Ubuntu. Then, in a new folder:
 
 ```sh
-pkg=leanox-0.3.2-macos-arm64
-base=https://github.com/querygraph/leanox/releases/download/v0.3.2
+pkg=leanox-0.3.3-macos-arm64
+base=https://github.com/querygraph/leanox/releases/download/v0.3.3
 curl -fLO "$base/$pkg.tar.gz" -O "$base/$pkg.sha256"
 shasum -a 256 --ignore-missing -c "$pkg.sha256"
 tar -xzf "$pkg.tar.gz"
 export PATH="$PWD/$pkg/bin:$PATH"
 ```
 
-On Linux the package is `leanox-0.3.2-linux-x86_64` or `leanox-0.3.2-linux-aarch64`, and you use `sha256sum` in place of `shasum -a 256`. The guide's commands name the Mac's folder, so change that too. Look for the word `OK`: it means that the file arrived as it was published. It doesn't tell you who published it. The `export` line lasts until you close the terminal.
+On Linux the package is `leanox-0.3.3-linux-x86_64` or `leanox-0.3.3-linux-aarch64`, and you use `sha256sum` in place of `shasum -a 256`. The guide's commands name the Mac's folder, so change that too. Look for the word `OK`: it means that the file arrived as it was published. It doesn't tell you who published it. The `export` line lasts until you close the terminal.
 
 The package has a small example with it, which needs no Lean:
 
 ```console
-$ leanox check --no-axioms leanox-0.3.2-macos-arm64/test/data/demo.ndjson
+$ leanox check --no-axioms leanox-0.3.3-macos-arm64/test/data/demo.ndjson
 96 declarations, 0 errors, 0 axioms, 10 inductives/quotients
 load 0.0019s  kernel 0.0042s  total 0.0061s  max domains 10
 ```
