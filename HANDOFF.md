@@ -1,11 +1,16 @@
 # LeanOx development handoff
 
-**2026-12-24 resume point (releasing 0.3.2).** Approved by the user, with
-the mdata difference listed: main, one CI run there for the x86 package,
-the GitHub release with three packages. As for 0.3.1: Mac package from a
-clean clone, ARM Linux in the container leanox-linux-dev, then checksums
-in release/0.3.2.md, main, tag v0.3.2, publish. Also approved: Mathlib
-v4.38.0-rc1, in ~/src/lean/mathlib-4.38.
+**2026-12-24 resume point (0.3.2 released).** Built from c744120: Mac in a
+clean clone, ARM Linux in the container leanox-linux-dev (mine, stopped),
+x86 Linux by CI run 51697334535 (all jobs passed). The Mac package checked
+Lean and Mathlib of 4.37.0 (224,592; 833,255) and 4.38.0-rc1 (237,565;
+845,099), 0 errors. The Linux source archive is the published one (same
+tar, other gzip).
+Mathlib v4.38.0-rc1 is in ~/src/lean/mathlib-4.38 (8 GB). Next, towards the
+Lean Kernel Arena: export that Mathlib with 4.38's leanexport and count
+instructions; exit 1 for malformed input; a build recipe tested on clean
+Linux (no entry there uses opam); show the user the entry before
+submitting it.
 
 **2026-12-24 resume point (Lean 4.38; user approved).** Exports in
 format 3.2 are checked by Lean 4.38's rules (lib/edition.ml), 4.37 files
@@ -35,8 +40,6 @@ inductive family has a constructor index under mdata, so Lean does not
 see the field there and makes a recursor into Prop only; LeanOx drops
 mdata when reading and wants the large one. A wrong refusal, not yet
 documented as a known difference. The full suites pass (rc=0).
-Before entering the arena: exit 1, not 2, for malformed input (49 tests);
-a build recipe tested on clean Linux; Mathlib for 4.38.
 On 4.37's Lean closure at one worker the time and the evaluations are
 those of the 0.3.1-era binary (43.3-43.7 s, 31,455,773 misses).
 Not done: (a) Mathlib for 4.38: the arena uses mathlib4 tag v4.38.0-rc1

@@ -129,11 +129,11 @@ random tests against stock, the cache written after the verdict and
 (2026-12-24), with Linux packages: the cache survives an
 edit: only the changed modules and their importers are decoded again, so
 a trusted check of a project on Mathlib takes 1.2 s after an edit, not 5.3.
-Lean 4.38 (2026-12-24, on the working branch): the kernel checks
+0.3.2 is released (2026-12-24) with Lean 4.38: the kernel checks
 4.38.0-rc1's own library (237,565 declarations, 0 errors) and exports by
 that Lean's rules, and gives the right verdict on all 483 small tests of
-the Lean Kernel Arena. Next: Mathlib for 4.38, then the arena's
-instruction count.
+the Lean Kernel Arena, and Mathlib for it (845,099). Next: the arena's
+instruction count, and an entry.
 
 ## Strategy for the front end (decided 2026-12-14)
 
