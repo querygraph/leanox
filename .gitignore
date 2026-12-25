@@ -9,3 +9,6 @@ _ref/
 /blog/dist/
 tools/aot/gen/
 tools/aot/values/
+__pycache__/
+/guide/book/build/
+/guide/book/dist/

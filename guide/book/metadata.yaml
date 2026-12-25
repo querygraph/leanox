@@ -1,0 +1,10 @@
+title: The LeanOx Guide
+subtitle: A second checker for Lean proofs
+title_stem: leanox
+author: Alexy Khrabrov
+lang: en-US
+publisher: First Pair Press
+rights: Copyright 2026 Alexy Khrabrov. Apache-2.0.
+cover_image: cover/leanox-cover-trio-firstpair.png
+headboard_image: cover/leanox-headboard.png
+description: Check a compiled Lean proof again, with a second kernel. Catch a false theorem that builds without a warning, find out what a proof takes on trust, edit a proof by hand, and see how a wrong addition proves that 0 is 1. Every command is shown with what it printed.
