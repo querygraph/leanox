@@ -20,11 +20,17 @@ autoconf, rsync and which, and a bare container GNU time as well. Right on
 x86: init, std, con-leche, cslib (13.7 s). cedar (Lean 4.36) and
 reachability (4.34) were refused because only the Init of 4.37 and 4.38 was
 pinned; lib/primitives-4.34 and -4.36.ndjson add the older ones, and both
-pass on the Mac. Suites rc=0, Mathlib 4.38 845,099 with 0 errors. Still to
-run on x86: those two, mathlib, navier-stokes-euler, then all of them on a
-quiet machine: message the Rat session before that and when finished (Rox
-and Vox wait for it). /w/guard.sh there stops my work under 25 GB free. Next: show the user the entry (YAML,
-and autoconf in the arena's flake.nix); submit only on their word.
+pass on the Mac. Suites rc=0, Mathlib 4.38 845,099 with 0 errors.
+Built from 5a43965 on x86 with the arena's own tool: every scored test right
+(501, Mathlib and navier-stokes-euler included), 12 where either answer
+counts. Median of three quiet rounds, 8 workers, 16-core VM: mathlib 39.4 s
+(4.9 GiB), cslib 14.8, navier-stokes-euler 9.5, cedar 5.0, con-leche 4.1, std
+3.6, reachability 2.6, init 2.1. The VM cannot count instructions, and its
+clock can step back: time with a monotonic one. Morrobay is given back; the
+idle container leanox-arena is kept there for one more check, and is mine to
+remove. The draft entry (rev 5a43965, ref main) needs `main` pushed and a pull
+request to leanprover/lean-kernel-arena with checkers/leanox.yaml and the
+three tools in flake.nix. Next: the user's word on both.
 
 **2026-12-24 resume point (0.3.2 released).** Built from c744120: Mac in a
 clean clone, ARM Linux in the container leanox-linux-dev (mine, stopped),
