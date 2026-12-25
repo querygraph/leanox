@@ -129,6 +129,20 @@
    (run %{exe:../tools/freeze.exe} %{deps}))))
 
 (rule
+ (target primitive_source_4_36.ml)
+ (deps primitives-4.36.ndjson)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/freeze.exe} %{deps}))))
+
+(rule
+ (target primitive_source_4_34.ml)
+ (deps primitives-4.34.ndjson)
+ (action
+  (with-stdout-to %{target}
+   (run %{exe:../tools/freeze.exe} %{deps}))))
+
+(rule
  (target ctor_shapes.ml)
  (action (with-stdout-to %{target} (run %{exe:../tools/ctor_shapes.exe}))))
 

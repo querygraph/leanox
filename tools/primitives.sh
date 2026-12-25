@@ -5,6 +5,9 @@ set -eu
 # lib/primitives.ndjson is made with Lean 4.37.0 and no arguments,
 # lib/primitives-4.38.ndjson with 4.38.0-rc1 and what its kernel adds:
 #   ByteArray ByteArray.size 'ByteArray.getAsNat!' UInt8.ofNat
+# lib/primitives-4.36.ndjson is made with 4.36.0; 4.35.0 gives the same.
+# lib/primitives-4.34.ndjson is made with 4.34.1, whose toolchain has no
+# leanexport (use lean4export) and whose Init has no Bool.beq (leave it out).
 exec "$(lean --print-prefix)/bin/leanexport" Init -- \
   Nat Nat.add Nat.mul Nat.div Nat.sub Nat.mod Nat.gcd Nat.pow Nat.beq Nat.ble \
   Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight Bool Char.ofNat List \

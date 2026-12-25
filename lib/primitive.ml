@@ -53,15 +53,20 @@ let roots_of = function
   | Edition.Lean_4_37 -> roots
   | Lean_4_38 -> roots @ ["ByteArray"; "ByteArray.size"; "ByteArray.getAsNat!"; "UInt8.ofNat"]
 
-let source = function
-  | Edition.Lean_4_37 -> Primitive_source.load
-  | Lean_4_38 -> Primitive_source_4_38.load
+(* The Init of each release, the one of the edition's own rules first. An
+   export says only its format, which an older Lean's may share. That of
+   4.35 is the same as that of 4.36. *)
+let sources edition =
+  let older = [Primitive_source.load; Primitive_source_4_36.load; Primitive_source_4_34.load] in
+  match edition with
+  | Edition.Lean_4_37 -> older
+  | Lean_4_38 -> Primitive_source_4_38.load :: older
 
 (* Follow reference edges, never the untrusted definition's choice of
    dependencies. A constructor's type can mention its own family. Rules
    and nested recursors are reconstructed independently by Recursor. *)
 let required_from ?load roots env =
-  let load = Option.value ~default:(source env.edition) load in
+  let load = Option.value ~default:(List.hd (sources env.edition)) load in
   let selected = List.filter (fun name -> Env.find env name <> None) roots in
   if selected = [] then Names.empty else
   let reference = load () in
@@ -132,20 +137,16 @@ let check_kind required d kind =
 
 let check required d = check_kind required d d.kind
 
-(* The pinned declarations for an environment. An export in the format
-   of 4.38 may carry an older Lean's Init, so when it does not match the
-   one of its rules throughout, the older is tried. Everything required
-   comes from one Init. *)
+(* The pinned declarations for an environment: those of the first release
+   that it matches throughout, so that everything required comes from one
+   Init. One that matches none is compared with its own edition's. *)
 let required env =
-  let own = required_from (roots_of env.edition) env in
   let agrees pins = Names.for_all (fun name _ -> match Env.find env name with
     | None -> true
     | Some d -> match check pins d with () -> true | exception Failure _ -> false) pins in
-  match env.edition with
-  | Edition.Lean_4_37 -> own
-  | Lean_4_38 when agrees own -> own
-  | Lean_4_38 ->
-      match required_from ~load:Primitive_source.load (roots_of env.edition) env with
-      | older when agrees older -> older
-      | _ -> own
-      | exception Failure _ -> own
+  let from load = match required_from ~load (roots_of env.edition) env with
+    | pins when agrees pins -> Some pins
+    | _ | exception Failure _ -> None in
+  match List.find_map from (sources env.edition) with
+  | Some pins -> pins
+  | None -> required_from (roots_of env.edition) env

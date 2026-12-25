@@ -195,6 +195,12 @@
 
 (rule
  (alias runtest)
+ (action (run python3 %{dep:primitive_releases.py} %{bin:leanox}
+  %{dep:../lib/primitives-4.34.ndjson} %{dep:../lib/primitives-4.36.ndjson}
+  %{dep:../lib/primitives.ndjson} %{dep:../lib/primitives-4.38.ndjson})))
+
+(rule
+ (alias runtest)
  (action (run python3 %{dep:deep_arguments.py} %{bin:leanox})))
 
 (rule

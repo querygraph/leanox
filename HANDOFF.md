@@ -15,8 +15,15 @@ workers, 1,121 G at one. The arena (29 entries): slean 326 G, aitp 238 G,
 bee-lean 74 G, official 7,245 G; three have every verdict right.
 tools/arena-build.sh builds from source with its own opam root. The user
 asked for the x86 run on Morrobay: container leanox-arena there (mine, low
-priority; the others there are not). Not tested: cedar, con-leche, cslib,
-navier-stokes-euler, reachability. Next: show the user the entry (YAML,
+priority; the others there are not). It builds there in 26 minutes; the arena's flake.nix needs
+autoconf, rsync and which, and a bare container GNU time as well. Right on
+x86: init, std, con-leche, cslib (13.7 s). cedar (Lean 4.36) and
+reachability (4.34) were refused because only the Init of 4.37 and 4.38 was
+pinned; lib/primitives-4.34 and -4.36.ndjson add the older ones, and both
+pass on the Mac. Suites rc=0, Mathlib 4.38 845,099 with 0 errors. Still to
+run on x86: those two, mathlib, navier-stokes-euler, then all of them on a
+quiet machine: message the Rat session before that and when finished (Rox
+and Vox wait for it). /w/guard.sh there stops my work under 25 GB free. Next: show the user the entry (YAML,
 and autoconf in the arena's flake.nix); submit only on their word.
 
 **2026-12-24 resume point (0.3.2 released).** Built from c744120: Mac in a
