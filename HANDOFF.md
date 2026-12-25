@@ -1,5 +1,13 @@
 # LeanOx development handoff
 
+**2026-12-24 resume point (0.3.3 released; user approved).** Built from
+86b7fa4, whose code is that of the arena entry (5a43965): Mac in a clean
+clone, ARM Linux in the container leanox-linux-dev (mine, stopped), x86
+Linux by CI run 51728635880. The Mac package checked Lean and Mathlib of
+4.37.0 and 4.38.0-rc1, 0 errors. guide/ is updated to 0.3.3: rerun
+guide/check.py, build and publish (FIRSTPAIR.md), and tell the Rat session,
+which owns https://rattle.fast/leanox. Next: the arena's answer (PR #586).
+
 **2026-12-24 resume point (towards the Lean Kernel Arena; user approved the
 preparation, not the submission).** After 0.3.2, on the working branch:
 stack overflow in the kernel refuses a declaration (OxCaml raises it
@@ -36,7 +44,6 @@ live; the Rat session owns that site and wants to hear of each new release.
 The LeanOx Guide (guide/, FIRSTPAIR.md) is
 published: https://firstpair.org/read/leanox/. Rerun guide/check.py and
 publish again with each release.
-A 0.3.3 release with the fixes since 0.3.2 is recommended, not decided.
 
 **2026-12-24 resume point (0.3.2 released).** Built from c744120: Mac in a
 clean clone, ARM Linux in the container leanox-linux-dev (mine, stopped),
