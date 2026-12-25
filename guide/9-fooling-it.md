@@ -22,7 +22,22 @@ In LeanOx itself, during December 2026:
 
 ## The arena
 
-We've submitted LeanOx to the Lean Kernel Arena, where checkers are compared in public on the same files. The entry isn't merged as we write this. Before we sent it, we ran the arena's own program on a Linux machine, with LeanOx built from its source of 24 December. The kernel in 0.3.3 is the same. All 501 files that count got the right answer, Mathlib among them. The arena will do this again on its own machine, and [its verdict](https://github.com/leanprover/lean-kernel-arena/pull/586) is worth more than ours.
+LeanOx is in the [Lean Kernel Arena](https://arena.lean-lang.org), where checkers are compared in public on the same files. Of the 502 tests that count, it got all 502 right, and so did seven others of the 32 checkers there. Mathlib is the largest file. These are the six that finished it sooner, LeanOx, and Lean's own kernel:
+
+| Checker | Mathlib | Right verdicts, of 502 |
+| --- | ---: | ---: |
+| aitp | 8.5 s | 502 |
+| slean | 10.8 s | 495 |
+| rpylean | 10.9 s | 469 |
+| diesis | 15.0 s | 502 |
+| gruszka | 18.7 s | 500 |
+| soulgem | 19.5 s | 502 |
+| **LeanOx** | **21.6 s** | **502** |
+| Lean's own kernel | 649.2 s | 470 |
+
+Those are the arena's own measurements on 25 December 2026, one run each, and the board changes. Where a checker has fewer than 502, it mostly declined to judge a file, and seldom judged it wrongly. Lean's own kernel declined 31 and ran out of time on one.
+
+LeanOx is quick there because it uses eight cores. The arena ranks by the number of instructions, and by that count LeanOx is 17th of the 27 that got Mathlib right.
 
 A perfect score means that nobody has written the file yet that we get wrong. If you can write it, please [send it to us](https://github.com/querygraph/leanox/issues).
 

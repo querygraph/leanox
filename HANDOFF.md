@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-25 resume point (in the Lean Kernel Arena).** PR #586 is merged:
+502 of 502 scored tests right, one of 8 perfect checkers of 32. Mathlib
+21.6 s (load 8.1, kernel 13.1; 5.1 GB; 1,051 G instructions). The table is in
+PREVIEW.md, guide/9-fooling-it.md and blog/leanox-0.3.3.md, which replaces
+the 0.2.0 post (never published). Next, if the user agrees: the reading of
+exports, then the kernel's instructions.
+
 **2026-12-24 resume point (0.3.3 released; user approved).** Built from
 86b7fa4, whose code is that of the arena entry (5a43965): Mac in a clean
 clone, ARM Linux in the container leanox-linux-dev (mine, stopped), x86

@@ -134,7 +134,10 @@ a trusted check of a project on Mathlib takes 1.2 s after an edit, not 5.3.
 that Lean's rules, and gives the right verdict on all 483 small tests of
 the Lean Kernel Arena, and Mathlib for it (845,099). 0.3.3 is released (2026-12-24): deep
 recursion refuses a declaration and no longer crashes, and exports from
-Lean 4.34 to 4.36 are read. The arena entry is submitted (PR #586).
+Lean 4.34 to 4.36 are read. LeanOx is in the arena since
+2026-12-25: 502 of 502 scored tests right; Mathlib in 21.6 s, 7th of 27 by
+time and 17th by instructions (1,051 G; aitp 238 G). 8 of the 21 s are
+reading the export.
 
 ## Strategy for the front end (decided 2026-12-14)
 
