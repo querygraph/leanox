@@ -4,9 +4,9 @@
 86b7fa4, whose code is that of the arena entry (5a43965): Mac in a clean
 clone, ARM Linux in the container leanox-linux-dev (mine, stopped), x86
 Linux by CI run 51728635880. The Mac package checked Lean and Mathlib of
-4.37.0 and 4.38.0-rc1, 0 errors. guide/ is updated to 0.3.3: rerun
-guide/check.py, build and publish (FIRSTPAIR.md), and tell the Rat session,
-which owns https://rattle.fast/leanox. Next: the arena's answer (PR #586).
+4.37.0 and 4.38.0-rc1, 0 errors. The guide's 0.3.3 edition is
+published (FIRSTPAIR.md). The Rat session, which owns
+https://rattle.fast/leanox, has the page's changes: check them there. Next: the arena's answer (PR #586).
 
 **2026-12-24 resume point (towards the Lean Kernel Arena; user approved the
 preparation, not the submission).** After 0.3.2, on the working branch:

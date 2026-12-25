@@ -40,4 +40,5 @@ Pushing First Pair deploys it. Compare the public [PDF](https://firstpair.org/le
 
 ## Published editions
 
+- **0.3.3-71dc5a5c**, 2026-12-24: with LeanOx 0.3.3. First Pair published it in [1dda1f6](https://github.com/firstpair/firstpair/commit/1dda1f6). The public PDF and EPUB matched the build.
 - **0.3.2-ece9777f**, 2026-12-24: the first edition, with LeanOx 0.3.2. First Pair published it in [75504e6](https://github.com/firstpair/firstpair/commit/75504e6). The public PDF and EPUB matched the build.
