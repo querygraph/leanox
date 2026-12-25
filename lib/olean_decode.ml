@@ -43,7 +43,7 @@ type source = {
 }
 
 let at path f =
-  try f () with
+  try Sys.with_async_exns f with
   | Failure s | Invalid_argument s -> fail "%s: %s" path s
   | Stack_overflow -> fail "%s: object nesting too deep" path
 

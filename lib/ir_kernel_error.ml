@@ -23,7 +23,9 @@ let deterministic_timeout () = raise (Rejected (of_int 13))
 let interrupted () = raise (Rejected (of_int 16))
 
 let except f =
+  (* Not under [Sys.with_async_exns], which the effects of a waiting task
+     cannot cross: here a stack overflow ends the program. *)
   try obj 1 [|f ()|] with
   | Rejected e -> obj 0 [|e|]
   | Failure msg | Invalid_argument msg -> obj 0 [|other msg|]
-  | Type_checker.Recursion_limit | Stack_overflow -> obj 0 [|of_int 15|]
+  | Type_checker.Recursion_limit -> obj 0 [|of_int 15|]

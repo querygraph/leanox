@@ -25,11 +25,14 @@ let at line f =
   try f () with
   | Failure s | Yojson.Json_error s | Invalid_argument s -> fail "line %d: %s" line s
 
+(* An export of a format this reader does not know: neither right nor wrong. *)
+exception Unsupported of string
+
 (* The rules an export is checked by. Format 3.2 came with Lean 4.38. *)
 let edition version =
   match List.map int_of_string_opt (String.split_on_char '.' version) with
   | Some 3 :: Some minor :: _ -> if minor >= 2 then Edition.Lean_4_38 else Lean_4_37
-  | _ -> fail "unsupported format %s" version
+  | _ -> raise (Unsupported ("unsupported format " ^ version))
 
 (* Two lowercase hexadecimal digits for each byte. *)
 let bytes_of_hex s =
@@ -68,7 +71,12 @@ let[@inline always] decode ?names ?levels ?exprs ~iter ~layout ~make ~abstractio
       then fail "unsafe declaration";
       let params = list name (get d "levelParams") in
       let name = name (get d "name") in
-      if name = "" then fail "anonymous declaration";
+      (* Name.anonymous is a name like any other, but the names that are
+         made from a type's, as its recursor's, are not spelled from it. *)
+      (match kind with
+       | Inductive _ | Constructor _ | Recursor _ when name = "" ->
+           fail "an inductive type, constructor or recursor without a name"
+       | _ -> ());
       if List.length (List.sort_uniq String.compare params) <> List.length params
       then fail "duplicate universe parameter in %s" name;
       let ty = expr (get d "type") in

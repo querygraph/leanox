@@ -195,6 +195,10 @@
 
 (rule
  (alias runtest)
+ (action (run python3 %{dep:deep_arguments.py} %{bin:leanox})))
+
+(rule
+ (alias runtest)
  (action (run python3 %{dep:layout5.py} %{bin:leanox} %{dep:data/Layout5.olean})))
 
 (rule

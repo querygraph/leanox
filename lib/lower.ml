@@ -383,7 +383,7 @@ let program ~jobs ~fuel env roots =
     let names = Iarray.of_list (Dependencies.elements todo) in
     let batch = Parallel.init ~pool ~jobs ~grain:1 (Iarray.length names) (fun i ->
       let name = Iarray.get names i in
-      try lower ~fuel env name with
+      try Sys.with_async_exns (fun () -> lower ~fuel env name) with
       | Failure s -> fail "compiling %s: %s" name s
       | Stack_overflow -> fail "compiling %s: stack exhausted" name)
     in

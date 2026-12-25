@@ -93,7 +93,7 @@ let run_entry ~fuel program entry =
           let argv = Ir_value.to_list (List.map Ir_value.of_string args) in
           Ir_env.execute_main (Ir_eval.call m) name d argv in
     Ir_value.to_int status in
-  match Ir_task_call.run run with
+  match Sys.with_async_exns (fun () -> Ir_task_call.run run) with
   | status -> exit status
   | exception Failure msg -> prerr_endline msg; exit 1
   | exception Stack_overflow -> prerr_endline "stack overflow"; exit 1
@@ -169,7 +169,8 @@ let main ?(prepare=fun ~jobs:_ _ -> ()) () =
     match Iarray.get lines i with
     | fn::args ->
         (try
-           let text,steps = Ir_task_call.run (fun () -> invoke ~fuel:!fuel program fn args) in
+           let text,steps = Sys.with_async_exns (fun () ->
+             Ir_task_call.run (fun () -> invoke ~fuel:!fuel program fn args)) in
            Ok text,steps
          with Failure msg -> Error msg,0
             | Stack_overflow -> Error "stack overflow",0)

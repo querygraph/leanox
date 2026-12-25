@@ -1,5 +1,6 @@
 """The small tests of the Lean Kernel Arena: each accepted or refused as
 the arena says, by both export readers and by the substitution kernel.
+The exit status is the verdict: 0, or 1 for refused, malformed files too.
 
 arena.tar.gz holds the arena's tests below 40 KB, as built for Lean
 4.38.0-rc1 (https://github.com/leanprover/lean-kernel-arena, Apache
@@ -35,7 +36,7 @@ def check(binary, root):
         results = list(pool.map(lambda job: verdict(binary, *job), jobs))
     wrong = [f"{f.relative_to(root)} {s}: exit {code}\n{out}"
              for (f, s), (code, out) in zip(jobs, results)
-             if code not in ((0,) if kinds[f] == "good" else (1, 2))]
+             if code != (0 if kinds[f] == "good" else 1)]
     assert not wrong, "\n".join(wrong)
     good = sum(k == "good" for k in kinds.values())
     print(f"arena: {good} valid exports accepted, {len(files) - good} invalid ones refused")

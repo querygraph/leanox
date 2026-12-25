@@ -33,7 +33,7 @@ def check_indices(path, jobs):
         ('bvar', (1 << 25) - 1, 'bound variable range'),
     ):
         for index in (first_invalid, 1 << 32, (1 << 32) + 1):
-            check(original.replace(f'"{key}":0', f'"{key}":{index}', 1), 2, error)
+            check(original.replace(f'"{key}":0', f'"{key}":{index}', 1), 1, error)
 
     # The reader reserves max_int. Smaller indices may still exceed
     # the 25-bit range stored in a term header.
@@ -48,9 +48,9 @@ def check_indices(path, jobs):
         elif index < (1 << 25) - 1:
             check(source, 1, 'pick: loose bound variable')
         elif index < ocaml_max_int:
-            check(source, 2, 'bound variable range')
+            check(source, 1, 'bound variable range')
         else:
-            check(source, 2, 'leanox: line 5:')
+            check(source, 1, 'leanox: line 5:')
 
 
 with TemporaryDirectory() as tmp:

@@ -46,8 +46,11 @@ let check_decl ?rules ?positive ~required ~fuel env d =
 let check ~fuel env d =
   check_decl ~required:(Primitive.required env) ~fuel env d
 
+(* Running out of stack is an asynchronous exception in OxCaml: it passes
+   every handler up to the nearest [Sys.with_async_exns], which raises it
+   as an ordinary one. What it passes has not cleaned up. *)
 let[@inline] diagnostic f =
-  try f (); None with
+  try Sys.with_async_exns f; None with
   | Failure msg | Invalid_argument msg -> Some msg
   | Stack_overflow -> Some "kernel stack exhausted"
   | Not_found -> Some "invalid substitution"
@@ -67,7 +70,8 @@ let evaluating = Sys.getenv_opt "LEANOX_KERNEL" <> Some "subst"
    failed declaration must not leave any facts in the next check. *)
 let evaluate_decl worker ~fuel check i =
   let w = Lazy.force worker in
-  try check w ~fuel:(40 * fuel) i with e -> Nbe.reset w; raise e
+  try Sys.with_async_exns (fun () -> check w ~fuel:(40 * fuel) i)
+  with e -> Nbe.reset w; raise e
 
 (* Each index belongs to one domain, including while stealing work.
    The submitting domain keeps no reference to a finished batch. *)

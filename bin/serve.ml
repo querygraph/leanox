@@ -54,7 +54,7 @@ let run ~jobs ~fuel ~oracle ~no_axioms ~includes ~roots ?root ?prelude file =
     | None -> ()
     | Some line ->
         let fields =
-          try request line with
+          try Sys.with_async_exns (fun () -> request line) with
           | Yojson.Json_error msg | Sys_error msg | Failure msg | Invalid_argument msg -> error msg
           | Unix.Unix_error (e,fn,path) ->
               error (Printf.sprintf "%s %s: %s" fn path (Unix.error_message e))

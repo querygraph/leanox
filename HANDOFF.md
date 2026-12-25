@@ -1,5 +1,24 @@
 # LeanOx development handoff
 
+**2026-12-24 resume point (towards the Lean Kernel Arena; user approved the
+preparation, not the submission).** After 0.3.2, on the working branch:
+stack overflow in the kernel refuses a declaration (OxCaml raises it
+asynchronously, so no handler saw it and the process died); a definition
+may have the empty name; malformed exports exit 1, unknown formats 2; an
+attempt at equal arguments may take a sixteenth of the declaration's steps
+so far (Nbe.probe_args; arena perf/unit-like-eta-fail, 20,000 nested
+additions, ran out of steps). The arena's 492 small tests of today: all
+right, with exact exit codes. Full suites rc=0.
+Mathlib 4.38 as an export (~/src/lean/exports/Mathlib-4.38.ndjson, 6.7 GB):
+838,926 declarations, 0 errors, 1,156 G instructions on the Mac at eight
+workers, 1,121 G at one. The arena (29 entries): slean 326 G, aitp 238 G,
+bee-lean 74 G, official 7,245 G; three have every verdict right.
+tools/arena-build.sh builds from source with its own opam root. The user
+asked for the x86 run on Morrobay: container leanox-arena there (mine, low
+priority; the others there are not). Not tested: cedar, con-leche, cslib,
+navier-stokes-euler, reachability. Next: show the user the entry (YAML,
+and autoconf in the arena's flake.nix); submit only on their word.
+
 **2026-12-24 resume point (0.3.2 released).** Built from c744120: Mac in a
 clean clone, ARM Linux in the container leanox-linux-dev (mine, stopped),
 x86 Linux by CI run 51697334535 (all jobs passed). The Mac package checked

@@ -106,6 +106,7 @@ type worker = {
   mutable params : int array;
   renovated : bool;             (* the rules of Lean 4.38 apply *)
   mutable eager : bool;         (* within an argument [eagerReduce _ _] *)
+  mutable allowance : int;      (* the steps this declaration started with *)
   (* From 4.38 a constructor is checked with the types of its block as
      axioms: the line of that block, or -1. What is remembered must not
      cross that border, so a session ends when it would: [newest] is
@@ -161,7 +162,7 @@ let create ?(crowded=false) store = {
   stack = Ints.make 1024 0;
   limit = 0; mode = S.safe; scope = 0; params = [||];
   renovated = store.S.edition = Edition.Lean_4_38;
-  eager = false;
+  eager = false; allowance = 0;
   abstract = -1; newest = -1; hidden = false;
 }
 
@@ -1623,12 +1624,16 @@ and same_head w a b =
     && list_eq w (vb w f) (vb w g)
   end
 
-(* The pair is remembered when the arguments are not found equal. *)
+(* The pair is remembered when the arguments are not found equal. A term
+   nested deeper than an attempt's steps last makes it fail again at each
+   level. So the more steps a declaration has taken, the more an attempt
+   may take: a deep term is then reached after a few, and what they cost
+   stays in proportion to the rest. *)
 and probe_args w a b =
   let lo = min a b and hi = max a b in
   Int_table.find w.equal lo hi 1 < 0 && begin
     let steps = match w.store.decls.(va w (va w a)).kind with
-      | S.Defn { rank; _ } when rank < max_int -> 16384
+      | S.Defn { rank; _ } when rank < max_int -> max 16384 ((w.allowance - get_fuel w) / 16)
       | _ -> 1024 in
     attempt w steps (fun () -> same_args w a b) = 1
     || (Int_table.add w.equal lo hi 1 0; false)
@@ -2138,10 +2143,10 @@ let start w ~fuel (d : S.decl) =
     w.nlive <- w.nlive - 1;
     Bytes.set w.fv_live (va w w.live.(w.nlive)) '\000'
   done;
-  set_budget w (unlimited);
+  set_budget w (unlimited); w.eager <- false;
   (* Lean checks an opaque constant as safe code whatever its mark. *)
   w.mode <- (match d.kind with S.Opaque _ -> S.safe | _ -> d.safety);
-  set_sp w (0); set_fuel w (min fuel unlimited); w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
+  set_sp w (0); w.allowance <- min fuel unlimited; set_fuel w w.allowance; w.limit <- d.line; w.scope <- d.scope; w.params <- d.params
 
 (* A term of the declaration must be closed and mention only what is
    visible. Inference repeats the second test for each constant it

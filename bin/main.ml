@@ -2,6 +2,12 @@ open Leanox
 
 exception Rejected
 
+(* Exit status 1 says that the input was read and refused, 2 that it was
+   not judged. An export that is not well formed is refused. *)
+let well_formed read =
+  try read () with Failure s | Invalid_argument s | Yojson.Json_error s ->
+    Printf.eprintf "leanox: %s\n" s; raise Rejected
+
 let usage =
   "leanox check [options] (FILE.(ndjson|olean) | MODULE) [DECL ...]\n\
    leanox cache [options] (FILE.olean | MODULE)\n\
@@ -100,7 +106,8 @@ let main () =
   let exported file action path =
     check_export_options ();
     let check path =
-      let env = if path = "-" then Export.read ~jobs stdin else Export.file ~jobs path in
+      let env = well_formed (fun () ->
+        if path = "-" then Export.read ~jobs stdin else Export.file ~jobs path) in
       if !oracle then Frontend.replay path;
       run file "export line" env; action env in
     (* leanchecker reopens its input. Give both readers the same bytes. *)
@@ -311,7 +318,8 @@ let main () =
       prerr_endline ("cache " ^ Store_cache.refresh ~wait:(not !background) ~jobs ~includes file)
   | ["check";file] when not (binary file) && not !oracle && Kernel.evaluating ->
       check_export_options ();
-      let input = if file = "-" then Export_store.read ~jobs stdin else Export_store.file ~jobs file in
+      let input = well_formed (fun () ->
+        if file = "-" then Export_store.read ~jobs stdin else Export_store.file ~jobs file) in
       check_store file "export line" (Export_store.store input) (fun counts -> Kernel.run_graph ~counts ~jobs ~fuel input)
   | "check"::file::roots when binary file -> compiled_module file roots ignore
   | "export"::file::roots when binary file -> compiled_module ~export:true file roots ignore
@@ -329,7 +337,7 @@ let () =
   try main () with
   | Rejected -> exit 1
   | End_of_file -> prerr_endline "empty export"; exit 2
-  | Yojson.Json_error s | Failure s | Sys_error s | Invalid_argument s ->
+  | Yojson.Json_error s | Failure s | Sys_error s | Invalid_argument s | Reader.Unsupported s ->
       Printf.eprintf "leanox: %s\n" s; exit 2
   | Unix.Unix_error (e,fn,path) ->
       Printf.eprintf "leanox: %s %s: %s\n" fn path (Unix.error_message e); exit 2
