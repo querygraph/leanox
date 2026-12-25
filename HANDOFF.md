@@ -1,5 +1,12 @@
 # LeanOx development handoff
 
+**2026-12-24 resume point (releasing 0.3.2).** Approved by the user, with
+the mdata difference listed: main, one CI run there for the x86 package,
+the GitHub release with three packages. As for 0.3.1: Mac package from a
+clean clone, ARM Linux in the container leanox-linux-dev, then checksums
+in release/0.3.2.md, main, tag v0.3.2, publish. Also approved: Mathlib
+v4.38.0-rc1, in ~/src/lean/mathlib-4.38.
+
 **2026-12-24 resume point (Lean 4.38; user approved).** Exports in
 format 3.2 are checked by Lean 4.38's rules (lib/edition.ml), 4.37 files
 by 4.37's. All 483 small arena tests get the right verdict, by the
@@ -28,8 +35,6 @@ inductive family has a constructor index under mdata, so Lean does not
 see the field there and makes a recursor into Prop only; LeanOx drops
 mdata when reading and wants the large one. A wrong refusal, not yet
 documented as a known difference. The full suites pass (rc=0).
-Asked the user: release 0.3.2 with that difference listed (main, one x86
-CI run, GitHub release), and download Mathlib for 4.38. No answer yet.
 Before entering the arena: exit 1, not 2, for malformed input (49 tests);
 a build recipe tested on clean Linux; Mathlib for 4.38.
 On 4.37's Lean closure at one worker the time and the evaluations are

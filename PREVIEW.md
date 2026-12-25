@@ -1,13 +1,13 @@
-# Leanox 0.3.1
+# Leanox 0.3.2
 
-Leanox is an experimental parallel checker for Lean 4.37.0 exports and compiled modules. This preview includes an OxCaml frontend for a subset of Lean source. Its strongest use case is independently replaying a known export or checking a compiled module and its imports. Use trusted inputs. Continue to check proofs with standard Lean.
+Leanox is an experimental parallel checker for exports and compiled modules of Lean 4.37.0 and 4.38.0-rc1. This preview includes an OxCaml frontend for a subset of Lean source. Its strongest use case is independently replaying a known export or checking a compiled module and its imports. Use trusted inputs. Continue to check proofs with standard Lean.
 
 ## Install
 
-There are three binary packages. `leanox-0.3.1-macos-arm64` is for Apple Silicon and requires Homebrew GMP: `brew install gmp`. `leanox-0.3.1-linux-x86_64` and `leanox-0.3.1-linux-aarch64` are for Linux with glibc 2.35 or later (Ubuntu 22.04, for example) and require GMP: `apt install libgmp10`. On an Intel Mac, build from the source archive. From the directory with the source archive, binary archive and checksum file, run
+There are three binary packages. `leanox-0.3.2-macos-arm64` is for Apple Silicon and requires Homebrew GMP: `brew install gmp`. `leanox-0.3.2-linux-x86_64` and `leanox-0.3.2-linux-aarch64` are for Linux with glibc 2.35 or later (Ubuntu 22.04, for example) and require GMP: `apt install libgmp10`. On an Intel Mac, build from the source archive. From the directory with the source archive, binary archive and checksum file, run
 
 ```sh
-pkg=leanox-0.3.1-macos-arm64   # or the Linux package you downloaded
+pkg=leanox-0.3.2-macos-arm64   # or the Linux package you downloaded
 shasum -a 256 -c "$pkg.sha256"   # on Linux: sha256sum -c "$pkg.sha256"
 tar -xzf "$pkg.tar.gz"
 cd "$pkg"
@@ -31,7 +31,7 @@ L=./bin/leanox
 
 The first command checks 96 declarations. The evaluation prints 625. To test rejection, run `"$L" check test/data/altered-add.ndjson`. It should exit with status 1 and flag the changed definition of `Nat.add`.
 
-With Lean 4.37.0 installed, run
+The commands `check` and `export` also read Lean 4.38.0-rc1's files. With Lean 4.37.0 installed, run
 
 ```sh
 "$L" native --oracle examples/Loops.lean

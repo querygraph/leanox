@@ -2,9 +2,9 @@
 
 [![LeanOx — a red ox leaps across the skyline](cover/leanox-headboard.png)](blog/leanox.md)
 
-LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays Lean exports and compiled modules. The native frontend, module writer and compilers support a subset of Lean.
+LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from [slean](https://github.com/vjeux/slean) and [Lean](https://github.com/leanprover/lean4). Its standalone parallel checker replays exports and compiled modules of Lean 4.37.0 and 4.38.0-rc1. The native frontend, module writer and compilers support a subset of Lean.
 
-**[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Release notes](release/0.3.1.md) · [Benchmarks](BENCHMARKS.md)
+**[Read the story behind LeanOx](blog/leanox.md)** · [Why OxCaml?](Why-LeanOx.md) · [Release notes](release/0.3.2.md) · [Benchmarks](BENCHMARKS.md)
 
 ## Goals
 
@@ -14,11 +14,11 @@ LeanOx is an experimental implementation of Lean 4.37.0 in OxCaml, derived from 
 
 ## Download the parallel checker
 
-**[Download LeanOx 0.3.1 for Apple Silicon and Linux](https://github.com/querygraph/leanox/releases/tag/v0.3.1)** · [Installation instructions](PREVIEW.md#install)
+**[Download LeanOx 0.3.2 for Apple Silicon and Linux](https://github.com/querygraph/leanox/releases/tag/v0.3.2)** · [Installation instructions](PREVIEW.md#install)
 
-For checksum verification, download the named source asset `leanox-0.3.1.tar.gz`, the binary archive and its matching `.sha256` file. GitHub’s automatic source archives have different checksums. The macOS binary requires Homebrew GMP and lacks Developer ID signing and notarization. The Linux binaries, for x86-64 and ARM, require glibc 2.35 or later and GMP. On an Intel Mac, build from the source archive.
+For checksum verification, download the named source asset `leanox-0.3.2.tar.gz`, the binary archive and its matching `.sha256` file. GitHub’s automatic source archives have different checksums. The macOS binary requires Homebrew GMP and lacks Developer ID signing and notarization. The Linux binaries, for x86-64 and ARM, require glibc 2.35 or later and GMP. On an Intel Mac, build from the source archive.
 
-The package checks every declaration in the import closures of Lean 4.37.0's `Lean.olean` and of Mathlib's compiled modules with zero errors; see the [release notes](release/0.3.1.md) for counts and [benchmarks](BENCHMARKS.md#checking-mathlib) for timings. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
+The package checks every declaration in the import closures of Lean 4.37.0's `Lean.olean` and of Mathlib's compiled modules with zero errors; see the [release notes](release/0.3.2.md) for counts and [benchmarks](BENCHMARKS.md#checking-mathlib) for timings. Full source compatibility and a proof of the executable’s correctness remain open. Use trusted inputs and continue checking proofs with standard Lean.
 
 ## Checker preview
 
@@ -430,7 +430,7 @@ For a small export with string literals, Lean 4.36’s `leanchecker --from-expor
 
 ### Compiled Lean modules
 
-Leanox can read Lean 4.37.0 modules directly. Locate the installed library once, then check, evaluate or compile functions with no Lean process. For independent verification, add `--oracle` to replay the resulting export in standard Lean.
+Leanox can read Lean 4.37.0 modules directly. `check` also reads those of Lean 4.38.0-rc1. Locate the installed library once, then check, evaluate or compile functions with no Lean process. For independent verification, add `--oracle` to replay the resulting export in standard Lean.
 
 ```sh
 L=_build/default/bin/main.exe
@@ -1009,7 +1009,7 @@ The kernel implements universe comparison, dependent type inference, substitutio
 
 Leanox reconstructs eliminator types and computation rules from the inductive families and constructor signatures. It compares them structurally with the supplied terms and checks field universes, positivity, uniform parameters, metadata and quotient signatures. Native elaboration uses the same recursor generator. The NDJSON writer preserves kernel terms and the explicit, implicit, strict implicit and instance positions on declaration types. It erases binder names. The kernel export omits user class and instance registrations and record field metadata. Native elaboration reads these entries from binary modules. For NDJSON and the bundled prelude it uses a separate catalog of `Init` metadata. See [implementation notes](ARCHITECTURE.md) for regeneration instructions.
 
-Leanox compares built-in natural operations, literal representations and their computational dependencies with the pinned Lean 4.37.0 `Init` declarations. This matters because a redefined addition could give different answers when unfolded and when evaluated on literals. The [altered-addition fixture](test/data/altered-add.ndjson) demonstrates a proof of `0 = 1` using this discrepancy. Leanox rejects the altered definition. A custom prelude or another Lean version can be rejected even when its definition computes the same function. The comparison is structural. See [primitive validation](ARCHITECTURE.md#primitive-validation).
+Leanox compares built-in natural operations, literal representations and their computational dependencies with the pinned `Init` declarations of Lean 4.37.0, or of 4.38.0-rc1 for that version's files. This matters because a redefined addition could give different answers when unfolded and when evaluated on literals. The [altered-addition fixture](test/data/altered-add.ndjson) demonstrates a proof of `0 = 1` using this discrepancy. Leanox rejects the altered definition. A custom prelude or another Lean version can be rejected even when its definition computes the same function. The comparison is structural. See [primitive validation](ARCHITECTURE.md#primitive-validation).
 
 **This is an experimental checker.** Use exports from a trusted toolchain. The reference data, arithmetic implementation, nested positivity and conversion still need independent review. The CLI reports counts of axioms and inductive or quotient declarations. Axioms, including Lean's `sorryAx` when present, are assumptions. Use `--no-axioms` to exclude them and `--oracle` for independent replay. Even when both kernels accept an export, the elaborated proposition may differ from the intended one. The reader and work limit provide no security boundary.
 

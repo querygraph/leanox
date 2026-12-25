@@ -36,10 +36,10 @@ def source_files():
            "Makefile dune-project lean-toolchain .gitignore")
     files = {name: Path(name) for name in top.split()}
     extensions = {".ml", ".mli", ".mll", ".sh", ".py", ".lean", ".ndjson", ".binders",
-                  ".c", ".h", ".cpp", ".hpp"}
+                  ".c", ".h", ".cpp", ".hpp", ".olean", ".gz", ".jsonl"}
     for directory in "bin lib examples proofs tools runtime test bridge".split():
         for p in Path(directory).rglob("*"):
-            if p.name in ("dune", "instances.txt", "LICENSE") or p.suffix in extensions:
+            if p.name in ("dune", "instances.txt", "frontend.txt", "LICENSE") or p.suffix in extensions:
                 files[str(p)] = p
     return files
 
