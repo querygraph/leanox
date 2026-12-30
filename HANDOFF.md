@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-**2026-12-29 resume · 18:18, on Morrobay.** Goal: among the top in the Lean
+**2026-12-29 resume · 18:49, on Morrobay.** Goal: among the top in the Lean
 Kernel Arena. The session moved from Capitola to this machine at 02:58; the
 old folder of Morrobay is ~/src/leanox-morrobay-2026-12-29 (branch
 native-frontend, five commits that exist only there: keep it).
@@ -47,7 +47,8 @@ note reads applications directly (FASTER, last section): 4.0% fewer instructions
 on 2 M lines, 513 Arena files right, Mathlib and Cslib without errors, reader and
 store tests pass. NOT yet checked in full: do that after the quiet time (tree
 /w/next/ap; scripts quick, allg, lastg, memg with the tree's name), then a pull
-request. callgrind on the piece: /w/next/cgm/r_ap, done at cgap.done.
+request. callgrind on the piece: 158.0 G, was 164.8 G.
+pause5.sh is stopped since 18:48; start it again after the quiet time.
 Next in reading: Copies tries 5.4 slots a term, PluPlu follows a link from the
 newest part; the collector's work for what a batch keeps.
 
