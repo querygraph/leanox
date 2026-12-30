@@ -105,11 +105,16 @@ let load ~jobs fill =
    reader's (FASTER, 2026-12-21). *)
 exception Unwritable
 
+(* A record, its line in the block, and how many of the block's
+   expressions and names come before it. *)
+type passed = { line : int; exprs : int; names : int; record : Record.t }
+
 (* One block, decoded on a worker. *)
 type placed = {
   scratch : Buffer.t;
   expected : Record.Expected.t; (* the next expression's id *)
-  passed : (int * int * Record.t) Dynarray.t;  (* line in block, expressions before, record *)
+  names : Export_names.t;      (* the block's *)
+  passed : passed Dynarray.t;  (* the records for [Reader.decode], in order *)
   deferred : int Dynarray.t;   (* composites not yet sealed, ascending *)
   mutable records : int;
   mutable first : int;         (* the block's first expression id, or -1 *)
@@ -118,7 +123,8 @@ type placed = {
   mutable need : int;          (* the largest binder name not defined earlier in the block *)
 }
 
-let placed () = { scratch = Buffer.create 256; expected = Record.Expected.create (); passed = Dynarray.create ();
+let placed () = { scratch = Buffer.create 256; expected = Record.Expected.create ();
+                  names = Export_names.create (); passed = Dynarray.create ();
                   deferred = Dynarray.create (); records = 0;
                   first = -1; limit = 0; exprs = 0; need = 0 }
 
@@ -186,6 +192,7 @@ let partition nodes horizon n block =
     let #(r,next) = Record.next buf ~scratch pos in
     match r.#Record.kind with
     | Apply | Abstract _ -> r.#id
+    | Name _ -> first buf scratch next
     | Other (Constant {id; _}) -> id
     | Other r ->
         let id = json_id "ie" r in
@@ -206,7 +213,8 @@ let partition nodes horizon n block =
 
 let place nodes copies ~horizon (buf : Record.block) s =
   s.records <- 0; s.exprs <- 0; s.need <- 0;
-  let names = ref 0 in
+  let names = s.names in
+  Export_names.clear names;
   let below = horizon.below in
   let expression id =
     if id <> s.first + s.exprs || id >= s.limit then raise Unwritable;
@@ -235,7 +243,8 @@ let place nodes copies ~horizon (buf : Record.block) s =
       Ints.set nodes p k; Ints.set nodes (p+1) x; Ints.set nodes (p+2) y; Ints.set nodes (p+3) z;
       Dynarray.add_last s.deferred id
     end in
-  let pass r = Dynarray.add_last s.passed (s.records, s.exprs, r) in
+  let pass record =
+    Dynarray.add_last s.passed { line = s.records; exprs = s.exprs; names = names.length; record } in
   let json xs =
     let id = json_int "ie" xs in
     if id >= 0 then begin
@@ -262,7 +271,8 @@ let place nodes copies ~horizon (buf : Record.block) s =
           composite id Store.proj (get v "typeName") (get v "idx") x
       | _ -> raise Unwritable
     end;
-    names := Int.max !names (json_int "in" xs) in
+    let id = json_int "in" xs in
+    if id >= 0 then Export_names.expect names id in
   let rec loop i =
     let #(f,a,next) = Record.application buf s.expected i in
     if next >= 0 then begin
@@ -275,18 +285,20 @@ let place nodes copies ~horizon (buf : Record.block) s =
       (match r.#Record.kind with
        | Apply -> composite r.#id Store.app r.#a r.#b 0
        | Abstract kind ->
-           if r.#name > !names then s.need <- Int.max s.need r.#name;
+           if r.#name > Export_names.last names then s.need <- Int.max s.need r.#name;
            composite r.#id (match kind with Lambda -> Store.lam | Forall _ -> Store.pi) r.#a r.#b 0
+       | Name part ->
+           let state = match part with Text -> Export_names.text | Number -> Export_names.number in
+           Export_names.add names r.#id ~prefix:r.#name state buf.data r.#a r.#b
        | Other r ->
            pass r;
            match r with
-           | Name_string {id; _} | Name_number {id; _} -> names := Int.max !names id
            | Constant {id; levels; _} ->
                leaf id (leaf_header (Store_node.const (-1) (if levels = [] then 0 else 1))) (-1)
            | Json (`Assoc xs) -> json xs
            | Json _ | Invalid _ -> ()
            (* [Record.next] hands these over as numbers. *)
-           | Application _ | Binder _ -> raise Unwritable);
+           | Application _ | Binder _ | Name_string _ | Name_number _ -> raise Unwritable);
       s.records <- s.records + 1;
       loop next
     end in
@@ -295,42 +307,6 @@ let place nodes copies ~horizon (buf : Record.block) s =
   settle nodes copies ~below s;
   Buffer.reset s.scratch;
   s
-
-(* A regular export's names, a prefix and a part each, spelled only
-   when asked for: most are only ever prefixes of others. *)
-module Names = struct
-  type part = Text of string | Number of int
-  type t = { prefixes : int Dynarray.t; parts : part Dynarray.t;
-             spelled : string option Dynarray.t }
-
-  let create () = { prefixes = Dynarray.create (); parts = Dynarray.create ();
-                    spelled = Dynarray.create () }
-  let length t = Dynarray.length t.prefixes
-
-  (* The number of a name is part of a key of [Copies]. *)
-  let add t prefix part spelled =
-    ignore (Store.next "names" t.prefixes);
-    Dynarray.add_last t.prefixes prefix; Dynarray.add_last t.parts part;
-    Dynarray.add_last t.spelled spelled
-
-  (* As Reader.decode spells a name record. *)
-  let rec spell t i = match Dynarray.get t.spelled i with
-    | Some s -> s
-    | None ->
-        let pre = spell t (Dynarray.get t.prefixes i) in
-        let part = match Dynarray.get t.parts i with
-          | Text s -> Env.name_part s
-          | Number n -> string_of_int n in
-        let s = if pre = "" then part else pre ^ "." ^ part in
-        Dynarray.set t.spelled i (Some s); s
-
-  (* The table [Reader.decode] sees: ids must come densely, in order. *)
-  let table t : string Export_ids.t = {
-    add = (fun i s -> if i <> length t then raise Unwritable; add t (-1) (Text "") (Some s));
-    find = (fun i ->
-      if i >= 0 && i < length t then spell t i
-      else failwith (Printf.sprintf "undefined name id %d" i)) }
-end
 
 (* Seconds spent in [f], added to [total]. *)
 let timed total f =
@@ -345,7 +321,8 @@ let one_pass ~jobs ~size fill =
   Fun.protect ~finally:(fun () -> Copies.give_back copies) @@ fun () ->
   let defined = ref 0 and line = ref 0 in
   let horizon = { below = 0; above = 0 } and left = ref 0 in
-  let names = Names.create () in
+  let names = Export_names.create () in
+  Fun.protect ~finally:(fun () -> Export_names.give_back names) @@ fun () ->
   (* Levels as [Reader.decode] defines them, each interned once. *)
   let levels = Dynarray.create () and level_ids = Dynarray.create () in
   let level_table : Level.t Export_ids.t = {
@@ -355,8 +332,9 @@ let one_pass ~jobs ~size fill =
     find = (fun i ->
       if i >= 0 && i < Dynarray.length levels then Dynarray.get levels i
       else failwith (Printf.sprintf "undefined level id %d" i)) } in
-  (* Constants and projections name their declaration: by name id, or
-     spelled where [Reader.decode] made the term. *)
+  (* Constants and projections name their declaration. A constant's term
+     has the number of its name until the declarations are known, and
+     [Reader.decode] spells the name for a projection. *)
   let by_id = Dynarray.create () and by_name = Dynarray.create () in
   let named name i = Dynarray.add_last by_name (i - 1,name); i in
   (* The term [Reader.decode] defines must be the one a worker wrote. *)
@@ -424,34 +402,32 @@ let one_pass ~jobs ~size fill =
       if s.exprs > 0 && s.first <> at then raise Unwritable;
       at + s.exprs) below batch in
     horizon.below <- below; horizon.above <- above in
-  (* Names and constants, checked as [Reader.decode] checks them. *)
-  let name id prefix part =
-    if id <> Names.length names || prefix < 0 || prefix >= id then raise Unwritable;
-    Names.add names prefix part None in
+  (* A constant, checked as [Reader.decode] checks it. *)
   let constant id name us =
-    if id <> !defined || name < 0 || name >= Names.length names
+    if id <> !defined || name < 0 || name >= names.known
        || List.exists (fun u -> u < 0 || u >= Dynarray.length levels) us then raise Unwritable;
     let us = Store_pack.level_list_of_ids b (List.map (Dynarray.get level_ids) us) in
-    ignore (leaf (Store_node.const (-1) us));
+    ignore (leaf (Store_node.const name us));
     exprs.add id (id + 1);
-    Dynarray.add_last by_id (id,name) in
+    Dynarray.add_last by_id id in
   let consume emit s = timed t_consume @@ fun () ->
-    if s.need >= Names.length names then
-      raise Unwritable;
+    let named = names.length in
+    if s.need >= named then raise Unwritable;
+    Export_names.append names s.names;
     let base = !defined and start = !line in
-    Dynarray.iter (fun (i,before,r) ->
-      defined := base + before;
-      match r with
-      | Record.Name_string {id; prefix; part} -> name id prefix (Names.Text part)
-      | Name_number {id; prefix; index} -> name id prefix (Names.Number index)
-      | Constant {id; name; levels} -> constant id name levels
+    Dynarray.iter (fun (r : passed) ->
+      defined := base + r.exprs;
+      names.known <- named + r.names;
+      match r.record with
+      | Record.Constant {id; name; levels} -> constant id name levels
       | Json (`Assoc [("const",`Assoc c); ("ie",`Int id)]) ->
           (match Reader.field "name" c, Reader.field "us" c with
            | Some (`Int name), Some (`List us) ->
                constant id name (List.map (function `Int u -> u | _ -> raise Unwritable) us)
            | _ -> raise Unwritable)
-      | r -> emit (start + i + 1) r) s.passed;
+      | record -> emit (start + r.line + 1) record) s.passed;
     Dynarray.clear s.passed;
+    names.known <- names.length;
     (* Every expression of the block was given to [exprs.add]: the
        workers' through the counter, the rest by [Reader.decode]. *)
     defined := base + s.exprs;
@@ -462,7 +438,7 @@ let one_pass ~jobs ~size fill =
     seal_rest () in
   let declare ~name ~params ~line ty kind =
     { (Env.signature ~name ~params ~line ty) with kind } in
-  let edition,ds = try Reader.decode ~names:(Names.table names) ~levels:level_table ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()
+  let edition,ds = try Reader.decode ~names:(Export_names.table names) ~levels:level_table ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()
     with Failure _ | Invalid_argument _ -> raise Unwritable in
   let t_read = Unix.gettimeofday () in
   b.terms <- !defined;
@@ -470,9 +446,10 @@ let one_pass ~jobs ~size fill =
   let ids = Store_pack.constants decls in
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
   let fix i c = Ints.set nodes (Store.width * i + 1) c in
-  let resolved = Array.make (Names.length names) (-2) in
-  Dynarray.iter (fun (i,n) ->
-    if resolved.(n) = -2 then resolved.(n) <- constant (Names.spell names n);
+  let resolved = Array.make names.length (-2) in
+  Dynarray.iter (fun i ->
+    let n = Ints.get nodes (Store.width * i + 1) in
+    if resolved.(n) = -2 then resolved.(n) <- constant (Export_names.spell names n);
     fix i resolved.(n)) by_id;
   Dynarray.iter (fun (i,name) -> fix i (constant name)) by_name;
   let t_fix = Unix.gettimeofday () in

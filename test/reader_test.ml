@@ -169,8 +169,9 @@ let () =
   assert (Record.decode line = Record.Application (121,39,120));
   let scratch = Buffer.create 128 in
   let fallback data length =
-    let #(r,_) = Record.next Record.{data;length} ~scratch 0 in
-    match Record.boxed r with Json _ | Invalid _ -> () | _ -> failwith "accepted a broken literal" in
+    let block = Record.{data;length} in
+    let #(r,_) = Record.next block ~scratch 0 in
+    match Record.boxed block r with Json _ | Invalid _ -> () | _ -> failwith "accepted a broken literal" in
   String.iteri (fun i c ->
     let data = Bytes.of_string line in
     fallback data i;

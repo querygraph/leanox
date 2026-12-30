@@ -40,7 +40,7 @@ let decode (buf : Record.block) (scratch,records) =
   let rec loop start =
     if start < buf.length then begin
       let #(item,next) = Record.next buf ~scratch start in
-      Dynarray.add_last records (Record.boxed item);
+      Dynarray.add_last records (Record.boxed buf item);
       loop next
     end in
   loop 0;

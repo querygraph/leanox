@@ -49,9 +49,14 @@ on 2 M lines, 513 Arena files right, Mathlib and Cslib without errors, reader an
 store tests pass. callgrind on the piece: 158.0 G, was 164.8 G.
 pause5.sh is stopped since 18:48; start it again after the quiet time.
 Next in reading: Copies tries 5.4 slots a term, PluPlu follows a link from the
-newest part; the collector's work for what a batch keeps.
+newest part.
 
-Checked in full by 20:28 (/w/next/log-ap): only ir_plugin and ir_eval fail, as
+After it, "Keep an export's names outside the heap" (tree /w/next/nm; FASTER, last
+section): 3.4% fewer instructions on 2 M lines, 0.1 to 0.2 GB less heap on Mathlib.
+Reader, store and Arena files pass. NOT yet checked in full; that comes with what
+follows it tonight, for a pull request before 07:15 (merge at 08:17).
+
+The direct reader itself: checked in full by 20:28 (/w/next/log-ap): only ir_plugin and ir_eval fail, as
 always on Linux. main is moved to it, and pull request 666 now names f5252ee
 instead of 13cfd46 (moved 20:30, for the merge at 00:17). If its CI fails, put
 13cfd46 back before 23:15.

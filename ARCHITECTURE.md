@@ -5,7 +5,7 @@ The design follows slean's separate term store, checker, build scheduling and re
 | slean area | Leanox implementation | Status |
 | --- | --- | --- |
 | slean-term | `lib/term.ml`, `lib/level.ml` | Shared expression DAG, universe substitution, closed instantiation and abstraction |
-| slean-export, slean-ndjson | `lib/record.ml`, `lib/record_stream.ml`, `lib/reader.ml`, `lib/export_store.ml`, `lib/export.ml`, `lib/emit.ml` | Format 3.x reader, sparse references, typed applications and binders and parallel 3.1 writer |
+| slean-export, slean-ndjson | `lib/record.ml`, `lib/record_stream.ml`, `lib/reader.ml`, `lib/export_store.ml`, `lib/export_names.ml`, `lib/export.ml`, `lib/emit.ml` | Format 3.x reader, sparse references, typed applications and binders and parallel 3.1 writer |
 | slean-olean | `lib/compact.ml`, `lib/olean_decode.ml`, `lib/olean.ml`, `lib/olean_extensions.ml`, `lib/imports.ml` | Read compacted module parts, decode kernel declarations and order their dependencies |
 | slean-olean, slean-term | `lib/compact_write.ml`, `lib/lean_hash.ml`, `lib/olean_encode.ml`, `lib/olean_write.ml` | Encode ordinary and multipart binary modules and validate the staged output |
 | slean-kernel (nbe) | `lib/nbe.ml`, `lib/store.ml`, `lib/ints.ml`, `lib/int_table.ml`, `lib/memo_cache.ml` | Evaluation kernel for definitions, theorems, opaque constants and axioms. See The evaluation kernel |
@@ -143,7 +143,10 @@ its children are sealed. They validate every child even if the first
 is unsealed. A term's last word is published after its others, so a
 worker sees whether a child is sealed, also one that another worker
 has just written. At the end of its block it returns to the terms it
-had to put off. Meanwhile the coordinator consumes names, levels,
+had to put off. The names of a block, a prefix and a part each, go in a
+table outside the heap ([Export_names](lib/export_names.ml)), which the
+coordinator adds to the file's; a name is spelled when it is first asked
+for. The coordinator consumes levels,
 constants and declarations of the previous batch in file order, and
 one domain seals what is still left of that batch, on Mathlib one term
 in 25. Because workers look into each other's blocks, the coordinator

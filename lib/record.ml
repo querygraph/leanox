@@ -12,20 +12,16 @@ type t =
   | Json of Yojson.Basic.t
   | Invalid of string
 
-(* What [next] finds in a line. Nearly all are applications and binders:
-   their numbers are handed over as they are, with nothing allocated.
-   [a] and [b] are the function and argument, or the type and body;
-   [name] is a binder's. An [Other] record has its numbers itself. *)
-type kind = Apply | Abstract of abstraction | Other of t
+(* What [next] finds in a line. Nearly all are applications, binders and
+   names: their numbers are handed over as they are, with nothing allocated.
+   [a] and [b] are the function and argument, or the type and body, or
+   where a name's part starts and ends in the block; [name] is a binder's
+   or a name's prefix. An [Other] record has its numbers itself. *)
+type part = Text | Number
+type kind = Apply | Abstract of abstraction | Name of part | Other of t
 type item = #{ kind : kind; id : int; name : int; a : int; b : int }
 
 let other record = #{ kind = Other record; id = -1; name = -1; a = -1; b = -1 }
-
-(* The same as one value, for whoever keeps it. *)
-let boxed (i : item) = match i.#kind with
-  | Apply -> Application (i.#id,i.#a,i.#b)
-  | Abstract kind -> Binder { id = i.#id; kind; name = i.#name; ty = i.#a; body = i.#b }
-  | Other record -> record
 
 let binder_info = function
   | "implicit" -> Env.Implicit
@@ -35,6 +31,17 @@ let binder_info = function
 
 (* The last record may end at [length] without a newline. *)
 type block = { data : bytes; length : int }
+
+(* An item of a block as one value, for whoever keeps it. *)
+let boxed block (i : item) = match i.#kind with
+  | Apply -> Application (i.#id,i.#a,i.#b)
+  | Abstract kind -> Binder { id = i.#id; kind; name = i.#name; ty = i.#a; body = i.#b }
+  | Name part ->
+      let s = Bytes.sub_string block.data i.#a (i.#b - i.#a) in
+      (match part with
+       | Text -> Name_string { id = i.#id; prefix = i.#name; part = s }
+       | Number -> Name_number { id = i.#id; prefix = i.#name; index = int_of_string s })
+  | Other record -> record
 
 exception Fallback
 
@@ -122,18 +129,21 @@ let binder s i =
 
 (* A JSON string with no escape and no control character: its bytes are
    its value. Anything else goes through the general parser, and so does
-   invalid UTF-8, which the reader then refuses. *)
+   invalid UTF-8, which the reader then refuses. [plain_text] finds where
+   the string ends; [seen] has the bits of all its bytes so far. *)
+let rec plain_text s start i seen =
+  if i >= s.length then raise_notrace Fallback;
+  match Bytes.unsafe_get s.data i with
+  | '"' ->
+      if seen >= 128 && not (String.is_valid_utf_8 (Bytes.sub_string s.data start (i-start)))
+      then raise_notrace Fallback;
+      i
+  | '\\' | '\000'..'\031' -> raise_notrace Fallback
+  | c -> plain_text s start (i+1) (seen lor Char.code c)
+
 let plain_string s start =
-  let rec stop j =
-    if j >= s.length then raise_notrace Fallback;
-    match Bytes.get s.data j with
-    | '"' -> j
-    | '\\' | '\000'..'\031' -> raise_notrace Fallback
-    | _ -> stop (j+1) in
-  let j = stop start in
-  let text = Bytes.sub_string s.data start (j-start) in
-  if not (String.is_valid_utf_8 text) then raise_notrace Fallback;
-  #(text, j+1)
+  let stop = plain_text s start start 0 in
+  #(Bytes.sub_string s.data start (stop-start), stop+1)
 
 (* A level list [a,b,...] of plain numbers. *)
 let levels s start =
@@ -227,14 +237,14 @@ let next s ~scratch start : #(item * int) =
         if i + 3 >= s.length then raise_notrace Fallback;
         if Bytes.get s.data (i+2) = 's' then begin
           let #(prefix,j) = number s (after s i {|,"str":{"pre":|}) in
-          let #(part,k) = plain_string s (after s j {|,"str":"|}) in
-          let next = finish s k "}}" in
-          #(other (Name_string {id; prefix; part}), next)
+          let start = after s j {|,"str":"|} in
+          let stop = plain_text s start start 0 in
+          #(#{ kind = Name Text; id; name = prefix; a = start; b = stop }, finish s stop "\"}}")
         end else begin
-          let #(index,j) = number s (after s i {|,"num":{"i":|}) in
+          let start = after s i {|,"num":{"i":|} in
+          let #(_,j) = number s start in
           let #(prefix,k) = number s (after s j {|,"pre":|}) in
-          let next = finish s k "}}" in
-          #(other (Name_number {id; prefix; index}), next)
+          #(#{ kind = Name Number; id; name = prefix; a = start; b = j }, finish s k "}}")
         end
     | 'c' ->
         let #(name,i) = number s (after s start {|{"const":{"name":|}) in
@@ -299,4 +309,4 @@ let decode line =
   if String.contains line '\n' then json scratch line else
   let block = {data=Bytes.of_string line; length=String.length line} in
   let #(item,_) = next block ~scratch 0 in
-  boxed item
+  boxed block item

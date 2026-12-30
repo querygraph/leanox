@@ -8389,3 +8389,19 @@ takes 9. callgrind on the first 2 M lines, one worker, each on top of the last:
 
 The first idea is PluPlu's, and so is PEXT for this. An inner function that captured the counter
 allocated for every term and cost more than all of it saved: 8.514 G.
+
+## Names outside the heap (2026-12-29)
+
+After the first 2 GB of Mathlib are read, 17 M words are live. Some 13 M of them
+were the file's 1.66 M names: a string, a block that says it is one, and three
+slots of growing arrays each. The collector copied and marked them, though few
+are ever spelled. Now a worker writes the names of its block as numbers and text
+outside the heap (lib/export_names.ml), and the coordinator adds blocks together.
+A constant's name waits in its own term, no longer in a pair beside it.
+
+| | f5252ee | names outside |
+| --- | ---: | ---: |
+| first 2 M lines, callgrind | 8.084 G | 7.806 G |
+| Mathlib, 4 workers, two runs: load | 15.3, 14.0 s | 12.8, 12.7 s |
+| the same: total | 53.3, 51.6 s | 49.9, 50.5 s |
+| the same: largest heap | 1.51, 1.36 GB | 1.29, 1.30 GB |

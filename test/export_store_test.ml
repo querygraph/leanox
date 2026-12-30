@@ -193,6 +193,52 @@ let () =
       done;
       assert (!copies > 1000)) [1;8])
 
+(* Names over many blocks, each with a random earlier one before it, and
+   with every kind of part: plain, a number, outside ASCII, spelled in «»,
+   or written with an escape, which only the general decoder reads. One
+   pass must spell them as the graph reader does, and what is not
+   regular must end the same way in both. *)
+let () =
+  let count = 30_000 in
+  let run jobs change =
+    let random = Random.State.make [|7|] in
+    temporary (fun oc ->
+      (* Only one pass keeps the second term, which nothing uses. *)
+      output_string oc "{\"ie\":0,\"sort\":0}\n{\"bvar\":0,\"ie\":1}\n";
+      for i = 1 to count do
+        let id = if change = `Swap && i >= 20_000 && i <= 20_001 then 40_001 - i else i in
+        let prefix = match change with
+          | `Later when i = 25_000 -> i + 1
+          | `Itself when i = 25_000 -> i
+          | _ -> Random.State.int random i in
+        let str part = Printf.fprintf oc {|{"in":%d,"str":{"pre":%d,"str":"%s"}}
+|} id prefix part in
+        (match i mod 5 with
+         | 0 -> Printf.fprintf oc {|{"in":%d,"num":{"i":%d,"pre":%d}}
+|} id (i * 1_000_003) prefix
+         | 1 -> str (Printf.sprintf "αβ%d" i)
+         | 2 -> str (Printf.sprintf "%d.x" i)
+         | 3 -> str (Printf.sprintf "\\u0061%d" i)
+         | _ -> str (Printf.sprintf "a%d" i));
+        if i mod 7 = 0 then
+          Printf.fprintf oc {|{"axiom":{"levelParams":[],"name":%d,"type":0}}
+|} (if change = `Undefined && i = 21_000 then i + 1 else i)
+      done) (fun path ->
+        let load direct = match Export_store.file ~direct ~jobs path with
+          | input ->
+              let s = Export_store.store input in
+              assert (s.terms = if direct && change = `Regular then 2 else 1);
+              Ok (List.sort compare (Hashtbl.fold (fun name i all -> (i,name) :: all) s.ids []))
+          | exception Failure message -> Error message in
+        let actual = load true in
+        assert (actual = load false);
+        match change,actual with
+        | `Regular,Ok names -> assert (List.length names = count / 7)
+        | `Swap,Ok _ | (`Later | `Itself | `Undefined),Error _ -> ()
+        | _ -> failwith "irregular names") in
+  List.iter (fun jobs ->
+    List.iter (run jobs) [`Regular; `Swap; `Later; `Itself; `Undefined]) [1;8]
+
 (* [Copies.among] against its definition, one variable at a time. *)
 let () =
   let random = Random.State.make [|41|] in
