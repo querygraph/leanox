@@ -132,7 +132,8 @@ a trusted check of a project on Mathlib takes 1.2 s after an edit, not 5.3.
 0.3.2 is released (2026-12-24) with Lean 4.38: the kernel checks
 4.38.0-rc1's own library (237,565 declarations, 0 errors) and exports by
 that Lean's rules, and gives the right verdict on all 483 small tests of
-the Lean Kernel Arena, and Mathlib for it (845,099). 0.3.4 is released
+the Lean Kernel Arena, and Mathlib for it (845,099). 0.3.5 is released
+(2026-12-29): a gap for files past 2^30 lines. 0.3.4 is released
 (2026-12-27): an inductive type that LeanOx wrongly refused. 0.3.3 is released (2026-12-24): deep
 recursion refuses a declaration and no longer crashes, and exports from
 Lean 4.34 to 4.36 are read. LeanOx is in the arena since
