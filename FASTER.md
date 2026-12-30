@@ -8448,3 +8448,14 @@ mask now takes two words and is exact below 60. A term has seven words, not six:
 
 Tried and dropped: inference results shared by declarations with the same universe
 names in another order. The counts stay the same.
+
+## A new value costs less (2026-12-29)
+
+29 M values are made on the piece. Two changes: the words that remember facts about
+a value are -1 before it is made, filled for the whole table at once and not one by
+one, and an application with all its arguments on the stack, the usual case, has a
+copy of `intern_run` to itself. 144.0 G to 140.4 G (2.6%).
+
+Tried and dropped: finding whether an argument is open in the loop that copies it
+(0.05%), and a collector that looks less often while an export is read (1.6% on the
+first 2 M lines, but on Mathlib as many collections and the same time).

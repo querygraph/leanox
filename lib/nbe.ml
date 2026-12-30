@@ -134,7 +134,7 @@ let[@inline] set_nspine w v = Ints.set w.regs 4 v
 let create ?(crowded=false) store = S.check_numbers store; {
   regs = (let r = Ints.make 32 0 in Ints.set r 2 unlimited; r);
   store; nodes = store.S.nodes;
-  vals = Ints.make (val_width * 4096) 0;
+  vals = Ints.make (val_width * 4096) (-1);
   vtab = Ints.make 8192 0; spine = Ints.make 8192 0;
   lvls = Array.make (3 * 256) 0; nlvls = 1; lvl_ids = Int_table.create 8;
   lists = Array.make (2 * 256) 0; nlists = 1; list_ids = Int_table.create 8;
@@ -165,6 +165,7 @@ let reset w =
   w.newest <- -1; w.hidden <- false;
   Ints.set w.regs 18 (Ints.get w.regs 18 + 1);
   Ints.set w.regs 30 0;   (* the placeholder value, made again on demand *)
+  Ints.fill (Ints.sub w.vals (val_width * get_nvals w)) (-1);
   set_nvals w (0); set_nspine w (0); w.nlvls <- 1; w.nlists <- 1; w.nsubs <- 1;
   if w.nlive > 0 then begin Ints.fill w.depths 0; w.nlive <- 0 end;
   List.iter Int_table.clear
@@ -178,7 +179,7 @@ let reset w =
   Dynarray.clear w.strs; Hashtbl.reset w.str_ids
 
 (* A longer copy of one of a worker's arrays, which [give_back] ends. *)
-let longer a extra = Ints.grow ~make:Ints.make_owned a extra 0
+let longer ?(fill=0) a extra = Ints.grow ~make:Ints.make_owned a extra fill
 
 (* Give back the tables that grow. The worker cannot be used again. *)
 let give_back w =
@@ -455,13 +456,14 @@ let hash_value w id =
     mix (t lor (a lsl 4)) n h
   end
 
+(* What is remembered about a new value is -1 already: so are all words of
+   the table that no value has. *)
 let add_value w slot t a b c opened =
   let id = (get_nvals w) in
-  if val_width * id + val_width > Ints.length w.vals then w.vals <- longer w.vals val_width;
+  if val_width * id + val_width > Ints.length w.vals then w.vals <- longer ~fill:(-1) w.vals val_width;
   let p = val_width * id in
   Ints.set w.vals p (t lor (if opened then 16 else 0));
   Ints.set w.vals (p+1) a; Ints.set w.vals (p+2) b; Ints.set w.vals (p+3) c;
-  for k = 4 to val_width - 1 do Ints.set w.vals (p+k) (-1) done;
   set_nvals w (id + 1); count w values;
   Ints.set w.vtab slot (id + 1);
   if 2 * (get_nvals w) > Ints.length w.vtab - 1 then begin
@@ -534,7 +536,7 @@ let[@inline] arg w v i =
    application [before]; both are 0 when there is one block. The two
    runs are hashed and compared where they are, and copied into the
    pool only when the application is new. *)
-let intern_run w f before from lo m first stop =
+let[@inline always] intern_joined w f before from lo m first stop =
   let k = stop - first in
   let n = from + m + k in
   let spine = w.spine and stack = w.stack in
@@ -581,11 +583,15 @@ let intern_run w f before from lo m first stop =
     add_value w !i vapp f (start - from) n !opened
   end
 
+let intern_run w f before from lo m first stop = intern_joined w f before from lo m first stop
+(* The usual case, by itself: at most [block] arguments, all on the stack. *)
+let intern_args w f first stop = intern_joined w f 0 0 0 0 first stop
+
 (* Apply a value that will not reduce to stack slots first to stop-1. *)
 let rec mk_apps w v first stop =
   if first >= stop then v
   else if tag w v <> vapp then begin
-    if stop - first <= block then intern_run w v 0 0 0 0 first stop
+    if stop - first <= block then intern_args w v first stop
     else mk_apps w (intern_run w v 0 0 0 0 first (first + block)) (first + block) stop
   end
   else if vc w v + stop - first <= block then
@@ -1007,7 +1013,9 @@ and compute w t k top sub =
       let x = if h land 15 = S.bound then var w top (node w a 1) else eval_term w a h top sub in
       Ints.set w.stack (base+i) x; u := node w !u 1
     done;
-    let r = apply_from w (eval w !u top sub) base (base + n) in
+    let f = eval w !u top sub in
+    let r = if tag w f = vconst && n <= block then intern_args w f base (base + n)
+      else apply_from w f base (base + n) in
     set_sp w base; r
   end
   else if k = S.proj then proj w (node w t 1) (node w t 2) (eval w (node w t 3) top sub)
