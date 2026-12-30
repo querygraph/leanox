@@ -8472,7 +8472,8 @@ Of 149 M evaluations on the piece 116 M are found again. Three changes there:
   more than two workers they were halved. The one for the types of closed terms has
   2^16 entries, not 2^13.
 
-The first two: 7.531 to 7.444 G on the first 2 M lines (1.2%). The sizes, on Mathlib
+The first two: 7.531 to 7.444 G on the first 2 M lines (1.2%). All three, one worker
+on the piece: 140.4 to 137.0 G. The sizes, on Mathlib
 with 4 workers, by turns, on a machine with other work:
 
 | Value cache, type cache, closed types, session (powers of two) | misses | types | values | user time, two rounds |
@@ -8503,3 +8504,14 @@ as before.
 So 1.5% fewer instructions for 0.1 GB, and no less time on a quieter machine.
 An earlier comparison showed no difference in collections: both builds had the
 setting by mistake.
+
+## Recursors, bounded, and a polymorphic maximum (2026-12-30)
+
+Skipping the comparison of recursors with those Lean would generate, in a trial build,
+saves 0.80 of 7.29 G on the first 2 M lines, which are rich in structures: 1.4 M
+instructions an inductive type, half of them the collector's. By the number of types
+that is 4% of the piece and 2 to 3% of Mathlib, the most that a faster way could save.
+
+Part of it was the runtime's polymorphic comparison: `max` on two integers in
+`Term.allocate`, and `=` on levels where terms are interned. Both are typed now:
+7.292 to 7.237 G.

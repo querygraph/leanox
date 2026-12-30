@@ -2,6 +2,14 @@
    A normalized maximum is a sorted list of bases with successor offsets. *)
 type t = Zero | Param of string | Succ of t | Max of t * t | Imax of t * t
 
+(* The same expression, not only the same level (see [equal]). *)
+let rec same a b = a == b || match a,b with
+  | Zero,Zero -> true
+  | Param p,Param q -> String.equal p q
+  | Succ a,Succ b -> same a b
+  | Max (a,x),Max (b,y) | Imax (a,x),Imax (b,y) -> same a b && same x y
+  | _ -> false
+
 let rec positive = function
   | Succ _ -> true
   | Max (a,b) -> positive a || positive b

@@ -9,14 +9,17 @@ and 'a shape =
   | App of 'a * 'a | Pi of 'a * 'a | Lam of 'a * 'a | Let of 'a * 'a * 'a * bool
   | Proj of string * int * 'a
 
+(* On integers: the polymorphic one is a call to the runtime. *)
+let max = Int.max
+
 (* Scratch terms are interned by immediate children. Comparing subtrees
    recursively would revisit shared nodes once per path. *)
 module Node_key = struct
   type t = node
   let equal a b = match a,b with
     | Bound i,Bound j | Local (i,_),Local (j,_) -> i = j
-    | Sort l,Sort r -> l == r || l = r
-    | Const (s,u),Const (t,v) -> (s == t || String.equal s t) && (u == v || u = v)
+    | Sort l,Sort r -> Level.same l r
+    | Const (s,u),Const (t,v) -> (s == t || String.equal s t) && (u == v || List.equal Level.same u v)
     | Nat m,Nat n -> Z.equal m n
     | Str s,Str t | Bytes s,Bytes t -> String.equal s t
     | App (f,x),App (g,y) | Pi (f,x),Pi (g,y) | Lam (f,x),Lam (g,y) ->
