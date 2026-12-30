@@ -8457,8 +8457,7 @@ one, and an application with all its arguments on the stack, the usual case, has
 copy of `intern_run` to itself. 144.0 G to 140.4 G (2.6%).
 
 Tried and dropped: finding whether an argument is open in the loop that copies it
-(0.05%), and a collector that looks less often while an export is read (1.6% on the
-first 2 M lines, but on Mathlib as many collections and the same time).
+(0.05%).
 
 ## Known answers found for less, and larger caches (2026-12-29)
 
@@ -8486,3 +8485,21 @@ with 4 workers, by turns, on a machine with other work:
 So less work, and no less time that this could show. The largest sizes take more
 memory still for nothing in time. Caches that never forget would leave 12.2 M of the
 14.1 M types to work out on the piece.
+
+## The collector looks less often while an export is read (2026-12-30)
+
+What is read stays until the end, so looking for garbage finds little. While reading,
+`space_overhead` is 1000 (`Export_store.patiently`); before the kernel starts it is
+as before.
+
+| Mathlib, 4 workers, two rounds by turns | before | now |
+| --- | ---: | ---: |
+| major collections while reading | 17, 17 | 6, 6 |
+| load | 17.6, 15.3 s | 17.2, 15.4 s |
+| load, while other jobs filled the processors | 42.2, 35.3 s | 26.0, 25.3 s |
+| memory | 6.31, 6.35 GB | 6.41, 6.40 GB |
+| first 2 M lines, callgrind | 7.401 G | 7.292 G |
+
+So 1.5% fewer instructions for 0.1 GB, and no less time on a quieter machine.
+An earlier comparison showed no difference in collections: both builds had the
+setting by mistake.
