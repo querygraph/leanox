@@ -15,7 +15,7 @@ let compare_file jobs path =
   assert (a.levels = b.levels && a.lists = b.lists && a.params = b.params);
   assert (a.nats = b.nats && a.strs = b.strs);
   assert (a.decls = b.decls && a.order = b.order && a.proofs = b.proofs);
-  assert (a.cases = b.cases && a.matchers = b.matchers && a.known = b.known);
+  assert (a.cases = b.cases && a.matchers = b.matchers && a.shapes = b.shapes && a.known = b.known);
   let view,decl = Export_store.syntax input in
   Iarray.iteri (fun i (d : Env.decl) ->
     let e = decl i in

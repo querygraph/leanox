@@ -9,7 +9,7 @@ let snapshot path (s : Store.t) =
     write (Ints.sub s.nodes (Store.width * s.terms));
     write (Ints.sub s.latest s.terms);
     write (s.levels,s.lists,s.nats,s.strs,s.params);
-    write (s.decls,s.order,s.cases,s.matchers,s.known,s.proofs))
+    write (s.decls,s.order,s.cases,s.matchers,s.shapes,s.known,s.proofs))
 
 let () =
   let jobs = int_of_string Sys.argv.(1) in

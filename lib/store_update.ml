@@ -136,7 +136,7 @@ let prune (store : S.t) kept live =
                             (Seq.init (Array.length kept) Fun.id));
     home = Array.mapi (fun c f -> if live c then number.(f) else 0) store.home;
     ops = only S.NotArithmetic store.ops; cases = only None store.cases;
-    matchers = only None store.matchers }
+    matchers = only None store.matchers; shapes = only None store.shapes }
 
 (* Does a term of these files name a constant that is gone? Not if every
    module imports what it names. Proofs are held to it as they are read:

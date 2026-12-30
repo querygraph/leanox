@@ -45,6 +45,13 @@ type cases = { recursor : int; arity : int }
 (* A definition whose body, under [arity] lambdas, is a casesOn applied
    to the terms [args]. *)
 type matcher = { cases_on : int; arity : int; args : int array }
+(* A definition whose body, under [arity] lambdas, is a projection of its
+   variable [from], as those are that a structure command makes, or a
+   constructor of [parent] applied to its parameters and [fields], as an
+   instance is. *)
+type shape =
+  | Getter of { arity : int; parent : int; index : int; from : int }
+  | Maker of { arity : int; parent : int; fields : int array }
 
 (* A growing run of 32-bit words off the heap. Filling one does not
    wake the collector, and a store there needs no memory barrier. *)
@@ -91,6 +98,7 @@ type t = {
   ops : nat_op array;   (* native Nat operations by constant *)
   cases : cases option array;       (* by constant, see cases_of *)
   matchers : matcher option array;  (* by constant, see matchers_of *)
+  shapes : shape option array;      (* by constant, see shapes_of *)
   known : known;
   proofs : proof array;
   chunks : chunks;
@@ -493,6 +501,28 @@ let matchers_of ?(first=[||]) nodes decls (cases : cases option array) =
          | Some c when Array.length args >= c.arity -> Some { cases_on = op_at nodes f 1; arity; args }
          | _ -> None)
     | _ -> None) decls
+
+(* Is a definition a projection function, or an instance and the like? Then
+   a field can be had without the value of what holds it. *)
+let shapes_of ?(first=[||]) nodes decls =
+  let kind = kind_at nodes and op = op_at nodes in
+  let closed t = nodes.%(width * t) lsr range_shift = 0 in
+  continue first (fun _ d -> match d.kind with
+    | Defn { value; _ } when closed value ->
+        let body, arity = lambdas nodes value in
+        if kind body = proj && op body 1 >= 0 && kind (op body 3) = bound then
+          Some (Getter { arity; parent = op body 1; index = op body 2; from = arity - 1 - op (op body 3) 1 })
+        else if kind body = app || kind body = const then begin
+          let f, args = spine nodes body in
+          if kind f <> const || op f 1 < 0 then None else
+          match decls.(op f 1).kind with
+          | Ctor { parent; params; fields; _ } when fields > 0 && Array.length args = params + fields ->
+              Some (Maker { arity; parent; fields = Array.sub args params fields })
+          | _ -> None
+        end
+        else None
+    | _ -> None) decls
+
 let known constant = {
   nat = constant "Nat"; nat_zero = constant "Nat.zero"; nat_succ = constant "Nat.succ";
   string = constant "String"; string_of_list = constant "String.ofList";
@@ -513,7 +543,7 @@ let empty edition =
   { edition; nodes = Ints.reserve (width * max_terms); terms = 0; latest = Ints.reserve max_terms;
     levels = [||]; lists = [||]; nats = [||]; strs = [||]; params = [||]; decls = [||];
     order = [||]; ids = Hashtbl.create 1; files = [||]; home = [||]; spans = [||]; ops = [||]; cases = [||];
-    matchers = [||]; known = known (fun _ -> -1); proofs = [||]; chunks = chunks 0;
+    matchers = [||]; shapes = [||]; known = known (fun _ -> -1); proofs = [||]; chunks = chunks 0;
     decode = (fun _ _ _ -> invalid_arg "Store.decode: an empty store"); checked = ignore }
 
 (* A line as [latest] keeps it, and as a worker's limit is given: both

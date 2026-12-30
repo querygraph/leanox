@@ -1173,9 +1173,31 @@ let rec whnf_core w v0 =
     Ints.set w.vals (val_width*v0+core_memo) !v; !v
   end
 
-and reduce_proj w p =
-  let s = va w p and i = vb w p in
-  let x = whnf w (vc w p) in
+and reduce_proj w p = field_of w (va w p) (vb w p) (vc w p)
+
+(* A field of a structure, or -1. On the way to the constructor stands,
+   as a rule, an instance: a definition that applies the constructor. Of
+   that only the field is evaluated, and not the others beside it. *)
+and field_of w s i v =
+  let t = tag w v in
+  if t <> vapp && t <> vconst || Ints.get w.vals (val_width*v+whnf_memo) >= 0
+  then field_of_whnf w s i (whnf w v) else
+  let c = whnf_core w v in
+  let h = head w c in
+  if tag w h <> vconst || rank w c < 0 || nat_op w c <> S.NotArithmetic
+  then field_of_whnf w s i (whnf w c) else
+  let n = va w h in
+  match w.store.shapes.(n) with
+  | Some (S.Maker m) when m.parent = s && m.arity = nargs w c && i < Array.length m.fields ->
+      tick w;
+      let base = spread w c in
+      let r = eval w m.fields.(i) (get_sp w) (sub_of w n (vb w h)) in
+      set_sp w base; r
+  | _ ->
+      let r = unfold w c in
+      if r < 0 then -1 else field_of w s i r
+
+and field_of_whnf w s i x =
   let t = tag w x in
   if t = vbytes || (t = vstr && w.renovated) then literal_field w s i x else
   field w s i (if t = vstr then whnf w (str_ctor w x) else x)
@@ -1307,6 +1329,21 @@ and cases w v (c : S.cases) =
       set_sp w base; result
   | _ -> -1
 
+(* A projection function applied to enough arguments. From 4.38 on, the
+   field at once if it can be had; before, two projections are compared as
+   they are, see [projected]. *)
+and getter w v arity s i from =
+  if nargs w v < arity then -1 else begin
+    let x = arg w v from in
+    let r = if w.renovated then field_of w s i x else -1 in
+    let r = if r >= 0 then r else proj w s i x in
+    if nargs w v = arity then r else begin
+      let base = spread w v in
+      let r = apply_from w r (base + arity) (get_sp w) in
+      set_sp w base; r
+    end
+  end
+
 (* A matcher applied to enough arguments: its casesOn's major premise
    evaluated, and of the minor premises only the one picked. *)
 and matcher w v n (m : S.matcher) =
@@ -1427,7 +1464,11 @@ and unfold w v =
       tick w; count w unfoldings;
       let r = if tag w v <> vapp then -1 else match w.store.cases.(n) with
         | Some c -> cases w v c
-        | None -> match w.store.matchers.(n) with Some m -> matcher w v n m | None -> -1 in
+        | None -> match w.store.matchers.(n) with
+          | Some m -> matcher w v n m
+          | None -> match w.store.shapes.(n) with
+            | Some (S.Getter g) -> getter w v g.arity g.parent g.index g.from
+            | _ -> -1 in
       let r = if r >= 0 then r else begin
         let body = match kind with S.Defn d -> d.value | S.Thm p -> proof w p | _ -> assert false in
         let f = eval_root w body (sub_of w n (vb w h)) in

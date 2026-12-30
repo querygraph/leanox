@@ -8405,3 +8405,24 @@ A constant's name waits in its own term, no longer in a pair beside it.
 | Mathlib, 4 workers, two runs: load | 15.3, 14.0 s | 12.8, 12.7 s |
 | the same: total | 53.3, 51.6 s | 49.9, 50.5 s |
 | the same: largest heap | 1.51, 1.36 GB | 1.29, 1.30 GB |
+
+## One field and not the whole instance (2026-12-29)
+
+Counted by what asked for them, on the first 2 GB of Mathlib: 4.2 M unfoldings of
+definitions made 11 of the 35 M new values. Half of the unfoldings are of
+projection functions, whose stuck projection is made only to be taken apart, and
+another 0.7 M are of instances, of which all fields were evaluated for one. The
+store now knows both kinds of definition (`Store.shapes_of`): a projection
+function gives the field at once, and of an instance only that field is
+evaluated. The idea is lojok's.
+
+| The piece, 4 workers, two runs each | names outside | one field |
+| --- | ---: | ---: |
+| evaluations that miss | 37.0 M | 34.0 M |
+| values | 35.6 M | 31.0 M |
+| unfoldings | 4.25 M | 3.74 M |
+| kernel | 13.6, 12.5 s | 12.6, 11.7 s |
+| first 2 M lines, callgrind | 7.806 G | 7.676 G |
+
+Tried and dropped: a partial application that several applications share, inferred
+on its own so that the others find its type (also lojok's). 7.799 G, no gain.

@@ -47,6 +47,7 @@ type meta = {
   params : string array; decls : S.decl array; order : int array;
   ids : (string,int) Hashtbl.t; files : string array; home : int array; spans : (int * int) array; proofs : S.proof array;
   cases : S.cases option array; matchers : S.matcher option array;
+  shapes : S.shape option array;
   blocks : Proof_block.index;
 }
 
@@ -83,7 +84,7 @@ let write ~jobs fd (store : S.t) (h : header) =
       { edition = store.edition; terms; levels = store.levels; lists = store.lists; nats = store.nats; strs = store.strs;
         params = store.params; decls = store.decls; order = store.order; ids = store.ids;
         files = store.files; home = store.home; spans = store.spans;
-        cases = store.cases; matchers = store.matchers;
+        cases = store.cases; matchers = store.matchers; shapes = store.shapes;
         proofs = Array.mapi (fun p (pr : S.proof) -> { pr with root = p }) store.proofs; blocks } [] in
   write_all fd meta meta_at;
   let header_at = meta_at + Bytes.length meta in
@@ -153,7 +154,8 @@ let open_ ?(update=false) ~jobs file root dirs =
        || Array.length m.files <> Array.length h.files.sources || Array.length m.spans <> Array.length m.files
        || Array.exists (fun (first,stop) -> first < 0 || stop < first || stop > terms) m.spans
        || Array.exists (fun f -> f < 0 || f >= Array.length m.files) m.home
-       || Array.length m.matchers <> Array.length m.decls || Array.length m.order > Array.length m.decls
+       || Array.length m.matchers <> Array.length m.decls
+       || Array.length m.shapes <> Array.length m.decls || Array.length m.order > Array.length m.decls
        || Array.length m.levels mod 3 <> 0 then invalid "malformed sections";
     Proof_block.validate ~bytes:(h.meta_at - h.blocks_at) ~files:(Array.length m.files)
       m.blocks m.proofs m.decls;
@@ -166,7 +168,7 @@ let open_ ?(update=false) ~jobs file root dirs =
       { S.edition = m.edition; nodes; terms; latest; levels = m.levels; lists = m.lists; nats = m.nats; strs = m.strs;
         params = m.params; decls = m.decls; order = m.order; ids = m.ids;
         files = m.files; home = m.home; spans = m.spans; ops = S.operations m.edition m.decls;
-        cases = m.cases; matchers = m.matchers; known = S.known constant;
+        cases = m.cases; matchers = m.matchers; shapes = m.shapes; known = S.known constant;
         proofs = m.proofs; chunks = S.chunks terms;
         decode = (fun _ _ _ -> assert false); checked = ignore } in
     let store = { store with decode = Proof_block.reader fd ~at:h.blocks_at m.blocks store } in

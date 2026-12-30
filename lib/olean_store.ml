@@ -175,6 +175,7 @@ let extend ~jobs ?(proofs=Olean_walk.On_demand) (base : S.t) (graph : Olean.grap
       spans = Array.append base.spans (Array.init count (fun m -> node_base.(m),node_base.(m+1)));
       ops = S.operations ~first:base.ops base.edition decls; cases;
       matchers = S.matchers_of ~first:base.matchers nodes decls cases;
+      shapes = S.shapes_of ~first:base.shapes nodes decls;
       known = S.known constant; proofs = files.proofs; chunks = S.chunks terms;
       decode = files.decode; checked = files.checked } in
   let release_store () =
