@@ -1,16 +1,26 @@
 # LeanOx development handoff
 
-**2026-12-29 resume · 23:00, on Morrobay.** Goal: among the top in the Lean
-Kernel Arena. The session moved from Capitola to this machine at 02:58; the
+**2026-12-30 resume · 00:40, on Morrobay.** Goal: among the top in the Lean
+Kernel Arena. The session moved from Capitola to this machine on 29 December; the
 old folder of Morrobay is ~/src/leanox-morrobay-2026-12-29 (branch
 native-frontend, five commits that exist only there: keep it).
 
-On the board since 17:00: 8c67149 (pull request 663). 502 of 502, Mathlib 594.1 G
-instructions, 17.35 s, 6.7 GB; of the 35 that accept Mathlib 22nd by
-instructions, 12th by time; 20th in the Arena's order, which puts wrong answers
-first; of the 15 with every scored test right 12th by instructions, 8th by time. Before it 424fe85: 667.1 G, 21.03 s. The next ahead
-has 480.8 G. Pull request 666 (f5252ee) waits for 00:17; by the first 2 GB it
-should come to about 543 G.
+**Pull request 666 is merged (00:23) with 7beb6b6**, which is also main and is checked
+in full (/w/next/log-fv: only ir_plugin and ir_eval fail, as always on Linux). The
+board follows after its run: read https://arena.lean-lang.org/results.json. Before it
+the board had 8c67149: 594.1 G for Mathlib, 17.35 s, 6.7 GB, 20th in the Arena's
+order. By the piece (172.8 to 140.4 G) it should come to about 480 G; the next ahead
+have 480.8, 457.3, 431.8, 425.7 and 385.0 G.
+
+On checkpoint/simp-index after it:
+- 3b5ac72, frames compared to the end, larger caches, sessions of 2^21: 137.0 G.
+- 7654724, the collector looks less often while reading: 1.5% on 2 M lines.
+- 3a9e566, typed comparisons in Term: 0.8% on 2 M lines.
+The full check of 3a9e566 runs since 00:34 (tree /w/next/fx, log-fx, progress
+/w/next/chainx.out, scripts *x.sh). When only ir_plugin and ir_eval fail: move main to
+it and open a new pull request before 07:15, for the merge at 08:17.
+callgrind on all of Mathlib, one worker, runs beside it (/w/next/cgm/m_tx).
+Timer at 08:20 for Rat's second comparison, see below.
 
 In this order on checkpoint/simp-index:
 - c746519, near slots and seals by every worker. Checked in full.
@@ -65,20 +75,8 @@ callgrind on the piece: 158.0 G for f5252ee, 149.0, 144.0, 140.4 G for b88c2f5.
 Mind the script: /w/next/cgp.sh TREE counts that tree's own build, and the log's
 "Command:" line names it.
 
-The full check of b88c2f5 runs since 22:09 (tree /w/next/fv, log /w/next/log-fv,
-progress in /w/next/chainv.out, ends with log-fv/all.done; scripts *v.sh in
-~/.cache/leanox-remote). When only ir_plugin and ir_eval fail: move main there and
-name it in pull request 666, if that is before 23:55; else a new pull request before
-07:15.
-
-Not committed, in lib/nbe.ml: runs of values compared to the end, and open or closed
-decided before the call (7.531 to 7.444 G on 2 M lines). Not checked yet.
-Being sized: larger caches and sessions. Counts on the piece, 4 workers (value cache,
-type cache, closed types, session, as powers of two): 14 13 13 20 as now, 33.1 M
-evaluations and 14.1 M inferences miss; 16 15 15 22, 30.4 and 13.0 M, 9% fewer values;
-closed types alone at 20, 13.0 M inferences. Time and memory are still to be measured
-on a quiet machine.
-Dropped: type and value of an argument in one lookup (lojok: 0.7% worse).
+Dropped: type and value of an argument in one lookup (lojok: 0.7% worse); universe
+names in another order sharing their types (no change).
 
 The direct reader itself: checked in full by 20:28 (/w/next/log-ap): only ir_plugin and ir_eval fail, as
 always on Linux. main is moved to it, and pull request 666 now names f5252ee
@@ -93,10 +91,7 @@ about 6 of 8 threads busy; Cslib 2.56, 2.86, 3.93, 11.15. The Arena's machine ta
 December 08:30 to 08:50: at 08:25 `docker update --cpus 16 leanox-arena`, stop
 pause5.sh before, back to 4 when Rat says so, nothing heavy from 08:25.
 
-Next: pull request 666, for the merge at 00:17;
-read the board after it (https://arena.lean-lang.org/results.json);
-then more per step of the
-kernel. Later pull requests: clone ~/.cache/leanox-check/arena-pr, remote `alexy`
+Later pull requests: clone ~/.cache/leanox-check/arena-pr, remote `alexy`
 is the fork; only `version` and `rev` change.
 
 Not possible until Capitola is back: tests on Apple silicon, the Mac arm64
