@@ -248,3 +248,44 @@ let () =
       List.iter (fun c -> compare_at (String.mapi (fun j d -> if i = j then c else d) text))
         ['"'; '\\'; ','; ':'; '{'; '}'; '['; ']'; '0'; '9'; ' '; '\n'; '\000'; '\255'; 'e'; '-'; '.']
     done) lines
+
+(* [Record.application] reads what [Record.next] would, or nothing: the
+   id counted up as text is the right one across every carry, and a line
+   with any byte changed, another id or the block's end too near is left. *)
+let () =
+  let read expected data length =
+    let #(fn,arg,next) = Record.application Record.{data;length} expected 0 in
+    if next < 0 then None else Some (fn,arg,next) in
+  let expected = Record.Expected.create () in
+  let try_at ?(broken=false) id =
+    let line = Printf.sprintf {|{"app":{"arg":%d,"fn":%d},"ie":%d}|} (id / 3) (id / 7) id ^ "\n" in
+    let n = String.length line in
+    let data = Bytes.of_string (line ^ String.make Record.longest '5') in
+    let all = Bytes.length data in
+    if read expected data all <> Some (id/7, id/3, n) then
+      failwith (Printf.sprintf "application %d not read" id);
+    if broken then begin
+      if read expected data (Record.longest - 1) <> None then failwith "read near the end of the block";
+      String.iteri (fun i c ->
+        for b = 0 to 255 do
+          Bytes.set data i (Char.chr b);
+          match read expected data all with
+          | None -> ()
+          | Some (fn,arg,next) ->
+              let same = match Record.next Record.{data; length=all} ~scratch:(Buffer.create 16) 0 with
+                | #(#{kind=Apply;id=id';a;b;_},next') -> (id',a,b,next') = (id,fn,arg,next)
+                | #(_,_) -> false in
+              if not same then failwith "read a line that Record.next reads otherwise"
+        done;
+        Bytes.set data i c) line
+    end in
+  for id = 0 to 12_000 do
+    try_at ~broken:(id mod 1000 = 999) id; Record.Expected.next expected
+  done;
+  List.iter (fun from ->
+    Record.Expected.start expected from;
+    for id = from to from + 20 do try_at ~broken:(id = from + 9) id; Record.Expected.next expected done)
+    [99_990; 999_990; 9_999_990; 99_999_990; 999_999_990; 2_147_483_600];
+  Record.Expected.start expected 5;
+  let other = Bytes.of_string ({|{"app":{"arg":1,"fn":2},"ie":6}|} ^ "\n" ^ String.make 100 ' ') in
+  assert (read expected other (Bytes.length other) = None)

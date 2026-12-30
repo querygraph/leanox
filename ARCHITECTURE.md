@@ -36,7 +36,10 @@ The design follows slean's separate term store, checker, build scheduling and re
    both inside the live block and together covering every byte.
    A number of up to eight digits is one word of the block, checked
    and converted at once. The grammar cannot consume a newline. Each
-   closing brace must end the record. Other records go through `plain`,
+   closing brace must end the record. On the store path
+   `Record.application` comes first: it compares a line with the one way
+   an application with the next id is written, and leaves all other
+   lines to `next`. Other records go through `plain`,
    which reads JSON as the exporter writes it, and whatever that leaves
    (escapes, spaces, large numbers) through the general JSON parser,
    given the entire line. The tests require equal results from both. Workers retain no borrowed slices into reused buffers.

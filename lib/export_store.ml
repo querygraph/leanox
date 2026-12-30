@@ -108,6 +108,7 @@ exception Unwritable
 (* One block, decoded on a worker. *)
 type placed = {
   scratch : Buffer.t;
+  expected : Record.Expected.t; (* the next expression's id *)
   passed : (int * int * Record.t) Dynarray.t;  (* line in block, expressions before, record *)
   deferred : int Dynarray.t;   (* composites not yet sealed, ascending *)
   mutable records : int;
@@ -117,7 +118,7 @@ type placed = {
   mutable need : int;          (* the largest binder name not defined earlier in the block *)
 }
 
-let placed () = { scratch = Buffer.create 256; passed = Dynarray.create ();
+let placed () = { scratch = Buffer.create 256; expected = Record.Expected.create (); passed = Dynarray.create ();
                   deferred = Dynarray.create (); records = 0;
                   first = -1; limit = 0; exprs = 0; need = 0 }
 
@@ -133,20 +134,22 @@ let json_id key = function
 let publish nodes copies i = Ints.publish nodes (Store.width * i + 5) (Copies.first copies nodes i)
 let[@inline] is_sealed nodes i = Ints.published nodes (Store.width * i + 5) <> 0
 
-(* Derive term [i]'s header from its children, which are sealed. A
-   leaf's header is final when written. *)
-let seal nodes copies i =
+(* Write term [i], whose children are sealed: its header is derived from
+   theirs. A leaf's header is final when written. *)
+let[@inline always] seal nodes copies i k x y z =
   let[@inline] word t k = Ints.get nodes (Store.width * t + k) in
-  let p = Store.width * i in
-  let k = Ints.get nodes p and x = Ints.get nodes (p+1)
-  and y = Ints.get nodes (p+2) and z = Ints.get nodes (p+3) in
-  let write (n : Store_node.t) =
+  let[@inline always] write (n : Store_node.t) =
     Store.write_words nodes i (n.#kind lor n.#flags) n.#x n.#y n.#z n.#support in
   if k = Store.app then write (Store_node.app word x y)
   else if k = Store.lam || k = Store.pi then write (Store_node.binder word k x y)
   else if k = Store.let_ then write (Store_node.let_ word x y z)
   else if k = Store.proj then write (Store_node.proj word x y z);
   publish nodes copies i
+
+(* The same for a term that had to wait: its words are there already. *)
+let seal_late nodes copies i =
+  let p = Store.width * i in
+  seal nodes copies i (Ints.get nodes p) (Ints.get nodes (p+1)) (Ints.get nodes (p+2)) (Ints.get nodes (p+3))
 
 let leaf_header (n : Store_node.t) = n.#kind lor n.#flags
 
@@ -165,7 +168,7 @@ let rec settle nodes copies ~below s =
     let k = word i 0 in
     if (k = Store.proj || ready (word i 1) && ready (word i 2))
        && ((k <> Store.proj && k <> Store.let_) || ready (word i 3))
-    then seal nodes copies i
+    then seal_late nodes copies i
     else begin Dynarray.set s.deferred !kept i; incr kept end
   done;
   Dynarray.truncate s.deferred !kept;
@@ -207,13 +210,14 @@ let place nodes copies ~horizon (buf : Record.block) s =
   let below = horizon.below in
   let expression id =
     if id <> s.first + s.exprs || id >= s.limit then raise Unwritable;
-    s.exprs <- s.exprs + 1 in
+    s.exprs <- s.exprs + 1;
+    Record.Expected.next s.expected in
   let leaf id h x =
     expression id;
     Store.write_words nodes id h x 0 0
         (if h land 15 = Store.bound then Store.bound_support x else 0);
     publish nodes copies id in
-  let composite id k x y z =
+  let[@inline] composite id k x y z =
     expression id;
     (* Validate every child even if another one is still unsealed. *)
     let child c =
@@ -225,9 +229,12 @@ let place nodes copies ~horizon (buf : Record.block) s =
         let a = child x and b = child y in
         (k <> Store.let_ || child z) && a && b
       end in
-    let p = Store.width * id in
-    Ints.set nodes p k; Ints.set nodes (p+1) x; Ints.set nodes (p+2) y; Ints.set nodes (p+3) z;
-    if ready then seal nodes copies id else Dynarray.add_last s.deferred id in
+    if ready then seal nodes copies id k x y z
+    else begin
+      let p = Store.width * id in
+      Ints.set nodes p k; Ints.set nodes (p+1) x; Ints.set nodes (p+2) y; Ints.set nodes (p+3) z;
+      Dynarray.add_last s.deferred id
+    end in
   let pass r = Dynarray.add_last s.passed (s.records, s.exprs, r) in
   let json xs =
     let id = json_int "ie" xs in
@@ -257,7 +264,13 @@ let place nodes copies ~horizon (buf : Record.block) s =
     end;
     names := Int.max !names (json_int "in" xs) in
   let rec loop i =
-    if i < buf.length then begin
+    let #(f,a,next) = Record.application buf s.expected i in
+    if next >= 0 then begin
+      composite s.expected.id Store.app f a 0;
+      s.records <- s.records + 1;
+      loop next
+    end
+    else if i < buf.length then begin
       let #(r,next) = Record.next buf ~scratch:s.scratch i in
       (match r.#Record.kind with
        | Apply -> composite r.#id Store.app r.#a r.#b 0
@@ -277,6 +290,7 @@ let place nodes copies ~horizon (buf : Record.block) s =
       s.records <- s.records + 1;
       loop next
     end in
+  Record.Expected.start s.expected (Int.max 0 s.first);
   loop 0;
   settle nodes copies ~below s;
   Buffer.reset s.scratch;
@@ -398,7 +412,7 @@ let one_pass ~jobs ~size fill =
   let seal_rest () = timed t_seal @@ fun () ->
     Iarray.iter (fun s ->
       left := !left + Dynarray.length s.deferred;
-      Dynarray.iter (seal nodes copies) s.deferred;
+      Dynarray.iter (seal_late nodes copies) s.deferred;
       Dynarray.clear s.deferred) !unsealed;
     unsealed := [: :] in
   (* Right after a batch, before the next: everything before it is

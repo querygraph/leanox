@@ -60,18 +60,12 @@ let near = 8
    for the copy of one; its parents' keys do. *)
 let variable = S.max_terms
 
-(* The places, among the variables in [all], of those in [some]. *)
-let among some all =
-  if some = all then (1 lsl popcount all) - 1
-  else if some = 0 then 0
-  else begin
-    let rest = ref all and at = ref 1 and r = ref 0 in
-    while !rest <> 0 do
-      if some land !rest land (- !rest) <> 0 then r := !r lor !at;
-      rest := !rest land (!rest - 1); at := !at lsl 1
-    done;
-    !r
-  end
+(* The places, among the variables in [all], of those in [some]: the bits
+   of [some] where [all] has one, moved together. x86 has an instruction
+   for it, compact_stubs.c a loop for other processors. *)
+external extract : (int64 [@unboxed]) -> (int64 [@unboxed]) -> (int64 [@unboxed])
+  = "leanox_extract_boxed" "caml_bmi2_pext_int64" [@@noalloc] [@@builtin]
+let[@inline] among some all = Int64.(to_int (extract (of_int some) (of_int all)))
 
 let[@inline] get (a : words) i = Bigarray.Array1.unsafe_get a i
 

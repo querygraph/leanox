@@ -245,6 +245,55 @@ let next s ~scratch start : #(item * int) =
     | _ -> slowly ()
   with Fallback -> slowly ()
 
+(* The end of an application's line, once its id is known: an exporter
+   numbers the terms of a file one after the other. The text is made once
+   and then counted up in place, so that a line is compared with it and
+   its id need not be read. *)
+module Expected = struct
+  type t = { mutable text : bytes; mutable id : int }
+  let ending id = Bytes.of_string (Printf.sprintf "},\"ie\":%d}\n" id)
+  let create () = { text = ending 0; id = 0 }
+
+  let start t id = if id <> t.id then begin t.text <- ending id; t.id <- id end
+
+  (* Count up the digit at [i], and those before it after a 9. *)
+  let rec carry t i =
+    let c = Bytes.unsafe_get t.text i in
+    if c > '9' then t.text <- ending t.id
+    else if c = '9' then begin Bytes.unsafe_set t.text i '0'; carry t (i-1) end
+    else Bytes.unsafe_set t.text i (Char.unsafe_chr (Char.code c + 1))
+
+  (* The digits end two bytes before the text does, and start after a
+     colon, which is above 9. *)
+  let[@inline] next t = t.id <- t.id + 1; carry t (Bytes.length t.text - 3)
+end
+
+(* An application written as the exporter does, on a line of its own and
+   with the expected id: function, argument and the next line's start.
+   That start is -1 for any other line, about which nothing is said. Such
+   a line has fewer than [longest] bytes, so one look at the block's end
+   does for all of it. *)
+let longest = 96
+let application s (expected : Expected.t) start =
+  let text = expected.text in
+  let n = Bytes.length text in
+  if start + longest > s.length || n > 24
+     || not (Int64.equal (word s.data start) (pattern_word {|{"app":{"arg":|} 0)
+             && Int64.equal (word s.data (start+6)) (pattern_word {|{"app":{"arg":|} 6))
+  then #(-1,-1,-1)
+  else match number s (start + 14) with
+    | exception Fallback -> #(-1,-1,-1)
+    | #(arg,i) ->
+        if not (Int32.equal (half s.data i) (pattern_half {|,"fn":|} 0)
+                && Int32.equal (half s.data (i+2)) (pattern_half {|,"fn":|} 2))
+        then #(-1,-1,-1)
+        else match number s (i + 6) with
+          | exception Fallback -> #(-1,-1,-1)
+          | #(fn,j) ->
+              let[@inline always] same k = Int64.equal (word s.data (j+k)) (word text k) in
+              if same 0 && same (n-8) && (n <= 16 || same 8)
+              then #(fn,arg,j+n) else #(-1,-1,-1)
+
 let decode line =
   let scratch = Buffer.create 256 in
   if String.contains line '\n' then json scratch line else

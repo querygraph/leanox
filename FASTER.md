@@ -8373,3 +8373,19 @@ of the Mathlib export, one worker:
 With `-flambda2-join-points` and `-flambda2-result-types-all-functions`, with or
 without the n-way join and deeper limits, the build fails; with them all the compiler (5.4.0-ox9) stops with a fatal error in ir_eval.ml. 0.4% is
 not worth a list of options.
+
+## Reading applications directly (2026-12-29)
+
+Four lines of five are applications, written in one way, and their ids count up.
+On the first 2 GB of Mathlib reading took about 42 G instructions where PluPlu
+takes 9. callgrind on the first 2 M lines, one worker, each on top of the last:
+
+| | Instructions |
+| --- | ---: |
+| 13cfd46 | 8.423 G |
+| `Record.application`: a line compared with the text it must have, its id counted up as text and not read | 8.350 G |
+| a term whose parts are ready is sealed from the values at hand, not written and read back first | 8.229 G |
+| which variables a part reads, by one instruction (PEXT; a loop on ARM) | 8.084 G |
+
+The first idea is PluPlu's, and so is PEXT for this. An inner function that captured the counter
+allocated for every term and cost more than all of it saved: 8.514 G.

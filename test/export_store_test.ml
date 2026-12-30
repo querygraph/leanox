@@ -192,3 +192,18 @@ let () =
         end
       done;
       assert (!copies > 1000)) [1;8])
+
+(* [Copies.among] against its definition, one variable at a time. *)
+let () =
+  let random = Random.State.make [|41|] in
+  for _ = 1 to 100_000 do
+    let some = Random.State.bits random and all = Random.State.bits random in
+    let at = ref 0 and r = ref 0 in
+    for i = 0 to 29 do
+      if all land (1 lsl i) <> 0 then begin
+        if some land (1 lsl i) <> 0 then r := !r lor (1 lsl !at);
+        incr at
+      end
+    done;
+    if Copies.among some all <> !r then failwith "places among variables"
+  done

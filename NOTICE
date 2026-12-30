@@ -178,7 +178,8 @@ The IR runtime optionally links the matching CaDiCaL archive distributed
 with Lean. See lib/cadical/LICENSE for the MIT license and copyright notices.
 
 The first copies of terms (lib/copies.ml), the frames that hold what a
-term reads (lib/nbe.ml), and the closed body type kept with a lambda's
-type follow ideas of PluPlu (https://github.com/firstpair/pluplu) and
+term reads (lib/nbe.ml), the closed body type kept with a lambda's
+type, and reading an application's line by what must stand in it
+(lib/record.ml) follow ideas of PluPlu (https://github.com/firstpair/pluplu) and
 Orleans (https://github.com/querygraph/orleans, Apache 2.0). Only the
 ideas are used: the code was written for LeanOx.

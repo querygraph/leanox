@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-**2026-12-29 resume · 17:42, on Morrobay.** Goal: among the top in the Lean
+**2026-12-29 resume · 18:18, on Morrobay.** Goal: among the top in the Lean
 Kernel Arena. The session moved from Capitola to this machine at 02:58; the
 old folder of Morrobay is ~/src/leanox-morrobay-2026-12-29 (branch
 native-frontend, five commits that exist only there: keep it).
@@ -41,6 +41,15 @@ container in the others' turns, until 30 December 00:00.
 
 callgrind on the first 2 GB of Mathlib: 164.8 G for 13cfd46, 172.8 G for 8c67149
 (/w/next/cgm/r_ug). Compiler options gain at most 0.4% (FASTER, last section).
+
+In work: reading costs 42 G of 165 on the piece, PluPlu's 9. The commit with this
+note reads applications directly (FASTER, last section): 4.0% fewer instructions
+on 2 M lines, 513 Arena files right, Mathlib and Cslib without errors, reader and
+store tests pass. NOT yet checked in full: do that after the quiet time (tree
+/w/next/ap; scripts quick, allg, lastg, memg with the tree's name), then a pull
+request. callgrind on the piece: /w/next/cgm/r_ap, done at cgap.done.
+Next in reading: Copies tries 5.4 slots a term, PluPlu follows a link from the
+newest part; the collector's work for what a batch keeps.
 
 Rat's comparison of four checkers, 19:00 to 19:20 on 29 December: 8c67149 is being
 built in /w/next/arena-8c67149 (log /w/next/b8c.log); PluPlu gets its path and

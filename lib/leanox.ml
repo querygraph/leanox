@@ -1,6 +1,7 @@
 include Leanox_core
 module Application = Application
 module Codegen = Codegen
+module Copies = Copies
 module Emit = Emit
 module Equation = Equation
 module Export = Export

@@ -119,6 +119,20 @@ value leanox_unreserve(value v)
   return Val_unit;
 }
 
+/* Copies.extract: the bits of [some] where [all] has one, moved together.
+   OxCaml has the name for x86's PEXT and calls this only elsewhere. */
+int64_t caml_bmi2_pext_int64(int64_t some, int64_t all)
+{
+  uint64_t rest = (uint64_t) all, r = 0;
+  for (int at = 0; rest != 0; rest &= rest - 1, at++)
+    r |= (((uint64_t) some >> __builtin_ctzll(rest)) & 1) << at;
+  return (int64_t) r;
+}
+value leanox_extract_boxed(value some, value all)
+{
+  return caml_copy_int64(caml_bmi2_pext_int64(Int64_val(some), Int64_val(all)));
+}
+
 /* Ints.uncounted: n 32-bit integers with any contents, freed like those of
    Bigarray.create once the array is unreachable. The runtime counts the
    bytes of an array that is managed from the start, so this one becomes
