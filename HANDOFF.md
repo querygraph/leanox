@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-**2026-12-29 resume · 18:49, on Morrobay.** Goal: among the top in the Lean
+**2026-12-29 resume · 19:16, on Morrobay.** Goal: among the top in the Lean
 Kernel Arena. The session moved from Capitola to this machine at 02:58; the
 old folder of Morrobay is ~/src/leanox-morrobay-2026-12-29 (branch
 native-frontend, five commits that exist only there: keep it).
@@ -52,10 +52,16 @@ pause5.sh is stopped since 18:48; start it again after the quiet time.
 Next in reading: Copies tries 5.4 slots a term, PluPlu follows a link from the
 newest part; the collector's work for what a batch keeps.
 
-Rat's comparison of four checkers, 19:00 to 19:20 on 29 December: 8c67149 is being
-built in /w/next/arena-8c67149 (log /w/next/b8c.log); PluPlu gets its path and
-sha256. At 18:48 end my runs and pause5.sh; at 18:55 `docker update --cpus 16
-leanox-arena`, and back to 4 when Rat says so. Nothing heavy until then.
+Full checks of it run since 19:09 (/w/next/log-ap, done at all.done). If only
+ir_plugin and ir_eval fail: move main to the tip, open a pull request before 23:17.
+Looking first at the slot of a term's newest part saves 0.25%: dropped.
+
+Rat's comparison of four checkers, 29 December 19:00, 8 threads: Mathlib PluPlu
+6.65 s, Orleans 8.01, BLean 10.50, LeanOx (8c67149) 29.70 with 183 s of CPU, so
+about 6 of 8 threads busy; Cslib 2.56, 2.86, 3.93, 11.15. The Arena's machine takes
+17.35 s for LeanOx. Times: ~/src/pluplu/build/keep/dev/slot77.log. Again on 30
+December 08:30 to 08:50: at 08:25 `docker update --cpus 16 leanox-arena`, stop
+pause5.sh before, back to 4 when Rat says so, nothing heavy from 08:25.
 
 Next: the second pull request, with 13cfd46, opened 16:45 for the merge at 00:17;
 read the board after it (https://arena.lean-lang.org/results.json);
@@ -71,10 +77,9 @@ Raw pointers, vectors and a front test were tried or bounded: not worth it.
 Next candidates: one entry for a term's value and type, so that checking an
 argument looks once and not twice; less left for the collector while reading.
 
-0.3.5: approved by Alexy at 17:10, prepared in e93457d. The Mac
-and ARM Linux packages are built and tried (~/.cache/leanox-check/rel035).
-Needed: Alexy's word for one cloud run for x86-64. main waits at d4ddb85 until
-then, since the version commit links to the release.
+0.3.5 is released (29 December 19:14): tag v0.3.5 at e93457d, three packages,
+CI run 52666683550. main is at 9fe6e94, the last commit checked in full. CI may be
+started without asking when it is needed (Alexy, 29 December); it stays manual.
 
 False proofs others found, all refused by 9d00de8 and 71056b7: PluPlu's
 false_get_zero, a polymorphic Bool.true (lean4 #16780), an index called a
