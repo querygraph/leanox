@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-**2026-12-29 resume · 19:16, on Morrobay.** Goal: among the top in the Lean
+**2026-12-29 resume · 20:30, on Morrobay.** Goal: among the top in the Lean
 Kernel Arena. The session moved from Capitola to this machine at 02:58; the
 old folder of Morrobay is ~/src/leanox-morrobay-2026-12-29 (branch
 native-frontend, five commits that exist only there: keep it).
@@ -9,8 +9,8 @@ On the board since 17:00: 8c67149 (pull request 663). 502 of 502, Mathlib 594.1 
 instructions, 17.35 s, 6.7 GB; of the 35 that accept Mathlib 22nd by
 instructions, 12th by time; 20th in the Arena's order, which puts wrong answers
 first; of the 15 with every scored test right 12th by instructions, 8th by time. Before it 424fe85: 667.1 G, 21.03 s. The next ahead
-has 480.8 G. Pull request 666 (13cfd46) waits for 00:17; by the first 2 GB it
-should come to about 567 G.
+has 480.8 G. Pull request 666 (f5252ee) waits for 00:17; by the first 2 GB it
+should come to about 543 G.
 
 In this order on checkpoint/simp-index:
 - c746519, near slots and seals by every worker. Checked in full.
@@ -46,15 +46,15 @@ callgrind on the first 2 GB of Mathlib: 164.8 G for 13cfd46, 172.8 G for 8c67149
 In work: reading costs 42 G of 165 on the piece, PluPlu's 9. The commit with this
 note reads applications directly (FASTER, last section): 4.0% fewer instructions
 on 2 M lines, 513 Arena files right, Mathlib and Cslib without errors, reader and
-store tests pass. NOT yet checked in full: do that after the quiet time (tree
-/w/next/ap; scripts quick, allg, lastg, memg with the tree's name), then a pull
-request. callgrind on the piece: 158.0 G, was 164.8 G.
+store tests pass. callgrind on the piece: 158.0 G, was 164.8 G.
 pause5.sh is stopped since 18:48; start it again after the quiet time.
 Next in reading: Copies tries 5.4 slots a term, PluPlu follows a link from the
 newest part; the collector's work for what a batch keeps.
 
-Full checks of it run since 19:09 (/w/next/log-ap, done at all.done). If only
-ir_plugin and ir_eval fail: move main to the tip, open a pull request before 23:17.
+Checked in full by 20:28 (/w/next/log-ap): only ir_plugin and ir_eval fail, as
+always on Linux. main is moved to it, and pull request 666 now names f5252ee
+instead of 13cfd46 (moved 20:30, for the merge at 00:17). If its CI fails, put
+13cfd46 back before 23:15.
 Looking first at the slot of a term's newest part saves 0.25%: dropped.
 
 Rat's comparison of four checkers, 29 December 19:00, 8 threads: Mathlib PluPlu
@@ -64,7 +64,7 @@ about 6 of 8 threads busy; Cslib 2.56, 2.86, 3.93, 11.15. The Arena's machine ta
 December 08:30 to 08:50: at 08:25 `docker update --cpus 16 leanox-arena`, stop
 pause5.sh before, back to 4 when Rat says so, nothing heavy from 08:25.
 
-Next: the second pull request, with 13cfd46, opened 16:45 for the merge at 00:17;
+Next: pull request 666, for the merge at 00:17;
 read the board after it (https://arena.lean-lang.org/results.json);
 then more per step of the
 kernel. Later pull requests: clone ~/.cache/leanox-check/arena-pr, remote `alexy`
