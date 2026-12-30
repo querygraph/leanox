@@ -7,7 +7,8 @@ native-frontend, five commits that exist only there: keep it).
 
 On the board since 17:00: 8c67149 (pull request 663). 502 of 502, Mathlib 594.1 G
 instructions, 17.35 s, 6.7 GB; of the 35 that accept Mathlib 22nd by
-instructions, 12th by time. Before it 424fe85: 667.1 G, 21.03 s. The next ahead
+instructions, 12th by time; 20th in the Arena's order, which puts wrong answers
+first; of the 15 with every scored test right 12th by instructions, 8th by time. Before it 424fe85: 667.1 G, 21.03 s. The next ahead
 has 480.8 G. Pull request 666 (13cfd46) waits for 00:17; by the first 2 GB it
 should come to about 567 G.
 
