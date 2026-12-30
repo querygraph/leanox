@@ -183,3 +183,6 @@ type, and reading an application's line by what must stand in it
 (lib/record.ml) follow ideas of PluPlu (https://github.com/firstpair/pluplu) and
 Orleans (https://github.com/querygraph/orleans, Apache 2.0). Only the
 ideas are used: the code was written for LeanOx.
+Evaluating only the field that is asked of an instance (lib/nbe.ml) and
+exact masks past 30 variables (lib/store.ml) follow ideas of lojok (MIT),
+as its report describes them. No code is taken.

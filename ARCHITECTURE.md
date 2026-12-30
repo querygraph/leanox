@@ -162,9 +162,13 @@ plus one. Zero means unseen. Scratch and outlying ids go in a separate
 table. Neither the traversal order nor sharing depends on source ids
 being consecutive.
 
-The [store](lib/store.ml) uses five 32-bit words per term off the heap.
+The [store](lib/store.ml) uses seven 32-bit words per term off the heap.
 They hold a head (kind, universe flag and loose variable range), three
-operands and a support mask for loose variables. [Store_node](lib/store_node.ml)
+operands, the term's first copy and, in two words, a support mask for
+loose variables. The mask is exact below variable 60; one more bit stands
+for all others. The store also knows which definitions are projection
+functions and which are instances (`shapes_of`), so that the evaluator can
+take one field without evaluating the rest. [Store_node](lib/store_node.ml)
 computes these fields from the children for exports and `.olean` files.
 It returns an unboxed record so each destination can write the words
 directly. In-memory terms reuse their existing loose range and universe

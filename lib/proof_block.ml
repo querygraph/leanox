@@ -10,8 +10,8 @@ type index = int array
 
 (* A proof block, in 32-bit words: a head of [nterms; nlevels; nlists;
    nparams; nnats; nstrs; root], then the universe names, levels, level
-   lists, nat and string literals, and the terms the proof adds, five
-   words each: head, operands and support. A reference at or
+   lists, nat and string literals, and the terms the proof adds, as
+   the store lays them out: head, operands and support. A reference at or
    above the store's count of its kind (terms, levels, lists, names,
    literals) is the block's own, by its place in the block; below, the
    store's. A block owns only terms that no other proof reaches: shared
@@ -63,7 +63,7 @@ let encode (s : S.t) (a : S.arena) root out =
     let h = w 0 in
     let #(a,b,c) = S.map_operands ~term ~level:Fun.id ~levels:Fun.id ~nat:Fun.id ~str:Fun.id
         (h land 15) (w 1) (w 2) (w 3) in
-    S.push_term out h a b c (w 4)
+    S.push_term out h a b c (S.support (fun _ k -> w k) i)
   done
 
 (* A domain owns a whole module at a time. It writes a contiguous
@@ -176,6 +176,6 @@ let reader fd ~at:blocks_at (blocks : index) (base : S.t) =
         ~nat:(fun j -> S.arena_nat s a nats.(j - sn))
         ~str:(fun j -> S.arena_str s a strs.(j - ss))
         (h land 15) x y z in
-    S.set_term s (S.span_id span i) h x y z (Ints.get buf (q + 4)) (late (h land 15) x y z)
+    S.set_term s (S.span_id span i) h x y z (S.support (fun q k -> Ints.get buf (q + k)) q) (late (h land 15) x y z)
   done;
   term n (w 6)

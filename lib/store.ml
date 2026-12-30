@@ -2,15 +2,14 @@
    domain reads them without synchronization and the collector never
    traces them. A term, level, level list or constant is an index.
 
-   A term takes six words: a head, three operands, a support mask and
-   its first copy (see Copies), itself when no other is known.
+   A term takes seven words: a head, three operands, a support mask in
+   two halves with the term's first copy between them (see Copies),
+   itself when no other is known.
    The head packs the kind in bits 0-3, a flag in bit 4 that is set when
-   the term mentions a universe level, a flag in bit 5 that is set when
-   the term has several parents or is where an evaluation starts (so its
-   value is worth remembering), and above them the loose bound variable
-   range (zero for a closed term). Bit i of the support mask is set when
-   the term mentions loose bound variable i. Bit 30 stands for every
-   variable from 30 up. Every word fits in 32 bits. *)
+   the term mentions a universe level, and from bit 6 up the loose bound
+   variable range (zero for a closed term). Bit 5 is not used. Bit i of the support mask is set when
+   the term mentions loose bound variable i. Bit 60 stands for every
+   variable from 60 up. Every word fits in 32 bits. *)
 type rule = { ctor : int; fields : int; rhs : int }
 type kind =
   | Axiom
@@ -148,7 +147,7 @@ let literal_constants (edition : Edition.t) k =
     | Lean_4_38 -> ["String"])
   else if k = bytes then ["ByteArray";"UInt8.ofNat"]
   else []
-let width = 6
+let width = 7
 
 (* Which operands are references is a property of the term layout.
    Placing module segments, writing proof blocks and relocating them
@@ -170,7 +169,13 @@ let[@inline always] map_operands ~term ~level ~levels ~nat:literal ~str:text k x
    of the one array with one read. *)
 let max_terms = 1 lsl 31 - 1
 let range_shift = 6
-let beyond = 1 lsl 30
+
+(* A support mask has a bit for each variable below [near]. The next bit
+   stands for all others. It takes two words: 30 bits, and the 31 above. *)
+let near = 60
+let beyond = 1 lsl near
+let[@inline] low_support m = m land (1 lsl 30 - 1) and[@inline] high_support m = m lsr 30
+let[@inline always] support word t = word t 4 lor (word t 6 lsl 30)
 
 (* Ints.get sign-extends each word. Check the input at the leaves,
    before narrowing it. All enclosing terms can only preserve or
@@ -179,7 +184,7 @@ let max_operand = Int32.to_int Int32.max_int
 let[@inline] bound_support i =
   if i < 0 || i >= max_operand lsr range_shift then
     failwith "bound variable range exceeds the term header";
-  if i >= 30 then beyond else 1 lsl i
+  if i >= near then beyond else 1 lsl i
 
 let[@inline] projection_index i =
   if i < 0 || i > max_operand then failwith "invalid projection index";
@@ -217,8 +222,8 @@ let push3 b x y z =
 let push_term b x y z u v =
   room b width;
   let data = b.data and p = b.len in
-  data.%(p) <- x; data.%(p+1) <- y; data.%(p+2) <- z; data.%(p+3) <- u; data.%(p+4) <- v;
-  data.%(p+5) <- 0; b.len <- p + width
+  data.%(p) <- x; data.%(p+1) <- y; data.%(p+2) <- z; data.%(p+3) <- u; data.%(p+4) <- low_support v;
+  data.%(p+5) <- 0; data.%(p+6) <- high_support v; b.len <- p + width
 
 (* Term ids for workers: a chunk at a time, from those given back or
    else from one counter. Only the 32-bit id space itself is a limit. *)
@@ -297,14 +302,15 @@ let[@inline] span_id span i =
   let j = i - span.first in
   span.rest.(j / chunk) + j mod chunk
 
-(* All words of a term but the last. *)
+(* All words of a term but its first copy. *)
 let[@inline] write_words nodes id h x y z mask =
   let p = width * id in
   nodes.%(p) <- h;
   nodes.%(p+1) <- x;
   nodes.%(p+2) <- y;
   nodes.%(p+3) <- z;
-  nodes.%(p+4) <- mask
+  nodes.%(p+4) <- low_support mask;
+  nodes.%(p+6) <- high_support mask
 
 let[@inline] write_term nodes latest id h x y z mask line =
   write_words nodes id h x y z mask;

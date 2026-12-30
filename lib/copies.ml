@@ -101,7 +101,7 @@ let find t term ~latest (parts : word) reads =
    of its structure, -1 when it is not known. *)
 let first t nodes term =
   let[@inline] word t k = Ints.get nodes (S.width * t + k) in
-  let h = word term 0 and all = word term 4 in
+  let h = word term 0 and all = S.support word term in
   let k = h land 15 in
   if k = S.bound then variable
   else if h lsr S.range_shift <> 0 && all land S.beyond = 0 && popcount all <= most then begin
@@ -114,14 +114,14 @@ let first t nodes term =
       let a = word x 5 and b = word y 5 in
       find t term ~latest:(later a b) (key kind a b) reads in
     if k = S.app then
-      both 1 (among (word x 4) all lor (among (word y 4) all lsl 16))
+      both 1 (among (S.support word x) all lor (among (S.support word y) all lsl 16))
     else if k = S.lam || k = S.pi then begin
       (* The body's own variable is the first bit of its half. A body
          that reads it beside [most] others does not fit. *)
-      let inner = word y 4 in
+      let inner = S.support word y in
       let reads = (among (inner lsr 1) all lsl 1) lor (inner land 1) in
       if reads < 1 lsl 16 then
-        both (if k = S.lam then 2 else 3) (among (word x 4) all lor (reads lsl 16))
+        both (if k = S.lam then 2 else 3) (among (S.support word x) all lor (reads lsl 16))
       else term
     end
     else if k = S.proj && x >= 0 then

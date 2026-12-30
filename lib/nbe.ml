@@ -373,18 +373,19 @@ let[@inline] run_start n = (n - 1) land (- block)
 let link w v = Ints.get w.spine (vb w v + run_start (vc w v) - 1)
 
 let[@inline] node w t k = Ints.get w.nodes (S.width*t+k)
+let[@inline] mask_of w t = S.support (node w) t
 
 
 (* What a term reads of its frame, exactly: a mask of the variables below
    [near], in which the bit [far] says that there are others. *)
-let near = 60
-let far = 1 lsl near
+let near = S.near
+let far = S.beyond
 
-(* Past 30 variables the store's support says only that there are more.
+(* Past [near] variables the store's support says only that there are more.
    What the term reads is then found once and kept: the mask in two
    halves, and the variables from [near] on in a [Far_reads.t]. *)
 let rec wide_support w t =
-  let m = node w t 4 in
+  let m = mask_of w t in
   if m land S.beyond = 0 then m else begin
     (* An arena term's id is another term's in the next session. *)
     let stored = t < w.store.terms in
@@ -421,13 +422,13 @@ let rec wide_support w t =
 
 (* The variables from [near] on. Asked after [wide_support]. *)
 and far_reads w t =
-  if node w t 4 land S.beyond = 0 then Far_reads.none else
+  if mask_of w t land S.beyond = 0 then Far_reads.none else
   match Ids.find_opt (if t < w.store.terms then w.fars else w.arena_fars) t with
   | Some r -> r
   | None -> Far_reads.none
 
 let[@inline] support w t =
-  let m = node w t 4 in
+  let m = mask_of w t in
   if m land S.beyond = 0 then m else wide_support w t
 
 (* How many values a term reads, by its support. *)
@@ -688,7 +689,7 @@ let any_open w start n =
 let[@inline] copy_of w t = node w t 5
 
 let rec closure w kind t top sub =
-  let m = node w t 4 in
+  let m = mask_of w t in
   if m land S.beyond = 0 then closure_of ~near:true w kind t m top sub
   else closure_far w kind t top sub
 
@@ -934,7 +935,7 @@ and eval_term w t h top sub =
     else if k = S.lam then closure w vlam t top sub
     else if k = S.pi then closure w vpi t top sub
     else begin
-      let m = node w t 4 in
+      let m = mask_of w t in
       if m land S.beyond <> 0 || popcount m > Frame_cache.most then eval_large w t k top sub
       else begin
         let c = copy_of w t and cache = w.evaluated in
@@ -1515,7 +1516,7 @@ and type_on_record w t top =
   let key = ikey w h in
   if h lsr S.range_shift = 0 then Memo_cache.find w.infers t 0 key
   else begin
-    let m = node w t 4 in
+    let m = mask_of w t in
     if m land S.beyond <> 0 || popcount m > Frame_cache.most then -1 else begin
       let c = copy_of w t and slots = w.typed.slots in
       let p = Frame_cache.slot w.typed (hash_frame ~near:true w t m top (roll (roll 0 c) key)) in
@@ -1871,7 +1872,7 @@ and relevant w c n =
     if value >= 0 then begin
       let body = ref value and taken = ref 0 in
       while !taken < k && node w !body 0 land 15 = S.lam do body := node w !body 2; incr taken done;
-      let support = node w !body 4 in
+      let support = mask_of w !body in
       if support land S.beyond = 0 then begin
         let used = ref 0 in
         for j = 0 to !taken - 1 do
@@ -1885,9 +1886,9 @@ and relevant w c n =
     while !i < k && node w !ty 0 land 15 = S.pi do
       let dom = node w !ty 1 in
       if !mask land (1 lsl !i) <> 0 && proposition w dom doms then begin
-        let support = node w dom 4 in
+        let support = mask_of w dom in
         let compared = ref (support land S.beyond = 0) in
-        for j = 0 to 29 do
+        for j = 0 to S.near - 1 do
           if support land (1 lsl j) <> 0 && (j >= !i || !mask land (1 lsl (!i - 1 - j)) = 0) then
             compared := false
         done;
@@ -2118,7 +2119,7 @@ let rec infer w t top =
         Memo_cache.add_at w.infers p t 0 key r; r
       end
     end else begin
-      let m = node w t 4 in
+      let m = mask_of w t in
       if m land S.beyond <> 0 || popcount m > Frame_cache.most then begin
         let v = closure w vtype t top key in
         let r = Ints.get w.vals (val_width*v+type_memo) in

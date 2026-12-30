@@ -163,7 +163,7 @@ let () =
       for i = 0 to count - 1 do
         let k = word i 0 land 15 and x = word i 1 and y = word i 2 and z = word i 3 in
         let same (n : Store_node.t) =
-          assert (word i 0 land lnot 32 = n.#kind lor n.#flags && z = n.#z && word i 4 = n.#support) in
+          assert (word i 0 land lnot 32 = n.#kind lor n.#flags && z = n.#z && Store.support word i = n.#support) in
         if k = Store.app then same (Store_node.app word x y)
         else if k = Store.lam then same (Store_node.binder word k x y)
         else if k = Store.proj then same (Store_node.proj word x y z);
@@ -173,13 +173,13 @@ let () =
           let parts j = if k = Store.proj then [word j 3] else [word j 1; word j 2] in
           (* The bits of a part's set, by their places in the whole's. *)
           let reads j = List.mapi (fun at p ->
-            let set = word p 4 in
+            let set = Store.support word p in
             let own = if k = Store.lam && at = 1 then set land 1 else 0 in
             let set = if k = Store.lam && at = 1 then Store.under set else set in
             assert (set land Store.beyond = 0);
             let places = ref [] and place = ref 0 in
-            for b = 0 to 29 do
-              if word j 4 land (1 lsl b) <> 0 then begin
+            for b = 0 to Store.near - 1 do
+              if Store.support word j land (1 lsl b) <> 0 then begin
                 if set land (1 lsl b) <> 0 then places := !place :: !places;
                 incr place
               end

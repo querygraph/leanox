@@ -18,7 +18,7 @@ let[@inline always] str i = make S.str i 0 0 0 0 0
 let[@inline always] bytes i = make S.bytes i 0 0 0 0 0
 
 let[@inline always] loose h = h lsr S.range_shift
-let[@inline always] support word i = word i 4
+let[@inline always] support word i = S.support word i
 
 let[@inline always] app word f x =
   let a = word f 0 and b = word x 0 in

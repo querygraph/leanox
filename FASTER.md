@@ -8426,3 +8426,25 @@ evaluated. The idea is lojok's.
 
 Tried and dropped: a partial application that several applications share, inferred
 on its own so that the others find its type (also lojok's). 7.799 G, no gain.
+
+## Exact masks up to variable 60 (2026-12-29)
+
+The store's mask of what a term reads was exact below variable 30. Past that the
+evaluator found the set itself, kept it in a table, and gave the term a closure in
+place of an entry of the cache. On the first 2 GB of Mathlib that was 2.8 M of the
+3.9 M evaluations of large terms, and 2.4 M of those read 13 values or fewer. The
+mask now takes two words and is exact below 60. A term has seven words, not six:
+450 MB more for Mathlib's 113 M.
+
+| The piece, 4 workers, two runs each | 30 | 60 |
+| --- | ---: | ---: |
+| evaluations that miss | 34.0 M | 33.1 M |
+| values | 30.9 M | 28.7 M |
+| inferences that miss | 14.6 M | 14.1 M |
+| kernel | 12.1, 12.4 s | 11.8, 11.7 s |
+| callgrind, 1 worker | 149.0 G | 144.0 G |
+
+(158.0 G for f5252ee, before names outside the heap and one field of an instance.)
+
+Tried and dropped: inference results shared by declarations with the same universe
+names in another order. The counts stay the same.
