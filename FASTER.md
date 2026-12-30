@@ -8459,3 +8459,30 @@ copy of `intern_run` to itself. 144.0 G to 140.4 G (2.6%).
 Tried and dropped: finding whether an argument is open in the loop that copies it
 (0.05%), and a collector that looks less often while an export is read (1.6% on the
 first 2 M lines, but on Mathlib as many collections and the same time).
+
+## Known answers found for less, and larger caches (2026-12-29)
+
+Of 149 M evaluations on the piece 116 M are found again. Three changes there:
+
+- What a frame holds is compared with a cache entry to the end, collecting the
+  differences, with one test after the loop. The loop with a test on the way took
+  24 instructions a variable, and nearly always went to the end all the same.
+- Whether a term is closed is decided before the call. 68 M calls went through the
+  function for open terms first.
+- A session holds 2^21 values, not 2^20, and the caches have one size, where with
+  more than two workers they were halved. The one for the types of closed terms has
+  2^16 entries, not 2^13.
+
+The first two: 7.531 to 7.444 G on the first 2 M lines (1.2%). The sizes, on Mathlib
+with 4 workers, by turns, on a machine with other work:
+
+| Value cache, type cache, closed types, session (powers of two) | misses | types | values | user time, two rounds |
+| --- | ---: | ---: | ---: | ---: |
+| 14 13 13 20 (before) | 110.0 M | 43.2 M | 98.1 M | 174, 224 s |
+| 14 13 16 20 | 109.6 M | 41.0 M | 97.9 M | 181, 214 s |
+| 15 14 16 21 (now) | 104.8 M | 39.9 M | 93.6 M | 189, 219 s |
+| 16 15 17 22 | 100.2 M | 38.4 M | 89.1 M | 189, 227 s |
+
+So less work, and no less time that this could show. The largest sizes take more
+memory still for nothing in time. Caches that never forget would leave 12.2 M of the
+14.1 M types to work out on the piece.

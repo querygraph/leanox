@@ -75,10 +75,10 @@ let evaluate_decl worker ~fuel check i =
 
 (* Each index belongs to one domain, including while stealing work.
    The submitting domain keeps no reference to a finished batch. *)
-let workers ~jobs ~crowded store =
+let workers ~jobs store =
   if jobs < 1 then invalid_arg "invalid parallelism";
   Array.init (min jobs Parallel.capacity) (fun _ ->
-    lazy (Nbe.create ~crowded store))
+    lazy (Nbe.create store))
 
 let finish_workers counts store evaluators =
   Array.iter (fun worker -> if Lazy.is_val worker then begin
@@ -97,7 +97,7 @@ let give_back evaluators =
    syntax. Ordinary declarations need syntax only for the comparisons
    against pinned primitive definitions. *)
 let check_export ?counts ~jobs ~fuel ~syntax (store : Store.t) =
-  let evaluators = workers ~jobs ~crowded:false store in
+  let evaluators = workers ~jobs store in
   let required = Primitive.required (fst (syntax 0)) in
   let name i = store.decls.(i).name in
   let check slot i =
@@ -154,7 +154,7 @@ let report_counts total =
    the primitives: the kernel computes with those itself, so they must be
    the ones it knows. *)
 let run_store ?counts ?(trusted=fun _ -> false) ~jobs ~fuel (store : Store.t) =
-  let evaluators = workers ~jobs ~crowded:(jobs > 2) store in
+  let evaluators = workers ~jobs store in
   let bridges = Array.map (fun _ -> lazy (Store_bridge.create store)) evaluators in
   let finish () =
     finish_workers counts store evaluators;

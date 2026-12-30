@@ -131,7 +131,7 @@ let[@inline] set_nspine w v = Ints.set w.regs 4 v
 (* A worker that shares the processor's cache with others keeps less:
    on eight domains the smaller tables cost a few percent more
    operations and save more than that in time. *)
-let create ?(crowded=false) store = S.check_numbers store; {
+let create store = S.check_numbers store; {
   regs = (let r = Ints.make 32 0 in Ints.set r 2 unlimited; r);
   store; nodes = store.S.nodes;
   vals = Ints.make (val_width * 4096) (-1);
@@ -143,12 +143,12 @@ let create ?(crowded=false) store = S.check_numbers store; {
   depths = Ints.make 256 0; live = Array.make 64 0; nlive = 0;
   bigs = Dynarray.create (); big_ids = Hashtbl.create 16;
   strs = Dynarray.create (); str_ids = Hashtbl.create 16;
-  evaluated = Frame_cache.create (if crowded then 14 else 15);
-  typed = Frame_cache.create (if crowded then 13 else 14);
-  infers = Memo_cache.create (if crowded then 13 else 15);
-  (* A longer session forgets less and does less work, but past this size
-     it reaches out of the processor's cache and takes longer. *)
-  session = 1 lsl 20;
+  evaluated = Frame_cache.create 15;
+  typed = Frame_cache.create 14;
+  infers = Memo_cache.create 16;
+  (* A longer session and larger caches forget less and do less work, but
+     past these sizes they take more memory and no less time. *)
+  session = 1 lsl 21;
   equal = Int_table.create 11; closed = Int_table.create 12; front = Ints.make (3 * (front_mask + 1)) (-1);
   masks = Int_table.create 10; wides = Int_table.create 8;
   arena = S.arena (); arena_wides = Int_table.create 4;
@@ -530,6 +530,17 @@ let rec early_arg w v i =
 let[@inline] arg w v i =
   if vc w v <= block then Ints.get w.spine (vb w v + i) else early_arg w v i
 
+(* Two runs of values with one hash are nearly always the same, so they are
+   compared to the end, with one test there and none on the way: [differ]
+   adds what tells one pair apart to what told the pairs before. *)
+let[@inline] differ other x y = Int64.logor other (Int64.logxor x y)
+let[@inline] same_run xs i ys j n =
+  let other = ref 0L in
+  for k = 0 to n - 1 do
+    other := differ !other (Ints.get64 xs (i + k)) (Ints.get64 ys (j + k))
+  done;
+  Int64.equal !other 0L
+
 (* The application of the head [f] whose last block holds the [m]
    arguments at [lo] in the spine pool, then stack slots first to
    stop-1. Before the block come [from] arguments, those of the
@@ -552,17 +563,8 @@ let[@inline always] intern_joined w f before from lo m first stop =
       if Ints.get vals p land 15 = vapp && Ints.get vals (p+1) = f && Ints.get vals (p+3) = n
          && begin
            let start = Ints.get vals (p+2) + from in
-           let same = ref (from = 0 || Ints.get spine (start - 1) = before) and j = ref 0 in
-           while !same && !j < m do
-             if Ints.get spine (start + !j) <> Ints.get spine (lo + !j) then same := false;
-             incr j
-           done;
-           let j = ref 0 in
-           while !same && !j < k do
-             if Ints.get spine (start + m + !j) <> Ints.get stack (first + !j) then same := false;
-             incr j
-           done;
-           !same
+           (from = 0 || Ints.get spine (start - 1) = before)
+           && same_run spine start spine lo m && same_run spine (start + m) stack first k
          end
       then (found := id; false)
       else (i := (!i + 1) land mask; true)
@@ -645,7 +647,7 @@ let holds_far w t top xs at =
   Far_reads.for_all_from at (fun at i -> Ints.get xs at = var w top i) (far_reads w t)
 
 (* The variables of a support mask below [far], as a set to take from. *)
-let[@inline] low_set m = Int64.of_int (m land (far - 1))
+let[@inline] low_set ~near m = Int64.of_int (if near then m else m land (far - 1))
 let[@inline] rest_of set = Int64.logand set (Int64.pred set)
 let[@inline] none set = Int64.equal set 0L
 
@@ -654,7 +656,7 @@ let[@inline] none set = Int64.equal set 0L
    mask is all there is. It is a constant wherever these are inlined, so
    the usual paths carry nothing of the other case. *)
 let[@inline] hash_frame ~near w t m top h =
-  let stack = w.stack and h = ref (Int64.of_int h) and set = ref (low_set m) in
+  let stack = w.stack and h = ref (Int64.of_int h) and set = ref (low_set ~near m) in
   while not (none !set) do
     h := roll64 !h (Ints.get64 stack (top - 1 - ctz !set));
     set := rest_of !set
@@ -663,14 +665,15 @@ let[@inline] hash_frame ~near w t m top h =
   if near || m land far = 0 then h else hash_far w t top h
 
 let[@inline] holds ~near w t m top xs at =
-  let stack = w.stack and set = ref (low_set m) and at = ref at in
-  while not (none !set) && Ints.get xs !at = Ints.get stack (top - 1 - ctz !set) do
+  let stack = w.stack and set = ref (low_set ~near m) and at = ref at and other = ref 0L in
+  while not (none !set) do
+    other := differ !other (Ints.get64 xs !at) (Ints.get64 stack (top - 1 - ctz !set));
     set := rest_of !set; incr at
   done;
-  none !set && (near || m land far = 0 || holds_far w t top xs !at)
+  Int64.equal !other 0L && (near || m land far = 0 || holds_far w t top xs !at)
 
 let[@inline] save ~near w t m top xs at =
-  let stack = w.stack and set = ref (low_set m) and at = ref at in
+  let stack = w.stack and set = ref (low_set ~near m) and at = ref at in
   while not (none !set) do
     Ints.set xs !at (Ints.get stack (top - 1 - ctz !set));
     set := rest_of !set; incr at
@@ -749,7 +752,7 @@ let enter w v room =
   let top = reserve w (range + room) + range in
   if range > 0 then begin
     let m = support w t and stack = w.stack and spine = w.spine in
-    let set = ref (low_set m) and at = ref (vb w v) in
+    let set = ref (low_set ~near:false m) and at = ref (vb w v) in
     while not (none !set) do
       Ints.set stack (top - 1 - ctz !set) (Ints.get spine !at);
       set := rest_of !set; incr at
@@ -924,37 +927,38 @@ let alike_closures w room a b =
 (* The stack slots in use from which beta calls are tracked, see eval_body. *)
 let deep = 1 lsl 14
 
+(* What the head [h] of a term says about evaluating it. A closed term
+   needs no frame. One without universe parameters needs no substitution:
+   drop it with a mask, not a branch, which mispredicted on a twelfth of
+   all evaluations' mispredictions. *)
+let[@inline] is_closed h = h lsr S.range_shift = 0
+let[@inline] sub_for h sub = sub land (- ((h lsr 4) land 1))
+
 (* The value of a term in the frame that ends at [top]. *)
 let rec eval w t top sub =
   let h = node w t 0 in
-  if h land 15 = S.bound then var w top (node w t 1) else eval_term w t h top sub
+  if h land 15 = S.bound then var w top (node w t 1)
+  else if is_closed h then eval_closed w t (h land 15) (sub_for h sub)
+  else eval_open w t (h land 15) top (sub_for h sub)
 
-and eval_term w t h top sub =
-  let k = h land 15 in
-  begin
-    count w evals;
-    (* Without universe parameters the substitution is irrelevant: drop
-       it with a mask, not a branch, which mispredicted on a twelfth of
-       all evaluations' mispredictions. *)
-    let sub = sub land (- ((h lsr 4) land 1)) in
-    if h lsr S.range_shift = 0 then eval_closed w t k sub
-    else if k = S.lam then closure w vlam t top sub
-    else if k = S.pi then closure w vpi t top sub
+and eval_open w t k top sub =
+  count w evals;
+  if k = S.lam then closure w vlam t top sub
+  else if k = S.pi then closure w vpi t top sub
+  else begin
+    let m = mask_of w t in
+    if m land S.beyond <> 0 || popcount m > Frame_cache.most then eval_large w t k top sub
     else begin
-      let m = mask_of w t in
-      if m land S.beyond <> 0 || popcount m > Frame_cache.most then eval_large w t k top sub
+      let c = copy_of w t and cache = w.evaluated in
+      let p = Frame_cache.slot cache (hash_frame ~near:true w t m top (roll (roll 0 c) sub)) in
+      let slots = cache.slots in
+      if Ints.get slots p = c && Ints.get slots (p+1) = sub && holds ~near:true w t m top slots (p+2)
+      then Ints.get slots (p + Frame_cache.result)
       else begin
-        let c = copy_of w t and cache = w.evaluated in
-        let p = Frame_cache.slot cache (hash_frame ~near:true w t m top (roll (roll 0 c) sub)) in
-        let slots = cache.slots in
-        if Ints.get slots p = c && Ints.get slots (p+1) = sub && holds ~near:true w t m top slots (p+2)
-        then Ints.get slots (p + Frame_cache.result)
-        else begin
-          let r = compute w t k top sub in
-          Ints.set slots p c; Ints.set slots (p+1) sub;
-          save ~near:true w t m top slots (p+2);
-          Ints.set slots (p + Frame_cache.result) r; r
-        end
+        let r = compute w t k top sub in
+        Ints.set slots p c; Ints.set slots (p+1) sub;
+        save ~near:true w t m top slots (p+2);
+        Ints.set slots (p + Frame_cache.result) r; r
       end
     end
   end
@@ -965,6 +969,7 @@ and eval_term w t h top sub =
    changing universe levels would keep putting itself out. Applications
    are kept exactly behind it. *)
 and eval_closed w t k sub =
+  count w evals;
   let front = w.front and p = 3 * ((t lxor (sub * 0x9E3779B1)) land front_mask) in
   if Ints.get front p = t && Ints.get front (p+1) = sub then Ints.get front (p+2)
   else begin
@@ -1010,7 +1015,10 @@ and compute w t k top sub =
       (* A variable, the commonest argument, takes no call. *)
       let a = node w !u 2 in
       let h = node w a 0 in
-      let x = if h land 15 = S.bound then var w top (node w a 1) else eval_term w a h top sub in
+      let x =
+        if h land 15 = S.bound then var w top (node w a 1)
+        else if is_closed h then eval_closed w a (h land 15) (sub_for h sub)
+        else eval_open w a (h land 15) top (sub_for h sub) in
       Ints.set w.stack (base+i) x; u := node w !u 1
     done;
     let f = eval w !u top sub in

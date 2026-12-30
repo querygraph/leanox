@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-**2026-12-29 resume · 20:30, on Morrobay.** Goal: among the top in the Lean
+**2026-12-29 resume · 23:00, on Morrobay.** Goal: among the top in the Lean
 Kernel Arena. The session moved from Capitola to this machine at 02:58; the
 old folder of Morrobay is ~/src/leanox-morrobay-2026-12-29 (branch
 native-frontend, five commits that exist only there: keep it).
@@ -55,6 +55,30 @@ After it, "Keep an export's names outside the heap" (tree /w/next/nm; FASTER, la
 section): 3.4% fewer instructions on 2 M lines, 0.1 to 0.2 GB less heap on Mathlib.
 Reader, store and Arena files pass. NOT yet checked in full; that comes with what
 follows it tonight, for a pull request before 07:15 (merge at 08:17).
+
+Three more since (FASTER, last sections), all on checkpoint/simp-index:
+- dc2d688, one field of an instance and not all of them (`Store.shapes_of`).
+- ba398e7, exact masks up to variable 60; a term has seven words. The cache format is 9.
+- b88c2f5, new values cost less. test/evaluator_test.ml covers these; each fault
+  put in on purpose makes it fail.
+callgrind on the piece: 158.0 G for f5252ee, 149.0, 144.0, 140.4 G for b88c2f5.
+Mind the script: /w/next/cgp.sh TREE counts that tree's own build, and the log's
+"Command:" line names it.
+
+The full check of b88c2f5 runs since 22:09 (tree /w/next/fv, log /w/next/log-fv,
+progress in /w/next/chainv.out, ends with log-fv/all.done; scripts *v.sh in
+~/.cache/leanox-remote). When only ir_plugin and ir_eval fail: move main there and
+name it in pull request 666, if that is before 23:55; else a new pull request before
+07:15.
+
+Not committed, in lib/nbe.ml: runs of values compared to the end, and open or closed
+decided before the call (7.531 to 7.444 G on 2 M lines). Not checked yet.
+Being sized: larger caches and sessions. Counts on the piece, 4 workers (value cache,
+type cache, closed types, session, as powers of two): 14 13 13 20 as now, 33.1 M
+evaluations and 14.1 M inferences miss; 16 15 15 22, 30.4 and 13.0 M, 9% fewer values;
+closed types alone at 20, 13.0 M inferences. Time and memory are still to be measured
+on a quiet machine.
+Dropped: type and value of an argument in one lookup (lojok: 0.7% worse).
 
 The direct reader itself: checked in full by 20:28 (/w/next/log-ap): only ir_plugin and ir_eval fail, as
 always on Linux. main is moved to it, and pull request 666 now names f5252ee

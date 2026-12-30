@@ -56,7 +56,7 @@ let () =
       | Store.Thm _ | Defn _ | Opaque _ -> id
       | _ -> reject "expected a theorem, definition or opaque declaration" in
   let ids = Iarray.of_list (List.map lookup names) in
-  let workers = Kernel.workers ~jobs ~crowded:(jobs > 2) store in
+  let workers = Kernel.workers ~jobs store in
   let n = Iarray.length ids in
   let release () =
     Array.iter (fun w -> if Lazy.is_val w then
