@@ -1,55 +1,34 @@
 # LeanOx development handoff
 
-**2026-12-30 resume · 16:15, on Morrobay.** Goal: among the top in the Lean
-Kernel Arena. The Mac was restarted at 15:53 (macOS's launch check hung from 01:52).
-Until Rat says Vox has finished filming: light work only. Then at most 4 processors;
-leanox-arena goes to 16 only on Rat's word, for the comparison of four kernels.
-The container leanox-arena is stopped: `docker start leanox-arena`. pause5.sh is
-stopped too: start it again before heavy work. Scripts, profiles and logs still
-needed are in ~/work/leanox (its rules: ~/work/README.md), not in /private/tmp.
+**2026-12-30 resume · 18:20, on Morrobay.** Goal: among the top in the Lean
+Kernel Arena. At most 4 processors for leanox-arena until Rat says otherwise;
+pause5.sh runs until 31 December 12:00. Scripts, profiles, logs: ~/work/leanox (its
+rules: ~/work/README.md), not /private/tmp.
 
 **On the board: 7beb6b6** (pull request 666). Everything right; Mathlib 484.4 G
 instructions, 18.26 s, 7.0 GB: 23rd of 36 by instructions, 12th by time. Before it
-8c67149: 594.1 G, 17.35 s, 6.7 GB. So 18% fewer instructions but no less time. The
-next ahead: 480.8, 457.3, 431.8, 418.2 and 385.0 G. Ranks: `python3 -I
-~/work/leanox/tools/rank.py board.json`.
+8c67149: 594.1 G, 17.35 s, 6.7 GB; in turns here 7beb6b6 is 8% faster (PluPlu's runs,
+not to be published). The next ahead: 480.8, 457.3, 431.8, 418.2, 385.0 G. Ranks:
+`python3 -I ~/work/leanox/tools/rank.py board.json`.
 
-**3a9e566 is checked in full** (~/work/leanox/check-3a9e566/log-fx): only
-ir_plugin and ir_eval fail, as always on Linux. main is moved to it. It has, after
-7beb6b6:
-- 3b5ac72, frames compared to the end, larger caches, sessions of 2^21: 140.4 to
-  137.0 G on the piece.
-- 7654724, the collector looks less often while reading: 1.5% on 2 M lines.
-- 3a9e566, typed comparisons in Term: 0.8% on 2 M lines.
+**Pull request 677, opened 17:33 for the merge at 00:17, has 3a9e566**, checked in full
+(~/work/leanox/check-3a9e566/log-fx). main is at it and notes.
 
-Next: the pull request with 3a9e566, open by 23:15 for the merge at 00:17. The branch
-leanox-3a9e566 is pushed to the fork, the text is ~/work/leanox/pr/pr-body-3a9e566.md.
-gh's sign-in is invalid since the restart; only the user can renew it.
+Threads that wait: the kernel keeps all busy; loading does not. Since 3a9e566:
+- 772c8a3, an export's latest lines only where they matter: loading 15.0 to 13.4 s with
+  4 workers, 0.4 GB less (FASTER, last section).
+- c86fbdc, every worker fetches a file's blocks, and the tables by constant are made by
+  all. The gain shows only with 8 workers: NOT measured yet. Before it the coordinator
+  had 6.9 s of its own work in 12.4 s of reading, now about 4.7 (takes in 1.5 M
+  constants 1.8 s, 1.2 M other records 3.4 s, both on a busy machine).
 
-Then the threads that wait (a tip from the user: slean's single queue for all work).
-On the Arena 7beb6b6 keeps 5.25 of 8 busy (95.9 s of CPU in 18.26 s), PluPlu 7.68,
-Orleans 7.32. The kernel's schedule has no lock: a counter, a share for each worker,
-stealing. If its 9.3 s are all full, loading, 8.7 s, keeps only 2.4 busy. An estimate:
-measure CPU time by phase first (after the quiet time, 8 workers). Suspects:
-- After reading, "fixups" and "latest lines and finish" run on one or two threads:
-  1.1 and 3.5 of 21.2 s of loading here with 4 workers (log-fx/mathlib.log).
-- `Record_stream.pipeline` joins all workers after every 4 MB, about 1,600 times,
-  while the coordinator alone reads the file and consumes (3.7 s in the same log).
-- Every minor collection stops all workers: 168 in loading, 208 in the kernel.
-What could follow: the passes after reading split over the workers; reading that does
-not join after each batch; at best, checking what is already read while the rest is
-read, from one queue. PluPlu sends times of 7beb6b6 and 8c67149 in turns.
-callgrind on all of Mathlib was killed at 24 GB: use the piece.
-PluPlu, 30 December, 16:20, not to be published (the Mac was not quiet): Mathlib with 8
-processors, 4 rounds in turns, 7beb6b6 27.81 s and 180.0 s of CPU, 8c67149 30.29 and
-194.9; 6.2 to 6.6 of 8 busy.
+**The full check of c86fbdc runs since 18:08**: tree /w/next/pf, log-pf, progress
+/w/next/chainp.out, scripts *p.sh; about 100 minutes, longer with pauses. If only
+ir_plugin and ir_eval fail: move main, and a new pull request.
 
-**Uncommitted, NOT built** (16:30; also ~/work/leanox/latest-lines.patch): an export's
-latest lines only between a constant's first mention and its declaration, where alone
-they can matter (`Export_store.latest_lines` says why). Should save most of a pass by
-one thread over 113 M terms, and up to 450 MB. test/export_store_test.ml compares it
-with the full definition. When Vox is done: start pause5.sh, build, run reader, store
-and Arena files, put a mistake in on purpose, then time and memory of loading Mathlib.
+**Rat gives a slot of about 6 minutes with 8 processors** at the end of tonight's quiet
+time (from 19:00 at the earliest). Then: `docker update --cpus 8 leanox-arena`, Mathlib
+with -j 8 in turns, /w/next/fx (3a9e566) and /w/next/pf (c86fbdc), then back to 4.
 
 In this order on checkpoint/simp-index:
 - c746519, near slots and seals by every worker. Checked in full.
