@@ -1,6 +1,54 @@
 # LeanOx development handoff
 
-**2026-12-30 resume · 19:50, on Morrobay.** Goal: among the top in the Lean
+**2026-12-30 resume · 22:05, on Morrobay.** Goal: a beautiful Lean on OxCaml, among
+the top in the Lean Kernel Arena. At most 4 processors for leanox-arena until Rat
+says otherwise. Scripts, profiles, logs: ~/work/leanox (its rules:
+~/work/README.md), not /private/tmp.
+
+**A review is done and waits for the owner's word.** The whole project was read
+again and the documents carry the result: GOAL ("Where LeanOx stands", "Review of
+2026-12-30", "Targets", "Next steps, in order", "Open decisions"), ARCHITECTURE ("The
+checker in one page", "Planned design"), FASTER (its last two sections). No code was
+changed. **Nothing of the plan is to be built before the owner says go.** The first
+step would be the reader on every worker.
+
+**On the board: 7beb6b6.** Everything right; Mathlib 484.4 G instructions, 18.26 s,
+7.0 GB: 23rd of 36 by instructions, 12th by time, 26th by memory.
+
+**Pull request 677 has c86fbdc since 21:57** (commit 78afa08 in the fork, title
+"Update LeanOx to c86fbdc"), for the merge at 00:17. CI of the new commit was running
+at 22:01: `gh pr view 677 --repo leanprover/lean-kernel-arena --json statusCheckRollup`.
+If it fails, put 3a9e566 back (5529bcf) before 23:15. After the merge: read the board
+(`python3 -I ~/work/leanox/tools/rank.py board.json`), record it here and in GOAL.
+
+**c86fbdc with 8 processors** (Rat's quiet turn, 21:52 to 21:56, four rounds by
+turns, ~/work/leanox/check-c86fbdc/timing8/pk8-2152.log): 24.6 to 25.4 s where 3a9e566
+takes 26.2 to 30.6; 0.93 to 0.94 of its time in rounds 2 to 4; loading 9.2 to 7.6 s,
+the kernel the same (FASTER).
+
+**pause5.sh** runs again since 21:56 until 31 December 12:00. It pauses the container
+whenever ~/.bench-turn/who does not begin with "LeanOx": Rat's "rat for leanox" paused
+it in our own turn. For a turn of our own, stop the script first (by its process id),
+unpause, and start it again afterwards.
+
+**Licences of the checkers that were read.** PluPlu, Orleans (Apache 2), lojok (MIT)
+and Diesis (Apache 2) may be read for ideas; pointers into them are in
+~/work/leanox/studies/2026-12-30-leaders.md. **bee-lean and lean-meat are under "MIT +
+NO CLAUDE": do not read them and take nothing from them** unless the owner decides
+otherwise. A study of the two was made before the licence was seen; its clones in the
+scratchpad are removed and nothing of it is in the plan.
+
+Small files that try what OxCaml 5.4.0+ox checks and compiles (modes, unboxed arrays):
+~/work/leanox/probes, built in the container with build.sh and modes.sh there. The
+profile of the piece by function: ~/work/leanox/profiles/ck.txt (137.0 G).
+
+Asked and open:
+- Rat, for 31 December: can a worker's or a checker's state be started or reset twice
+  here, as one long record in a small file did in PluPlu? To read and answer.
+- Rat: may Capitola's stopped container leanox-linux-dev go? Answered "keep" until the
+  owner says.
+
+**Earlier on 2026-12-30, 19:50.** Goal: among the top in the Lean
 Kernel Arena. At most 4 processors for leanox-arena until Rat says otherwise;
 pause5.sh runs until 31 December 12:00. Scripts, profiles, logs: ~/work/leanox (its
 rules: ~/work/README.md), not /private/tmp.
