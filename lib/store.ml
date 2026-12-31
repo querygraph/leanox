@@ -81,7 +81,8 @@ type t = {
   (* By term, the last line on which a constant it mentions is declared
      (for a literal, the constants it stands for). A store loaded from
      .olean files keeps it for every term id: a worker writes it for the
-     proof terms it decodes. *)
+     proof terms it decodes. One read from an export in one pass has it
+     only where it can matter (Export_store.latest_lines), else zero. *)
   latest : Ints.t;
   levels : int array;               (* three words: kind, two operands *)
   lists : int array array;          (* level lists *)

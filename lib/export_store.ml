@@ -97,7 +97,7 @@ let load ~jobs fill =
    level list and literal ids), which sealing never reads, and checks
    each expression the workers wrote against the one [Reader.decode]
    makes. Constant and projection names are fixed up once every
-   declaration is known, then each term's latest line.
+   declaration is known, then the latest lines that can matter.
 
    Anything irregular (sparse, repeated or forward ids, an alias, an
    undefined name, a worker's term that disagrees) and any failure give
@@ -313,10 +313,29 @@ let timed total f =
   let t = Unix.gettimeofday () in
   Fun.protect ~finally:(fun () -> total := !total +. Unix.gettimeofday () -. t) f
 
+(* The latest lines of an export's terms, where they can matter. A term
+   is written before whatever uses it, so a constant that a declaration
+   must not see yet was declared after the term that names it, and every
+   term from that one up to the declaration's lies between the two. So
+   only the terms from a constant's to its declaration need a line; the
+   others keep zero, as if they named nothing. [ahead] has these ranges,
+   from a first term to the end of the terms before the declaration. *)
+let latest_lines nodes latest ~line ~literal ahead =
+  let ranges = Dynarray.to_array ahead in
+  Array.sort (fun (a,_) (b,_) -> Int.compare a b) ranges;
+  ignore (Array.fold_left (fun reached (start,stop) ->
+    for i = Int.max start reached to stop - 1 do
+      let at k = Ints.get nodes (Store.width * i + k) in
+      Ints.set latest i
+        (Store.latest_line latest ~line ~literal (at 0 land 15) (at 1) (at 2) (at 3))
+    done;
+    Int.max reached stop) 0 ranges)
+
 let one_pass ~jobs ~size fill =
   let t0 = Unix.gettimeofday () and t_seal = ref 0. and t_consume = ref 0. in
   let b = Store_pack.builder () in
-  let nodes = b.nodes and latest = b.latest in
+  let nodes = b.nodes in
+  Ints.prefer_small b.latest;
   let copies = Copies.create (size / 96) in
   Fun.protect ~finally:(fun () -> Copies.give_back copies) @@ fun () ->
   let defined = ref 0 and line = ref 0 in
@@ -340,8 +359,11 @@ let one_pass ~jobs ~size fill =
   (* The term [Reader.decode] defines must be the one a worker wrote. *)
   let at () = let i = !defined in if i >= Store.max_terms then raise Unwritable; Store.width * i in
   let agree p k = if Ints.get nodes p land 15 <> k then raise Unwritable in
+  (* By kind of literal, the first term. *)
+  let literals = Array.make 16 (-1) in
   let leaf (n : Store_node.t) =
     let p = at () in
+    if literals.(n.#kind) < 0 then literals.(n.#kind) <- !defined;
     if Ints.get nodes p <> leaf_header n then raise Unwritable;
     Ints.set nodes (p+1) n.#x; Ints.set nodes (p+2) n.#y;
     !defined + 1 in
@@ -436,7 +458,10 @@ let one_pass ~jobs ~size fill =
     Record_stream.pipeline ~prepare:(partition nodes horizon) ~joined ~aside:seal_rest ~jobs fill ~state:placed
       ~decode:(place nodes copies ~horizon) ~consume:(consume emit);
     seal_rest () in
+  (* By declaration, how many terms came before it. *)
+  let before = Dynarray.create () in
   let declare ~name ~params ~line ty kind =
+    Dynarray.add_last before !defined;
     { (Env.signature ~name ~params ~line ty) with kind } in
   let edition,ds = try Reader.decode ~names:(Export_names.table names) ~levels:level_table ~exprs ~iter ~layout:One_based ~make ~abstraction ~declare ()
     with Failure _ | Invalid_argument _ -> raise Unwritable in
@@ -445,7 +470,11 @@ let one_pass ~jobs ~size fill =
   let decls = Iarray.of_list ds in
   let ids = Store_pack.constants decls in
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
-  let fix i c = Ints.set nodes (Store.width * i + 1) c in
+  let ahead = Dynarray.create () in
+  let mentions i c =
+    let stop = if c < 0 then b.terms else Dynarray.get before c in
+    if i < stop then Dynarray.add_last ahead (i,stop) in
+  let fix i c = Ints.set nodes (Store.width * i + 1) c; mentions i c in
   let resolved = Array.make names.length (-2) in
   Dynarray.iter (fun i ->
     let n = Ints.get nodes (Store.width * i + 1) in
@@ -457,12 +486,10 @@ let one_pass ~jobs ~size fill =
      neither them nor anything they write. *)
   let latest_lines () =
     let line,literal = Store_pack.lines ids decls in
-    for i = 0 to b.terms - 1 do
-      let p = Store.width * i in
-      let at k = Ints.get nodes (p + k) in
-      Ints.set latest i
-        (Store.latest_line latest ~line ~literal (at 0 land 15) (at 1) (at 2) (at 3))
-    done in
+    Array.iteri (fun k first ->
+      if first >= 0 then
+        List.iter (fun name -> mentions first (constant name)) (Store_pack.literal_names k)) literals;
+    latest_lines nodes b.latest ~line ~literal ahead in
   let store = ref None in
   ignore (Parallel.init ~jobs:(Stdlib.min jobs 2) ~grain:1 2 (fun k ->
     if k = 0 then latest_lines ()

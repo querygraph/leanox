@@ -239,6 +239,62 @@ let () =
   List.iter (fun jobs ->
     List.iter (run jobs) [`Regular; `Swap; `Later; `Itself; `Undefined]) [1;8]
 
+(* Terms that name constants declared before them, after them or never.
+   One pass keeps few of their latest lines: each declaration must be
+   told the same by them as by all lines, of any term before it. *)
+let () =
+  let random = Random.State.make [|23|] in
+  let upto n = Random.State.int random n in
+  for round = 1 to 60 do
+    let names = 40 and declared = ref [] and terms = ref 0 and line = ref 0 in
+    let ahead = if round mod 2 = 0 then 3 else names in
+    temporary (fun oc ->
+      let put s = output_string oc s; output_char oc '\n'; incr line in
+      put {|{"in":1,"str":{"pre":0,"str":"Nat"}}|};
+      for i = 2 to names + 1 do
+        put (Printf.sprintf {|{"in":%d,"str":{"pre":0,"str":"c%d"}}|} i i)
+      done;
+      let term s = put (Printf.sprintf {|{%s,"ie":%d}|} s !terms); incr terms in
+      term {|"sort":0|};
+      for next = 1 to names - 2 do
+        for _ = 1 to upto 60 do
+          let part () = Int.max 0 (!terms - 1 - upto (if upto 3 = 0 then !terms else 5)) in
+          match upto 8 with
+          | 0 -> term (Printf.sprintf {|"const":{"name":%d,"us":[]}|}
+                         (Int.min (names + 1) (Int.max 1 (next - 3 + upto (3 + ahead)))))
+          | 1 when next > names / 2 || round mod 3 = 0 -> term {|"natVal":"7"|}
+          | 2 -> term (Printf.sprintf {|"proj":{"idx":0,"struct":%d,"typeName":%d}|} (part ())
+                         (Int.min (names + 1) (next + upto 3)))
+          | 3 -> term (Printf.sprintf {|"lam":{"binderInfo":"default","body":%d,"name":1,"type":%d}|}
+                         (part ()) (part ()))
+          | _ -> term (Printf.sprintf {|"app":{"arg":%d,"fn":%d}|} (part ()) (part ()))
+        done;
+        put (Printf.sprintf {|{"axiom":{"levelParams":[],"name":%d,"type":0}}|} next);
+        declared := (!line,!terms) :: !declared
+      done) (fun path ->
+      let s = Export_store.store (Export_store.file ~direct:true ~jobs:(1 + round mod 4) path) in
+      assert (s.terms = !terms);
+      let line i = if i < 0 then Store.line_word max_int else Store.line_word s.decls.(i).line in
+      let nat = line (Option.value ~default:(-1) (Hashtbl.find_opt s.ids "Nat")) in
+      let all = Array.make s.terms 0 and hidden = ref 0 in
+      for i = 0 to s.terms - 1 do
+        let word k = Ints.get s.nodes (Store.width * i + k) in
+        let k = word 0 land 15 in
+        all.(i) <-
+          if k = Store.const then line (word 1)
+          else if k = Store.app || k = Store.lam then Int.max all.(word 1) all.(word 2)
+          else if k = Store.proj then Int.max (line (word 1)) all.(word 3)
+          else if k = Store.nat then nat else 0
+      done;
+      List.iter (fun (line,terms) ->
+        for i = 0 to terms - 1 do
+          let kept = Ints.get s.latest i in
+          if all.(i) >= line then incr hidden;
+          assert (kept = all.(i) || all.(i) < line && kept < line)
+        done) !declared;
+      assert (!hidden > 0))
+  done
+
 (* [Copies.among] against its definition, one variable at a time. *)
 let () =
   let random = Random.State.make [|41|] in

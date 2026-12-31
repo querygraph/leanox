@@ -8515,3 +8515,15 @@ that is 4% of the piece and 2 to 3% of Mathlib, the most that a faster way could
 Part of it was the runtime's polymorphic comparison: `max` on two integers in
 `Term.allocate`, and `=` on levels where terms are interned. Both are typed now:
 7.292 to 7.237 G.
+
+## Latest lines only where they matter (2026-12-30)
+
+After an export was read, one thread gave each of Mathlib's 113 M terms the last line
+it depends on. A term is written before what uses it, so this matters only between the
+first term of a constant and that constant's declaration: 18,729 ranges with 0.67 M
+terms, 0.6% (`Export_store.latest_lines`). The rest of the array is never written; it
+no longer asks for huge pages, since with them these few places kept 424 of its 432 MB.
+
+Mathlib, 4 workers, 6 runs of each in turns, on a busy machine: loading 15.0 to 13.4 s
+(means), peak memory 6.40 to 6.01 GB, the kernel's time the same within its spread
+(42.8 and 43.7 s, single runs 40 to 46). Instructions on 2 M lines: 7.237 to 7.174 G.

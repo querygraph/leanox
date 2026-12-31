@@ -183,15 +183,19 @@ let[@inline always] finish ~edition b ids ~term (ds : 'e Env.declaration iarray)
     decode = (fun _ _ _ -> invalid_arg "Store.decode: every proof is a term");
     checked = ignore }
 
+(* The constant whose declaration a literal of kind [k] waits for. An
+   export need not declare what only the kernel's own reductions of a
+   literal mention. *)
+let literal_names k =
+  if k = Store.nat then ["Nat"] else if k = Store.str then ["String"]
+  else if k = Store.bytes then ["ByteArray"] else []
+
 (* The lines a term's latest line is taken from. *)
 let lines ids (ds : 'e Env.declaration iarray) =
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
   let line i =
     Store.line_word (if i < 0 then max_int else (Iarray.get ds i).line) in
-  (* An export need not declare what only the kernel's own reductions
-     of a literal mention. *)
-  let names k = if k = Store.nat then ["Nat"] else if k = Store.str then ["String"] else ["ByteArray"] in
-  line,literal_lines names (fun name -> line (constant name))
+  line,literal_lines literal_names (fun name -> line (constant name))
 
 (* Specialize the recursive walk to each input so an integer link
    needs no indirect calls and a Term.t reuses its cached header. *)

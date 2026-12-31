@@ -31,6 +31,9 @@ val write : builder -> int -> int -> int -> int -> int -> int -> int
 (* Constants by name; fails on a repeated name. *)
 val constants : 'e Env.declaration iarray -> (string,int) Hashtbl.t
 
+(* The constants whose declaration a literal of a kind waits for. *)
+val literal_names : int -> string list
+
 (* The line of a constant, and of a literal of a kind, for latest lines. *)
 val lines : (string,int) Hashtbl.t -> 'e Env.declaration iarray -> (int -> int) * (int -> int)
 

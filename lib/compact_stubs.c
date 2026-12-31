@@ -75,6 +75,17 @@ value leanox_prefer_huge(value v)
   return Val_unit;
 }
 
+/* The opposite, for a reserved array of which little is written, here and
+   there: a huge page would take 2 MB for each place. */
+value leanox_prefer_small(value v)
+{
+#ifdef MADV_NOHUGEPAGE
+  struct caml_ba_array *b = Caml_ba_array_val(v);
+  madvise(b->data, caml_ba_byte_size(b), MADV_NOHUGEPAGE);
+#endif
+  return Val_unit;
+}
+
 /* Ints.fill: every element becomes [v]. */
 value leanox_fill(value a, intnat v)
 {

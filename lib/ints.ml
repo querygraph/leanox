@@ -25,6 +25,8 @@ let make_owned n v = filled (uncounted n) n v
 external reserve_ : int -> t = "leanox_reserve"
 external unreserve : t -> unit = "leanox_unreserve"
 let reserve n = let a = reserve_ n in Gc.finalise unreserve a; a
+(* Little of this array from [reserve] will be written, here and there. *)
+external prefer_small : t -> unit = "leanox_prefer_small" [@@noalloc]
 (* Give an array from [make], [make_owned] or [reserve] back at once;
    only for an array no one else holds, since its reads are unchecked. *)
 external free_made : t -> unit = "leanox_free" [@@noalloc]
