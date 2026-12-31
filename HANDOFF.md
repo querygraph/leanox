@@ -22,9 +22,24 @@ ir_plugin and ir_eval fail, as always on Linux. main is moved to it. It has, aft
 - 7654724, the collector looks less often while reading: 1.5% on 2 M lines.
 - 3a9e566, typed comparisons in Term: 0.8% on 2 M lines.
 
-Next: a pull request with 3a9e566, open by 23:15 for the merge at 00:17. Then find
-why fewer instructions gave no less time on the Arena's machine: load 8.7 s, kernel
-9.3 s of 18.0. callgrind on all of Mathlib was killed at 24 GB: use the piece.
+Next: the pull request with 3a9e566, open by 23:15 for the merge at 00:17. The branch
+leanox-3a9e566 is pushed to the fork, the text is ~/work/leanox/pr/pr-body-3a9e566.md.
+gh's sign-in is invalid since the restart; only the user can renew it.
+
+Then the threads that wait (a tip from the user: slean's single queue for all work).
+On the Arena 7beb6b6 keeps 5.25 of 8 busy (95.9 s of CPU in 18.26 s), PluPlu 7.68,
+Orleans 7.32. The kernel's schedule has no lock: a counter, a share for each worker,
+stealing. If its 9.3 s are all full, loading, 8.7 s, keeps only 2.4 busy. An estimate:
+measure CPU time by phase first (after the quiet time, 8 workers). Suspects:
+- After reading, "fixups" and "latest lines and finish" run on one or two threads:
+  1.1 and 3.5 of 21.2 s of loading here with 4 workers (log-fx/mathlib.log).
+- `Record_stream.pipeline` joins all workers after every 4 MB, about 1,600 times,
+  while the coordinator alone reads the file and consumes (3.7 s in the same log).
+- Every minor collection stops all workers: 168 in loading, 208 in the kernel.
+What could follow: the passes after reading split over the workers; reading that does
+not join after each batch; at best, checking what is already read while the rest is
+read, from one queue. PluPlu sends times of 7beb6b6 and 8c67149 in turns.
+callgrind on all of Mathlib was killed at 24 GB: use the piece.
 
 In this order on checkpoint/simp-index:
 - c746519, near slots and seals by every worker. Checked in full.
