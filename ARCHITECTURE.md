@@ -1,5 +1,126 @@
 # Implementation notes
 
+## The checker in one page
+
+`leanox check` is the product. It reads Lean's declarations and checks
+every one with LeanOx's own kernel, on every core.
+
+- **Input.** An export in lean4export's NDJSON format, or the `.olean`
+  files of installed modules. Both become the same store.
+- **The store** ([Store](lib/store.ml)). Terms, universe levels, level
+  lists and constants are indices into flat arrays of 32-bit words outside
+  OCaml's heap. A term is seven words: its kind and the range of its loose
+  variables, three operands, the set of loose variables it reads, and its
+  first copy, the first term that differs from it only in the numbers of
+  its loose variables. Once loaded, the store is not written again. Every
+  domain reads it without locks, and the collector never traces it.
+- **The readers.** Workers parse blocks of an export and write each term
+  at its export id, in one pass ([Export_store](lib/export_store.ml)). A
+  second, exact reader ([Reader](lib/reader.ml)) takes any file the fast
+  one does not understand, and it alone refuses a file. Installed modules
+  are decoded in parallel and assembled (see Binary import).
+- **The kernel** ([Nbe](lib/nbe.ml)). It evaluates where Lean's kernel
+  substitutes. A value is a row of eight words in a table that one worker
+  owns. Each value is kept once, so equal values have equal numbers, and
+  what is known about a value (its weak head normal forms, its type, its
+  unfolding) sits in its row. The loose variables of a term are a frame, a
+  run of the worker's stack. The value and the type of an open term are
+  remembered by its first copy and the values it reads. An argument is
+  evaluated only if a later type mentions it, so most of a proof is checked
+  and never evaluated. The substitution checker
+  ([Type_checker](lib/type_checker.ml)) rebuilds the recursors of an
+  inductive block for comparison and checks quotients and primitives.
+- **The scheduler** ([Kernel_schedule](lib/kernel_schedule.ml),
+  [Parallel](lib/parallel.ml)). The 512 largest declarations go first, one
+  at a time. The rest stay in file order, one contiguous share per worker,
+  so that a worker's tables serve its neighbours. A worker that runs out
+  helps the others.
+- **What domains share.** The frozen store and a few atomic counters. All
+  that a worker learns is its own, for a session of 2^21 values, and then
+  it starts afresh.
+- **Why it can be believed.** The rules are those of Lean's
+  `type_checker.cpp`, for each supported release. Agreement with stock
+  Lean is tested on random declarations (`make kernel-fuzz`), on the Lean
+  Kernel Arena's tests, and on Lean's own libraries and Mathlib.
+
+The sections below describe each part as it is built.
+[GOAL](GOAL.md) has the status and the plan, [FASTER](FASTER.md) the
+measurements, [HANDOFF](HANDOFF.md) the checks.
+
+## Planned design (2026-12-30; none of it is built)
+
+[GOAL](GOAL.md) gives the order, the bounds and the gates. This section
+says what would change in the design, so that it can be judged before any
+of it is written.
+
+**One reader, on every worker.** Today's fast reader has a coordinator.
+Workers place terms, but names, levels, constants and declarations go to
+one thread as records and are decoded again there, batch by batch, and
+constants are resolved afterwards by their spelling. In the planned reader
+the worker that reads a line finishes it:
+
+| Line | What the reading worker writes | What needs order |
+| --- | --- | --- |
+| term | its row at its export id, sealed by its last word, as now | its parts are sealed first: lists of waiting terms, as now |
+| name | parent and component at its id, in a flat table | the parent's id is lower; a name written twice sends the file to the exact reader |
+| level | kind and operands at its id | the operands' ids are lower |
+| constant | its row, with its name's id and its level list | nothing; the declaration is found later |
+| declaration | a flat record in its block: name, parameter names, type, value, kind | its number, a sum over the blocks before it |
+
+Level lists are kept once in a shared table. A table from a name's id to
+its declaration is filled by the declarations with compare-and-set, so a
+second declaration of a name is seen where it happens. When the blocks are
+all read, the declarations are numbered by sums over the blocks, and each
+block rewrites its constants from name ids to declarations. That ids are
+dense follows from each block's first and last ids. No thread coordinates
+and no batch joins: a worker claims the next block until none is left.
+Nothing is allocated on OCaml's heap for a line. A declaration's name
+becomes a string once, when its record is made. The fast reader refuses
+nothing: whatever it does not know, or would store differently from the
+exact reader, sends the file there.
+
+A term's first copy is asked of its newest part first, which keeps a link
+to the last term made of it, and only then of the shared table. The first
+copy stays the first in the file, so the store is the same word for word,
+and that equality is the test.
+
+**Numbers with types.** A value, a term, a level, a level list, a
+substitution and a frame are all `int` today. Each becomes a private
+integer type in the module that owns its table (`type t = private int`),
+at no cost in the compiled code. `Nbe` becomes six modules along the lines
+it already has: values and their tables; frames and the caches keyed by
+them; evaluation; reduction with conversion; inference; and the worker's
+life. Evaluation, reduction with conversion, and inference are its three
+recursive groups now, in that order, and each needs only the ones before.
+
+**A frame with an identity** (if the count supports it). A frame is a run
+of the stack and has no name: a term's value in it is found by hashing and
+comparing the values the term reads, about 180 instructions. A frame would
+get a number when it is made, from a counter that is never reused within a
+session, and `Frame.t` could be had only from the function that assigns
+it. A small table by term and frame number, two words, is then asked
+first. It finds what was asked in this very frame. The lookup by values
+stays behind it and finds what other frames left. One entry holds a
+term's value and its type.
+
+**No allocation and no shared writes, by the compiler's word.** The hot
+path carries `[@zero_alloc]`, which this compiler checks. `Parallel` takes
+portable closures and starts domains with `Domain.Safe.spawn`, which
+refuses a closure that could write its parent's state or read a plain
+Bigarray. The frozen store is a type that crosses domains by one assertion
+at the place where it is frozen. The rows that the reader's workers share
+are written through one small module with one rule: a row is written once,
+by one domain, and read by others only after its seal. Tried on 5.4.0+ox
+in small files ([FASTER](FASTER.md)).
+
+**One loop per worker.** When reading is cheap, a worker chooses between
+the next block of the file and declarations whose terms are all sealed.
+Checking then starts while the file arrives. What depends on the whole
+file (dense ids, names declared once) is asked at the end, before any
+verdict is given.
+
+## Lineage
+
 The design follows slean's separate term store, checker, build scheduling and reference oracle. Leanox uses the mathematical content of the export as its interchange format. It currently has no Lean C ABI.
 
 | slean area | Leanox implementation | Status |
@@ -26,10 +147,14 @@ The design follows slean's separate term store, checker, build scheduling and re
 ## Parallelism
 
 1. Native lexing identifies commands. Parsing uses a bounded set of domains. A syntactic dependency walk assigns each command a rank above every earlier declaration it references. Shadowed names can impose unnecessary ordering. Each layer elaborates against an immutable environment, then the coordinator publishes the new declarations. Each command has a disjoint sequence of term ids. The checker still enforces source visibility.
-2. [Record_stream](lib/record_stream.mli) reads exports from channels
-   and strings. The coordinator alternates two sets of up to 64 buffers,
-   each targeting 64 KiB and finishing the last record even on a short
-   read. Workers treat the bytes as read-only until the batch joins.
+2. [Record_stream](lib/record_stream.mli) reads exports from channels,
+   strings and files. For a stream the coordinator alternates two sets of
+   up to 64 buffers, each targeting 64 KiB and finishing the last record
+   even on a short read. Of a file every worker fetches blocks itself
+   (`Record_stream.file`): block `k` holds the lines that start in the
+   `k`th 64 KiB of the file, read with `pread`, and the next batch is
+   fetched as further tasks of the batch being decoded.
+   Workers treat the bytes as read-only until the batch joins.
    [Record](lib/record.ml) parses canonical applications and binders
    in place. `Record.next` returns their numbers unboxed, so the
    records that make up over 95% of a file allocate nothing. Short fixed literals use two overlapping native reads,
@@ -123,7 +248,11 @@ file loader it compares declaration names, parameters, lines and verdicts.
 ids. The reader checks that the ids are consecutive in file order and
 children precede their parents. This path needs no intermediate graph.
 Constant and projection names are patched once all declarations are
-known, then each term's latest line. A term that cannot be written
+known. A term's latest line is then found only where it can matter: a
+term is written before whatever uses it, so only the terms between the
+first one that names a constant and that constant's declaration can
+name something not yet declared (`Export_store.latest_lines`; on
+Mathlib 0.6% of the terms). A term that cannot be written
 before a declaration reaches it (an out-of-range operand) hands the
 file back to the graph reader below, so an invalid term no declaration
 reaches still never fails a file. `LEANOX_DIRECT=0` forces the graph.
@@ -229,10 +358,10 @@ masks.
 1. Workers reuse facts across declarations even when scheduling takes
    them backwards in the order. The kernel checks the visibility of
    whole terms before consulting inference caches. A worker drops its
-   session after 2^20 values.
+   session after 2^21 values.
 2. Free variables are reused. Going under a binder of the same type again yields the same variable unless that one is still in scope, so what was learnt about the body the first time still applies.
 3. An argument that the function's codomain does not mention is never evaluated. The support mask of the codomain decides. Most arguments of a proof are proofs, which no type mentions, so most of a proof term is checked without being evaluated.
-4. A closure keeps exactly the values its term reads. The store's support mask covers 30 variables; for a wider term `wide_support` finds a 60-variable mask, and [Far_reads](lib/far_reads.ml) lists the variables beyond that. Exact reads matter: an upper bound would tell apart closures that differ only in variables they never read. `LEANOX_TRACE=1` prints the heads of every comparison that misses the cache, for diffing against slean.
+4. A closure keeps exactly the values its term reads. The store's support mask is exact below variable 60; for a term that reads beyond, `wide_support` finds the rest once, and [Far_reads](lib/far_reads.ml) lists those variables. Exact reads matter: an upper bound would tell apart closures that differ only in variables they never read. `LEANOX_TRACE=1` prints the heads of every comparison that misses the cache, for diffing against slean.
 5. An application spine is evaluated, checked and typed in one pass over the Pi chain of its head's type, with the arguments on the worker's stack as the codomain's frame and no closure per argument.
 6. The type of a lambda is a `vpit` value: its codomain at an argument is the type of the body there. Checking a lambda never builds a codomain term.
 7. Applying a function to several arguments pushes them through a run of lambdas without creating the closures in between, from a per-worker argument stack. The hot path does not allocate on the OCaml heap.
@@ -267,6 +396,8 @@ Each domain lays one run of neighbouring modules, the runs equal in
 terms, and the segments' pages are given back on one domain afterwards:
 the store is one mapping, and first touches of small neighbouring
 pieces from many domains, or an unmap beside them, wait in the OS.
+The tables by constant (`ops`, `cases`, `matchers`, `shapes`) are made
+on all domains, here and after an export is read (`Store.continue`).
 [Olean_order](lib/olean_order.ml) resolves duplicates by Lean's
 `subsumesInfo` rule, groups blocks and puts dependencies first. Where
 two realized theorems subsume each other, the first wins so that its
@@ -295,8 +426,8 @@ container that ends with its command. Set
 
 The term and visibility arrays start on 64 KiB boundaries. Each maps
 privately at the start of its address reservation, leaving the space
-above it for workers. Marshal stores metadata and the proof index.
-The reader derives `ops`, `cases`, `matchers` and `known` anew.
+above it for workers. Marshal stores metadata, the proof index and the
+tables by constant. The reader derives only `ops` and `known` anew.
 
 [Proof_block](lib/proof_block.ml) writes the terms of a fresh arena
 in allocation order. References point to frozen terms or to earlier
@@ -478,7 +609,7 @@ structure eta come first and need no evaluation.
 
 **Inductive types and constructors.** `Nbe.check_inductive` checks an inductive type's telescope and constructor list, and a constructor's parameters against its type's, its fields' positivity (`strictly_positive`, over values: a block member may not occur in a binder's domain or in an argument of a member) and its result. `LEANOX_STORE=1` checks an `.ndjson` export through the flat store as an `.olean` is checked: `make arena-store` runs the Arena suites through this path (223 exports, 0 failures).
 
-**Measurements** on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` in total, one run each, beside `slean-kcheck check --olean` built from `_ref/slean` on the same machine. The first column is the tree before this work.
+**Measurements of the first evaluation kernel** (December 2026, kept as the record of that change; the present numbers are in [FASTER](FASTER.md) and [GOAL](GOAL.md)), on an Apple M1 Max in desktop use, Lean 4.36.0 `.olean` files, wall time of `leanox check` in total, one run each, beside `slean-kcheck check --olean` built from `_ref/slean` on the same machine. The first column is the tree before this work.
 
 | Input | Domains | Substitution kernel, old loader | Evaluation kernel, direct loader | slean-kcheck |
 | --- | --: | --: | --: | --: |

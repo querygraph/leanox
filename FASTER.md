@@ -8527,3 +8527,118 @@ no longer asks for huge pages, since with them these few places kept 424 of its 
 Mathlib, 4 workers, 6 runs of each in turns, on a busy machine: loading 15.0 to 13.4 s
 (means), peak memory 6.40 to 6.01 GB, the kernel's time the same within its spread
 (42.8 and 43.7 s, single runs 40 to 46). Instructions on 2 M lines: 7.237 to 7.174 G.
+
+## Every worker fetches a file's blocks: time with 8 processors (2026-12-30)
+
+c86fbdc against 3a9e566, all of Mathlib 4.38, 8 processors in Morrobay's Linux
+container during a quiet turn, four rounds by turns:
+
+| round | 3a9e566: wall, load, kernel | c86fbdc: wall, load, kernel | ratio of wall |
+| --- | ---: | ---: | ---: |
+| 1 | 30.59, 11.74, 18.62 s | 25.42, 7.71, 17.51 s | 0.831 |
+| 2 | 26.73, 9.07, 17.46 s | 24.84, 7.68, 17.01 s | 0.929 |
+| 3 | 26.23, 9.19, 16.89 s | 24.60, 7.56, 16.89 s | 0.938 |
+| 4 | 26.39, 9.25, 16.99 s | 24.82, 7.49, 17.17 s | 0.940 |
+
+Round 1 began while other short jobs were ending and is disturbed for 3a9e566.
+Loading falls from 9.2 to 7.6 s. The kernel's time is the same, and so is the
+processor time (172 to 175 s against 171 to 173). Peak memory 7.9 to 8.2 GB
+against 7.5 to 7.9. Busy threads on average: 6.55 against 6.95 of 8.
+
+## Review: where a check of Mathlib spends its instructions (2026-12-30)
+
+**The board** (LeanOx at 7beb6b6, read at 21:16 PST). Threads busy is the
+processor time over the wall time.
+
+| Mathlib | instructions | wall | processor time | threads busy | memory | instructions a processor-second |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| lojok | 64.0 G | 24.42 s | 117.0 s | 4.79 | 7.3 GB | 0.55 G |
+| lean-meat | 66.6 G | 54.96 s | 54.2 s | 0.99 | 14.5 GB | 1.23 G |
+| bee-lean | 74.0 G | 65.27 s | 64.6 s | 0.99 | 11.7 GB | 1.15 G |
+| Diesis | 83.2 G | 13.32 s | 59.3 s | 4.45 | 9.6 GB | 1.40 G |
+| doppio | 99.1 G | 60.68 s | 59.8 s | 0.99 | 11.4 GB | 1.66 G |
+| PluPlu | 155.7 G | 5.10 s | 39.2 s | 7.68 | 3.9 GB | 3.97 G |
+| sieve | 156.6 G | 11.11 s | 64.5 s | 5.81 | 3.3 GB | 2.43 G |
+| Orleans | 165.0 G | 6.00 s | 43.9 s | 7.32 | 5.4 GB | 3.76 G |
+| BLean | 210.0 G | 9.56 s | 52.6 s | 5.51 | 4.3 GB | 3.99 G |
+| corn | 291.2 G | 5.74 s | 35.7 s | 6.23 | 0.7 GB | 8.15 G |
+| LeanOx | 484.4 G | 18.26 s | 95.9 s | 5.25 | 7.0 GB | 5.05 G |
+
+The checkers with the fewest instructions are not the fastest: theirs are
+slow instructions, 0.55 to 1.66 G a processor-second, in 7 to 14.5 GB. LeanOx
+runs 5 G a second, so its instructions are cheap ones, and it runs too many of
+them. Of its 95.9 processor-seconds about 73 are the kernel's 9.33 s on 8
+threads, which leaves about 23 for 8.67 s of loading: 2.6 threads busy.
+
+**By kind of work.** The first 2 GB of Mathlib on one worker, callgrind,
+137.0 G (3b5ac72), summed by [callgrind_sum.py](tools/callgrind_sum.py) and
+then by function:
+
+| Part | Instructions | Share |
+| --- | ---: | ---: |
+| Kernel (Nbe) | 84.7 G | 62% |
+| of which evaluation: lookups, new values, closures, calls | 49.1 G | 36% |
+| of which inference and the check of arguments | 18.6 G | 14% |
+| of which conversion, reduction and the rest | 12.9 G | 9% |
+| of which universe levels and constants | 4.1 G | 3% |
+| Runtime and C: the collector 8.2 G, copying 2.3 G, the reader's seals 1.1 G | 17.3 G | 13% |
+| Parsing (Record) | 12.5 G | 9% |
+| Placing and sealing (Export_store) | 10.9 G | 8% |
+| First copies (Copies) | 7.4 G | 5% |
+| Terms of the substitution checker | 1.9 G | 1% |
+| The kernel's exact tables (Int_table) | 0.8 G | 1% |
+
+Reading is about 34 G, a quarter. The largest functions: the lookup of an
+open term's value 15.0 G, the lookup of its type 7.7 G, interning an
+application 7.2 G, the reader's loop 7.1 G, evaluating an application 6.6 G,
+closures 5.6 G, numbers in the export 5.6 G.
+
+**By question.** 149 M evaluations, of them 68 M of closed terms; 116 M find
+their answer. About 43 M questions about types, of which 29 M find theirs.
+The lookup of an open term costs 186 instructions for its value (15.0 G over
+81 M) and 179 for its type; that of a closed term 42. Each value an open term
+reads adds about 31 instructions, 14 to hash it and 17 to compare it (compiled
+and read), and about 90 are the same for every lookup. All the questions
+together, answered or not, cost 25.5 G, 19% of the piece. If they were free,
+the piece would still take 111 G, more than twice PluPlu's 48 G.
+
+**What other checkers do** was read in PluPlu, Orleans, lojok and Diesis,
+whose licences allow it. Their kernels have LeanOx's design. The differences
+found, and LeanOx's own bounds for them:
+
+| Their way | Bound here |
+| --- | --- |
+| A reader with no coordinator, no heap objects and no second decode | reading is 34 G of 137 G; aim below 20 G |
+| An exact table by term and environment in front of the lookup by values (lojok, Diesis) | pays from about one answer in nine found in the frame that stored it; to count |
+| One entry for value and type, and the checked type on the value (PluPlu, Orleans) | 1.6% in part on 2026-12-29; the whole of it is to count |
+| Keys compared as vectors or windows | the loops over what a term reads are about 8% of all; a window over the last eight slots would save about 4% |
+| Light declarations ordered by the types of their binders (Orleans) or by name (lojok) | to count: one run on one worker |
+| A kernel that only accepts, before an exact one | the exact table of closed applications is 0.6% |
+| Recursors compared, not generated (lojok) | 2 to 3% of Mathlib (above) |
+| No collector | 8.2 G of 137 G, 6%; the reader and the substitution checker allocate most of it |
+| Layout by hand, and builds guided by a profile | closed above (raw pointers, untagged integers), or not to be had for OxCaml |
+
+bee-lean and lean-meat were not used: their licence (MIT with a "No Claude"
+clause) excludes it.
+
+**OxCaml 5.4.0+ox, tried in small files outside the tree.**
+
+- *Unboxed arrays are no lever.* The loop that hashes what a term reads, over
+  a Bigarray of `int32` as `Ints` has it and over an `int32_u array`: 14
+  instructions a round in both. The array saves the load of the Bigarray's
+  data pointer and pays an addition for it. Reading two fields of a value: 8
+  instructions with the Bigarray, 10 with the array. Two of the 14 are the
+  poll that OCaml 5 puts in every loop.
+- *The compiler can check the parallel design.* `Domain.Safe.spawn` takes a
+  portable closure. It refused a worker that increments a counter of its
+  parent ("this value is contended"), and one that reads a plain Bigarray of
+  its parent. It accepted a table behind an abstract type declared
+  `value mod portable contended` with `[@@unsafe_allow_any_mode_crossing]`,
+  each worker with a counter of its own, and immutable arrays and atomics
+  with no assertion at all. Uniqueness does not fit a builder that many
+  domains write.
+- `[@zero_alloc]` and its checker are part of this compiler
+  (`-zero-alloc-check`).
+
+**What follows** is in [GOAL](GOAL.md): the reader first, since it is the
+one large part with a known remedy; then the kernel's lookups, by count.

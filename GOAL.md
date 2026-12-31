@@ -1,11 +1,17 @@
 # The active goal
 
 Implement the whole of Lean in OxCaml as LeanOx, with the most beautiful,
-DRY, parallel-native architecture: as fast as slean on one thread or close
-to it, and faster than slean on many threads.
+DRY, parallel-native architecture. Its kernel, the independent checker of
+Lean's declarations, is the product: a beautiful Lean on OxCaml, and among
+the top of the [Lean Kernel Arena](https://arena.lean-lang.org) (goal of
+2026-12-27). The earlier aim, faster than slean on many threads, is met:
+on the Arena's Mathlib slean takes 44.5 s and LeanOx 18.3 s.
 
 This file is kept current. When the goal, the status or the next milestone
-changes, update it in the same commit.
+changes, update it in the same commit. The sections up to "Open decisions"
+are the present: where LeanOx stands, what the last review found, the
+targets and what comes next. Everything from "The kernel is the product" on
+is the record of how it got here.
 
 ## Principles
 
@@ -30,6 +36,237 @@ changes, update it in the same commit.
   Lean's `.olean` files and checks Lean's own libraries.
 
 `AGENTS.md` has the working practices (measurement, checkpoints).
+
+## Where LeanOx stands (2026-12-30)
+
+On the Arena's board, read on 2026-12-30 at 21:16 PST, with LeanOx at
+7beb6b6:
+
+- Every verdict is right: 503 correct, and 12 where either answer counts.
+- All of Mathlib takes 484.4 G instructions, 18.26 s with 8 threads and
+  7.0 GB. Of 36 checkers that is 23rd by instructions, which is the board's
+  order, 12th by time and 26th by memory.
+- LeanOx is the only entry of the OCaml family that passes Mathlib.
+- Loading takes 8.67 s of the 18.26 and checking 9.33. The run uses 95.9 s
+  of processor time, so 5.25 of 8 threads are busy on average, and about
+  2.6 while loading (an estimate: the kernel keeps all 8 busy).
+
+| Mathlib on the board | instructions | time | memory |
+| --- | ---: | ---: | ---: |
+| lojok, first by instructions | 64.0 G | 24.4 s | 7.3 GB |
+| Diesis | 83.2 G | 13.3 s | 9.6 GB |
+| PluPlu, first by time | 155.7 G | 5.1 s | 3.9 GB |
+| sieve | 156.6 G | 11.1 s | 3.3 GB |
+| Orleans | 165.0 G | 6.0 s | 5.4 GB |
+| BLean, tenth by instructions and fifth by time | 210.0 G | 9.6 s | 4.3 GB |
+| corn | 291.2 G | 5.7 s | 0.7 GB |
+| gruszka, tenth by time | 385.0 G | 12.0 s | 2.4 GB |
+| LeanOx | 484.4 G | 18.3 s | 7.0 GB |
+
+The board sums instructions over all threads. The five checkers with the
+fewest take 13 to 65 s, and three of them run on one thread. The group that
+is both frugal and fast is PluPlu, sieve, Orleans and BLean.
+
+Pull request 677 to the Arena proposes c86fbdc since 2026-12-30, 21:57
+PST: every worker fetches a file's blocks. It passed the full check
+([HANDOFF](HANDOFF.md)), and with 8 processors it takes 0.93 to 0.94 of
+3a9e566's time on Mathlib, loading in 7.6 s where that took 9.2
+([FASTER](FASTER.md)).
+
+## Review of 2026-12-30
+
+The whole project was read again: the documents, the kernel, the reader,
+the scheduler, the saved instruction profiles, and four of the leading
+checkers whose licences allow it (PluPlu, Orleans, lojok and Diesis). The
+measurements are in [FASTER](FASTER.md), "Review: where a check of Mathlib
+spends its instructions".
+
+**The leaders use LeanOx's kernel design.** All four evaluate terms to
+values that are kept once, remember a term's value by the values it reads,
+leave an argument unevaluated when no later type mentions it, and name an
+opened binder by its type. None of them does a different kind of work, and
+the counts of steps agree within a small factor. They differ in two places:
+
+1. **Reading.** A line costs them 100 to 250 instructions, all told, and
+   LeanOx about 1,000. Their readers have no coordinating thread, put
+   nothing on a heap, and write each term once, finished. LeanOx's reader
+   passes constants, names and declarations to one thread as objects and
+   decodes them a second time, asks a shared table about every term's
+   first copy, and resolves constants afterwards by their spelling.
+2. **The cost of a step.** On the same input LeanOx works out as many
+   values as PluPlu and asks its tables two and a half times as often. A
+   question about an open term costs about 180 instructions here, whether
+   for its value or its type. The leaders' kernels also rest on
+   machine-level layout, vector instructions and builds guided by a
+   profile, which is the part that carries over least.
+
+**Where the instructions go.** The first 2 GB of Mathlib on one worker,
+137.0 G: reading 25%, the kernel 62% (of that: evaluation 58%, inference
+22%, conversion and reduction 15%, universe levels 5%), the collector 6%.
+Nothing stands out inside the kernel: the largest function is the lookup
+of an open term's value, 11% of everything.
+
+**What OxCaml can check for us, tried on 5.4.0+ox in small files:**
+
+- `Domain.Safe.spawn` refuses a worker that writes a counter of its parent
+  or reads a plain Bigarray. A frozen table crosses to the workers by one
+  declared assertion, and immutable arrays and atomics cross with none. So
+  the rule "the store is frozen, a worker owns its tables", which code
+  review enforces today, can be the compiler's.
+- `[@zero_alloc]` is checked by this compiler. The documents say that the
+  evaluator's hot path does not allocate. It still does in places (the
+  universe levels of a constant, a few closures).
+- An array of unboxed 32-bit integers compiles to as many instructions as
+  the Bigarray under `Ints` (14 a round in the lookup's loops either way).
+  That is no lever, and it is closed with the three found earlier: raw
+  pointers, untagged integers and vector hashing.
+
+**What is not beautiful yet.** `nbe.ml` is 2,586 lines in which values,
+terms, levels, level lists, substitutions and stack positions are all
+`int`. There are two readers of an export, and the fast one has a
+coordinator. Parallel safety is a convention. This file had become a log.
+
+## Targets
+
+1. **Right, always.** Every Arena verdict, every Mathlib declaration, and
+   agreement with stock Lean on the random tests, at every step.
+2. **Instructions on Mathlib:** 420 G or less with the new reader, then
+   350 G or less with the kernel steps. On today's board those are 20th
+   and 17th.
+3. **Time with 8 threads:** 13 s or less with the new reader, then 9.5 s
+   or less with the kernel steps and checking while the file arrives. On
+   today's board those are 11th and 5th.
+4. **Memory:** 5 GB or less.
+5. **Beauty that a reader can check:** no kernel file over 1,000 lines;
+   values, terms, levels and frames are distinct types; the hot path is
+   `[@zero_alloc]`; the kernel's parallel code compiles under
+   `Domain.Safe.spawn`; one fast reader, with the exact reader behind it.
+
+The top ten by instructions begins at 210 G. That needs a kernel 2.2 times
+cheaper than today's, and this review found no change of design of that
+size: each candidate below is worth 3 to 8% by its bound. The leaders
+reached their counts through hundreds of small machine-level steps, which
+[AGENTS](AGENTS.md) rules out here. So on this board LeanOx can be among
+the first by time and in the middle by instructions. If a measurement
+below shows more, the targets move.
+
+## Next steps, in order
+
+Proposed on 2026-12-30. Nothing below is built. Each step ends with the
+full check of [HANDOFF](HANDOFF.md), the instruction count of the 2 GB
+piece on one worker, and paired rounds on Mathlib with 8 processors.
+Where a step takes an idea from another checker, [NOTICE](NOTICE) names
+it when the step lands.
+
+**1. One reader, on every worker.** The largest sure gain: reading is a
+quarter of all instructions, most of the loading time and 2 GB of memory.
+
+- Every kind of line is finished by the worker that reads it. Terms as
+  now. Names and levels go to flat tables at their export ids. A constant
+  is complete at once: it holds its name's id and its levels. Declarations
+  go to flat records by block.
+- No coordinating thread and no join per batch. Workers claim blocks. That
+  ids are dense, and the number of each declaration, follow from sums over
+  the blocks. A constant finds its declaration through a table by name id
+  that the declarations fill, and no longer by its spelling. For that a
+  name must be written once: a second id for the same name sends the file
+  to the exact reader.
+- Nothing is allocated on OCaml's heap for a line, and nothing is decoded
+  twice.
+- A term first asks the newest of its parts for its first copy, through a
+  link to the last term made of that part, and only then the shared table.
+  Today every term tries 5.4 places of a 2 GB table, each with a locked
+  instruction. The first copy stays the first in the file.
+- The fast reader refuses nothing. Whatever it does not know, or would
+  store differently from the exact reader, sends the file there, as today.
+
+Gate: the store equals today's word for word on the Arena's tests, on
+Mathlib for Lean 4.37 and 4.38 and on Lean's own libraries, and every
+refusal stays. Expected: 484 G to about 420 G, loading 8.7 s to 3 or 4 s,
+7.0 GB to about 5 GB. Stop and rethink if the piece's reading does not
+fall below 20 G (it is about 34 G now).
+
+**2. A kernel that reads as it works.** No instruction changes.
+
+- Values, terms, levels, level lists, substitutions and frames become
+  distinct private integer types, each with the module that owns its table.
+- `nbe.ml` becomes six modules: values and their tables; frames and the
+  caches keyed by them; evaluation; reduction with conversion; inference;
+  and the worker's life. The three in the middle are its three recursive
+  groups today.
+
+Gate: the piece's instruction count within 0.2%, and the same time on
+Mathlib. This makes every later kernel step a change to one module.
+
+**3. Fewer and cheaper questions in the kernel.** One counting build
+first, a day's work, then the candidates in the order of what it shows. A
+candidate is built only if it is worth 4% of the piece or more and adds no
+argument about soundness that is not written down beside the code.
+
+- *A frame has an identity.* A frame gets a number when it is made, and a
+  term's value and type are first looked up by term and frame number, two
+  words, before the lookup by the values it reads. The count to take: how
+  many of the piece's 124 M lookups of open terms are asked in the frame
+  that stored the answer. By estimate it pays from one in nine.
+- *One entry for a term's value and its type,* and the checked type kept
+  on the value, so that an argument whose value is at hand is not asked
+  for its type. Tried in part on 2026-12-29 for 1.6%; the count to take is
+  how many questions the whole of it removes. It needs a written rule for a
+  value that does not show all of its term.
+- *The order of the light declarations.* Sorted by the types of their
+  first binders, neighbours share more. One counted run on one worker
+  decides.
+- *Keys read as a window.* Three in four lookups read only the last eight
+  slots of their frame. Four 64-bit reads replace the loop. Bounded at
+  about 4%, so it comes last and only if the first candidate leaves enough
+  lookups by value.
+- *A new value interned beside its newest part,* not in one large table.
+  For time more than for instructions; count the probes first.
+
+**4. No allocation, by the compiler's word.** `[@zero_alloc]` on
+evaluation, conversion and inference, and the allocations it finds
+removed. Count the collector's stops of all domains on Mathlib first: the
+collector is 6% of the instructions, and with 8 domains each small
+collection stops them all.
+
+**5. Parallel code that the compiler checks.** `Parallel` takes portable
+closures and starts its domains with `Domain.Safe.spawn`. The frozen store
+crosses by one assertion where it is frozen. The reader's shared rows are
+written through one small module that states its rule: a row is written
+once by one domain and read by others only after its seal. First for the
+kernel's path, then for the rest.
+
+**6. Checking while the file arrives.** Once reading is cheap, a worker's
+loop chooses between the next block and declarations whose terms are
+sealed. Worth about 2 s of the time and nothing in instructions.
+
+Not planned, and why:
+
+- *A fast kernel that only accepts, in front of an exact one,* as in
+  PluPlu, Orleans and lojok. It lets tables forget and the hot path give
+  up, and saves little by itself: the exact table of closed applications
+  is 0.6% of the instructions here. One kernel that decides both ways is
+  what LeanOx is.
+- *Recursors compared and not generated.* Bounded at 2 to 3% of Mathlib,
+  for new rules where a mistake would be unsound.
+- *Larger sessions and caches.* They trade time and memory for
+  instructions; the present sizes were chosen on 2026-12-29.
+- *bee-lean and lean-meat.* Their licence is MIT with a "No Claude"
+  clause, which every derived work must carry. Nothing here draws on
+  them, and they are not to be read unless the owner decides otherwise.
+
+## Open decisions
+
+The owner's, before step 1 begins:
+
+1. Go ahead with the steps in this order?
+2. Which column leads when the two disagree, instructions or time with 8
+   threads? Only the sizes of sessions and caches set them against each
+   other today.
+3. Does the frozen native front end leave `main`, as the strategy of
+   2026-12-14 says it will? The kernel, its reader and its scheduler would
+   then be a library of their own that can be read without the rest.
+4. Do bee-lean and lean-meat stay unread?
 
 ## The kernel is the product (decided 2026-12-20)
 
