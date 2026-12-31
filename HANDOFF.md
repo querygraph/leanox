@@ -1,26 +1,30 @@
 # LeanOx development handoff
 
-**2026-12-30 resume · 00:40, on Morrobay.** Goal: among the top in the Lean
-Kernel Arena. The session moved from Capitola to this machine on 29 December; the
-old folder of Morrobay is ~/src/leanox-morrobay-2026-12-29 (branch
-native-frontend, five commits that exist only there: keep it).
+**2026-12-30 resume · 16:15, on Morrobay.** Goal: among the top in the Lean
+Kernel Arena. The Mac was restarted at 15:53 (macOS's launch check hung from 01:52).
+Until Rat says Vox has finished filming: light work only. Then at most 4 processors;
+leanox-arena goes to 16 only on Rat's word, for the comparison of four kernels.
+The container leanox-arena is stopped: `docker start leanox-arena`. pause5.sh is
+stopped too: start it again before heavy work. The scratchpad from before is in
+~/.cache/tmp-before-restart-2026-12-30/claude-501/s/465792776742/scratchpad.
 
-**Pull request 666 is merged (00:23) with 7beb6b6**, which is also main and is checked
-in full (/w/next/log-fv: only ir_plugin and ir_eval fail, as always on Linux). The
-board follows after its run: read https://arena.lean-lang.org/results.json. Before it
-the board had 8c67149: 594.1 G for Mathlib, 17.35 s, 6.7 GB, 20th in the Arena's
-order. By the piece (172.8 to 140.4 G) it should come to about 480 G; the next ahead
-have 480.8, 457.3, 431.8, 425.7 and 385.0 G.
+**On the board: 7beb6b6** (pull request 666). Everything right; Mathlib 484.4 G
+instructions, 18.26 s, 7.0 GB: 23rd of 36 by instructions, 12th by time. Before it
+8c67149: 594.1 G, 17.35 s, 6.7 GB. So 18% fewer instructions but no less time. The
+next ahead: 480.8, 457.3, 431.8, 418.2 and 385.0 G. Ranks: `python3 -I
+~/.cache/leanox-check/after-restart/rank.py board.json`.
 
-On checkpoint/simp-index after it:
-- 3b5ac72, frames compared to the end, larger caches, sessions of 2^21: 137.0 G.
+**3a9e566 is checked in full** (~/.cache/leanox-check/after-restart/log-fx): only
+ir_plugin and ir_eval fail, as always on Linux. main is moved to it. It has, after
+7beb6b6:
+- 3b5ac72, frames compared to the end, larger caches, sessions of 2^21: 140.4 to
+  137.0 G on the piece.
 - 7654724, the collector looks less often while reading: 1.5% on 2 M lines.
 - 3a9e566, typed comparisons in Term: 0.8% on 2 M lines.
-The full check of 3a9e566 runs since 00:34 (tree /w/next/fx, log-fx, progress
-/w/next/chainx.out, scripts *x.sh). When only ir_plugin and ir_eval fail: move main to
-it and open a new pull request before 07:15, for the merge at 08:17.
-callgrind on all of Mathlib, one worker, runs beside it (/w/next/cgm/m_tx).
-Timer at 08:20 for Rat's second comparison, see below.
+
+Next: a pull request with 3a9e566, open by 23:15 for the merge at 00:17. Then find
+why fewer instructions gave no less time on the Arena's machine: load 8.7 s, kernel
+9.3 s of 18.0. callgrind on all of Mathlib was killed at 24 GB: use the piece.
 
 In this order on checkpoint/simp-index:
 - c746519, near slots and seals by every worker. Checked in full.
