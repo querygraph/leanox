@@ -1,24 +1,50 @@
 # LeanOx development handoff
 
-**2026-12-30 resume · 22:05, on Morrobay.** Goal: a beautiful Lean on OxCaml, among
+**2026-12-30 resume · 23:00, on Morrobay.** Goal: a beautiful Lean on OxCaml, among
 the top in the Lean Kernel Arena. At most 4 processors for leanox-arena until Rat
 says otherwise. Scripts, profiles, logs: ~/work/leanox (its rules:
 ~/work/README.md), not /private/tmp.
 
-**A review is done and waits for the owner's word.** The whole project was read
-again and the documents carry the result: GOAL ("Where LeanOx stands", "Review of
-2026-12-30", "Targets", "Next steps, in order", "Open decisions"), ARCHITECTURE ("The
-checker in one page", "Planned design"), FASTER (its last two sections). No code was
-changed. **Nothing of the plan is to be built before the owner says go.** The first
-step would be the reader on every worker.
+**The owner said yes to the plan (22:07): step 1 of GOAL, "One reader, on every
+worker", is in work on checkpoint/simp-index.** Time with 8 threads leads over the
+instruction count; bee-lean and lean-meat stay unread; whether the native front end
+leaves main waits for step 2. Nothing of step 1 is committed yet.
+
+What step 1 has to remove, measured on Mathlib with 4 workers on a busy machine
+(~/work/leanox/tools/tail.sh, tail2.sh; tree /w/next/tl is pf with marks): reading
+14 to 20 s, held back by the coordinator's 5.1 s of its own work; then a serial tail
+of 2.6 to 3.0 s: the table of constants by name 0.7, each constant's declaration by
+its spelling 0.8, the declarations' array 0.6, cases, operations, matchers and shapes
+0.5 together, latest lines 0.1 (18,729 ranges, 668,622 terms). The piece has
+38,507,022 lines: 80.9% applications, 7.4% lambdas, 4.8% function types, 4.3% names,
+1.5% constants, 0.9% declarations (~/work/leanox/tools/kinds.py). Reading costs
+about 880 instructions a line there.
+
+The design being built (not yet in ARCHITECTURE):
+- A run is 16 blocks of 64 KiB, taken by one worker. Before the scan every run's
+  first term id is read from its first lines, so each worker knows its range, and
+  the pages of all rows are written to once.
+- Scan, by all workers: terms as now; names into the worker's own rows and text;
+  a constant's row at once, with its name's id and its levels in the worker's
+  numbers; every other record's line kept as text, with how many terms, names and
+  levels came before it. Nothing is boxed for a line.
+- A run is complete when all its terms are sealed. A worker seals what waited in
+  its run once all runs before are complete. So nobody seals for others and
+  nobody waits at a batch's end.
+- Then, serially and briefly: the runs' counts must follow each other; levels in
+  file order; each constant's list of levels.
+- Then by all workers again: the kept records through the exact reader's own
+  decoder (Reader.decode, split into a consumer and its driver), run by run;
+  constants find their declaration through a table by name id, by spelling only
+  where that fails.
+- Gate as in GOAL. With one worker every word must equal today's.
 
 **On the board: 7beb6b6.** Everything right; Mathlib 484.4 G instructions, 18.26 s,
 7.0 GB: 23rd of 36 by instructions, 12th by time, 26th by memory.
 
 **Pull request 677 has c86fbdc since 21:57** (commit 78afa08 in the fork, title
-"Update LeanOx to c86fbdc"), for the merge at 00:17. CI of the new commit was running
-at 22:01: `gh pr view 677 --repo leanprover/lean-kernel-arena --json statusCheckRollup`.
-If it fails, put 3a9e566 back (5529bcf) before 23:15. After the merge: read the board
+"Update LeanOx to c86fbdc"), for the merge at 00:17. Its CI passed at 22:17. After the
+merge: read the board
 (`python3 -I ~/work/leanox/tools/rank.py board.json`), record it here and in GOAL.
 
 **c86fbdc with 8 processors** (Rat's quiet turn, 21:52 to 21:56, four rounds by

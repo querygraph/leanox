@@ -8,7 +8,7 @@ the top of the [Lean Kernel Arena](https://arena.lean-lang.org) (goal of
 on the Arena's Mathlib slean takes 44.5 s and LeanOx 18.3 s.
 
 This file is kept current. When the goal, the status or the next milestone
-changes, update it in the same commit. The sections up to "Open decisions"
+changes, update it in the same commit. The sections up to "Decisions of 2026-12-30"
 are the present: where LeanOx stands, what the last review found, the
 targets and what comes next. Everything from "The kernel is the product" on
 is the record of how it got here.
@@ -152,9 +152,10 @@ below shows more, the targets move.
 
 ## Next steps, in order
 
-Proposed on 2026-12-30. Nothing below is built. Each step ends with the
-full check of [HANDOFF](HANDOFF.md), the instruction count of the 2 GB
-piece on one worker, and paired rounds on Mathlib with 8 processors.
+Proposed on 2026-12-30 and agreed the same day; step 1 is in work. Each
+step ends with the full check of [HANDOFF](HANDOFF.md), the instruction
+count of the 2 GB piece on one worker, and paired rounds on Mathlib with
+8 processors.
 Where a step takes an idea from another checker, [NOTICE](NOTICE) names
 it when the step lands.
 
@@ -253,20 +254,22 @@ Not planned, and why:
   instructions; the present sizes were chosen on 2026-12-29.
 - *bee-lean and lean-meat.* Their licence is MIT with a "No Claude"
   clause, which every derived work must carry. Nothing here draws on
-  them, and they are not to be read unless the owner decides otherwise.
+  them, and they stay unread (decided 2026-12-30).
 
-## Open decisions
+## Decisions of 2026-12-30
 
-The owner's, before step 1 begins:
+The owner's, given the same evening:
 
-1. Go ahead with the steps in this order?
-2. Which column leads when the two disagree, instructions or time with 8
-   threads? Only the sizes of sessions and caches set them against each
-   other today.
-3. Does the frozen native front end leave `main`, as the strategy of
-   2026-12-14 says it will? The kernel, its reader and its scheduler would
-   then be a library of their own that can be read without the rest.
-4. Do bee-lean and lean-meat stay unread?
+1. The steps go ahead in the order above. Step 1 has begun.
+2. Time with 8 threads leads when it and the instruction count disagree.
+   Only the sizes of sessions and caches set them against each other
+   today.
+3. bee-lean and lean-meat stay unread.
+
+Still open, and not before step 2 is done: does the frozen native front
+end leave `main`, as the strategy of 2026-12-14 says it will? The kernel,
+its reader and its scheduler would then be a library of their own that
+can be read without the rest.
 
 ## The kernel is the product (decided 2026-12-20)
 
