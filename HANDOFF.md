@@ -5,16 +5,16 @@ Kernel Arena. The Mac was restarted at 15:53 (macOS's launch check hung from 01:
 Until Rat says Vox has finished filming: light work only. Then at most 4 processors;
 leanox-arena goes to 16 only on Rat's word, for the comparison of four kernels.
 The container leanox-arena is stopped: `docker start leanox-arena`. pause5.sh is
-stopped too: start it again before heavy work. The scratchpad from before is in
-~/.cache/tmp-before-restart-2026-12-30/claude-501/s/465792776742/scratchpad.
+stopped too: start it again before heavy work. Scripts, profiles and logs still
+needed are in ~/work/leanox (its rules: ~/work/README.md), not in /private/tmp.
 
 **On the board: 7beb6b6** (pull request 666). Everything right; Mathlib 484.4 G
 instructions, 18.26 s, 7.0 GB: 23rd of 36 by instructions, 12th by time. Before it
 8c67149: 594.1 G, 17.35 s, 6.7 GB. So 18% fewer instructions but no less time. The
 next ahead: 480.8, 457.3, 431.8, 418.2 and 385.0 G. Ranks: `python3 -I
-~/.cache/leanox-check/after-restart/rank.py board.json`.
+~/work/leanox/tools/rank.py board.json`.
 
-**3a9e566 is checked in full** (~/.cache/leanox-check/after-restart/log-fx): only
+**3a9e566 is checked in full** (~/work/leanox/check-3a9e566/log-fx): only
 ir_plugin and ir_eval fail, as always on Linux. main is moved to it. It has, after
 7beb6b6:
 - 3b5ac72, frames compared to the end, larger caches, sessions of 2^21: 140.4 to
