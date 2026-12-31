@@ -1,6 +1,6 @@
 # LeanOx development handoff
 
-**2026-12-30 resume · 18:20, on Morrobay.** Goal: among the top in the Lean
+**2026-12-30 resume · 19:50, on Morrobay.** Goal: among the top in the Lean
 Kernel Arena. At most 4 processors for leanox-arena until Rat says otherwise;
 pause5.sh runs until 31 December 12:00. Scripts, profiles, logs: ~/work/leanox (its
 rules: ~/work/README.md), not /private/tmp.
@@ -22,9 +22,15 @@ Threads that wait: the kernel keeps all busy; loading does not. Since 3a9e566:
   had 6.9 s of its own work in 12.4 s of reading, now about 4.7 (takes in 1.5 M
   constants 1.8 s, 1.2 M other records 3.4 s, both on a busy machine).
 
-**The full check of c86fbdc runs since 18:08**: tree /w/next/pf, log-pf, progress
-/w/next/chainp.out, scripts *p.sh; about 100 minutes, longer with pauses. If only
-ir_plugin and ir_eval fail: move main, and a new pull request.
+**c86fbdc is checked in full** (finished 19:33; ~/work/leanox/check-c86fbdc/log-pf), and
+main is at it. Only ir_plugin and ir_eval fail, as always on Linux. Pull request 677
+gets it if the slot below shows no loss by about 23:15; else a new one before 07:15.
+
+memcheck with 4 workers reported invalid writes this time, in caml_c_call. They are
+false: valgrind takes a jump of less than 2 MB between two stacks for growth of one,
+and a fiber's stack from malloc may lie 134 KB from a thread's. By chance, and with
+3a9e566 too: 5 of 12 runs with the usual threshold, 0 of 13 with
+`--max-stackframe=80000` (tools/mcswitch.sh). Give that option from now on.
 
 **Rat gives a slot of about 6 minutes with 8 processors** at the end of tonight's quiet
 time (from 19:00 at the earliest). Then: `docker update --cpus 8 leanox-arena`, Mathlib
