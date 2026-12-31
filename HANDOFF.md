@@ -40,6 +40,16 @@ What could follow: the passes after reading split over the workers; reading that
 not join after each batch; at best, checking what is already read while the rest is
 read, from one queue. PluPlu sends times of 7beb6b6 and 8c67149 in turns.
 callgrind on all of Mathlib was killed at 24 GB: use the piece.
+PluPlu, 30 December, 16:20, not to be published (the Mac was not quiet): Mathlib with 8
+processors, 4 rounds in turns, 7beb6b6 27.81 s and 180.0 s of CPU, 8c67149 30.29 and
+194.9; 6.2 to 6.6 of 8 busy.
+
+**Uncommitted, NOT built** (16:30; also ~/work/leanox/latest-lines.patch): an export's
+latest lines only between a constant's first mention and its declaration, where alone
+they can matter (`Export_store.latest_lines` says why). Should save most of a pass by
+one thread over 113 M terms, and up to 450 MB. test/export_store_test.ml compares it
+with the full definition. When Vox is done: start pause5.sh, build, run reader, store
+and Arena files, put a mistake in on purpose, then time and memory of loading Mathlib.
 
 In this order on checkpoint/simp-index:
 - c746519, near slots and seals by every worker. Checked in full.
