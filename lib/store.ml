@@ -424,12 +424,14 @@ let checked s p = let pr = s.proofs.(p) in if pr.source >= 0 then s.checked pr
 
 (* A table by constant that continues [table], made for the first of
    DECLS, over the rest. *)
-let continue table f decls =
+let continue ~jobs table f decls =
   let first = Array.length table in
-  Array.init (Array.length decls) (fun c -> if c < first then table.(c) else f c decls.(c))
+  Parallel.init ~jobs ~grain:4096 (Array.length decls)
+    (fun c -> if c < first then table.(c) else f c decls.(c))
+  |> Iarray.to_array
 
-let operations ?(first=[||]) (edition : Edition.t) decls =
-  continue first (fun _ d ->
+let operations ?(jobs=1) ?(first=[||]) (edition : Edition.t) decls =
+  continue ~jobs first (fun _ d ->
     if d.name = "Nat.succ" then Successor else
     match Primitive.binary d.name with
     | Some (_,op) -> Binary op
@@ -459,7 +461,7 @@ let spine nodes t =
   let rec go t acc = if kind_at nodes t = app then go (op_at nodes t 1) (op_at nodes t 2 :: acc) else t, Array.of_list acc in
   go t []
 
-let cases_of ?(first=[||]) (nodes : Ints.t) decls =
+let cases_of ?(jobs=1) ?(first=[||]) (nodes : Ints.t) decls =
   let kind = kind_at nodes and op = op_at nodes in
   let rec strip t n = if n > 0 && kind t = lam then strip (op t 2) (n - 1) else t, n in
   let lambdas = lambdas nodes and spine = spine nodes in
@@ -490,16 +492,16 @@ let cases_of ?(first=[||]) (nodes : Ints.t) decls =
           else Array.iteri (fun i x -> if not (bv x (k - 1 - i)) then ok := false) fs) rules;
         if !ok then Some { recursor; arity = l } else None
     | _ -> None in
-  continue first (fun _ d -> match d.kind with Defn { value; _ } -> shape value | _ -> None) decls
+  continue ~jobs first (fun _ d -> match d.kind with Defn { value; _ } -> shape value | _ -> None) decls
 
 (* Is a definition a matcher: lambdas over a casesOn applied to at least
    its arguments? Applied to enough arguments, only the casesOn's major
    premise and the minor premise it picks need values. *)
-let matchers_of ?(first=[||]) nodes decls (cases : cases option array) =
+let matchers_of ?(jobs=1) ?(first=[||]) nodes decls (cases : cases option array) =
   (* [Nbe.matcher] evaluates the arguments on their own, in the frame of
      the definition's lambdas: nothing in them may reach beyond it. *)
   let closed t = nodes.%(width * t) lsr range_shift = 0 in
-  continue first (fun n d -> match d.kind with
+  continue ~jobs first (fun n d -> match d.kind with
     | Defn { value; _ } when closed value ->
         let body, arity = lambdas nodes value in
         let f, args = spine nodes body in
@@ -511,10 +513,10 @@ let matchers_of ?(first=[||]) nodes decls (cases : cases option array) =
 
 (* Is a definition a projection function, or an instance and the like? Then
    a field can be had without the value of what holds it. *)
-let shapes_of ?(first=[||]) nodes decls =
+let shapes_of ?(jobs=1) ?(first=[||]) nodes decls =
   let kind = kind_at nodes and op = op_at nodes in
   let closed t = nodes.%(width * t) lsr range_shift = 0 in
-  continue first (fun _ d -> match d.kind with
+  continue ~jobs first (fun _ d -> match d.kind with
     | Defn { value; _ } when closed value ->
         let body, arity = lambdas nodes value in
         if kind body = proj && op body 1 >= 0 && kind (op body 3) = bound then

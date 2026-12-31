@@ -207,6 +207,27 @@ static void positional(value fd, value v, value off, value len, value at, int wr
 value leanox_pread(value fd, value v, value off, value len, value at)
 { CAMLparam5(fd, v, off, len, at); positional(fd, v, off, len, at, 0); CAMLreturn(Val_unit); }
 
+/* Into OCaml's own bytes, which are not to be written while the lock is
+   released: by way of a buffer, as Unix.read does. */
+value leanox_pread_bytes(value fd, value v, value off, value len, value at)
+{
+  CAMLparam5(fd, v, off, len, at);
+  char buf[65536];
+  intnat to = Long_val(off), n = Long_val(len), pos = Long_val(at);
+  int f = Int_val(fd);
+  while (n > 0) {
+    caml_enter_blocking_section();
+    ssize_t r = pread(f, buf, (size_t) n < sizeof buf ? (size_t) n : sizeof buf, pos);
+    int e = errno;
+    caml_leave_blocking_section();
+    if (r < 0 && e == EINTR) continue;
+    if (r <= 0) caml_unix_error(r < 0 ? e : EIO, "pread", Nothing);
+    memcpy(Bytes_val(v) + to, buf, r);
+    to += r; n -= r; pos += r;
+  }
+  CAMLreturn(Val_unit);
+}
+
 value leanox_pwrite(value fd, value v, value off, value len, value at)
 { CAMLparam5(fd, v, off, len, at); positional(fd, v, off, len, at, 1); CAMLreturn(Val_unit); }
 

@@ -39,4 +39,4 @@ val lines : (string,int) Hashtbl.t -> 'e Env.declaration iarray -> (int -> int) 
 
 (* The store, every declaration's terms written: [term] gives the id
    of one of its terms. *)
-val finish : edition:Edition.t -> builder -> (string,int) Hashtbl.t -> term:('e -> int) -> 'e Env.declaration iarray -> Store.t
+val finish : ?jobs:int -> edition:Edition.t -> builder -> (string,int) Hashtbl.t -> term:('e -> int) -> 'e Env.declaration iarray -> Store.t

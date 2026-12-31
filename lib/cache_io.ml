@@ -1,6 +1,7 @@
 (* Byte offsets throughout. Parallel workers use positional I/O on the
    same descriptor. Only the coordinator uses the seek-based helpers. *)
 external pread : Unix.file_descr -> Ints.t -> int -> int -> int -> unit = "leanox_pread"
+external pread_bytes : Unix.file_descr -> bytes -> int -> int -> int -> unit = "leanox_pread_bytes"
 external pwrite : Unix.file_descr -> Ints.t -> int -> int -> int -> unit = "leanox_pwrite"
 external hash_file : Unix.file_descr -> int -> int -> int = "leanox_hash_file"
 external map_into : Ints.t -> Unix.file_descr -> int -> int -> bool = "leanox_map_into"

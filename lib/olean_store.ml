@@ -162,7 +162,7 @@ let extend ~jobs ?(proofs=Olean_walk.On_demand) (base : S.t) (graph : Olean.grap
   let files = Olean_proofs.create ~jobs ~params:names.params ~late base layout segments decls in
   phase "decls";
   let constant s = Option.value ~default:(-1) (Hashtbl.find_opt ids s) in
-  let cases = S.cases_of ~first:base.cases nodes decls in
+  let cases = S.cases_of ~jobs ~first:base.cases nodes decls in
   let terms = node_base.(count) in
   let modules = Array.length base.files in
   let store =
@@ -173,9 +173,9 @@ let extend ~jobs ?(proofs=Olean_walk.On_demand) (base : S.t) (graph : Olean.grap
         if c < held then base.home.(c) else
         match entry with Some (e : entry) -> modules + e.owner | None -> 0) chosen;
       spans = Array.append base.spans (Array.init count (fun m -> node_base.(m),node_base.(m+1)));
-      ops = S.operations ~first:base.ops base.edition decls; cases;
-      matchers = S.matchers_of ~first:base.matchers nodes decls cases;
-      shapes = S.shapes_of ~first:base.shapes nodes decls;
+      ops = S.operations ~jobs ~first:base.ops base.edition decls; cases;
+      matchers = S.matchers_of ~jobs ~first:base.matchers nodes decls cases;
+      shapes = S.shapes_of ~jobs ~first:base.shapes nodes decls;
       known = S.known constant; proofs = files.proofs; chunks = S.chunks terms;
       decode = files.decode; checked = files.checked } in
   let release_store () =

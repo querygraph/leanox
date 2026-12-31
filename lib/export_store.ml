@@ -493,7 +493,7 @@ let one_pass ~jobs ~size fill =
   let store = ref None in
   ignore (Parallel.init ~jobs:(Stdlib.min jobs 2) ~grain:1 2 (fun k ->
     if k = 0 then latest_lines ()
-    else store := Some (Store_pack.finish ~edition b ids ~term:(fun e -> e - 1) decls)));
+    else store := Some (Store_pack.finish ~jobs ~edition b ids ~term:(fun e -> e - 1) decls)));
   let store = Option.get !store in
   if Sys.getenv_opt "LEANOX_STATS" <> None then
     Printf.eprintf "one pass: read %.2f fixups %.2f latest lines and finish %.2f (%d late seals %.2f, consume %.2f)\n%!"
@@ -511,8 +511,10 @@ let read ~jobs ic = load ~jobs (Record_stream.channel ic)
 (* A file can be read twice, so it goes through [one_pass] unless that
    gives it back; LEANOX_DIRECT=0 forces the graph, to compare. *)
 let file ?(direct=Sys.getenv_opt "LEANOX_DIRECT" <> Some "0") ~jobs path =
-  let read_with f = In_channel.with_open_bin path (fun ic -> f ic (Record_stream.channel ic)) in
-  let load _ = load ~jobs in
-  let one_pass ic fill = patiently (fun () -> one_pass ~jobs ~size:(Int64.to_int (In_channel.length ic)) fill) in
-  if direct then (try read_with one_pass with Unwritable -> read_with load)
-  else read_with load
+  let graph () = In_channel.with_open_bin path (read ~jobs) in
+  let one_pass () = In_channel.with_open_bin path (fun ic ->
+    let size = Int64.to_int (In_channel.length ic) and fd = Unix.descr_of_in_channel ic in
+    let read data pos len at = try Cache_io.pread_bytes fd data pos len at with
+      | Unix.Unix_error (e,_,_) -> raise (Sys_error (path ^ ": " ^ Unix.error_message e)) in
+    patiently (fun () -> one_pass ~jobs ~size (Record_stream.file ~size read))) in
+  if direct then (try one_pass () with Unwritable -> graph ()) else graph ()

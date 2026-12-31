@@ -1,8 +1,13 @@
-(** A single pass over an export. Only the coordinator reads the source. *)
+(** A single pass over an export. *)
 type t
 
 val channel : in_channel -> t
 val string : string -> t
+
+(** A file of [size] bytes, which every worker reads: [read data pos len at]
+    puts the [len] bytes from place [at] of the file into [data] at [pos],
+    or fails. *)
+val file : size:int -> (bytes -> int -> int -> int -> unit) -> t
 
 (** Target bytes per block. A record may be arbitrarily longer. *)
 val block_size : int

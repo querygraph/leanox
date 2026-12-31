@@ -108,7 +108,10 @@ let () =
       let expected = In_channel.with_open_bin path (fun ic ->
         In_channel.input_lines ic |> List.mapi (fun i s -> i+1,Record.decode s)) in
       let channel = In_channel.with_open_bin path (fun ic -> collect (Record_stream.channel ic)) in
-      if channel <> expected || collect (Record_stream.string text) <> expected then
+      let file = Record_stream.file ~size:(String.length text) (fun data pos len at ->
+        Bytes.blit_string text at data pos len) in
+      if channel <> expected || collect (Record_stream.string text) <> expected
+         || collect file <> expected then
         failwith "export block boundary changed a record")
   in
   let literal n = "\"" ^ String.make (n-2) 'x' ^ "\"" in

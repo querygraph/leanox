@@ -122,13 +122,13 @@ let[@inline] write b h x y z support line =
 let constants (ds : 'e Env.declaration iarray) =
   let ids = Hashtbl.create (2 * Iarray.length ds) in
   Iarray.iteri (fun i (d : 'e Env.declaration) ->
-    if Hashtbl.mem ids d.name then failwith ("duplicate declaration " ^ d.name);
-    Hashtbl.add ids d.name i) ds;
+    Hashtbl.replace ids d.name i;
+    if Hashtbl.length ids = i then failwith ("duplicate declaration " ^ d.name)) ds;
   ids
 
 (* The declarations, their terms already written: [term] gives the id
    of a declaration's term. *)
-let[@inline always] finish ~edition b ids ~term (ds : 'e Env.declaration iarray) =
+let[@inline always] finish ?(jobs=1) ~edition b ids ~term (ds : 'e Env.declaration iarray) =
   let count = Iarray.length ds in
   let constant name = Option.value ~default:(-1) (Hashtbl.find_opt ids name) in
   let parent name =
@@ -172,13 +172,13 @@ let[@inline always] finish ~edition b ids ~term (ds : 'e Env.declaration iarray)
             | "Quot" -> 0 | "Quot.mk" -> 1 | "Quot.lift" -> 2 | _ -> 3) in
     { name = d.name; params; scope; ty; kind = bounded kind; line = d.line; safety = safe }) in
   let terms = b.terms and nodes = b.nodes in
-  let cases = cases_of nodes decls in
+  let cases = cases_of ~jobs nodes decls in
   { edition; nodes; terms; latest = b.latest; levels = Array.init b.levels.len (fun i -> b.levels.data.%(i));
     lists = Dynarray.to_array b.lists; nats = Dynarray.to_array b.nats; strs = Dynarray.to_array b.strs;
     params = Dynarray.to_array b.param_names; decls; order = Array.init count Fun.id; ids;
     files = [||]; home = [||]; spans = [||];
-    ops = operations edition decls; cases; matchers = matchers_of nodes decls cases;
-    shapes = shapes_of nodes decls; known = known constant;
+    ops = operations ~jobs edition decls; cases; matchers = matchers_of ~jobs nodes decls cases;
+    shapes = shapes_of ~jobs nodes decls; known = known constant;
     proofs = Dynarray.to_array proofs; chunks = chunks terms;
     decode = (fun _ _ _ -> invalid_arg "Store.decode: every proof is a term");
     checked = ignore }
